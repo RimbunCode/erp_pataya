@@ -154,7 +154,10 @@ class DeliveryNoteRequest extends BaseFormRequest {
         }
 
         $isSalesOrder = $this->input('referenceable_type') === SalesOrder::class;
-        $problem      = SourceDocumentGuard::problem(
+        if ($isSalesOrder && SourceDocumentGuard::hasCompletedOrder('sales_orders', [(string) $this->input('referenceable_id')])) {
+            $validator->errors()->add('referenceable_id', __('core/errors.source_completed'));
+        }
+        $problem = SourceDocumentGuard::problem(
             $isSalesOrder ? 'sales_orders' : 'internal_orders',
             $this->input('referenceable_id'),
             $isSalesOrder ? 'customer_id' : null,

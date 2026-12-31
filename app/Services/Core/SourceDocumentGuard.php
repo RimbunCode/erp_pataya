@@ -5,10 +5,12 @@ namespace App\Services\Core;
 use App\Enums\FormStatus;
 use App\Models\Asset\AssetService;
 use App\Models\CRM\Quotation;
+use App\Models\Sales\SalesOrder;
 use App\Models\Service\WorkOrder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Dokumen sumber (pesanan) dari pengiriman dan penerimaan (temuan QA akar H): harus aktif dan milik pihak yang sama.
@@ -61,6 +63,75 @@ final class SourceDocumentGuard {
         return DB::table($invoice->getTable())->whereIn('id', $invoiceIds)->pluck("{$side}_order_id")
             ->merge(DB::table("{$side}_order_items")->whereIn('id', $lineIds)->pluck("{$side}_order_id"))
             ->all();
+    }
+
+    /**
+     * Adakah pesanan yang sudah "Selesai". Status `completed` pada Sales/Purchase Order hanya ditulis Tandai Selesai
+     * (tidak pernah otomatis), dan pesanan itu menolak pengiriman, penerimaan, dan faktur baru; retur tetap boleh
+     * (keputusan pemilik produk 30 Desember 2026).
+     *
+     * @param  'sales_orders'|'purchase_orders'  $table
+     * @param  iterable<?string>  $ids
+     */
+    public static function hasCompletedOrder(string $table, iterable $ids, bool $lock = false): bool {
+        $ids = collect($ids)->filter();
+        if ($ids->isEmpty()) {
+            return false;
+        }
+        $query = self::orderLockQuery($table, $ids)->addSelect('status');
+
+        return ($lock ? $query->lockForUpdate() : $query)->get()
+            ->contains(fn (object $order): bool => \in_array(FormStatus::COMPLETED->value, (array) json_decode((string) $order->status, true), true));
+    }
+
+    public static function completedOrderError(string $key = 'status'): ValidationException {
+        return ValidationException::withMessages([$key => __('core/errors.source_completed')]);
+    }
+
+    /** Tandai Selesai dan Sinkronkan Item hanya untuk pesanan yang sudah diajukan dan masih berlaku. */
+    public static function assertOrderInEffect(Model $order): void {
+        foreach ([FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::REJECTED, FormStatus::CANCELED] as $status) {
+            if (\in_array($status, (array) $order->status, true)) {
+                throw ValidationException::withMessages(['status' => __('core/reconcile.order_not_in_effect')]);
+            }
+        }
+    }
+
+    /**
+     * Tandai Selesai ditolak selama masih ada dokumen draft atau menunggu persetujuan atas pesanan itu: sesudah Selesai
+     * dokumen itu tidak bisa disetujui lagi (keputusan pemilik produk 30 Desember 2026). Retur tidak dihitung karena tetap
+     * boleh sesudah Selesai. Tanpa global scope, supaya dokumen cabang lain ikut menahan.
+     *
+     * @param  'sales'|'purchase'  $side
+     */
+    public static function assertNoOpenDocuments(string $side, string $orderId): void {
+        $lineInvoices = DB::table("{$side}_invoice_items")->whereNull('deleted_at')
+            ->whereIn("{$side}_order_item_id", DB::table("{$side}_order_items")->where("{$side}_order_id", $orderId)->select('id'))
+            ->select("{$side}_invoice_id");
+
+        $queries = [
+            'invoice' => DB::table("{$side}_invoices")->where(fn (Builder $query) => $query
+                ->where("{$side}_order_id", $orderId)->orWhereIn('id', $lineInvoices)),
+            ...($side === 'sales'
+                ? ['delivery' => DB::table('delivery_notes')->where('referenceable_type', SalesOrder::class)->where('referenceable_id', $orderId)]
+                : ['receipt' => DB::table('purchase_receipts')->where('purchase_order_id', $orderId)]),
+        ];
+
+        $documents = [];
+        foreach ($queries as $type => $query) {
+            $rows = $query->whereNull('deleted_at')->whereNull('return_against_id')
+                ->where(fn (Builder $query) => $query
+                    ->whereJsonContains('status', FormStatus::DRAFT->value)
+                    ->orWhereJsonContains('status', FormStatus::NEED_APPROVAL->value))
+                ->orderBy('id')->get(['id', 'code']);
+            foreach ($rows as $row) {
+                $documents[] = __("core/reconcile.document.{$type}") . ' ' . ($row->code ?: $row->id);
+            }
+        }
+
+        if ($documents !== []) {
+            throw ValidationException::withMessages(['status' => __('core/reconcile.open_documents', ['documents' => implode(', ', $documents)])]);
+        }
     }
 
     /**

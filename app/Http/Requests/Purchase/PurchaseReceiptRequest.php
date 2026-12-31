@@ -116,6 +116,10 @@ class PurchaseReceiptRequest extends BaseFormRequest {
             $validator->errors()->add('supplier.id', __('purchase/purchaseReceipt.validation.source_order_other_supplier'));
         }
 
+        if (blank($this->input('return_against.id')) && SourceDocumentGuard::hasCompletedOrder('purchase_orders', [$purchaseOrderId])) {
+            $validator->errors()->add('purchase_order.id', __('core/errors.source_completed'));
+        }
+
         $rows   = (array) $this->input('items', []);
         $owners = PurchaseOrderItem::query()->whereKey(collect($rows)->pluck('purchase_order_item_id')->filter()->all())->pluck('purchase_order_id', 'id')->all();
         $owners = array_change_key_case($owners);

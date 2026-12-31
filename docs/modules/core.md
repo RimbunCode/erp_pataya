@@ -119,7 +119,7 @@ Saat dokumen disubmit, sistem mengecek apakah ada skema aktif untuk jenis dokume
 |---|---|
 | Cast `status` | `FormStatusesCast` — status sebagai array (multi-status) |
 | `creating` event | Set status awal `DRAFT` + `created_by_id` |
-| `saving` event | Set `submitted_at`; saat **CANCELED → soft-delete `GeneralLedger` & `StockLedgerEntry` terkait** (reversal jurnal & stok otomatis) |
+| `saving` event | Set `submitted_at` sekali saja, saat dokumen pertama kali bukan draft (simpan, hitung ulang status, atau pembatalan berikutnya tidak menggesernya; 30 Desember 2026); saat **CANCELED → soft-delete `GeneralLedger` & `StockLedgerEntry` terkait** (reversal jurnal & stok otomatis) |
 | `checkApproval()` | Trigger pembuatan [ApprovalInstance](#approval-instance-runtime) |
 | `amend()` | Replikasi dokumen + relasi dengan kode baru `{code}-{revision}`; relasi `amendedFrom` |
 | `approvalable()` | morphOne ke `ApprovalInstance` |

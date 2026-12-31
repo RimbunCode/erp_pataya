@@ -193,6 +193,7 @@ export default function Show({
 
   const [syncDialogOpen, setSyncDialogOpen] = useState(false);
   const [markDoneDialogOpen, setMarkDoneDialogOpen] = useState(false);
+  const [reopenDialogOpen, setReopenDialogOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [mismatchErrors, setMismatchErrors] = useState([]);
 
@@ -215,6 +216,18 @@ export default function Show({
           setLoading(false);
           setSyncDialogOpen(false);
         },
+      },
+    );
+  };
+
+  const handleReopen = () => {
+    setLoading(true);
+    router.post(
+      route("salesOrders.reopen", salesOrder.id),
+      {},
+      {
+        onSuccess: () => setReopenDialogOpen(false),
+        onFinish: () => setLoading(false),
       },
     );
   };
@@ -274,7 +287,7 @@ export default function Show({
             return (
               <>
                 {/* Tombol Sync Items & Mark Done */}
-                {hasMismatch && (
+                {isValidStatus(salesOrder?.status) && hasMismatch && (
                   <Button
                     type="button"
                     variant="outline"
@@ -284,14 +297,27 @@ export default function Show({
                     {t("core.reconcile.sync_items")}
                   </Button>
                 )}
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  onClick={() => setMarkDoneDialogOpen(true)}
-                >
-                  {t("core.reconcile.mark_done")}
-                </Button>
+                {inArray(salesOrder?.status, "completed") ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setReopenDialogOpen(true)}
+                  >
+                    {t("core.reconcile.reopen")}
+                  </Button>
+                ) : (
+                  isValidStatus(salesOrder?.status) && (
+                    <Button
+                      type="button"
+                      variant="default"
+                      size="sm"
+                      onClick={() => setMarkDoneDialogOpen(true)}
+                    >
+                      {t("core.reconcile.mark_done")}
+                    </Button>
+                  )
+                )}
 
                 {((isValidStatus(salesOrder?.status) &&
                   inArray(salesOrder?.status, [
@@ -303,7 +329,7 @@ export default function Show({
                     "over_delivered",
                     "over_billed",
                   ])) ||
-                  // Sewa: periode berikutnya tetap bisa ditagih walau SO sudah "billed"/"completed".
+                  // Sewa: periode berikutnya tetap bisa ditagih walau SO sudah "billed"; SO "completed" (ditutup manual) tidak.
                   (hasUnbilledRentalPeriod &&
                     !inArray(salesOrder?.status, [
                       "draft",
@@ -312,6 +338,7 @@ export default function Show({
                       "rejected",
                       "deleted",
                       "closed",
+                      "completed",
                     ]))) && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -325,7 +352,8 @@ export default function Show({
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent>
-                      {(hasUnbilledRentalPeriod ||
+                      {((hasUnbilledRentalPeriod &&
+                        !inArray(salesOrder?.status, "completed")) ||
                         inArray(salesOrder?.status, [
                           "to_bill",
                           "partially_billed",
@@ -412,6 +440,31 @@ export default function Show({
       </Dialog>
 
       {/* Dialog konfirmasi Mark Done */}
+      <Dialog open={reopenDialogOpen} onOpenChange={setReopenDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("core.reconcile.reopen")}</DialogTitle>
+            <DialogDescription>
+              {t("core.reconcile.reopen_description")}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setReopenDialogOpen(false)}
+              disabled={loading}
+            >
+              {t("core.reconcile.cancel")}
+            </Button>
+            <Button onClick={handleReopen} disabled={loading}>
+              {loading
+                ? t("core.reconcile.processing")
+                : t("core.reconcile.reopen")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={markDoneDialogOpen} onOpenChange={setMarkDoneDialogOpen}>
         <DialogContent>
           <DialogHeader>

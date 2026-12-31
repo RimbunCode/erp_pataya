@@ -70,4 +70,4 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
-| 31 | Purchase Request dari Work Order yang menjadi Purchase Order ikut mengubah progres Work Order, sama seperti Purchase Order langsung. | Suku cadangnya bisa dipesan lagi | W11A-10 | Selesai 26 Desember 2026. Dihitung sampai PO disetujui. Diubah 27 Desember 2026 (disetujui pemilik produk): PO yang dibatalkan atau ditolak dihitung ulang keluar. `ordered_quantity` baris PR sendiri tidak diturunkan. |
+| 31 | Purchase Request dari Work Order yang menjadi Purchase Order ikut mengubah progres Work Order, sama seperti Purchase Order langsung. | Suku cadangnya bisa dipesan lagi | W11A-10 | Selesai 26 Desember 2026. Dihitung sampai PO disetujui. Diubah 27 Desember 2026 (disetujui pemilik produk): PO yang dibatalkan atau ditolak dihitung ulang keluar. Diubah 31 Desember 2026 (disetujui pemilik produk; alasan: pola ERP lazim): PO batal atau ditolak juga melepas `ordered_quantity` baris PR, sehingga baris itu dapat dipesan lagi dan revisi (amend) PO tidak terhitung dua kali. |

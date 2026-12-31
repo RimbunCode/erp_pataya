@@ -22,7 +22,7 @@ import { useLaravelReactI18n } from "laravel-react-i18n";
 import { router, usePage } from "@inertiajs/react";
 import { formatNumber } from "@/Components/NumberInput/formatNumber";
 import { useState } from "react";
-import { isValidStatus } from "@/lib/utils";
+import { inArray, isValidStatus } from "@/lib/utils";
 
 function QtyBadge({ delta }) {
   const { t } = useLaravelReactI18n();
@@ -119,6 +119,7 @@ export default function Show({ purchaseOrder, defaultData, invoicePrices }) {
 
   const [syncDialogOpen, setSyncDialogOpen] = useState(false);
   const [markDoneDialogOpen, setMarkDoneDialogOpen] = useState(false);
+  const [reopenDialogOpen, setReopenDialogOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [mismatchErrors, setMismatchErrors] = useState([]);
 
@@ -138,6 +139,18 @@ export default function Show({ purchaseOrder, defaultData, invoicePrices }) {
           setLoading(false);
           setSyncDialogOpen(false);
         },
+      },
+    );
+  };
+
+  const handleReopen = () => {
+    setLoading(true);
+    router.post(
+      route("purchaseOrders.reopen", purchaseOrder.id),
+      {},
+      {
+        onSuccess: () => setReopenDialogOpen(false),
+        onFinish: () => setLoading(false),
       },
     );
   };
@@ -181,7 +194,7 @@ export default function Show({ purchaseOrder, defaultData, invoicePrices }) {
             return (
               <>
                 {/* Tombol Sync Items & Mark Done */}
-                {hasMismatch && (
+                {isValidStatus(purchaseOrder?.status) && hasMismatch && (
                   <Button
                     type="button"
                     variant="outline"
@@ -191,52 +204,66 @@ export default function Show({ purchaseOrder, defaultData, invoicePrices }) {
                     {t("core.reconcile.sync_items")}
                   </Button>
                 )}
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  onClick={() => setMarkDoneDialogOpen(true)}
-                >
-                  {t("core.reconcile.mark_done")}
-                </Button>
-
-                {isValidStatus(purchaseOrder?.status) && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        className="p-2! size-fit h-8"
-                        variant="secondary"
-                      >
-                        {t("core.form.actions")}
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent>
-                      <DropdownMenuItem asChild>
-                        <Link
-                          href={route("purchaseReceipts.create", {
-                            ref: `purchaseOrder/${purchaseOrder?.id}`,
-                          })}
-                        >
-                          {t(
-                            "purchase.purchaseOrder.actions.create_purchase_receipt",
-                          )}
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild>
-                        <Link
-                          href={route("purchaseInvoices.create", {
-                            ref: `purchaseOrder/${purchaseOrder?.id}`,
-                          })}
-                        >
-                          {t(
-                            "purchase.purchaseOrder.actions.create_purchase_invoice",
-                          )}
-                        </Link>
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                {inArray(purchaseOrder?.status, "completed") ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setReopenDialogOpen(true)}
+                  >
+                    {t("core.reconcile.reopen")}
+                  </Button>
+                ) : (
+                  isValidStatus(purchaseOrder?.status) && (
+                    <Button
+                      type="button"
+                      variant="default"
+                      size="sm"
+                      onClick={() => setMarkDoneDialogOpen(true)}
+                    >
+                      {t("core.reconcile.mark_done")}
+                    </Button>
+                  )
                 )}
+
+                {isValidStatus(purchaseOrder?.status) &&
+                  !inArray(purchaseOrder?.status, "completed") && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          type="button"
+                          className="p-2! size-fit h-8"
+                          variant="secondary"
+                        >
+                          {t("core.form.actions")}
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent>
+                        <DropdownMenuItem asChild>
+                          <Link
+                            href={route("purchaseReceipts.create", {
+                              ref: `purchaseOrder/${purchaseOrder?.id}`,
+                            })}
+                          >
+                            {t(
+                              "purchase.purchaseOrder.actions.create_purchase_receipt",
+                            )}
+                          </Link>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem asChild>
+                          <Link
+                            href={route("purchaseInvoices.create", {
+                              ref: `purchaseOrder/${purchaseOrder?.id}`,
+                            })}
+                          >
+                            {t(
+                              "purchase.purchaseOrder.actions.create_purchase_invoice",
+                            )}
+                          </Link>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
               </>
             );
           }
@@ -288,6 +315,31 @@ export default function Show({ purchaseOrder, defaultData, invoicePrices }) {
       </Dialog>
 
       {/* Dialog konfirmasi Mark Done */}
+      <Dialog open={reopenDialogOpen} onOpenChange={setReopenDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("core.reconcile.reopen")}</DialogTitle>
+            <DialogDescription>
+              {t("core.reconcile.reopen_description")}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setReopenDialogOpen(false)}
+              disabled={loading}
+            >
+              {t("core.reconcile.cancel")}
+            </Button>
+            <Button onClick={handleReopen} disabled={loading}>
+              {loading
+                ? t("core.reconcile.processing")
+                : t("core.reconcile.reopen")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={markDoneDialogOpen} onOpenChange={setMarkDoneDialogOpen}>
         <DialogContent>
           <DialogHeader>

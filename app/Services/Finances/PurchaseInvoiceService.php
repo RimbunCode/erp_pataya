@@ -381,8 +381,13 @@ class PurchaseInvoiceService implements SubmitableService {
         if (blank($purchaseInvoice->supplier_id)) {
             throw ValidationException::withMessages(['supplier.id' => __('finances/purchaseInvoice.errors.supplier_required')]);
         }
+        $sourceOrderIds = SourceDocumentGuard::invoiceOrderIds($purchaseInvoice, 'purchase');
         DB::beginTransaction();
         try {
+            // Header pesanan dikunci lebih dulu daripada faktur (urutan yang sama dengan persetujuan).
+            if (! $purchaseInvoice->return_against_id && SourceDocumentGuard::hasCompletedOrder('purchase_orders', $sourceOrderIds, lock: true)) {
+                throw SourceDocumentGuard::completedOrderError();
+            }
             $this->assertDraft($purchaseInvoice, 'submit_not_draft');
         } catch (ValidationException $e) {
             DB::rollBack();
@@ -440,6 +445,9 @@ class PurchaseInvoiceService implements SubmitableService {
         try {
             SourceDocumentGuard::lockOrders('purchase_orders', $orderIds);
             $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
+            if (! $purchaseInvoice->return_against_id && SourceDocumentGuard::hasCompletedOrder('purchase_orders', $orderIds, lock: true)) {
+                throw SourceDocumentGuard::completedOrderError();
+            }
 
             $purchaseInvoice->load([
                 'expenseHeadAccount',

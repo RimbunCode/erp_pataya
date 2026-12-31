@@ -65,8 +65,8 @@ SalesOrder mendukung dua urutan dokumen secara berdampingan:
 
 SalesOrderItem memiliki field yang diupdate otomatis (sudah ada di tabel):
 - `delivered_quantity` → ditambah saat setiap DeliveryNote approve, dalam satuan baris SO (29 Desember 2026)
-- `billed_quantity` → ditambah saat setiap SalesInvoice approve (masih dalam satuan baris faktur; lihat keputusan 29 Desember 2026)
-- `undelivered_quantity` = quantity - delivered_quantity (computed)
+- `billed_quantity` → ditambah saat setiap SalesInvoice approve (masih dalam satuan baris faktur; lihat keputusan 29 Desember 2026); pembatalan Sales Invoice yang sudah disetujui menguranginya lagi (dikurangi bagian yang sudah diretur) dan status tagihan SO dihitung ulang (30 Desember 2026)
+- `undelivered_quantity` = quantity - delivered_quantity (computed); form Delivery Note dari SO/Internal Order hanya memuat baris yang nilainya di atas 0 (30 Desember 2026). Baris aset SO sewa memakai sisa kirim sendiri (qty pesanan dikurangi yang sedang di luar, yaitu pengiriman berlaku bersih dari retur), karena retur sewa juga menaikkan `delivered_quantity`
 - `unbilled_quantity` = quantity - billed_quantity (computed)
 
 Field computed BOLEH negatif (over-deliver/over-bill diizinkan).
@@ -105,7 +105,18 @@ Tombol **Mark Done** di halaman Show SO. Fungsi:
    ```
    {item_name, delivered_qty, billed_qty}
    ```
+   Dikirim sebagai satu string JSON pada `mismatches`, didahului pesan terbaca pada `status`, karena Inertia hanya meneruskan pesan pertama tiap key (30 Desember 2026)
 3. Jika semua match → jalankan `syncItems()` → status SO = COMPLETED
+
+**Syarat Mark Done** (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk): ditolak selama masih ada pengiriman atau faktur berstatus draft atau menunggu persetujuan atas SO itu, dengan daftar dokumennya. Retur draft tidak menahan, karena retur tetap boleh sesudah Selesai (disetujui pemilik produk 30 Desember 2026).
+
+**Batas (backlog)**: baris Delivery Note di luar SO tidak ikut syarat Mark Done, karena belum ada tautan antara baris pengiriman dan baris faktur (keputusan pemilik produk 30 Desember 2026).
+
+Mark Done dan Sinkronkan Item hanya untuk SO yang sudah diajukan dan masih berlaku: draft, menunggu persetujuan, ditolak, dan batal ditolak server dan tombolnya disembunyikan (temuan uji browser RT33-2, 30 Desember 2026). `submitted_at` diisi sekali, saat dokumen pertama kali bukan draft; simpan berikutnya tidak menggesernya.
+
+**Buka kembali** (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; pola Re-open ERPNext): SO berstatus COMPLETED punya tombol "Buka Kembali", memakai dialog konfirmasi dan pesan sukses yang sama dengan Mark Done (izin `write` dan aturan cabang sama dengan Mark Done). Header dikunci, status dua dimensi dihitung ulang dari qty baris, dan dicatat di ModelConnection (`reference_type` `reopen`). Pilihan implementasi (bukan butir keputusan pemilik produk): hasil sinkron Mark Done (pajak, gudang beserta reservasinya, total, termin) tidak dikembalikan, karena Mark Done tidak mengubah qty atau harga, nilai itu mengikuti dokumen yang berlaku, dan nilai lama tidak disimpan utuh.
+
+**SO Selesai menolak dokumen baru** (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; alasan: pola ERP lazim "Closed" di ERPNext, sehingga "Selesai" tidak berubah diam-diam sesudah cocok): Delivery Note dan Sales Invoice baru atas SO berstatus COMPLETED, termasuk tagihan periode sewa, ditolak saat simpan, ajukan, dan setujui, dan SO itu tidak ditawarkan di pilihan, prefill, atau tombol buat. Retur dan pembatalan dokumen lama tetap boleh. Status COMPLETED pada SO hanya ditulis Mark Done (tidak ada jalur otomatis, juga untuk SO sewa), sehingga SO sewa yang masih terbuka tetap dapat ditagih per periode (dikonfirmasi pemilik produk 30 Desember 2026).
 
 **Edge case validasi:**
 - Over-deliver (delivery=55, SO=50): Wajib ada invoice dengan qty=55 juga

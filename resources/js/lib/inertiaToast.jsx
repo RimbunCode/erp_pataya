@@ -272,9 +272,12 @@ export function setupInertiaToast({ t }) {
   };
 
   const offStart = router.on("start", (event) => {
-    if (!event.detail.visit?.deferredProps) {
-      // Visit baru (bukan background reload deferred-props) — errors lama
-      // sudah tidak relevan lagi, boleh toast lagi jika submit ini gagal.
+    const visit = event.detail.visit;
+    // Reload latar (deferred-props, atau GET async seperti <WhenVisible> dan router.reload) mewarisi `errors` lama.
+    const isBackgroundReload =
+      visit?.deferredProps || (visit?.async && visit?.method === "get");
+    if (!isBackgroundReload) {
+      // Visit pengguna — errors lama sudah tidak relevan lagi, boleh toast lagi jika submit ini gagal.
       shownErrorSignature = null;
     }
     if (event.detail.visit?.deferredProps) {
@@ -331,7 +334,13 @@ export function setupInertiaToast({ t }) {
     const signature = JSON.stringify(event.detail?.errors ?? {});
     if (signature === shownErrorSignature) {
       // Sudah ditoastkan untuk visit non-deferred saat ini — event ini
-      // adalah carry-over dari reload deferred-props, bukan submit baru.
+      // adalah carry-over dari reload latar, bukan submit baru. Reload yang lambat sempat memasang toast loading;
+      // tidak ada event sukses yang akan menutupnya.
+      clearTimer();
+      if (toastId != null) {
+        toast.dismiss(toastId);
+        toastId = null;
+      }
       return;
     }
     shownErrorSignature = signature;

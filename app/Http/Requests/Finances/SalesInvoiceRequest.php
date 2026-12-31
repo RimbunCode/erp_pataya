@@ -23,6 +23,7 @@ use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\Setting\CurrencyMatcher;
 use App\Services\Core\Setting\RateChangeComparator;
 use App\Services\Core\Setting\ToleranceCalculator;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\InvoiceBilledValueResolver;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Settlement\InvoiceRateOverride;
@@ -97,6 +98,16 @@ class SalesInvoiceRequest extends BaseFormRequest {
 
     public function withValidator(Validator $validator): void {
         $this->validateDerivedBranch($validator, 'forSalesInvoice');
+        $validator->after(function (Validator $validator): void {
+            if ($validator->errors()->isNotEmpty() || filled($this->input('return_against.id'))) {
+                return;
+            }
+            $lineIds  = collect((array) $this->input('items', []))->pluck('sales_order_item.id')->filter(fn ($id): bool => \is_string($id))->all();
+            $orderIds = SalesOrderItem::query()->whereKey($lineIds)->pluck('sales_order_id')->push($this->input('sales_order.id'))->filter(fn ($id): bool => \is_string($id));
+            if (SourceDocumentGuard::hasCompletedOrder('sales_orders', $orderIds)) {
+                $validator->errors()->add('sales_order.id', __('core/errors.source_completed'));
+            }
+        });
         $validator->after(function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {
                 return;

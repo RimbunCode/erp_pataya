@@ -929,19 +929,20 @@ const FormPage = memo(
       if (!submitable) new Error("This form not submitable!");
       setShowAlertBeforeCancel(true);
     }, []);
-    const onCancel = useCallback(() => {
+    // Tanpa useCallback: `defaultData` berubah sesudah dokumen baru disimpan (komponen tidak dipasang ulang).
+    const onCancel = () => {
       put(
         route(
           `${pluralize.plural(name ?? "")}.cancel`,
           defaultData[primaryKey],
         ),
       );
-    }, []);
-    const amend = useCallback(() => {
+    };
+    const amend = () => {
       put(
         route(`${pluralize.plural(name ?? "")}.amend`, defaultData[primaryKey]),
       );
-    }, []);
+    };
     return (
       <AppLayout
         ref={layoutRef}

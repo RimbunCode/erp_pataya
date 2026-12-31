@@ -186,12 +186,49 @@ class DetailBranchScopeTest extends TestCase {
             ['delete', 'salesOrders.destroy'],
             ['post', 'salesOrders.addComment'],
             ['post', 'salesOrders.markDone'],
+            ['post', 'salesOrders.reopen'],
         ] as [$verb, $route]) {
             $this->httpAs()->{$verb . 'Json'}(route($route, $other))->assertNotFound();
         }
 
         $this->httpAs()->deleteJson(route('salesOrders.destroyMany'), ['ids' => [$other->id]])->assertNotFound();
         $this->assertDatabaseHas('sales_orders', ['id' => $other->id, 'deleted_at' => null]);
+    }
+
+    public function test_reopening_other_branch_purchase_order_answers_not_found(): void {
+        $other = $this->makeIn(PurchaseOrder::class, $this->branchB);
+
+        $this->httpAs()->postJson(route('purchaseOrders.reopen', $other))->assertNotFound();
+    }
+
+    public function test_redeliverable_follows_delivery_note_permission_and_sales_order_read_scope(): void {
+        $order  = $this->makeIn(SalesOrder::class, $this->branchA);
+        $others = [$this->makeIn(SalesOrder::class, $this->branchB), $this->makeIn(SalesOrder::class, $this->branchC)];
+        $all    = $this->permissions;
+        // Controller di-cache per Route: tanpa flush, izin Delivery Note hanya dinilai pada permintaan pertama.
+        $get = function (SalesOrder $order) {
+            app('router')->getRoutes()->getByName('deliveryNotes.redeliverable')->flushController();
+
+            return $this->httpAs()->getJson(route('deliveryNotes.redeliverable', $order));
+        };
+
+        foreach ($others as $other) {
+            $get($other)->assertNotFound();
+        }
+
+        $this->permissions[DeliveryNote::class][0][0]['permissions']['create'] = false;
+        $get($order)->assertOk();
+        $this->permissions[DeliveryNote::class][0][0]['permissions']['write'] = false;
+        $get($order)->assertForbidden();
+
+        $this->permissions                                          = $all;
+        $this->permissions[SalesOrder::class][0][0]['only_creator'] = true;
+        $get($order)->assertForbidden();
+        $order->forceFill(['created_by_id' => $this->limited->id])->saveQuietly();
+        $get($order)->assertOk();
+
+        unset($this->permissions[SalesOrder::class]);
+        $get($order)->assertForbidden();
     }
 
     public function test_stale_session_branch_is_resolved_before_route_binding(): void {

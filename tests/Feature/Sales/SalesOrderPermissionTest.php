@@ -119,7 +119,7 @@ class SalesOrderPermissionTest extends TestCase {
     }
 
     public function test_sync_items_is_not_blocked_by_permission_gate(): void {
-        $salesOrder = SalesOrderFactory::new()->create();
+        $salesOrder = SalesOrderFactory::new()->create(['status' => [FormStatus::TO_BILL]]);
 
         $mock = $this->mockService();
         $mock->shouldReceive('syncItems')
@@ -311,5 +311,38 @@ class SalesOrderPermissionTest extends TestCase {
             ->post(route('salesOrders.markDone', $salesOrder));
 
         $response->assertForbidden();
+    }
+
+    public function test_reopen_is_blocked_when_permission_missing(): void {
+        $salesOrder = SalesOrderFactory::new()->create();
+
+        $sessionWithoutWrite                                                                 = $this->sessionData;
+        $sessionWithoutWrite['permissions'][SalesOrder::class][0][0]['permissions']['write'] = false;
+
+        $response = $this
+            ->withSession($sessionWithoutWrite)
+            ->withCookie('lang', 'en')
+            ->actingAs($this->user)
+            ->post(route('salesOrders.reopen', $salesOrder));
+
+        $response->assertForbidden();
+    }
+
+    public function test_reopen_of_a_not_completed_order_is_rejected(): void {
+        $order = SalesOrderFactory::new()->create();
+
+        $this->authenticatedRequest()
+            ->postJson(route('salesOrders.reopen', $order))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('status');
+    }
+
+    public function test_sync_items_of_a_canceled_order_is_rejected(): void {
+        $order = SalesOrderFactory::new()->create(['status' => [FormStatus::CANCELED]]);
+
+        $this->authenticatedRequest()
+            ->postJson(route('salesOrders.syncItems', $order))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('status');
     }
 }

@@ -212,6 +212,37 @@ describe("setupInertiaToast", () => {
       expect(toastMock.error).toHaveBeenCalledTimes(2);
     });
 
+    it("reload GET async sesudah submit ditolak tidak mengulang toast; submit berikutnya tetap di-toast", () => {
+      const start = (visit) => getHandler("start")({ detail: { visit } });
+      const fail = () =>
+        getHandler("error")({ detail: { errors: { status: "Ditolak" } } });
+
+      start({ url: "/a", method: "post" });
+      fail();
+      start({ url: "/a", method: "get", async: true, deferredProps: false });
+      fail();
+      expect(toastMock.error).toHaveBeenCalledTimes(1);
+
+      start({ url: "/a", method: "post" });
+      fail();
+      expect(toastMock.error).toHaveBeenCalledTimes(2);
+    });
+
+    it("toast loading milik reload GET async yang lambat ditutup saat galat lama datang lagi", () => {
+      const start = (visit) => getHandler("start")({ detail: { visit } });
+      const fail = () =>
+        getHandler("error")({ detail: { errors: { status: "Ditolak" } } });
+
+      start({ url: "/a", method: "post" });
+      fail();
+      start({ url: "/a", method: "get", async: true });
+      vi.advanceTimersByTime(350);
+      fail();
+
+      expect(toastMock.dismiss).toHaveBeenCalledWith("default-id");
+      expect(toastMock.error).toHaveBeenCalledTimes(1);
+    });
+
     it("reload deferred-props setelah visit utama tidak memunculkan toast sukses kedua", () => {
       getHandler("start")({
         detail: { visit: { url: "/foo", method: "post" } },

@@ -27,8 +27,10 @@ use App\Models\Purchase\Supplier;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Service\WorkOrderItem;
+use App\Services\Core\DerivedQuantity;
 use App\Services\Core\EffectiveLines;
 use App\Services\Core\Setting\SettingsService;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Settlement\FinancePermission;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
 use App\Services\Finances\Tax\ItemTaxSelection;
@@ -101,9 +103,12 @@ class PurchaseOrderService implements SubmitableService {
     /**
      * Kunci PR sumber dengan urutan yang sama dengan pembatalannya, supaya PO tidak lahir dari PR yang sedang dibatalkan.
      *
+     * Simpan form menolak PR yang sudah batal; pengajuan dan persetujuan (`$mustBeInEffect`) juga menolak PR yang
+     * tidak berlaku lagi.
+     *
      * @param  array<int, array<string, mixed>>  $items
      */
-    private function lockSourceRequests(array $items): void {
+    private function lockSourceRequests(array $items, bool $mustBeInEffect = false): void {
         $itemIds = collect($items)->where('referenceable_type', PurchaseRequestItem::class)->pluck('referenceable_id')->filter();
         if ($itemIds->isEmpty()) {
             return;
@@ -117,6 +122,16 @@ class PurchaseOrderService implements SubmitableService {
         if ($requests->contains(fn (PurchaseRequest $request) => \in_array(FormStatus::CANCELED, (array) $request->status, true))) {
             throw ValidationException::withMessages(['items' => __('purchase/purchaseOrder.source_request_canceled')]);
         }
+        $inactive = [FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::REJECTED, FormStatus::CLOSED, FormStatus::INACTIVE];
+        if ($mustBeInEffect && $requests->contains(fn (PurchaseRequest $request) => $request->trashed()
+            || array_filter($inactive, fn (FormStatus $status) => \in_array($status, (array) $request->status, true)) !== [])) {
+            throw ValidationException::withMessages(['items' => __('purchase/purchaseOrder.source_request_not_in_effect')]);
+        }
+    }
+
+    /** Baris PO tersimpan sebagai masukan `lockSourceRequests()`. */
+    private function sourceRows(PurchaseOrder $purchaseOrder): array {
+        return $purchaseOrder->items()->get()->map(fn (PurchaseOrderItem $item) => $item->only(['referenceable_type', 'referenceable_id']))->all();
     }
 
     private function batchLoadUnits(array $data): array {
@@ -286,6 +301,15 @@ class PurchaseOrderService implements SubmitableService {
     public function submit(Model $purchaseOrder): mixed {
         DB::beginTransaction();
 
+        // Lebih dulu dari tulisan apa pun: urutan kunci PR lalu barisnya sama dengan pembatalan PR.
+        try {
+            $this->lockSourceRequests($this->sourceRows($purchaseOrder), true);
+        } catch (ValidationException $exception) {
+            DB::rollBack();
+
+            throw $exception;
+        }
+
         // ensure payment schedule portions valid when provided
         if ($purchaseOrder->paymentSchedules()->exists()) {
             $totalInvoicePortion = $purchaseOrder->paymentSchedules()->sum('invoice_portion');
@@ -345,6 +369,8 @@ class PurchaseOrderService implements SubmitableService {
 
     public function onApproved(Model $purchaseOrder): mixed {
         return DB::transaction(function () use ($purchaseOrder): Model {
+            $this->lockSourceRequests($this->sourceRows($purchaseOrder), true);
+
             $purchaseOrder->update([
                 'status' => [FormStatus::TO_RECEIVE, FormStatus::TO_BILL],
             ]);
@@ -378,8 +404,8 @@ class PurchaseOrderService implements SubmitableService {
             }
 
             ModelConnection::getReferenceAttributes(PurchaseOrderItem::class, $items->pluck('id')->toArray(), function ($connections, $reference) {
-                if ($reference instanceof WorkOrderItem) {
-                    return; // dihitung syncWorkOrderOrderedQuantity(), termasuk jalur lewat PR
+                if ($reference instanceof WorkOrderItem || $reference instanceof PurchaseRequestItem) {
+                    return; // dihitung dari PO yang masih berlaku saja, di bawah
                 }
 
                 $sumOrderedQty = $connections->sum('data.ordered_quantity');
@@ -389,6 +415,7 @@ class PurchaseOrderService implements SubmitableService {
             });
 
             $this->syncWorkOrderOrderedQuantity($items);
+            $this->syncRequestOrderedQuantity($purchaseOrder);
 
             return $purchaseOrder;
         });
@@ -396,7 +423,7 @@ class PurchaseOrderService implements SubmitableService {
 
     /**
      * Keputusan 31: `ordered_quantity` baris Work Order = PO langsung + PR turunannya yang sudah menjadi PO.
-     * Jumlah PR dibaca dari `ordered_quantity`-nya, bukan dari koneksi WO-PR (baris itu ditimpa tiap PO baru).
+     * Jumlah PR dibaca dari koneksi PR-PO, bukan dari koneksi WO-PR (baris itu ditimpa tiap PO baru).
      *
      * @param  Collection<int, PurchaseOrderItem>  $items
      */
@@ -420,8 +447,40 @@ class PurchaseOrderService implements SubmitableService {
     }
 
     /**
-     * Kuantitas yang dipesan dari satu baris sumber lewat PO yang masih berlaku (tidak batal, ditolak, atau dihapus).
-     * Dibaca dari koneksi, karena `ordered_quantity` baris PR tidak diturunkan saat PO dibatalkan.
+     * `ordered_quantity` baris PR = jumlah dari PO yang masih berlaku, jadi PO batal atau ditolak melepasnya. Dihitung
+     * sesudah commit, dalam transaksi sendiri yang lebih dulu mengunci header PR (pola
+     * `PurchaseRequestService::updatePurchaseRequestReceiveStatus()`).
+     */
+    private function syncRequestOrderedQuantity(PurchaseOrder $purchaseOrder): void {
+        DB::afterCommit(fn () => rescue(function () use ($purchaseOrder): void {
+            // Dibaca di luar transaksi supaya snapshot-nya tidak terbentuk sebelum kunci.
+            $prItemIds = $purchaseOrder->items()
+                ->where('referenceable_type', PurchaseRequestItem::class)
+                ->pluck('referenceable_id')
+                ->unique();
+            if ($prItemIds->isEmpty()) {
+                return;
+            }
+            $requestIds = PurchaseRequestItem::whereIn('id', $prItemIds)->pluck('purchase_request_id')->unique()->sort()->values();
+
+            DB::transaction(function () use ($prItemIds, $requestIds): void {
+                DB::table('purchase_requests')->whereIn('id', $requestIds)->orderBy('id')->lockForUpdate()->get(['id']);
+
+                foreach ($prItemIds as $prItemId) {
+                    $quantity = PurchaseRequestItem::whereKey($prItemId)->value('quantity');
+                    PurchaseRequestItem::whereKey($prItemId)->update([
+                        'ordered_quantity' => DerivedQuantity::normalize(
+                            $this->orderedByActiveOrders(PurchaseRequestItem::class, $prItemId),
+                            $quantity === null ? null : (float) $quantity,
+                        ),
+                    ]);
+                }
+            }, 3);
+        }));
+    }
+
+    /**
+     * Kuantitas yang dipesan dari satu baris sumber lewat PO yang sudah disetujui dan masih berlaku.
      */
     private function orderedByActiveOrders(string $sourceType, string $sourceId): float {
         $connections = ModelConnection::where('model_type', $sourceType)
@@ -432,6 +491,8 @@ class PurchaseOrderService implements SubmitableService {
             ->whereHas('purchaseOrder', fn ($query) => $query
                 ->withoutGlobalScopes()
                 ->whereNull('purchase_orders.deleted_at')
+                ->whereJsonDoesntContain('status', FormStatus::DRAFT->value)
+                ->whereJsonDoesntContain('status', FormStatus::NEED_APPROVAL->value)
                 ->whereJsonDoesntContain('status', FormStatus::CANCELED->value)
                 ->whereJsonDoesntContain('status', FormStatus::REJECTED->value))
             ->pluck('id')
@@ -479,6 +540,7 @@ class PurchaseOrderService implements SubmitableService {
 
         $this->rollbackItems($purchaseOrder);
         $this->syncWorkOrderOrderedQuantity($purchaseOrder->items()->with('referenceable')->get());
+        $this->syncRequestOrderedQuantity($purchaseOrder);
 
         DB::commit();
 
@@ -496,6 +558,7 @@ class PurchaseOrderService implements SubmitableService {
 
         $this->rollbackItems($purchaseOrder);
         $this->syncWorkOrderOrderedQuantity($purchaseOrder->items()->with('referenceable')->get());
+        $this->syncRequestOrderedQuantity($purchaseOrder);
 
         DB::commit();
 
@@ -623,7 +686,7 @@ class PurchaseOrderService implements SubmitableService {
     public function syncItems(PurchaseOrder $purchaseOrder): array {
         return DB::transaction(function () use ($purchaseOrder) {
             // Header dulu, baru baris: urutan yang sama dengan approve dokumen turunan.
-            DB::table('purchase_orders')->where('id', $purchaseOrder->id)->lockForUpdate()->value('id');
+            SourceDocumentGuard::assertOrderInEffect(PurchaseOrder::where('id', $purchaseOrder->id)->lockForUpdate()->firstOrFail());
             // Kunci baris dulu: sisa qty untuk `incomings` dibaca dari baris ini (NFR2).
             $purchaseOrder->items()->lockForUpdate()->get();
             $purchaseOrder->load('items', 'items.taxLines');
@@ -731,6 +794,9 @@ class PurchaseOrderService implements SubmitableService {
             $purchaseOrder = PurchaseOrder::where('id', $purchaseOrder->id)->lockForUpdate()->firstOrFail();
             $purchaseOrder->items()->lockForUpdate()->get();
 
+            SourceDocumentGuard::assertOrderInEffect($purchaseOrder);
+            SourceDocumentGuard::assertNoOpenDocuments('purchase', (string) $purchaseOrder->id);
+
             $receiptIds = ModelConnection::where('model_type', PurchaseOrder::class)
                 ->where('model_id', $purchaseOrder->id)
                 ->where('reference_type', PurchaseReceipt::class)
@@ -747,23 +813,62 @@ class PurchaseOrderService implements SubmitableService {
                 $receivedQty = EffectiveLines::of(PurchaseReceiptItem::whereIn('purchase_receipt_id', $receiptIds)
                     ->where('purchase_order_item_id', $poItem->id), 'purchaseReceipt')
                     ->sum(fn ($row) => $this->inOrderUnit($row, $poItem));
+                // Barang pengganti memenuhi baris PO yang digantikan (porsi `replaced_quantity`, satuan baris PO, dikurangi retur).
+                $receivedQty += EffectiveLines::of(PurchaseReceiptItem::whereIn('purchase_receipt_id', $receiptIds)
+                    ->where('replaces_purchase_order_item_id', $poItem->id), 'purchaseReceipt')
+                    ->sum(fn ($row) => (float) $row->replaced_quantity * (float) $row->quantity / (float) $row->getRawOriginal('quantity'));
 
                 $billedQty = EffectiveLines::of(PurchaseInvoiceItem::whereIn('purchase_invoice_id', $invoiceIds)
                     ->where('purchase_order_item_id', $poItem->id), 'purchaseInvoice')
                     ->sum(fn ($row) => $this->inOrderUnit($row, $poItem));
 
                 if (abs($receivedQty - $billedQty) >= 0.0001) {
+                    // `purchase_order_items.item_name` tidak terisi: nama diambil dari barang, juga yang sudah dihapus.
+                    $variant      = $poItem->item()->withTrashed()->first();
                     $mismatches[] = [
-                        'item_name'    => $poItem->item_name,
+                        'item_name'    => $variant ? "{$variant->code} - {$variant->item_name}" : $poItem->item_name,
                         'received_qty' => $receivedQty,
                         'billed_qty'   => $billedQty,
                     ];
                 }
             }
 
+            // Barang di luar PO, per barang dalam satuan dasar: diterima (berdiri sendiri) tidak boleh melebihi difaktur; barang
+            // stok dan aset tetap juga tidak boleh difaktur melebihi diterima. Jasa/ongkir yang difaktur tidak perlu penerimaan
+            // (keputusan pemilik produk 30 Desember 2026). Dihitung dari dokumen: `allocated_qty` tidak turun saat retur.
+            // Kedua sisi menurut header, sama dengan penautan faktur ke penerimaan.
+            // Barang atau induknya yang sudah dihapus tetap dinilai menurut jenisnya.
+            $withItem = ['item' => fn ($query) => $query->withTrashed(), 'item.item' => fn ($query) => $query->withTrashed(), 'item.defaultUom'];
+            $offOrder = [
+                'received_qty' => EffectiveLines::of(PurchaseReceiptItem::with($withItem)->whereIn('purchase_receipt_id', DB::table('purchase_receipts')->where('purchase_order_id', $purchaseOrder->id)->select('id'))
+                    ->whereNull('purchase_order_item_id')
+                    ->whereNull('replaces_purchase_order_item_id'), 'purchaseReceipt'),
+                'billed_qty' => EffectiveLines::of(PurchaseInvoiceItem::with($withItem)
+                    ->whereIn('purchase_invoice_id', DB::table('purchase_invoices')->where('purchase_order_id', $purchaseOrder->id)->select('id'))
+                    ->whereNull('purchase_order_item_id'), 'purchaseInvoice'),
+            ];
+            $byItem     = [];
+            $stockItems = [];
+            foreach ($offOrder as $side => $rows) {
+                foreach ($rows as $row) {
+                    $stockItems[$row->item_id] = $row->item->is_stock_item || $row->item->item->is_fixed_asset;
+                    $byItem[$row->item_id] ??= ['item_name' => "{$row->item->code} - {$row->item->item_name}", 'received_qty' => 0.0, 'billed_qty' => 0.0];
+                    $byItem[$row->item_id][$side] += (float) $row->quantity * (float) ($row->conversion_factor ?: 1) / (float) ($row->item->defaultUom?->conversion_factor ?: 1);
+                }
+            }
+            foreach ($byItem as $itemId => $totals) {
+                $difference = $totals['received_qty'] - $totals['billed_qty'];
+                if (($stockItems[$itemId] ? abs($difference) : $difference) >= 0.0001) {
+                    $mismatches[] = $totals;
+                }
+            }
+
             if (! empty($mismatches)) {
+                // Inertia hanya mengirim pesan pertama tiap key: daftar dikirim sebagai satu string JSON, dan `status`
+                // (pesan terbaca untuk toast) harus di urutan pertama.
                 throw ValidationException::withMessages([
-                    'mismatches' => $mismatches,
+                    'status'     => __('core/reconcile.mismatch'),
+                    'mismatches' => json_encode($mismatches),
                 ]);
             }
 
@@ -774,8 +879,8 @@ class PurchaseOrderService implements SubmitableService {
             $purchaseOrder->update([
                 'status' => Utils::replaceStatus(
                     $purchaseOrder->status,
-                    [FormStatus::TO_RECEIVE, FormStatus::PARTIALLY_RECEIVED, FormStatus::RECEIVED,
-                        FormStatus::TO_BILL, FormStatus::PARTIALLY_BILLED, FormStatus::BILLED],
+                    [FormStatus::TO_RECEIVE, FormStatus::PARTIALLY_RECEIVED, FormStatus::RECEIVED, FormStatus::OVER_RECEIVED,
+                        FormStatus::TO_BILL, FormStatus::PARTIALLY_BILLED, FormStatus::BILLED, FormStatus::OVER_BILLED],
                     FormStatus::COMPLETED,
                 ),
             ]);
@@ -793,6 +898,33 @@ class PurchaseOrderService implements SubmitableService {
             ]);
 
             return ['success' => true, 'sync_log' => $syncLog];
+        });
+    }
+
+    /**
+     * Membuka kembali PO "Selesai" (pola Re-open ERPNext): status dihitung ulang dari qty diterima dan ditagih baris PO.
+     * Pajak, gudang, total, dan termin hasil sinkron saat Tandai Selesai mengikuti dokumen yang berlaku dan tidak
+     * dikembalikan (pilihan implementasi: nilai lama tidak disimpan utuh).
+     */
+    public function reopen(PurchaseOrder $purchaseOrder): void {
+        DB::transaction(function () use ($purchaseOrder): void {
+            $purchaseOrder = PurchaseOrder::where('id', $purchaseOrder->id)->lockForUpdate()->firstOrFail();
+            if (! \in_array(FormStatus::COMPLETED, (array) $purchaseOrder->status, true)) {
+                throw ValidationException::withMessages(['status' => __('core/reconcile.reopen_not_completed')]);
+            }
+
+            $purchaseOrder->update([
+                'status' => Utils::replaceStatus($purchaseOrder->status, FormStatus::COMPLETED, [FormStatus::TO_RECEIVE, FormStatus::TO_BILL]),
+            ]);
+            $this->updatePurchaseOrderStatus($purchaseOrder);
+
+            ModelConnection::create([
+                'model_type'     => PurchaseOrder::class,
+                'model_id'       => $purchaseOrder->id,
+                'reference_type' => 'reopen',
+                'reference_id'   => (string) Str::ulid(),
+                'data'           => ['type' => 'reopen', 'timestamp' => now()->toISOString()],
+            ]);
         });
     }
 

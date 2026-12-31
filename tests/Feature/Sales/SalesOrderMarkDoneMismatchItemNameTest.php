@@ -89,6 +89,7 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
             'code' => 'SO-MD-TEST-1',
             'date' => now(),
         ]);
+        $salesOrder->forceFill(['status' => [FormStatus::TO_DELIVER, FormStatus::TO_BILL]])->saveQuietly();
 
         $soItem = $salesOrder->items()->create([
             'item_id'  => $itemVariant->id,
@@ -134,20 +135,21 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
             'reference_id'   => $deliveryNote->id,
         ]);
 
-        // Faktur yang menunggu persetujuan atau batal tidak membuat jumlahnya cocok.
-        foreach ([FormStatus::NEED_APPROVAL, FormStatus::CANCELED] as $status) {
-            $this->connectInvoice($salesOrder, $soItem, $status);
-        }
+        // Faktur batal tidak membuat jumlahnya cocok.
+        $this->connectInvoice($salesOrder, $soItem, FormStatus::CANCELED);
 
         // Tidak ada faktur yang berlaku -> billedQty = 0,
         // deliveredQty = 5 -> mismatch.
         $service = app(SalesOrderService::class);
+        // Barang yang sudah dihapus tetap bernama.
+        DB::table('item_variants')->where('id', $itemVariant->id)->update(['deleted_at' => now()]);
 
         try {
             $service->markDone($salesOrder->fresh());
             $this->fail('Expected ValidationException was not thrown (delivered != billed sengaja dibuat mismatch).');
         } catch (ValidationException $e) {
-            $mismatches = $e->errors()['mismatches'] ?? [];
+            $this->assertSame(__('core/reconcile.mismatch'), array_values($e->errors())[0][0]);
+            $mismatches = json_decode($e->errors()['mismatches'][0] ?? '[]', true);
             $this->assertCount(1, $mismatches);
             $mismatch = $mismatches[0];
 
@@ -177,7 +179,6 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
         $salesOrder = SalesOrder::create(['code' => 'SO-MD-TEST-2', 'date' => now()]);
         $soItem     = $salesOrder->items()->create(['item_id' => ItemVariantFactory::new()->create()->id, 'quantity' => 5, 'price' => 0]);
         $this->connectInvoice($salesOrder, $soItem, FormStatus::UNPAID);
-        $this->connectInvoice($salesOrder, $soItem, FormStatus::NEED_APPROVAL);
         $this->connectInvoice($salesOrder, $soItem, FormStatus::CANCELED);
         $permission   = Permission::create(['module' => 'inventory', 'name' => 'delivery_note_mark_done_ok', 'model' => DeliveryNote::class]);
         $deliveryNote = DeliveryNote::create(['code' => 'DN-MD-TEST-2', 'delivery_date' => now(), 'reference_to_id' => $permission->id, 'referenceable_type' => SalesOrder::class, 'referenceable_id' => $salesOrder->id]);
@@ -190,6 +191,37 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
         app(SalesOrderService::class)->markDone($salesOrder->fresh());
 
         $this->assertContains(FormStatus::COMPLETED, $salesOrder->fresh()->status);
+
+        app(SalesOrderService::class)->reopen($salesOrder->fresh());
+        $status = $salesOrder->fresh()->status;
+        $this->assertNotContains(FormStatus::COMPLETED, $status);
+
+        // Dokumen menunggu persetujuan menolak Tandai Selesai dan disebut dalam pesan.
+        $this->connectInvoice($salesOrder, $soItem, FormStatus::NEED_APPROVAL);
+        try {
+            app(SalesOrderService::class)->markDone($salesOrder->fresh());
+            $this->fail('Diharapkan ValidationException.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString(__('core/reconcile.document.invoice'), $e->errors()['status'][0]);
+        }
+
+        $note = DeliveryNote::factory()->create(['referenceable_type' => SalesOrder::class, 'referenceable_id' => $salesOrder->id]);
+        $note->forceFill(['code' => 'DN-OPEN', 'status' => [FormStatus::DRAFT]])->saveQuietly();
+        try {
+            app(SalesOrderService::class)->markDone($salesOrder->fresh());
+            $this->fail('Diharapkan ValidationException.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('DN-OPEN', $e->errors()['status'][0]);
+        }
+
+        // Pesanan batal ditolak.
+        $salesOrder->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
+        try {
+            app(SalesOrderService::class)->markDone($salesOrder->fresh());
+            $this->fail('Diharapkan ValidationException.');
+        } catch (ValidationException $e) {
+            $this->assertSame(__('core/reconcile.order_not_in_effect'), $e->errors()['status'][0]);
+        }
     }
 
     public function test_sync_moves_the_outstanding_reservation_to_the_new_warehouse(): void {
@@ -211,6 +243,7 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
         $deliveryNote->forceFill(['status' => [FormStatus::DELIVERED]])->saveQuietly();
         ModelConnection::create(['model_type' => SalesOrder::class, 'model_id' => $salesOrder->id, 'reference_type' => DeliveryNote::class, 'reference_id' => $deliveryNote->id]);
 
+        $salesOrder->forceFill(['status' => [FormStatus::TO_DELIVER, FormStatus::TO_BILL]])->saveQuietly();
         app(SalesOrderService::class)->syncItems($salesOrder->fresh());
 
         $held = fn (string $warehouseId): float => (float) ($stock($warehouseId)->details['reservations'][$salesOrder->code] ?? 0);

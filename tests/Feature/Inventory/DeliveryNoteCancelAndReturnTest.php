@@ -225,6 +225,48 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
+    public function a_completed_sales_order_accepts_no_new_delivery(): void {
+        $order = SalesOrder::create(['code' => 'SO-' . Str::random(5), 'date' => now()]);
+        DB::table('sales_orders')->where('id', $order->id)->update(['status' => json_encode([FormStatus::COMPLETED->value])]);
+        $note = $this->note($order);
+
+        foreach (['submit', 'onApproved'] as $action) {
+            try {
+                $this->service->{$action}($note->fresh());
+                $this->fail("Ekspektasi {$action} ditolak.");
+            } catch (ValidationException $exception) {
+                $this->assertSame(__('core/errors.source_completed'), $exception->errors()['status'][0] ?? null);
+            }
+        }
+    }
+
+    /** Retur sewa menaikkan `delivered_quantity`, jadi sisa kirim dihitung dari pengiriman bersih retur. */
+    #[Test]
+    public function rented_asset_can_be_sent_again_only_after_it_is_returned(): void {
+        $order  = SalesOrder::create(['code' => 'SO-' . Str::random(5), 'date' => now(), 'is_rent' => true]);
+        $source = SalesOrderItem::create(['sales_order_id' => $order->id, 'asset_id' => Asset::factory()->create()->id, 'quantity' => 1, 'price' => 0]);
+        $row    = fn (DeliveryNote $note, FormStatus $status, ?DeliveryNoteItem $origin = null): DeliveryNoteItem => tap(
+            DeliveryNoteItem::create([
+                'delivery_note_id'       => $note->id,
+                'asset_id'               => $source->asset_id,
+                'referenceable_type'     => SalesOrderItem::class,
+                'referenceable_id'       => $source->id,
+                'return_against_item_id' => $origin?->id,
+                'quantity'               => 1,
+                'valuation_rates'        => [],
+            ]),
+            fn () => DB::table('delivery_notes')->where('id', $note->id)->update(['status' => json_encode([$status->value])]),
+        );
+
+        $delivery = $this->note($order);
+        $sent     = $row($delivery, FormStatus::DELIVERED);
+        $this->assertSame([$source->id => 0.0], $this->service->redeliverableQuantities($order->fresh()));
+
+        $row($this->note($order, $delivery), FormStatus::RETURNED, $sent);
+        $this->assertSame([$source->id => 1.0], $this->service->redeliverableQuantities($order->fresh()));
+    }
+
+    #[Test]
     public function fifo_pick_crosses_layer_boundary_and_cancel_restores_stock_layers_reservation_and_delivered_quantity(): void {
         $order   = $this->internalOrder();
         $fixture = $this->stocked([['rate' => 10, 'quantity' => 5], ['rate' => 12, 'quantity' => 5]], $order->code);

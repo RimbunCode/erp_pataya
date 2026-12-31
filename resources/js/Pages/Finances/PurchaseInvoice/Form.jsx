@@ -599,11 +599,7 @@ export default function Form() {
             >
               <PurchaseOrderLinkModel
                 disabledAddButton
-                // filters={{
-                //   status: {
-                //     in: ["to_receive"],
-                //   },
-                // }}
+                filters={{ status: { jsonDoesntContains: ["completed"] } }}
                 placeholder={t(
                   "finances.purchaseInvoice.columns.purchase_order.placeholder",
                 )}

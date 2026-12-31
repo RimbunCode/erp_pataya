@@ -116,7 +116,7 @@ class PurchaseOrderPermissionTest extends TestCase {
     }
 
     public function test_sync_items_is_not_blocked_by_permission_gate(): void {
-        $purchaseOrder = PurchaseOrderFactory::new()->create();
+        $purchaseOrder = PurchaseOrderFactory::new()->create(['status' => [FormStatus::TO_BILL]]);
 
         $mock = $this->mockService();
         $mock->shouldReceive('syncItems')
@@ -205,6 +205,21 @@ class PurchaseOrderPermissionTest extends TestCase {
         $response->assertForbidden();
     }
 
+    public function test_reopen_is_blocked_when_permission_missing(): void {
+        $purchaseOrder = PurchaseOrderFactory::new()->create();
+
+        $sessionWithoutWrite                                                                    = $this->sessionData;
+        $sessionWithoutWrite['permissions'][PurchaseOrder::class][0][0]['permissions']['write'] = false;
+
+        $response = $this
+            ->withSession($sessionWithoutWrite)
+            ->withCookie('lang', 'en')
+            ->actingAs($this->user)
+            ->post(route('purchaseOrders.reopen', $purchaseOrder));
+
+        $response->assertForbidden();
+    }
+
     public function test_amend_remaps_split_item_parent_reference(): void {
         $this->actingAs($this->user);
 
@@ -239,5 +254,23 @@ class PurchaseOrderPermissionTest extends TestCase {
         $this->assertSame($newParentItem->id, $newChildItem->parent_item_id);
         $this->assertNotSame($parentItem->id, $newChildItem->parent_item_id);
         $this->assertNull($newPlainItem->parent_item_id);
+    }
+
+    public function test_reopen_of_a_not_completed_order_is_rejected(): void {
+        $order = PurchaseOrderFactory::new()->create();
+
+        $this->authenticatedRequest()
+            ->postJson(route('purchaseOrders.reopen', $order))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('status');
+    }
+
+    public function test_sync_items_of_a_canceled_order_is_rejected(): void {
+        $order = PurchaseOrderFactory::new()->create(['status' => [FormStatus::CANCELED]]);
+
+        $this->authenticatedRequest()
+            ->postJson(route('purchaseOrders.syncItems', $order))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('status');
     }
 }

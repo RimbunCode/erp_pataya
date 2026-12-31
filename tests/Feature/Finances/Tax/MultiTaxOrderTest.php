@@ -326,6 +326,7 @@ class MultiTaxOrderTest extends TestCase {
         $invItem->taxLines()->create(['tax_id' => $luxury->getKey(), 'position' => 1, 'tax_rate' => 10]);
         ModelConnection::create(['model_type' => SalesOrder::class, 'model_id' => $order->id, 'reference_type' => SalesInvoice::class, 'reference_id' => $invoice->id]);
 
+        $order->fresh()->forceFill(['status' => [FormStatus::TO_BILL]])->saveQuietly();
         app(SalesOrderService::class)->syncItems($order->fresh());
 
         $synced = SalesOrderItem::query()->with('taxLines')->findOrFail($soItem->id);
@@ -371,6 +372,7 @@ class MultiTaxOrderTest extends TestCase {
         app(TaxRuleResolver::class)->flush();
 
         $this->connectInvoiceTo($order, $soItem, 100_000, [$ppn]);
+        $order->fresh()->forceFill(['status' => [FormStatus::TO_BILL]])->saveQuietly();
         app(SalesOrderService::class)->syncItems($order->fresh());
 
         $this->assertEqualsWithDelta(120_000, (float) SalesOrderItem::query()->findOrFail($soItem->id)->tax_amount, 0.001, 'Item tak berubah: tidak dihitung ulang.');
@@ -389,6 +391,7 @@ class MultiTaxOrderTest extends TestCase {
         $beforeTotal = (float) $order->fresh()->amount;
 
         $this->connectInvoiceTo($order, $first, 120_000, [$ppn, $this->luxury()]);
+        $order->fresh()->forceFill(['status' => [FormStatus::TO_BILL]])->saveQuietly();
         app(SalesOrderService::class)->syncItems($order->fresh());
 
         $changed = SalesOrderItem::query()->with('taxLines')->findOrFail($first->id);
@@ -414,6 +417,7 @@ class MultiTaxOrderTest extends TestCase {
         $this->connectInvoiceTo($order, $soItem, 120_000, [$ppn, $this->luxury()]);
 
         try {
+            $order->fresh()->forceFill(['status' => [FormStatus::TO_BILL]])->saveQuietly();
             app(SalesOrderService::class)->syncItems($order->fresh());
             $this->fail('Harus gagal tertutup.');
         } catch (ValidationException $e) {
@@ -514,6 +518,7 @@ class MultiTaxOrderTest extends TestCase {
         $this->connectInvoiceTo($order, $soItem, 80_000, [$this->luxury()]);
         SalesInvoiceItem::query()->where('price', 80_000)->firstOrFail()->salesInvoice->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
 
+        $order->fresh()->forceFill(['status' => [FormStatus::TO_BILL]])->saveQuietly();
         app(SalesOrderService::class)->syncItems($order->fresh());
 
         $rows = SalesOrderItem::query()->where('sales_order_id', $order->id)->get();
@@ -528,6 +533,7 @@ class MultiTaxOrderTest extends TestCase {
         $this->connectInvoiceTo($order, $soItem, 100_000, [$this->luxury()]);
         $this->connectInvoiceTo($order, $soItem, 90_000, [$ppn]);
 
+        $order->fresh()->forceFill(['status' => [FormStatus::TO_BILL]])->saveQuietly();
         app(SalesOrderService::class)->syncItems($order->fresh());
 
         $this->assertSame($ppn->getKey(), $soItem->fresh()->tax_id);
@@ -606,6 +612,7 @@ class MultiTaxOrderTest extends TestCase {
         app(TaxRuleResolver::class)->flush();
 
         $this->connectPurchaseInvoiceTo($order, $poItem, 100_000, [$ppn]);
+        $order->fresh()->forceFill(['status' => [FormStatus::TO_BILL]])->saveQuietly();
         app(PurchaseOrderService::class)->syncItems($order->fresh());
 
         $this->assertEqualsWithDelta(120_000, (float) PurchaseOrderItem::query()->findOrFail($poItem->id)->tax_amount, 0.001);
@@ -619,6 +626,7 @@ class MultiTaxOrderTest extends TestCase {
         $order->paymentSchedules()->create(['invoice_portion' => 40, 'payment_amount' => (float) $order->amount * 0.4, 'due_date' => now()->addMonth(), 'for_internal' => true]);
 
         $this->connectPurchaseInvoiceTo($order, $poItem, 120_000, [$ppn, $this->luxury()]);
+        $order->fresh()->forceFill(['status' => [FormStatus::TO_BILL]])->saveQuietly();
         app(PurchaseOrderService::class)->syncItems($order->fresh());
 
         $tax      = 110_000 + 1_000_000 * 11 / 12 * 0.10;

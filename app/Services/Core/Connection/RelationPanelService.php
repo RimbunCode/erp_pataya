@@ -6,6 +6,8 @@ use App\Enums\FormStatus;
 use App\Enums\Permission;
 use App\Models\Core\ModelConnection;
 use App\Models\Model;
+use App\Models\Purchase\PurchaseOrder;
+use App\Models\Sales\SalesOrder;
 use App\Services\Core\PermissionChecker;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -264,6 +266,11 @@ class RelationPanelService {
         // Dokumen batal atau ditolak tidak boleh menjadi sumber dokumen baru.
         $statuses = (array) $document->status;
         if (in_array(FormStatus::CANCELED, $statuses, true) || in_array(FormStatus::REJECTED, $statuses, true)) {
+            return null;
+        }
+
+        // Pesanan "Selesai" (Tandai Selesai) menolak pengiriman, penerimaan, dan faktur baru.
+        if (($document instanceof SalesOrder || $document instanceof PurchaseOrder) && in_array(FormStatus::COMPLETED, $statuses, true)) {
             return null;
         }
 

@@ -18,6 +18,7 @@ use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\Journal;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Model;
+use App\Models\Purchase\PurchaseRequestItem;
 use App\Models\User\User;
 use App\Services\Core\Approval\ApprovalService;
 use App\Services\Finances\Ledger\AccountBalanceProjector;
@@ -95,8 +96,16 @@ trait Submitable {
                 }
             }
 
+            // Diisi sekali saja: simpan berikutnya (hitung ulang status, pembatalan) tidak menggeser waktu pengajuan.
             if (! \in_array(FormStatus::DRAFT, $model->status)) {
-                $model->submitted_at = now();
+                $attributes = $model->getAttributes();
+                // Kolom yang tidak dimuat (select sebagian, atau baru dibuat) dibaca dari DB, supaya tidak tertimpa.
+                $submittedAt = ! $model->exists || \array_key_exists('submitted_at', $attributes)
+                    ? ($attributes['submitted_at'] ?? null)
+                    : $model->newModelQuery()->whereKey($model->getKey())->value('submitted_at');
+                if ($submittedAt === null) {
+                    $model->submitted_at = now();
+                }
             }
             if (\in_array(FormStatus::CANCELED, $model->status) && $model->isDirty('status')) {
                 $model->canceled_at = now();
@@ -391,6 +400,8 @@ trait Submitable {
                                 'stock_gl_value',
                                 // Turunan proses dokumen asal (terkirim, diterima, tertagih, diretur, penanda posting aset): revisi mulai dari nol.
                                 'delivered_quantity',
+                                // Hanya Purchase Request: PO lama tidak pindah ke revisi Work Order, jadi angkanya tetap disalin di sana.
+                                ...($item instanceof PurchaseRequestItem ? ['ordered_quantity'] : []),
                                 'received_quantity',
                                 'billed_quantity',
                                 'returned_quantity',

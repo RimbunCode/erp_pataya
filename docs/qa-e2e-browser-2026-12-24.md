@@ -556,13 +556,33 @@ Sebaiknya setiap akar di bagian 3 mendapat test sebelum diperbaiki. Test otomati
 
 ## 12. Backlog dari uji ulang 30 Desember 2026
 
-Diuji pada branch `fix/qa-keamanan-2026-12-26` (commit `044b1aab`). Belum diperbaiki. RT30D-1 dan RT30D-2 juga ada di `main`; RT30D-3 tidak dibandingkan.
+Diuji pada branch `fix/qa-keamanan-2026-12-26` (commit `044b1aab`). Status perbaikan ada di subbagian bawah. RT30D-1 dan RT30D-2 juga ada di `main`; RT30D-3 tidak dibandingkan.
 
 | ID | Severity | Temuan | Sebab (dari pembacaan kode) |
 |---|---|---|---|
 | RT30D-1 | 4 | Ajukan Purchase Request tanpa dokumen sumber berakhir 500 sesudah batas waktu 30 detik (2 dari 2 percobaan, tanpa skema persetujuan aktif). Status tetap Draf, tetapi nomor seri terpakai tiap percobaan. | `PurchaseRequestService::onApproved` memanggil `ModelConnection::search()` dengan daftar id kosong, sehingga filternya hilang dan semua baris `model_connections` diproses. |
 | RT30D-2 | 3 | Sesudah dokumen baru dibuat, tombol Batal tidak jalan sampai halaman dimuat ulang, tanpa pesan (terbukti pada Quotation). | `onCancel` di `FormPage.jsx` memakai data dokumen yang basi. `amend` berpola sama, belum diuji. |
 | RT30D-3 | 1 | Toast "Berhasil" muncul saat halaman dibuka tanpa aksi (terlihat pada Asset Movement). | Belum diketahui. |
+
+### Uji ulang 31 dan status perbaikan (branch `backlog/rt30d`, 30 Desember 2026)
+
+Test otomatis dijalankan GitHub Actions; belum diulang di browser.
+
+| ID | Status | Keterangan |
+|---|---|---|
+| RT30D-1 | Diperbaiki | `ModelConnection::scopeSearch`: `[] == null` bernilai true. Sekarang id kosong tidak cocok dengan baris mana pun. |
+| SAL-6 | Diperbaiki | Batal Sales Invoice mengurangi `billed_quantity` baris SO dan menghitung ulang status SO. Data yang sudah telanjur salah tidak diperbaiki otomatis. |
+| RT31-2 | Diperbaiki | Mark Done PO/SO: daftar selisih dikirim sebagai string JSON dengan pesan terbaca di depan. |
+| RT30D-2 | Diperbaiki | `onCancel` dan `amend` tidak lagi memakai data dokumen yang basi. |
+| RT31-4 | Diperbaiki | Form Delivery Note tidak memuat baris yang sudah terkirim penuh. |
+| RT30D-3 | Belum diperbaiki | Penyebab belum diketahui. |
+| RT31-1 | Diperbaiki | Lihat RT33-1. |
+| RT32-1 | Diperbaiki | Rincian selisih Tandai Selesai PO memakai nama barang, termasuk barang yang sudah dihapus. |
+| RT33-1 | Diperbaiki | Toast "Gagal" ganda (= RT31-1 dan RT32-2): reload GET async tidak lagi mereset penanda galat yang sudah ditampilkan. |
+| RT33-2 | Diperbaiki | Tandai Selesai dan Sinkronkan Item ditolak untuk PO/SO draft, menunggu persetujuan, ditolak, atau batal; `submitted_at` tidak lagi tertulis ulang. |
+| RT33-3 | Diperbaiki | PO batal atau ditolak melepas `ordered_quantity` baris Purchase Request (keputusan 31 Desember 2026). Baris yang sudah terlanjur tertahan baru terhitung ulang pada peristiwa PO berikutnya. |
+| RT33-4 | Diperbaiki | PO (termasuk hasil amend) ditolak saat diajukan atau disetujui bila Purchase Request sumbernya batal atau tidak berlaku. |
+| RT31-3 | Diperbaiki | Keputusan pemilik produk 30 Desember 2026: PO dan SO Selesai menolak penerimaan, pengiriman, dan faktur baru; retur tetap boleh. Ada tombol Buka Kembali dengan konfirmasi. Tandai Selesai ditolak selama ada dokumen draft atau menunggu persetujuan (retur draft tidak dihitung), dan untuk PO selama barang stok atau aset tetap di luar PO yang diterima tidak sama dengan yang difaktur, atau non-stok lain (jasa, ongkir) di luar PO diterima belum difaktur. Batas: baris pengiriman di luar SO belum ikut diperiksa (backlog). |
 
 ## Lampiran: semua temuan
 

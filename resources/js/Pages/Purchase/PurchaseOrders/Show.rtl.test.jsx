@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 // ============================================================================
@@ -346,6 +346,52 @@ describe("Show (PurchaseOrders)", () => {
       ).toBeInTheDocument();
     });
 
+    it("Buka Kembali mengirim POST hanya setelah dikonfirmasi", async () => {
+      const user = userEvent.setup({ delay: null });
+      render(
+        <Show
+          purchaseOrder={basePurchaseOrder({ id: 42, status: "completed" })}
+          defaultData={{}}
+        />,
+      );
+
+      await user.click(
+        screen.getByRole("button", { name: "core.reconcile.reopen" }),
+      );
+      const dialog = screen.getByRole("dialog");
+      expect(routerPost).not.toHaveBeenCalled();
+      await user.click(
+        within(dialog).getByRole("button", { name: "core.reconcile.reopen" }),
+      );
+
+      expect(routerPost).toHaveBeenCalledWith(
+        `purchaseOrders.reopen/${JSON.stringify(42)}`,
+        {},
+        expect.any(Object),
+      );
+      await act(async () => routerPost.mock.calls[0][2].onSuccess());
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("status completed: dropdown Actions (buat penerimaan/faktur) tidak muncul", () => {
+      render(
+        <Show
+          purchaseOrder={basePurchaseOrder({ status: "completed" })}
+          defaultData={{}}
+        />,
+      );
+
+      expect(
+        screen.queryByRole("button", { name: /core.form.actions/ }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "core.reconcile.reopen" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "core.reconcile.mark_done" }),
+      ).not.toBeInTheDocument();
+    });
+
     it("dropdown Actions muncul dengan 2 opsi tetap (create Purchase Receipt & Purchase Invoice) mengarah ke route + ref", async () => {
       const user = userEvent.setup({ delay: null });
       const purchaseOrder = basePurchaseOrder({ id: 42 });
@@ -371,6 +417,22 @@ describe("Show (PurchaseOrders)", () => {
         `purchaseInvoices.create/${JSON.stringify({ ref: "purchaseOrder/42" })}`,
       );
     });
+
+    it.each(["draft", "need_approval", "rejected", "canceled"])(
+      "PO %s: tombol Tandai Selesai tidak muncul",
+      (status) => {
+        render(
+          <Show
+            purchaseOrder={basePurchaseOrder({ status: [status] })}
+            defaultData={{}}
+          />,
+        );
+
+        expect(
+          screen.queryByRole("button", { name: "core.reconcile.mark_done" }),
+        ).not.toBeInTheDocument();
+      },
+    );
 
     it("PO batal: dropdown Actions tidak muncul", () => {
       const purchaseOrder = basePurchaseOrder({ status: ["canceled"] });

@@ -104,12 +104,21 @@ Kolom `parent_item_id` tetap ada tetapi tidak lagi diisi.
 
 Tombol **Mark Done** di halaman Show PO. Fungsi:
 
-1. **Validasi**: untuk setiap PO item, `received_quantity == billed_quantity` (keduanya dalam satuan baris PO, toleransi 0,0001)
+1. **Validasi**: untuk setiap PO item, qty diterima == qty ditagih (keduanya dalam satuan baris PO, toleransi 0,0001); qty diterima mencakup barang pengganti (`replaced_quantity`). Barang di luar PO yang berdiri sendiri, per barang dalam satuan dasar: barang stok dan aset tetap harus sama qty diterima dan difaktur; non-stok lain (jasa, ongkir) hanya tidak boleh diterima melebihi yang difaktur (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; alasan: pola ERP lazim, dan data aset baru dibuat saat penerimaan disetujui)
 2. Jika ada mismatch → **toast warning** daftar item yang tidak match:
    ```
    {item_name, received_qty, billed_qty}
    ```
+   Dikirim sebagai satu string JSON pada `mismatches`, didahului pesan terbaca pada `status`, karena Inertia hanya meneruskan pesan pertama tiap key (30 Desember 2026)
 3. Jika semua match → jalankan `syncItems()` → status PO = COMPLETED
+
+**Syarat Mark Done** (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk): ditolak selama masih ada penerimaan atau faktur berstatus draft atau menunggu persetujuan atas PO itu, dengan daftar dokumennya. Retur draft tidak menahan, karena retur tetap boleh sesudah Selesai (disetujui pemilik produk 30 Desember 2026). Barang di luar PO ikut dihitung per barang, dari penerimaan berdiri sendiri dan faktur tanpa baris PO yang headernya menunjuk PO itu (keduanya dikurangi retur). Barang stok dan aset tetap: diterima harus sama dengan difaktur, dua arah (alasan: pola ERP lazim, dan data aset baru dibuat saat penerimaan disetujui). Non-stok lain (jasa, ongkir): faktur tidak perlu penerimaan, tetapi yang diterima belum difaktur menolak Mark Done (disetujui pemilik produk 30 Desember 2026), dan barang pengganti (`replaces_purchase_order_item_id`) dihitung sebagai diterima pada baris PO yang digantikan sebesar `replaced_quantity` (dikurangi retur).
+
+Mark Done dan Sinkronkan Item hanya untuk PO yang sudah diajukan dan masih berlaku: draft, menunggu persetujuan, ditolak, dan batal ditolak server dan tombolnya disembunyikan (temuan uji browser RT33-2, 30 Desember 2026). `submitted_at` diisi sekali, saat dokumen pertama kali bukan draft; simpan berikutnya tidak menggesernya.
+
+**Buka kembali** (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; pola Re-open ERPNext): PO berstatus COMPLETED punya tombol "Buka Kembali", memakai dialog konfirmasi dan pesan sukses yang sama dengan Mark Done (izin `write` dan aturan cabang sama dengan Mark Done). Header dikunci, status dua dimensi dihitung ulang dari qty baris, dan dicatat di ModelConnection (`reference_type` `reopen`). Pilihan implementasi (bukan butir keputusan pemilik produk): hasil sinkron Mark Done (pajak, gudang beserta reservasinya, total, termin) tidak dikembalikan, karena Mark Done tidak mengubah qty atau harga, nilai itu mengikuti dokumen yang berlaku, dan nilai lama tidak disimpan utuh.
+
+**PO Selesai menolak dokumen baru** (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; alasan: pola ERP lazim "Closed" di ERPNext, sehingga "Selesai" tidak berubah diam-diam sesudah cocok): Purchase Receipt dan Purchase Invoice baru atas PO berstatus COMPLETED ditolak saat simpan, ajukan, dan setujui, dan PO itu tidak ditawarkan di pilihan, prefill, atau tombol buat. Retur dan pembatalan dokumen lama tetap boleh. Status COMPLETED pada PO hanya ditulis Mark Done.
 
 **Edge case validasi:**
 - Over-receipt (receipt=55, PO=50): Wajib ada invoice dengan qty=55 juga
@@ -262,3 +271,4 @@ Disetujui pemilik produk, alasan: pola ERP lazim.
    - Membatalkan retur seperti itu sesudah faktur dibatalkan tetap bisa: unitnya keluar lagi dengan koreksi `price_correction:{id faktur}:{id retur}` (ALUR-2: stok lawan HPP sebesar selisih; ALUR-1: porsi itu pindah dari kartu stok belum dinilai ke kartu stok harga faktur, SRNB pada harga pesanan). Hasilnya sama dengan membatalkan retur lebih dulu.
    - Pengecualian (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk): membatalkan retur tetap ditolak untuk (a) barang bebas dan barang pengganti ALUR-1, karena tidak punya harga pesanan, dan (b) unit yang sudah dinilai faktur pengganti; batalkan faktur pengganti lebih dulu.
 6. `received_quantity` baris Purchase Request dihitung sesudah penerimaan (atau pembatalannya) commit, dalam transaksi sendiri yang mengunci header PR, sehingga penerimaan bersamaan dari PO berbeda tidak saling menimpa dan baris PO lain tidak ikut dikunci (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; alasan: menutup risiko temuan review). Bila hitungan itu gagal sesudah dicoba ulang, penerimaan tetap tersimpan, kegagalannya dicatat di log, dan angka di Purchase Request basi sampai penerimaan atau pembatalan berikutnya untuk PO itu. Aturan yang sama berlaku pada penanda `order` sumber Sales Order (30 Desember 2026).
+7. `ordered_quantity` baris Purchase Request dihitung dengan cara yang sama (sesudah commit, header PR dikunci) saat PO disetujui, ditolak, atau dibatalkan, dari PO yang masih berlaku saja (keputusan pemilik produk 31 Desember 2026; alasan: pola ERP lazim). Bila hitungan gagal, aksinya tetap tersimpan dan angkanya basi sampai peristiwa PO berikutnya.

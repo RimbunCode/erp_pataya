@@ -125,7 +125,7 @@ erDiagram
 | `status` | json | Array status aktif (auto: Submitable) |
 | `branch_id` | char(26) | Branch (auto: Submitable) |
 | `created_by_id` | char(26) | Creator (auto: Submitable) |
-| `submitted_at` | timestamp | Waktu submit (auto: Submitable) |
+| `submitted_at` | timestamp | Waktu submit (auto: Submitable). Diisi sekali, saat dokumen pertama kali bukan draft; simpan berikutnya tidak menggesernya |
 | `canceled_at` | timestamp | Waktu cancel (auto: Submitable) |
 | `revision_number` | tinyint unsigned | Revision counter (auto: Submitable) |
 | `amended_from_id` | char(26) | FK self (auto: Submitable) |
