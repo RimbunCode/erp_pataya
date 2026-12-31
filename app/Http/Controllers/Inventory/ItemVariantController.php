@@ -7,8 +7,13 @@ use App\Http\Requests\Inventory\ItemVariantRequest;
 use App\Models\Core\File;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\Stock;
+use App\Models\Inventory\Warehouse;
+use App\Models\Sales\SalesOrder;
+use App\Rules\UsableWarehouse;
+use App\Services\Core\PermissionChecker;
 use App\Services\Inventory\ItemServices;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
@@ -36,7 +41,30 @@ class ItemVariantController extends Controller {
         return \redirect()->route('items.index');
     }
 
+    /** Stok dipakai form Sales Order, jadi penyusun Sales Order boleh tanpa izin Item Variant. */
+    private function assertCanReadStock(Request $request): void {
+        $checker = PermissionChecker::forUser($request);
+        abort_unless(
+            $checker->canAction(ItemVariant::class, 'select') || $checker->canAction(ItemVariant::class, 'read')
+                || $checker->canAction(SalesOrder::class, 'create') || $checker->canAction(SalesOrder::class, 'write'),
+            403,
+        );
+    }
+
+    /** @param  Collection<int, mixed>  $warehouseIds */
+    private function assertUsableWarehouses(Collection $warehouseIds): void {
+        $allowed = UsableWarehouse::usableBranchIds();
+        if ($allowed === null || $warehouseIds->isEmpty()) {
+            return;
+        }
+
+        $usable = Warehouse::withTrashed()->withoutBranch()->whereKey($warehouseIds->all())->whereIn('branch_id', $allowed)->count();
+        abort_unless($usable === $warehouseIds->count(), 404);
+    }
+
     public function info(Request $request) {
+        $this->assertCanReadStock($request);
+
         $data           = $request->data ?? [];
         $idChanges      = array_flip($request->idChanges ?? []);
         $totalIdChanges = \count($idChanges);
@@ -58,6 +86,8 @@ class ItemVariantController extends Controller {
             ])
             ->unique()
             ->values();
+
+        $this->assertUsableWarehouses($pairs->pluck('warehouse_id')->unique()->values());
 
         // 2. Query sekali
         $stocks = Stock::whereIn('item_variant_id', $pairs->pluck('item_variant_id'))

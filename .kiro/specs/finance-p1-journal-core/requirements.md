@@ -275,3 +275,7 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 ## Perbaikan temuan QA e2e, 31 Desember 2026
 
 - W10A-7: nominal baris Journal Voucher yang tidak bisa disimpan persis (lebih dari 14 angka penting, sennya akan terpotong) ditolak 422 pada barisnya.
+
+## Aturan tambahan, 31 Desember 2026
+
+- Lookup baris Journal Voucher mengikuti cabang voucher induknya.
