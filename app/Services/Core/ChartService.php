@@ -280,12 +280,12 @@ class ChartService {
 
         return Cache::remember($cacheKey, $this->cacheDuration, function () use ($chart, $modelClass, $filters, $config, $creatorId, $startDate, $endDate) {
             $interval = match ($chart->time_interval) {
-                'daily', 'day' => 'day',
-                'weekly', 'week' => 'week',
-                'monthly', 'month' => 'month',
+                'daily', 'day'         => 'day',
+                'weekly', 'week'       => 'week',
+                'monthly', 'month'     => 'month',
                 'quarterly', 'quarter' => 'quarter',
-                'yearly', 'year' => 'year',
-                default => 'month',
+                'yearly', 'year'       => 'year',
+                default                => 'month',
             };
             $locale = $config['locale'] ?? app()->getLocale();
             $query  = $modelClass::query();
