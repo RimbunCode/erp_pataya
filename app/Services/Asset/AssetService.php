@@ -58,6 +58,8 @@ class AssetService implements SubmitableService {
                 'total_number_of_depreciations', 'next_depreciation_date',
                 'expected_value_after_useful_life', 'salvage_value_percentage',
                 'rate_of_depreciation', 'daily_prorata_based',
+                'opening_accumulated_depreciation', 'opening_number_of_booked_depreciations',
+                'manual_depreciation_amount',
                 'maintenance_required',
                 'insurance_policy_number', 'insurance_insurer',
                 'insurance_insured_value', 'insurance_start_date',
@@ -88,6 +90,8 @@ class AssetService implements SubmitableService {
                 'total_number_of_depreciations', 'next_depreciation_date',
                 'expected_value_after_useful_life', 'salvage_value_percentage',
                 'rate_of_depreciation', 'daily_prorata_based',
+                'opening_accumulated_depreciation', 'opening_number_of_booked_depreciations',
+                'manual_depreciation_amount',
                 'maintenance_required',
                 'insurance_policy_number', 'insurance_insurer',
                 'insurance_insured_value', 'insurance_start_date',
@@ -424,7 +428,7 @@ class AssetService implements SubmitableService {
         $results = collect();
 
         DB::transaction(function () use ($asset, $rows, &$results) {
-            $amounts = ['net_purchase_amount', 'gross_purchase_amount', 'additional_asset_cost', 'expected_value_after_useful_life', 'insurance_insured_value'];
+            $amounts = ['net_purchase_amount', 'gross_purchase_amount', 'additional_asset_cost', 'expected_value_after_useful_life', 'insurance_insured_value', 'opening_accumulated_depreciation', 'manual_depreciation_amount'];
             $used    = array_fill_keys($amounts, 0.0);
             $lastKey = array_key_last($rows);
 
@@ -471,14 +475,18 @@ class AssetService implements SubmitableService {
                     'salvage_value_percentage'         => $asset->salvage_value_percentage,
                     'rate_of_depreciation'             => $asset->rate_of_depreciation,
                     'daily_prorata_based'              => $asset->daily_prorata_based,
-                    'maintenance_required'             => $asset->maintenance_required,
-                    'insurance_policy_number'          => $asset->insurance_policy_number,
-                    'insurance_insurer'                => $asset->insurance_insurer,
-                    'insurance_insured_value'          => $asset->insurance_insured_value !== null ? $share['insurance_insured_value'] : null,
-                    'insurance_start_date'             => $asset->insurance_start_date,
-                    'insurance_end_date'               => $asset->insurance_end_date,
-                    'insurance_comprehensive'          => $asset->insurance_comprehensive,
-                    'status'                           => [FormStatus::DRAFT],
+                    'opening_accumulated_depreciation' => $share['opening_accumulated_depreciation'],
+                    'manual_depreciation_amount'       => $asset->manual_depreciation_amount !== null ? $share['manual_depreciation_amount'] : null,
+
+                    'opening_number_of_booked_depreciations' => $asset->opening_number_of_booked_depreciations,
+                    'maintenance_required'                   => $asset->maintenance_required,
+                    'insurance_policy_number'                => $asset->insurance_policy_number,
+                    'insurance_insurer'                      => $asset->insurance_insurer,
+                    'insurance_insured_value'                => $asset->insurance_insured_value !== null ? $share['insurance_insured_value'] : null,
+                    'insurance_start_date'                   => $asset->insurance_start_date,
+                    'insurance_end_date'                     => $asset->insurance_end_date,
+                    'insurance_comprehensive'                => $asset->insurance_comprehensive,
+                    'status'                                 => [FormStatus::DRAFT],
                 ]);
 
                 $results->push($newAsset);

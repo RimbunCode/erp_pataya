@@ -18,6 +18,13 @@ return [
     'cancel_blocked_document'     => 'Aset :code tidak dapat dibatalkan karena masih dipakai dokumen :document. Batalkan dokumen itu dulu.',
     'cancel_period_closed'        => 'Aset tidak dapat dibatalkan: jurnal pembalik penyusutan tidak bisa diposting hari ini. :reason',
     'is_canceled'                 => 'Aset :code sudah dibatalkan.',
+    'frequency_of_depreciation_required' => 'Frekuensi penyusutan minimal 1 bulan.',
+    'salvage_exceeds_cost' => 'Nilai sisa tidak boleh melebihi total biaya aset.',
+    'opening_exceeds_depreciable' => 'Akumulasi penyusutan awal tidak boleh melebihi nilai aset dikurangi nilai sisa.',
+    'booked_exceeds_total' => 'Jumlah penyusutan awal harus lebih kecil dari total jumlah penyusutan.',
+    'rate_of_depreciation_required' => 'Tarif penyusutan wajib diisi untuk metode Nilai Buku Menurun.',
+    'manual_depreciation_amount_required' => 'Nominal per periode wajib diisi untuk metode Manual.',
+    'status_not_allowed'          => 'Aset :code tidak bisa dipakai selagi berstatus :status.',
     'amend_no_units'              => 'Aset tidak dapat direvisi: tidak ada unit pembelian yang tersisa untuk aset ini.',
     'cancel_states'               => [
         'rented'         => 'sedang disewakan',
@@ -150,7 +157,8 @@ return [
         'next_depreciation_date'           => 'Tanggal Penyusutan Berikutnya',
         'expected_value_after_useful_life' => 'Nilai Sisa (Salvage Value)',
         'salvage_value_percentage'         => 'Persentase Nilai Sisa',
-        'rate_of_depreciation'             => 'Tarif Penyusutan',
+        'rate_of_depreciation'             => 'Tarif Penyusutan per Tahun (%)',
+        'manual_depreciation_amount'       => 'Nominal Penyusutan per Periode',
         'daily_prorata_based'              => 'Berdasarkan Pro-rata Harian',
 
         'insurance_policy_number' => 'Nomor Polis Asuransi',

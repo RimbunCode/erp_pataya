@@ -18,6 +18,13 @@ return [
     'cancel_blocked_document'     => 'Asset :code cannot be cancelled because document :document still uses it. Cancel that document first.',
     'cancel_period_closed'        => 'The asset cannot be cancelled: the depreciation reversal cannot be posted today. :reason',
     'is_canceled'                 => 'Asset :code has been cancelled.',
+    'frequency_of_depreciation_required' => 'Frequency of depreciation must be at least 1 month.',
+    'salvage_exceeds_cost' => 'Salvage value cannot exceed the total asset cost.',
+    'opening_exceeds_depreciable' => 'Opening accumulated depreciation cannot exceed the asset cost less the salvage value.',
+    'booked_exceeds_total' => 'Booked depreciations must be fewer than the total number of depreciations.',
+    'rate_of_depreciation_required' => 'Depreciation rate is required for the Written Down Value method.',
+    'manual_depreciation_amount_required' => 'Amount per period is required for the Manual method.',
+    'status_not_allowed'          => 'Asset :code cannot be used while its status is :status.',
     'amend_no_units'              => 'The asset cannot be amended: no purchased units are left for it.',
     'cancel_states'               => [
         'rented'         => 'rented out',
@@ -150,7 +157,8 @@ return [
         'next_depreciation_date'           => 'Next Depreciation Date',
         'expected_value_after_useful_life' => 'Salvage Value',
         'salvage_value_percentage'         => 'Salvage Value Percentage',
-        'rate_of_depreciation'             => 'Rate of Depreciation',
+        'rate_of_depreciation'             => 'Annual Depreciation Rate (%)',
+        'manual_depreciation_amount'       => 'Depreciation Amount per Period',
         'daily_prorata_based'              => 'Daily Pro-rata Based',
 
         'insurance_policy_number' => 'Insurance Policy Number',

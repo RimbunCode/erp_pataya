@@ -42,7 +42,7 @@ class AssetRequest extends FormRequest {
         }
 
         // Isian opsional yang dikosongkan berarti 0; kolomnya NOT NULL.
-        foreach (['additional_asset_cost', 'expected_value_after_useful_life'] as $field) {
+        foreach (['additional_asset_cost', 'expected_value_after_useful_life', 'opening_accumulated_depreciation', 'opening_number_of_booked_depreciations'] as $field) {
             if ($this->exists($field) && $this->input($field) === null) {
                 $this->merge([$field => 0]);
             }
@@ -77,20 +77,24 @@ class AssetRequest extends FormRequest {
             'calculate_depreciation'           => ['boolean'],
             'is_depreciable'                   => ['nullable', 'boolean'],
             'depreciation_method'              => ['nullable', 'string'],
-            'frequency_of_depreciation'        => ['nullable', 'integer', 'min:0'],
-            'total_number_of_depreciations'    => ['nullable', 'integer', 'min:0'],
-            'next_depreciation_date'           => ['nullable', 'date', ...InputBounds::DATE],
-            'expected_value_after_useful_life' => ['nullable', 'numeric', 'min:0'],
-            'salvage_value_percentage'         => ['nullable', 'numeric', 'min:0'],
-            'rate_of_depreciation'             => ['nullable', 'numeric', 'min:0'],
-            'daily_prorata_based'              => ['boolean'],
-            'maintenance_required'             => ['boolean'],
-            'insurance_policy_number'          => ['nullable', 'string'],
-            'insurance_insurer'                => ['nullable', 'string'],
-            'insurance_insured_value'          => ['nullable', 'numeric', 'min:0'],
-            'insurance_start_date'             => ['nullable', 'date', ...InputBounds::DATE],
-            'insurance_end_date'               => ['nullable', 'date', ...InputBounds::DATE],
-            'insurance_comprehensive'          => ['nullable', 'boolean'],
+            'frequency_of_depreciation'        => ['nullable', 'integer', 'min:0', 'max:1200'],
+            'total_number_of_depreciations'    => ['nullable', 'integer', 'min:0', 'max:1200'],
+            'opening_accumulated_depreciation' => ['numeric', 'min:0'],
+            'manual_depreciation_amount'       => ['nullable', 'numeric', 'min:0', 'max:9999999999999.99'],
+
+            'opening_number_of_booked_depreciations' => ['integer', 'min:0', 'max:1200'],
+            'next_depreciation_date'                 => ['nullable', 'date', ...InputBounds::DATE],
+            'expected_value_after_useful_life'       => ['nullable', 'numeric', 'min:0'],
+            'salvage_value_percentage'               => ['nullable', 'numeric', 'min:0'],
+            'rate_of_depreciation'                   => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'daily_prorata_based'                    => ['boolean'],
+            'maintenance_required'                   => ['boolean'],
+            'insurance_policy_number'                => ['nullable', 'string'],
+            'insurance_insurer'                      => ['nullable', 'string'],
+            'insurance_insured_value'                => ['nullable', 'numeric', 'min:0'],
+            'insurance_start_date'                   => ['nullable', 'date', ...InputBounds::DATE],
+            'insurance_end_date'                     => ['nullable', 'date', ...InputBounds::DATE],
+            'insurance_comprehensive'                => ['nullable', 'boolean'],
         ];
     }
 
@@ -126,6 +130,7 @@ class AssetRequest extends FormRequest {
             }
 
             $this->validateDateOrder($validator);
+            $this->validateDepreciation($validator);
             $this->validateOwnershipExclusivity($validator);
             $this->validateRentableQuantity($validator);
             $this->validateItemIsFixedAsset($validator);
@@ -152,6 +157,41 @@ class AssetRequest extends FormRequest {
             if ($day($from) && $day($to) && $day($to) < $day($from)) {
                 $validator->errors()->add($to, __("asset/asset.{$message}"));
             }
+        }
+    }
+
+    /** Field yang tidak dikirim memakai nilai tersimpan. */
+    private function validateDepreciation(Validator $validator): void {
+        $value = fn (string $field): mixed => $this->has($field) ? $this->input($field) : $this->route('asset')?->getAttribute($field);
+        if (! filter_var($value('calculate_depreciation'), FILTER_VALIDATE_BOOLEAN)) {
+            return;
+        }
+        $fail = fn (string $field, string $message) => $validator->errors()->add($field, __("asset/asset.{$message}"));
+
+        foreach (['frequency_of_depreciation', 'total_number_of_depreciations'] as $field) {
+            if ($value($field) !== null && (int) $value($field) < 1) {
+                $fail($field, "{$field}_required");
+            }
+        }
+        // Nilai perolehan 0 berarti belum diketahui (draft dari pembelian).
+        $depreciable = (float) $value('gross_purchase_amount') + (float) $value('additional_asset_cost');
+        $salvage     = (float) $value('expected_value_after_useful_life');
+        if ($salvage > 0 && $salvage > $depreciable) {
+            $fail('expected_value_after_useful_life', 'salvage_exceeds_cost');
+        }
+        $opening = (float) $value('opening_accumulated_depreciation');
+        if ($opening > 0 && $opening > $depreciable - $salvage) {
+            $fail('opening_accumulated_depreciation', 'opening_exceeds_depreciable');
+        }
+        $booked = (int) $value('opening_number_of_booked_depreciations');
+        if ($booked > 0 && $booked >= (int) $value('total_number_of_depreciations')) {
+            $fail('opening_number_of_booked_depreciations', 'booked_exceeds_total');
+        }
+        if ($value('depreciation_method') === 'written_down_value' && (float) $value('rate_of_depreciation') <= 0) {
+            $fail('rate_of_depreciation', 'rate_of_depreciation_required');
+        }
+        if ($value('depreciation_method') === 'manual' && (float) $value('manual_depreciation_amount') <= 0) {
+            $fail('manual_depreciation_amount', 'manual_depreciation_amount_required');
         }
     }
 

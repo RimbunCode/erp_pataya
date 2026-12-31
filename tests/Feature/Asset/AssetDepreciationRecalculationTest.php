@@ -23,6 +23,7 @@ class AssetDepreciationRecalculationTest extends TestCase {
         $asset = Asset::factory()->create([
             'status'                           => [FormStatus::ACTIVE],
             'calculate_depreciation'           => true,
+            'is_depreciable'                   => true,
             'depreciation_method'              => 'straight_line',
             'total_number_of_depreciations'    => 12,
             'frequency_of_depreciation'        => 1,
