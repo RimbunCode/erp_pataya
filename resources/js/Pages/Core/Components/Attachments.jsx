@@ -91,6 +91,7 @@ export default memo(function Attachments() {
               </Tooltip>
               {canDetach && (
                 <Button
+                  type="button"
                   variant="ghost"
                   size="icon"
                   className="rounded-full p-0!"

@@ -67,6 +67,7 @@ function FileItem({
       <div className="flex items-center gap-x-0 **:pointer-events-auto!">
         {/* {isNew && progress && (
           <Button
+            type="button"
             variant="ghost"
             size="icon"
             className=" p-2! size-auto"
@@ -76,6 +77,7 @@ function FileItem({
           </Button>
         )} */}
         <Button
+          type="button"
           variant="ghost"
           size="icon"
           className="hover:text-red-500 p-2! size-auto"
