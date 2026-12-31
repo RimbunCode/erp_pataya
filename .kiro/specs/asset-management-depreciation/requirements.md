@@ -32,6 +32,7 @@ Spec ini murni backend + posting akuntansi — TIDAK termasuk halaman FE baru ke
 2. WHEN `Asset.onApproved()` dipanggil AND `calculate_depreciation === false`, THE system SHALL NOT generate baris schedule apapun.
 3. THE system SHALL menghitung `depreciation_amount` tiap baris sesuai `depreciation_method` yang dipilih (lihat Requirement 2).
 4. THE system SHALL memastikan akumulasi `accumulated_depreciation_amount` pada baris terakhir TIDAK melebihi `total_asset_cost - expected_value_after_useful_life` (salvage value floor).
+4a. Nilai sisa dan akumulasi awal dibandingkan dengan nilai perolehan di form hanya bila `gross_purchase_amount` lebih dari 0 (0 = belum diketahui); saat aset diajukan keduanya selalu diperiksa (31 Desember 2026, temuan review).
 5. THE system SHALL mulai perhitungan dari `opening_accumulated_depreciation` dan `opening_number_of_booked_depreciations` bila terisi: periode yang sudah dibukukan tidak dibuat barisnya dan tanggal baris pertama bergeser sebanyak periode itu. Form menampilkan kedua isian untuk `existing_asset` (`asset-management-core` 6.3). Penyimpanan menolak nilai sisa melebihi biaya aset, akumulasi awal melebihi nilai yang dapat disusutkan, dan jumlah awal yang tidak lebih kecil dari total (31 Desember 2026, temuan QA; menggantikan syarat lama "bukan existing_asset").
 6. EACH baris `AssetDepreciationSchedule` SHALL disimpan dengan `posted = false` secara default.
 

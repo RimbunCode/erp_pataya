@@ -16,6 +16,15 @@ use Tests\TestCase;
 class ReportExportTableOrderTest extends TestCase {
     use RefreshDatabase;
 
+    public function test_the_table_filter_summary_has_its_texts(): void {
+        app()->setLocale('id');
+        $this->assertSame('Filter Tabel', __('report.export.table_filter'));
+        $this->assertSame('diterapkan', __('report.export.table_filter_applied'));
+        app()->setLocale('en');
+        $this->assertSame('Table Filter', __('report.export.table_filter'));
+        $this->assertSame('applied', __('report.export.table_filter_applied'));
+    }
+
     public function test_the_export_rows_follow_the_table_sort(): void {
         $definition = new ReportDefinition(
             key: 'sales',

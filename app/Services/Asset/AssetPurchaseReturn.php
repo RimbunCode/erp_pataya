@@ -49,7 +49,8 @@ class AssetPurchaseReturn {
 
     /**
      * Unit yang masih boleh dipegang revisi aset; 0 bila dokumen pembeliannya tidak berlaku lagi. Mengunci header dokumen,
-     * baris PO, baris pembelian, lalu aset lain dari baris itu. `$row` dibaca pemanggil di luar transaksinya.
+     * baris PO, baris pembelian, lalu aset lain dari baris itu. `$row` dibaca pemanggil di luar transaksinya. Baris faktur
+     * yang pesanannya sudah diterima tidak punya unit sendiri lagi (spec purchase-integration 4.3).
      */
     public function lockAmendableUnits(Asset $asset, PurchaseReceiptItem|PurchaseInvoiceItem $row): int {
         $valuation = app(AssetPurchaseValuation::class);
@@ -58,10 +59,13 @@ class AssetPurchaseReturn {
             $valuation->lockForReceipt($row);
         } else {
             $document = PurchaseInvoice::withoutGlobalScope('branch')->lockForUpdate()->find($row->purchase_invoice_id);
+            // Persetujuan penerimaan mengunci baris PO ini: pemeriksaan di bawah tidak bisa balapan dengannya.
+            PurchaseOrderItem::query()->whereKey($valuation->orderItemId($row))->lockForUpdate()->get(['id']);
         }
         $row = $row::query()->lockForUpdate()->findOrFail($row->id);
 
-        if ($document === null || ! $valuation->isEffective($document->status)) {
+        if ($document === null || ! $valuation->isEffective($document->status)
+            || ($row instanceof PurchaseInvoiceItem && $this->hasBillableReceipt($row))) {
             return 0;
         }
         $held = $this->aliveAssets($row)->whereKeyNot($asset->id)->lockForUpdate()->get()->sum('asset_quantity');
@@ -139,11 +143,18 @@ class AssetPurchaseReturn {
         if ($orderItemId === null || $units <= 0) {
             return 0;
         }
+        $lines = PurchaseInvoiceItem::query()->where('purchase_order_item_id', $orderItemId)->whereNull('purchase_receipt_item_id')
+            ->get(['id', 'purchase_invoice_id']);
+        $dates = PurchaseInvoice::withoutGlobalScope('branch')->whereKey($lines->pluck('purchase_invoice_id')->all())->get()
+            ->mapWithKeys(fn (PurchaseInvoice $invoice) => [$invoice->id => (string) $invoice->date]);
+        $order = $lines->mapWithKeys(fn (PurchaseInvoiceItem $line) => [$line->id => [$dates[$line->purchase_invoice_id] ?? '', $line->id]]);
+        // Dikunci urut id, lalu diurutkan seperti `allocate` (tanggal faktur, id baris): aset yang dipakai tertaut ke
+        // faktur yang membentuk nilainya.
         $drafts = Asset::withoutGlobalScope('branch')->alive()->whereNull('purchase_receipt_item_id')
-            ->whereIn('purchase_invoice_item_id', PurchaseInvoiceItem::query()->select('id')
-                ->where('purchase_order_item_id', $orderItemId)->whereNull('purchase_receipt_item_id'))
-            ->oldest()->orderBy('id')->lockForUpdate()->get()
-            ->filter(fn (Asset $asset) => $this->isDraft($asset));
+            ->whereIn('purchase_invoice_item_id', $lines->pluck('id')->all())
+            ->orderBy('id')->lockForUpdate()->get()
+            ->filter(fn (Asset $asset) => $this->isDraft($asset))
+            ->sortBy(fn (Asset $asset) => [...$order[$asset->purchase_invoice_item_id], (string) $asset->created_at, $asset->id]);
 
         $adopted = 0;
         foreach ($drafts as $asset) {

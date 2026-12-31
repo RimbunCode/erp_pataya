@@ -613,9 +613,7 @@ return [
             ],
         ],
         'export' => [
-            'table_filter'         => 'Filter Tabel',
-            'table_filter_applied' => 'diterapkan',
-            'pdf_too_large'        => 'PDF Buku Besar dibatasi :limit baris. Persempit rentang atau akun, atau unduh CSV.',
+            'pdf_too_large' => 'PDF Buku Besar dibatasi :limit baris. Persempit rentang atau akun, atau unduh CSV.',
         ],
         'page' => [
             'aging' => [
@@ -672,8 +670,10 @@ return [
     'group' => 'Laporan',
 
     'export' => [
-        'generated_at' => 'Dibuat pada',
-        'filter'       => 'Filter',
+        'table_filter'         => 'Filter Tabel',
+        'table_filter_applied' => 'diterapkan',
+        'generated_at'         => 'Dibuat pada',
+        'filter'               => 'Filter',
     ],
 
     'columns' => [

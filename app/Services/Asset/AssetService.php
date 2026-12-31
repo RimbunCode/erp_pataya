@@ -262,6 +262,26 @@ class AssetService implements SubmitableService {
         return $data;
     }
 
+    /**
+     * Form draft melewati pemeriksaan ini selama nilai perolehan belum diketahui.
+     *
+     * @throws ValidationException
+     */
+    private function assertDepreciationWithinCost(Asset $asset): void {
+        if (! $asset->calculate_depreciation) {
+            return;
+        }
+        $depreciable = (float) $asset->gross_purchase_amount + (float) $asset->additional_asset_cost;
+        $salvage     = (float) $asset->expected_value_after_useful_life;
+        $opening     = (float) $asset->opening_accumulated_depreciation;
+        if ($salvage > $depreciable) {
+            throw ValidationException::withMessages(['status' => __('asset/asset.salvage_exceeds_cost')]);
+        }
+        if ($opening > 0 && $opening > $depreciable - $salvage) {
+            throw ValidationException::withMessages(['status' => __('asset/asset.opening_exceeds_depreciable')]);
+        }
+    }
+
     public function submit(Model $model): mixed {
         // Dibaca sebelum transaksi: bacaan pertama di dalamnya harus kunci baris PO.
         $receiptItem = $model->purchase_receipt_item_id ? PurchaseReceiptItem::find($model->purchase_receipt_item_id) : null;
@@ -293,6 +313,8 @@ class AssetService implements SubmitableService {
                     'fields' => implode(', ', $missingFields),
                 ])]);
             }
+
+            $this->assertDepreciationWithinCost($model);
 
             $model->update(['code' => FormatingSeries::generate(Asset::class, $model)]);
 

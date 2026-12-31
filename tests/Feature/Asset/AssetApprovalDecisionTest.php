@@ -121,7 +121,7 @@ class AssetApprovalDecisionTest extends TestCase {
     #[Test]
     #[DataProvider('decisions')]
     public function value_adjustment(string $decision): void {
-        $asset   = Asset::factory()->create(['gross_purchase_amount' => 5000]);
+        $asset   = Asset::factory()->create(['gross_purchase_amount' => 5000, 'status' => [FormStatus::ACTIVE]]);
         $account = fn (string $root, string $type): string => tap((string) Str::ulid(), fn (string $id) => DB::table('accounts')->insert([
             'id'          => $id, 'account_name' => $type, 'account_number' => $type, 'root_type' => $root, 'account_type' => $type,
             'report_type' => 'balance_sheet', 'created_at' => now(), 'updated_at' => now(),
@@ -344,7 +344,7 @@ class AssetApprovalDecisionTest extends TestCase {
 
     #[Test]
     public function a_value_adjustment_is_not_approved_when_the_book_value_changed_after_submit(): void {
-        $asset      = Asset::factory()->create(['gross_purchase_amount' => 5000, 'net_purchase_amount' => 5000]);
+        $asset      = Asset::factory()->create(['gross_purchase_amount' => 5000, 'net_purchase_amount' => 5000, 'status' => [FormStatus::ACTIVE]]);
         $adjustment = AssetValueAdjustment::factory()->create(['asset_id' => $asset->id, 'current_asset_value' => $asset->fresh()->bookValue(), 'new_asset_value' => $asset->fresh()->bookValue()]);
         $this->scheme($adjustment);
         $step = $this->submit($adjustment);

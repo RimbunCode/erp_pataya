@@ -165,6 +165,24 @@ class PurchaseReceiptService implements SubmitableService {
 
         DB::beginTransaction();
 
+        // PO bisa dibatalkan selagi Purchase Receipt masih draft: ditolak di bawah kunci barisnya. Retur tidak diperiksa.
+        if ($purchaseReceipt->return_against_id === null) {
+            // Pesanan di header dan yang dirujuk baris (termasuk baris yang digantikan) dikunci sekali, urut id, supaya dua
+            // penerimaan yang saling silang tidak saling menunggu.
+            $lineIds = $purchaseReceipt->items()->get(['purchase_order_item_id', 'replaces_purchase_order_item_id'])
+                ->flatMap(fn (PurchaseReceiptItem $item): array => [$item->purchase_order_item_id, $item->replaces_purchase_order_item_id])
+                ->filter();
+
+            try {
+                SourceDocumentGuard::assertNotVoided('purchase_orders', DB::table('purchase_order_items')->whereIn('id', $lineIds)
+                    ->pluck('purchase_order_id')->push($purchaseReceipt->purchase_order_id));
+            } catch (ValidationException) {
+                DB::rollBack();
+
+                throw ValidationException::withMessages(['status' => __('purchase/purchaseReceipt.validation.source_order_not_active')]);
+            }
+        }
+
         if ($purchaseReceipt->return_against_id === null && SourceDocumentGuard::hasCompletedOrder('purchase_orders', [$purchaseReceipt->purchase_order_id], lock: true)) {
             DB::rollBack();
 

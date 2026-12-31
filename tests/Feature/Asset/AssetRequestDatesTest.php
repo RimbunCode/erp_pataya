@@ -51,4 +51,12 @@ class AssetRequestDatesTest extends TestCase {
     public function test_dates(array $dates, array $expected): void {
         $this->assertSame($expected, $this->errorKeys($dates));
     }
+
+    /** Nilai perolehan 0 = belum diketahui: nilai sisa baru dibandingkan sesudah nilainya ada. */
+    public function test_salvage_is_compared_only_with_a_known_cost(): void {
+        $input = ['calculate_depreciation' => true, 'expected_value_after_useful_life' => 100];
+
+        $this->assertNotContains('expected_value_after_useful_life', $this->errorKeys([...$input, 'gross_purchase_amount' => 0]));
+        $this->assertContains('expected_value_after_useful_life', $this->errorKeys([...$input, 'gross_purchase_amount' => 50]));
+    }
 }

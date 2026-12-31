@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\InitsDependentTables;
@@ -80,6 +81,7 @@ class CancelDependentsTest extends TestCase {
             ['io', 'purchase_requests', 'line'], ['io', 'purchase_orders', 'line'],
             ['wo', 'sales_orders', 'referenceable'], ['wo', 'sales_orders', 'line'],
             ['wo', 'internal_orders', 'referenceable'], ['wo', 'purchase_orders', 'line'],
+            ['wo', 'stock_entries', 'referenceable'],
             ['service', 'sales_orders', 'referenceable'], ['service', 'sales_orders', 'line'],
             ['service', 'purchase_orders', 'line'],
             ['quotation', 'sales_orders', 'referenceable'], ['quotation', 'internal_orders', 'referenceable'],
@@ -104,7 +106,8 @@ class CancelDependentsTest extends TestCase {
         $this->assertSame(1, $count(), 'menunggu persetujuan');
 
         // Pembayaran yang sudah disetujui diatur alokasi aktif, bukan peta ini.
-        $status(FormStatus::SUBMITTED);
+        // Stock Entry langsung berstatus selesai saat diajukan.
+        $status($table === 'stock_entries' ? FormStatus::COMPLETED : FormStatus::SUBMITTED);
         $this->assertSame($table === 'payment_entries' ? 0 : 1, $count(), 'disetujui');
 
         foreach ([FormStatus::DRAFT, FormStatus::REJECTED, FormStatus::CANCELED] as $inactive) {
@@ -136,7 +139,8 @@ class CancelDependentsTest extends TestCase {
         $this->assertStringContainsString('Delivery Note DN-1', $message);
         $this->assertStringNotContainsString('DN-6', $message);
         $this->assertStringContainsString(__('core/errors.and_more_documents', ['count' => 2]), $message);
-        $this->assertStringContainsString(__('core/errors.cancel_downstream_complete_hint'), $message);
+        // Belum ada retur: Tandai Selesai tidak disarankan.
+        $this->assertStringNotContainsString(__('core/errors.cancel_downstream_complete_hint'), $message);
     }
 
     /** Status pesanan kembali "to deliver" sesudah retur penuh, padahal pengiriman dan returnya masih berlaku. */
@@ -160,7 +164,79 @@ class CancelDependentsTest extends TestCase {
 
         $this->assertStringContainsString('DN-ASAL', $response->json('message'));
         $this->assertStringContainsString('DN-RETUR', $response->json('message'));
+        $this->assertStringContainsString(__('core/errors.cancel_downstream_complete_hint'), $response->json('message'));
         $this->assertNotContains(FormStatus::CANCELED, (array) SalesOrder::query()->findOrFail($source->id)->status);
+    }
+
+    /** @return array<string, array{0: string, 1: FormStatus, 2: string, 3: string, 4: bool}> */
+    public static function finalStatuses(): array {
+        return [
+            'work order selesai'      => ['wo', FormStatus::COMPLETED, 'sales_orders', 'referenceable', false],
+            'servis aset selesai'     => ['service', FormStatus::COMPLETED, 'sales_orders', 'referenceable', false],
+            'item request selesai'    => ['pr', FormStatus::COMPLETED, 'purchase_invoices', 'line', false],
+            'faktur dibayar'          => ['si', FormStatus::PAID, 'payment_entries', 'paymentable', false],
+            'faktur dibayar sebagian' => ['pi', FormStatus::PARTIALLY_PAID, 'payment_entries', 'paymentable', false],
+            // `canCancel` keduanya tidak menolak status ini, jadi turunannya tetap disebut.
+            'internal order selesai' => ['io', FormStatus::COMPLETED, 'delivery_notes', 'referenceable', true],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('finalStatuses')]
+    public function dependents_are_only_named_when_the_source_could_then_be_canceled(string $kind, FormStatus $status, string $table, string $link, bool $named): void {
+        [$source, $lineId] = $this->source($kind);
+        $this->dependent($source, $kind, $lineId, $table, $link);
+        $source->forceFill(['status' => [$status]]);
+
+        $this->assertSame($named, SourceDocumentGuard::dependentsMessage($source) !== null);
+    }
+
+    #[Test]
+    public function an_invoice_line_with_a_purchase_order_no_longer_checks_what_it_refers_to(): void {
+        [$order, $orderLine]      = $this->source('po');
+        [$salesOrder, $salesLine] = $this->source('so');
+        $reference                = ['referenceable_type' => SalesOrderItem::class, 'referenceable_id' => $salesLine];
+        DB::table('sales_orders')->where('id', $salesOrder->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
+        $withOrder = $this->insert('purchase_invoices', ['purchase_order_id' => $order->id]);
+        $this->insertLine('purchase_invoice_items', ['purchase_invoice_id' => $withOrder, 'purchase_order_item_id' => $orderLine, ...$reference]);
+        $without = $this->insert('purchase_invoices', []);
+        $this->insertLine('purchase_invoice_items', ['purchase_invoice_id' => $without, ...$reference]);
+
+        $this->assertFalse($this->isRejected(PurchaseInvoice::class, $withOrder));
+        $this->assertTrue($this->isRejected(PurchaseInvoice::class, $without));
+    }
+
+    #[Test]
+    public function a_purchase_order_line_may_refer_a_rejected_or_deleted_order_but_not_a_canceled_one(): void {
+        [$salesOrder, $salesLine] = $this->source('so');
+        $order                    = $this->insert('purchase_orders', []);
+        $this->insertLine('purchase_order_items', ['purchase_order_id' => $order, 'referenceable_type' => SalesOrderItem::class, 'referenceable_id' => $salesLine]);
+        $set = fn (array $values) => DB::table('sales_orders')->where('id', $salesOrder->id)->update($values);
+
+        $set(['status' => json_encode([FormStatus::REJECTED->value])]);
+        $this->assertFalse($this->isRejected(PurchaseOrder::class, $order), 'ditolak');
+        $set(['status' => json_encode([FormStatus::DRAFT->value]), 'deleted_at' => now()]);
+        $this->assertFalse($this->isRejected(PurchaseOrder::class, $order), 'terhapus');
+        $set(['status' => json_encode([FormStatus::CANCELED->value]), 'deleted_at' => null]);
+        $this->assertTrue($this->isRejected(PurchaseOrder::class, $order), 'batal');
+
+        // Sumber lain tetap: Work Order yang ditolak menghalangi.
+        [$workOrder, $workLine] = $this->source('wo');
+        $other                  = $this->insert('purchase_orders', []);
+        $this->insertLine('purchase_order_items', ['purchase_order_id' => $other, 'referenceable_type' => WorkOrderItem::class, 'referenceable_id' => $workLine]);
+        DB::table('work_orders')->where('id', $workOrder->id)->update(['status' => json_encode([FormStatus::REJECTED->value])]);
+        $this->assertTrue($this->isRejected(PurchaseOrder::class, $other));
+    }
+
+    /** @param  class-string  $class */
+    private function isRejected(string $class, string $id): bool {
+        try {
+            SourceDocumentGuard::assertLineSourcesNotVoided($class, $id);
+        } catch (ValidationException) {
+            return true;
+        }
+
+        return false;
     }
 
     /** @return array{0: Model, 1: ?string} dokumen sumber dan id baris yang dirujuk turunan */
@@ -175,7 +251,7 @@ class CancelDependentsTest extends TestCase {
 
         $id = $this->insert($table, match ($kind) {
             'si', 'pi' => [],
-            default => ['status' => json_encode([FormStatus::SUBMITTED->value])],
+            default    => ['status' => json_encode([FormStatus::SUBMITTED->value])],
         });
         $lineId = null;
         if ($lineTable !== null) {
@@ -229,6 +305,7 @@ class CancelDependentsTest extends TestCase {
             'work_orders'     => [],
             'delivery_notes'  => ['delivery_date' => now(), 'reference_to_id' => $this->permissionId()],
             'payment_entries' => ['date' => now(), 'payment_type' => 'receive'],
+            'stock_entries'   => ['date' => now(), 'type' => 'item_issue'],
             default           => ['date' => now()],
         };
         DB::table($table)->insert([...$common, ...$extra, ...$values]);
@@ -241,9 +318,9 @@ class CancelDependentsTest extends TestCase {
         $id    = (string) Str::ulid();
         $extra = match ($table) {
             'work_order_items', 'sales_order_items', 'sales_invoice_items' => [],
-            'purchase_request_items' => ['item_variant_id' => $this->variantId],
-            'delivery_note_items'    => ['valuation_rates' => '[]'],
-            default                  => ['item_id' => $this->variantId],
+            'purchase_request_items'                                       => ['item_variant_id' => $this->variantId],
+            'delivery_note_items'                                          => ['valuation_rates' => '[]'],
+            default                                                        => ['item_id' => $this->variantId],
         };
         DB::table($table)->insert(['id' => $id, 'created_at' => now(), 'updated_at' => now(), ...$extra, ...$values]);
 

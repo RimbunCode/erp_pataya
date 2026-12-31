@@ -173,14 +173,16 @@ class AssetRequest extends FormRequest {
                 $fail($field, "{$field}_required");
             }
         }
-        // Nilai perolehan 0 berarti belum diketahui (draft dari pembelian).
+        // Nilai perolehan 0 berarti belum diketahui (draft dari pembelian): nilai sisa dan akumulasi awal diperiksa saat
+        // diajukan (`AssetService::submit`).
+        $known       = (float) $value('gross_purchase_amount') > 0;
         $depreciable = (float) $value('gross_purchase_amount') + (float) $value('additional_asset_cost');
         $salvage     = (float) $value('expected_value_after_useful_life');
-        if ($salvage > 0 && $salvage > $depreciable) {
+        if ($known && $salvage > $depreciable) {
             $fail('expected_value_after_useful_life', 'salvage_exceeds_cost');
         }
         $opening = (float) $value('opening_accumulated_depreciation');
-        if ($opening > 0 && $opening > $depreciable - $salvage) {
+        if ($known && $opening > 0 && $opening > $depreciable - $salvage) {
             $fail('opening_accumulated_depreciation', 'opening_exceeds_depreciable');
         }
         $booked = (int) $value('opening_number_of_booked_depreciations');

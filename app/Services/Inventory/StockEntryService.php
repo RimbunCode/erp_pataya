@@ -16,7 +16,9 @@ use App\Models\Inventory\StockEntry;
 use App\Models\Inventory\StockEntryItem;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Model;
+use App\Models\Service\WorkOrder;
 use App\Rules\UsableWarehouse;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalVoidGuard;
 use App\Services\Finances\Posting\PostingGateway;
@@ -302,6 +304,7 @@ class StockEntryService implements SubmitableService {
             // `toBase`: tanpa eager load, supaya tidak ada pembacaan biasa sebelum dokumen sumber terkunci.
             StockEntry::withoutGlobalScopes()->whereKey($stockEntry->getKey())->toBase()->lockForUpdate()->first();
             UsableWarehouse::assertDocument($stockEntry, locked: true);
+            $this->assertWorkOrderNotVoided($stockEntry);
 
             $stockEntry->update([
                 'code' => FormatingSeries::generate(StockEntry::class, $stockEntry),
@@ -393,7 +396,18 @@ class StockEntryService implements SubmitableService {
         return DB::transaction(fn () => $this->completeApproval($stockEntry, $bookingDate));
     }
 
+    /**
+     * Pasangan penahan batal Work Order: baris Work Order dikunci, yang sudah batal atau ditolak tidak menerima Stock Entry.
+     * Dikunci sesudah Stock Entry; aman karena batal Work Order hanya membaca Stock Entry, tidak menguncinya.
+     */
+    private function assertWorkOrderNotVoided(Model $stockEntry): void {
+        if ($stockEntry->referenceable_type === WorkOrder::class) {
+            SourceDocumentGuard::assertNotVoided('work_orders', [$stockEntry->referenceable_id]);
+        }
+    }
+
     private function completeApproval(Model $stockEntry, CarbonInterface $bookingDate): mixed {
+        $this->assertWorkOrderNotVoided($stockEntry);
         $stockEntry->update([
             'status' => FormStatus::COMPLETED,
         ]);

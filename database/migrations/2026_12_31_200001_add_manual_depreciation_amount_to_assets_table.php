@@ -21,6 +21,11 @@ return new class extends Migration
             DB::table('assets')->where('id', $asset->id)->update(['rate_of_depreciation' => round(min(100, $perPeriod * 12 / $frequency), 2)]);
         }
 
+        // `down` melebarkan kolomnya; kembalikan presisi semula.
+        if (DB::getDriverName() !== 'sqlite') {
+            Schema::table('assets', fn (Blueprint $table) => $table->decimal('rate_of_depreciation', 5, 2)->nullable()->change());
+        }
+
         // Aset dari pembelian yang dibuat tanpa kategori memegang default `false` walau kategorinya menyusut.
         DB::table('assets')->where('is_depreciable', false)->where('ownership_type', 'company')
             ->where(fn ($query) => $query->whereNotNull('purchase_receipt_id')->orWhereNotNull('purchase_invoice_id'))
@@ -30,6 +35,17 @@ return new class extends Migration
     }
 
     public function down(): void {
+        // Balik ke tarif per periode dalam bentuk pecahan (arti lamanya), supaya `up` berikutnya tidak mengalikan lagi.
+        // 100% tetap 100. Tarif yang dipotong di `up` tidak bisa dikembalikan. Kolom dilebarkan dulu (SQLite tidak membatasi
+        // presisi, dan membangun ulang tabelnya merusak view laporan).
+        if (DB::getDriverName() !== 'sqlite') {
+            Schema::table('assets', fn (Blueprint $table) => $table->decimal('rate_of_depreciation', 11, 8)->nullable()->change());
+        }
+        foreach (DB::table('assets')->where('rate_of_depreciation', '>', 0)->orderBy('id')->get(['id', 'rate_of_depreciation', 'frequency_of_depreciation']) as $asset) {
+            $perPeriod = min(100, (float) $asset->rate_of_depreciation * ((int) $asset->frequency_of_depreciation ?: 12) / 12);
+            DB::table('assets')->where('id', $asset->id)->update(['rate_of_depreciation' => $perPeriod < 100 ? round($perPeriod / 100, 8) : 100]);
+        }
+
         Schema::table('assets', function (Blueprint $table): void {
             $table->dropColumn('manual_depreciation_amount');
         });

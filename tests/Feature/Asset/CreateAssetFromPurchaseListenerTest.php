@@ -9,6 +9,7 @@ use App\Listeners\Asset\CreateAssetFromPurchase;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetCategory;
 use App\Models\Asset\AssetLocation;
+use App\Models\Core\Branch;
 use App\Models\Core\CoreSetting;
 use App\Models\Core\Currency;
 use App\Models\Core\FormatingSeries;
@@ -1025,6 +1026,8 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
 
     #[Test]
     public function canceling_an_invoice_is_refused_by_the_service_while_its_asset_is_submitted(): void {
+        // Faktur uji tanpa cabang: hanya pengguna cabang utama yang boleh membatalkannya.
+        $this->testUser->branches()->attach(Branch::create(['name' => 'Cabang Utama', 'code' => 'CU', 'is_main_branch' => true])->id);
         $item   = $this->makeFixedAssetItem();
         $poItem = $this->makePurchaseOrderItem($item, rate: 100, quantity: 1);
         $line   = $this->approveInvoice($poItem, 1, $item, 120);
@@ -1077,6 +1080,49 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
         $this->cancelAssetsFor($line);
 
         $this->assertFalse(Asset::sole()->isCanceled());
+    }
+
+    #[Test]
+    public function an_invoice_asset_canceled_by_adoption_cannot_be_amended(): void {
+        $item   = $this->makeFixedAssetItem();
+        $poItem = $this->makePurchaseOrderItem($item, rate: 100, quantity: 5);
+        $this->approveInvoice($poItem, 3, $item, 120);
+        $this->travel(1)->minutes();
+        $second = $this->approveInvoice($poItem, 2, $item, 130);
+
+        $receipt = $this->makeReceiptItem($poItem, quantity: 3);
+        $this->listener->handle(new FixedAssetItemApproved($receipt->purchaseReceipt, $receipt, $item));
+        $released = Asset::where('purchase_invoice_item_id', $second->id)->sole();
+        $this->assertTrue($released->isCanceled());
+
+        try {
+            $released->amend();
+            $this->fail('Amend harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertSame(__('asset/asset.amend_no_units'), $e->errors()['status'][0]);
+        }
+
+        $next = $this->makeReceiptItem($poItem, quantity: 2);
+        $this->listener->handle(new FixedAssetItemApproved($next->purchaseReceipt, $next, $item));
+
+        $this->assertSame(5, (int) Asset::query()->alive()->sum('asset_quantity'));
+    }
+
+    #[Test]
+    public function adoption_follows_the_invoice_date_not_the_asset_order(): void {
+        $item   = $this->makeFixedAssetItem();
+        $poItem = $this->makePurchaseOrderItem($item, rate: 100, quantity: 2);
+        $later  = $this->approveInvoice($poItem, 1, $item, 130);
+        $this->travel(1)->minutes();
+        $earlier = $this->approveInvoice($poItem, 1, $item, 120);
+        $earlier->purchaseInvoice->forceFill(['date' => $later->purchaseInvoice->date->copy()->subWeek()])->saveQuietly();
+
+        $receipt = $this->makeReceiptItem($poItem, quantity: 1);
+        $this->listener->handle(new FixedAssetItemApproved($receipt->purchaseReceipt, $receipt, $item));
+
+        $asset = Asset::where('purchase_receipt_item_id', $receipt->id)->sole();
+        $this->assertSame($earlier->id, $asset->purchase_invoice_item_id);
+        $this->assertEquals(120, (float) $asset->net_purchase_amount);
     }
 
     private function approveInvoice(PurchaseOrderItem $poItem, float $quantity, Item $item, float $rate = 1000): PurchaseInvoiceItem {
