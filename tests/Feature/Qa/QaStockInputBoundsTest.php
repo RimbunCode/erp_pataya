@@ -55,6 +55,9 @@ class QaStockInputBoundsTest extends TestCase {
     public function test_dates_outside_the_column_range_are_validation_errors(string $class, string $field): void {
         $this->assertTrue($this->failsOn($class, [$field => '1900-01-01'], $field));
         $this->assertTrue($this->failsOn($class, [$field => '2100-01-01'], $field));
+        $this->assertTrue($this->failsOn($class, [$field => '10000-01-01'], $field));
+        $this->assertTrue($this->failsOn($class, [$field => '12026-01-01T00:00:00.000Z'], $field));
+        $this->assertFalse($this->failsOn($class, [$field => '2026-12-21T17:00:00.000Z'], $field));
         $this->assertFalse($this->failsOn($class, [$field => '2026-12-21'], $field));
     }
 

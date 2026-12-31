@@ -14,8 +14,11 @@ use Illuminate\Contracts\Validation\Validator;
 final class InputBounds {
     private const int MAX_TOTAL = 1_000_000_000_000_000;
 
+    /** PHP membaca tahun lima digit ("10000-01-01") sebagai tahun 2000, jadi ditolak dari teksnya. */
+    public const string LONG_YEAR = '/^\s*\d{5,}[-\/]/';
+
     /** @var list<string> */
-    public const array DATE = ['after_or_equal:1970-01-02', 'before_or_equal:2037-12-31'];
+    public const array DATE = ['not_regex:' . self::LONG_YEAR, 'after_or_equal:1970-01-02', 'before_or_equal:2037-12-31'];
 
     public const string QUANTITY = 'max:1000000000';
     public const string MONEY    = 'max:1000000000000';
