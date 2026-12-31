@@ -70,6 +70,7 @@ use App\Listeners\Sales\Invoice\UpdateSalesInvoiceReturnStatus;
 use App\Listeners\Sales\Invoice\UpdateSalesOrderItemBilling;
 use App\Listeners\Sales\Order\RecalculateDocumentDeliveryStatus;
 use App\Models\Finances\PurchaseInvoice;
+use App\Services\Asset\AssetPurchaseValuation;
 use App\Services\Finances\Posting\PostingExecutionRouter;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Event;
@@ -178,7 +179,7 @@ class EventServiceProvider extends ServiceProvider {
         PurchaseInvoice::updated(function (PurchaseInvoice $invoice): void {
             if ($invoice->wasChanged('status') && $invoice->return_against_id === null
                 && \in_array(FormStatus::CANCELED, (array) $invoice->status, true)) {
-                app(CreateAssetFromPurchase::class)->recalculateAfterCancel($invoice);
+                app(AssetPurchaseValuation::class)->recalculateForInvoice($invoice);
             }
         });
     }

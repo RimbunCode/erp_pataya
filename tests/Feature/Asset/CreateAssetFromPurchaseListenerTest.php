@@ -368,13 +368,13 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
         $dead = Asset::where('purchase_receipt_item_id', $receiptItem->id)->where('asset_quantity', 2)->firstOrFail();
         $dead->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
 
-        $first = $this->approveInvoice($poItem, 1, $item);
+        $first = $this->approveInvoice($poItem, 1, $item, 1200);
         $alive = Asset::where('purchase_receipt_item_id', $receiptItem->id)->where('asset_quantity', 1)->firstOrFail();
-        $this->assertEquals(333.33, (float) $alive->net_purchase_amount);
+        $this->assertEquals(1066.67, (float) $alive->net_purchase_amount);
 
-        $this->approveInvoice($poItem, 2, $item);
+        $this->approveInvoice($poItem, 2, $item, 1200);
 
-        $this->assertEquals(1000.0, (float) $alive->refresh()->net_purchase_amount);
+        $this->assertEquals(1200.0, (float) $alive->refresh()->net_purchase_amount);
         $this->assertSame($first->id, $alive->purchase_invoice_item_id);
         $this->assertNull($dead->refresh()->purchase_invoice_item_id);
         $this->assertSame(2, Asset::count());
@@ -386,13 +386,15 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
         $poItem      = $this->makePurchaseOrderItem($item, rate: 1000, quantity: 3);
         $receiptItem = $this->makeReceiptItem($poItem, quantity: 3);
         $this->listener->handle(new FixedAssetItemApproved($receiptItem->purchaseReceipt, $receiptItem, $item));
-        $first  = $this->approveInvoice($poItem, 1, $item);
-        $second = $this->approveInvoice($poItem, 2, $item);
+        $first  = $this->approveInvoice($poItem, 1, $item, 1200);
+        $second = $this->approveInvoice($poItem, 2, $item, 1200);
+        $this->assertEquals(3600.0, (float) Asset::firstOrFail()->net_purchase_amount);
 
         $first->purchaseInvoice->update(['status' => [FormStatus::CANCELED]]);
 
         $asset = Asset::firstOrFail();
-        $this->assertEquals(2000.0, (float) $asset->net_purchase_amount);
+        $this->assertEquals(3400.0, (float) $asset->net_purchase_amount);
+        $this->assertSame(1, Asset::count());
         $this->assertSame($second->id, $asset->purchase_invoice_item_id);
     }
 
@@ -402,13 +404,13 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
         $poItem      = $this->makePurchaseOrderItem($item, rate: 1000, quantity: 3);
         $receiptItem = $this->makeReceiptItem($poItem, quantity: 3);
         $this->listener->handle(new FixedAssetItemApproved($receiptItem->purchaseReceipt, $receiptItem, $item));
-        $this->approveInvoice($poItem, 1, $item);
+        $this->approveInvoice($poItem, 1, $item, 1200);
         Asset::firstOrFail()->forceFill(['status' => [FormStatus::ACTIVE]])->saveQuietly();
 
-        $this->approveInvoice($poItem, 2, $item);
+        $this->approveInvoice($poItem, 2, $item, 1200);
 
         $this->assertSame(1, Asset::count());
-        $this->assertEquals(1000.0, (float) Asset::firstOrFail()->net_purchase_amount);
+        $this->assertEquals(3200.0, (float) Asset::firstOrFail()->net_purchase_amount);
     }
 
     #[Test]
@@ -463,6 +465,158 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
         $asset = Asset::firstOrFail();
         $this->assertSame($second->id, $asset->purchase_invoice_item_id);
         $this->assertEquals(1000.0, (float) $asset->net_purchase_amount);
+    }
+
+    /**
+     * @param  list<PurchaseReceiptItem>  $receiptItems
+     * @return list<float> nilai net aset per baris penerimaan
+     */
+    private function netPerReceipt(array $receiptItems): array {
+        return array_map(fn (PurchaseReceiptItem $row): float => (float) Asset::where('purchase_receipt_item_id', $row->id)->sum('net_purchase_amount'), $receiptItems);
+    }
+
+    /**
+     * @return array{0: Item, 1: PurchaseOrderItem, 2: list<PurchaseReceiptItem>}
+     */
+    private function receive(float $ordered, float ...$quantities): array {
+        $item   = $this->makeFixedAssetItem();
+        $poItem = $this->makePurchaseOrderItem($item, rate: 100, quantity: $ordered);
+        $rows   = [];
+        foreach ($quantities as $quantity) {
+            $rows[] = $receiptItem = $this->makeReceiptItem($poItem, quantity: $quantity);
+            $this->listener->handle(new FixedAssetItemApproved($receiptItem->purchaseReceipt, $receiptItem, $item));
+        }
+
+        return [$item, $poItem, $rows];
+    }
+
+    #[Test]
+    public function one_invoice_is_allocated_to_the_earliest_receipts_first(): void {
+        [$item, $poItem, [$later, $earlier]] = $this->receive(4, 2, 2);
+        $earlier->purchaseReceipt->forceFill(['date' => now()->subWeek()])->saveQuietly();
+
+        $this->approveInvoice($poItem, 3, $item, 120);
+
+        // Penerimaan lebih awal penuh (2 x 120), sisanya 1 x 120 + 1 x taksiran 100.
+        $this->assertSame([220.0, 240.0], $this->netPerReceipt([$later, $earlier]));
+        $this->assertSame(2, Asset::count());
+    }
+
+    #[Test]
+    public function unbilled_units_keep_the_order_price_estimate(): void {
+        [$item, $poItem, $rows] = $this->receive(5, 5);
+
+        $this->approveInvoice($poItem, 3, $item, 100);
+        $this->assertSame([500.0], $this->netPerReceipt($rows));
+
+        $this->approveInvoice($poItem, 2, $item, 150);
+        $this->assertSame([600.0], $this->netPerReceipt($rows));
+    }
+
+    #[Test]
+    public function units_of_a_submitted_asset_count_as_billed_and_its_value_stays(): void {
+        [$item, $poItem, $rows] = $this->receive(2, 1, 1);
+        $this->approveInvoice($poItem, 1, $item, 120);
+        Asset::where('purchase_receipt_item_id', $rows[0]->id)->firstOrFail()->forceFill(['status' => [FormStatus::ACTIVE]])->saveQuietly();
+
+        $this->approveInvoice($poItem, 1, $item, 150);
+
+        $this->assertSame([120.0, 150.0], $this->netPerReceipt($rows));
+        $this->assertSame(2, Asset::count());
+    }
+
+    #[Test]
+    public function canceling_the_first_of_two_invoices_releases_it_and_a_replacement_fills_it(): void {
+        [$item, $poItem, $rows] = $this->receive(2, 1, 1);
+        $first                  = $this->approveInvoice($poItem, 1, $item, 120);
+        $second                 = $this->approveInvoice($poItem, 1, $item, 150);
+
+        $first->purchaseInvoice->update(['status' => [FormStatus::CANCELED]]);
+
+        $released = Asset::where('purchase_receipt_item_id', $rows[0]->id)->firstOrFail();
+        $this->assertNull($released->purchase_invoice_item_id);
+        $this->assertNull($released->purchase_invoice_id);
+        $this->assertSame([100.0, 150.0], $this->netPerReceipt($rows));
+        $this->assertSame($second->id, Asset::where('purchase_receipt_item_id', $rows[1]->id)->firstOrFail()->purchase_invoice_item_id);
+
+        $replacement = $this->approveInvoice($poItem, 1, $item, 130);
+
+        $this->assertSame([130.0, 150.0], $this->netPerReceipt($rows));
+        $this->assertSame($replacement->id, $released->refresh()->purchase_invoice_item_id);
+        $this->assertSame(2, Asset::count());
+    }
+
+    #[Test]
+    public function a_stored_allocation_survives_reruns_and_a_submitted_asset(): void {
+        [$item, $poItem, $rows] = $this->receive(4, 2, 2);
+        $first                  = $this->approveInvoice($poItem, 1, $item, 120);
+        $second                 = $this->approveInvoice($poItem, 2, $item, 150);
+        $event                  = new FixedAssetItemApproved($second->purchaseInvoice, $second, $item);
+        $this->assertSame([270.0, 250.0], $this->netPerReceipt($rows));
+
+        $this->listener->handle($event);
+        $this->assertSame([270.0, 250.0], $this->netPerReceipt($rows));
+
+        Asset::where('purchase_receipt_item_id', $rows[0]->id)->firstOrFail()->forceFill(['status' => [FormStatus::ACTIVE]])->saveQuietly();
+        $this->listener->handle($event);
+        $this->assertSame([270.0, 250.0], $this->netPerReceipt($rows));
+
+        $first->purchaseInvoice->update(['status' => [FormStatus::CANCELED]]);
+        // Aset aktif tetap; unit faktur kedua tetap di tempatnya.
+        $this->assertSame([270.0, 250.0], $this->netPerReceipt($rows));
+        $this->assertSame(2, Asset::count());
+    }
+
+    #[Test]
+    public function an_unapproved_receipt_takes_no_invoice_units(): void {
+        [$item, $poItem, [$draft, $approved]] = $this->receive(2, 1, 1);
+        $draft->purchaseReceipt->forceFill(['status' => [FormStatus::DRAFT], 'date' => now()->subWeek()])->saveQuietly();
+
+        $invoiceItem = $this->approveInvoice($poItem, 1, $item, 120);
+
+        $this->assertSame($invoiceItem->id, Asset::where('purchase_receipt_item_id', $approved->id)->firstOrFail()->purchase_invoice_item_id);
+        $this->assertSame(2, Asset::count());
+    }
+
+    #[Test]
+    public function a_receipt_arriving_after_the_invoice_gets_the_remaining_units(): void {
+        [$item, $poItem, [$first]] = $this->receive(3, 2);
+        $invoiceItem               = $this->approveInvoice($poItem, 3, $item, 120);
+
+        $late = $this->makeReceiptItem($poItem, quantity: 1);
+        $this->listener->handle(new FixedAssetItemApproved($late->purchaseReceipt, $late, $item));
+
+        $this->assertSame([240.0, 120.0], $this->netPerReceipt([$first, $late]));
+        $this->assertSame($invoiceItem->id, Asset::where('purchase_receipt_item_id', $late->id)->firstOrFail()->purchase_invoice_item_id);
+        $this->assertSame(2, Asset::count());
+    }
+
+    #[Test]
+    public function canceling_the_only_invoice_releases_the_link_and_restores_the_estimate(): void {
+        [$item, $poItem, $rows] = $this->receive(2, 2);
+        $invoiceItem            = $this->approveInvoice($poItem, 2, $item, 120);
+
+        $invoiceItem->purchaseInvoice->update(['status' => [FormStatus::CANCELED]]);
+
+        $this->assertSame([200.0], $this->netPerReceipt($rows));
+        $this->assertNull(Asset::firstOrFail()->purchase_invoice_item_id);
+    }
+
+    #[Test]
+    public function unbilled_units_of_a_foreign_order_are_estimated_in_base_currency(): void {
+        $this->useForeignBaseCurrency();
+        [$item, $poItem] = [$this->makeFixedAssetItem(), null];
+        $poItem          = $this->makePurchaseOrderItem($item, rate: 100, quantity: 5);
+        $poItem->purchaseOrder->forceFill(['currency_code' => 'USD', 'base_currency_code' => 'IDR', 'exchange_rate' => 15000])->save();
+        $receiptItem = $this->makeReceiptItem($poItem, quantity: 5);
+        $this->listener->handle(new FixedAssetItemApproved($receiptItem->purchaseReceipt, $receiptItem->fresh(), $item));
+
+        $invoiceItem = $this->makeInvoiceItem($poItem, quantity: 2, rate: 110);
+        $invoiceItem->purchaseInvoice->forceFill(['currency_code' => 'USD', 'base_currency_code' => 'IDR', 'exchange_rate' => 15000])->save();
+        $invoiceItem->refresh();
+        $this->listener->handle(new FixedAssetItemApproved($invoiceItem->purchaseInvoice, $invoiceItem, $item));
+
+        $this->assertSame([7_800_000.0], $this->netPerReceipt([$receiptItem]));
     }
 
     #[Test]
@@ -603,8 +757,8 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
         $this->assertEquals(1000.0, (float) $piece->refresh()->net_purchase_amount);
     }
 
-    private function approveInvoice(PurchaseOrderItem $poItem, float $quantity, Item $item): PurchaseInvoiceItem {
-        $invoiceItem = $this->makeInvoiceItem($poItem, quantity: $quantity, rate: 1000);
+    private function approveInvoice(PurchaseOrderItem $poItem, float $quantity, Item $item, float $rate = 1000): PurchaseInvoiceItem {
+        $invoiceItem = $this->makeInvoiceItem($poItem, quantity: $quantity, rate: $rate);
         $invoiceItem->purchaseInvoice->forceFill(['status' => [FormStatus::SUBMITTED]])->saveQuietly();
         $this->listener->handle(new FixedAssetItemApproved($invoiceItem->purchaseInvoice, $invoiceItem, $item));
 

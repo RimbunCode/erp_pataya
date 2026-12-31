@@ -124,8 +124,8 @@ class AssetService implements SubmitableService {
      * `visibleFor` untuk user tanpa akses Purchase, target utama fitur ini).
      *
      * Selama tautan penerimaan tidak diganti, `asset_quantity` dari input diabaikan; selama tautan faktur tidak diganti,
-     * nilainya dipertahankan (bisa bagian pecahan atau gabungan faktur parsial). Pecahan hasil split yang baru ditautkan ke
-     * faktur mendapat bagian sebanding unitnya.
+     * nilainya dipertahankan. Aset dari penerimaan yang baru ditautkan ke faktur
+     * dinilai oleh AssetPurchaseValuation (bagian sebanding unitnya).
      *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
@@ -155,14 +155,15 @@ class AssetService implements SubmitableService {
                 // dibukukan ke PPN Masukan tidak ikut (keputusan 26 Desember 2026, no. 2).
                 $net   = $invoiceItem->toBaseAmount($invoiceItem->basic_amount, $invoiceItem->purchaseInvoice);
                 $gross = app(PurchaseItemAcquisitionCost::class)->of($invoiceItem);
+                $rowId = \array_key_exists('purchase_receipt_item_id', $data) ? $data['purchase_receipt_item_id'] : $current?->purchase_receipt_item_id;
+                $row   = $rowId ? PurchaseReceiptItem::with('purchaseReceipt')->find($rowId) : null;
                 if ($current?->purchase_invoice_item_id === $invoiceItem->id) {
                     $net   = $current->net_purchase_amount;
                     $gross = $current->gross_purchase_amount;
-                } elseif ($keepsReceipt && $current->isSplitPiece()) {
-                    $received = max(1, (int) PurchaseReceiptItem::find($current->purchase_receipt_item_id)?->quantity);
-                    $ratio    = (float) $current->asset_quantity / $received;
-                    $net      = round($net * $ratio, 2);
-                    $gross    = round($gross * $ratio, 2);
+                } elseif ($row) {
+                    // Aset dari penerimaan: bagian unit yang belum ditagih memakai taksiran pesanan.
+                    [$net, $gross] = app(AssetPurchaseValuation::class)
+                        ->shareFor($row, $invoiceItem, (float) ($data['asset_quantity'] ?? $current?->asset_quantity ?? 1));
                 }
                 $data['net_purchase_amount']   = $net;
                 $data['gross_purchase_amount'] = $gross;
