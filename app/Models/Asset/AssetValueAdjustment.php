@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 class AssetValueAdjustment extends Model {
     use DataTable, HasFactory, HasUlids, SoftDeletes, Submitable;
@@ -86,5 +87,14 @@ class AssetValueAdjustment extends Model {
     protected function differenceAmount(): Attribute {
         // ponytail: computed accessor, not physical column — avoids out-of-sync risk
         return Attribute::get(fn () => (float) $this->new_asset_value - (float) $this->current_asset_value);
+    }
+
+    /** Cabang penyesuaian = cabang asetnya (Aturan Cabang), bukan kiriman form atau sesi. */
+    protected static function booted(): void {
+        static::saving(function (self $adjustment): void {
+            if (! $adjustment->exists || $adjustment->isDirty(['asset_id', 'branch_id'])) {
+                $adjustment->branch_id = DB::table('assets')->where('id', $adjustment->asset_id)->value('branch_id') ?? $adjustment->branch_id;
+            }
+        });
     }
 }

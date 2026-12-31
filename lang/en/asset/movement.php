@@ -15,6 +15,7 @@ return [
     'issue_requires_target_location'   => 'Issue requires a target location.',
     'receipt_requires_source_location' => 'Receipt requires a source location.',
     'source_location_mismatch'         => 'Source location does not match the current location of asset :code.',
+    'mixed_source_branches'            => 'All assets in one movement must come from the same branch.',
     'duplicate_asset'                  => 'The same asset cannot appear in more than one movement row.',
     'same_source_and_target'           => 'The target location of asset :code is the same as its source location.',
     'same_location'                    => 'The target location must be different from the source location.',

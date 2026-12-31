@@ -14,6 +14,7 @@ use App\Models\Asset\Maintenance\AssetMaintenanceTask;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\ModelConnection;
+use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\Stock;
 use App\Models\Model;
 use App\Services\Asset\Depreciation\DepreciationScheduleGenerator;
@@ -105,17 +106,10 @@ class AssetServiceService implements SubmitableService {
         $assetService->consumedItems()->whereNotIn('id', $itemIds)->delete();
 
         foreach (Utils::numberRows($items) as $item) {
-            $item['item_id']      = $item['item']['id'];
-            $item['item_unit_id'] = $item['unit']['id'];
-            $payload              = Arr::only($item, ['item_id', 'item_unit_id', 'quantity', 'position']);
-            // TODO: valuation_rate di-hardcode 0 sementara -- form tidak lagi
-            // minta input manual, dan AssetService belum punya konsep warehouse
-            // utk auto-resolve dari Stock::valuation_rate (butuh field
-            // warehouse_id baru + migration). Efeknya: kapitalisasi biaya
-            // perbaikan (AssetService::totalRepairCost()) dan prefill
-            // SalesOrderItem.price dari consumedItem (SalesOrderController
-            // case 'assetService') sama-sama jadi 0 sampai ini diperbaiki.
-            $payload['valuation_rate'] = 0;
+            $item['item_id']           = $item['item']['id'];
+            $item['item_unit_id']      = $item['unit']['id'];
+            $payload                   = Arr::only($item, ['item_id', 'item_unit_id', 'quantity', 'position']);
+            $payload['valuation_rate'] = $this->stockRate($assetService, $item['item_id'], $item['item_unit_id']);
 
             if (Ulid::isValid((string) ($item['id'] ?? null))) {
                 $assetService->consumedItems()->where('id', $item['id'])->update($payload);
@@ -124,6 +118,23 @@ class AssetServiceService implements SubmitableService {
             }
             $assetService->consumedItems()->create($payload);
         }
+    }
+
+    /**
+     * Harga suku cadang per satuan baris: rata-rata tertimbang valuation rate stok di gudang cabang servis; 0 bila belum
+     * ada stoknya. shortcut: servis belum punya isian gudang, tambahkan bila harga per gudang perlu dibedakan.
+     */
+    private function stockRate(AssetService $service, string $itemVariantId, string $itemUnitId): float {
+        $stocks = Stock::query()->where('item_variant_id', $itemVariantId)->where('actual_quantity', '>', 0)
+            ->whereHas('warehouse', fn ($query) => $query->withoutGlobalScope('branch')->where('branch_id', $service->branch_id))
+            ->get(['id', 'actual_quantity', 'valuation_rate', 'conversion_factor']);
+        $baseQuantity = $stocks->sum(fn (Stock $stock) => $stock->actual_quantity * ($stock->conversion_factor ?: 1));
+        if ($baseQuantity <= 0) {
+            return 0.0;
+        }
+        $factor = (float) (ItemUnit::query()->find($itemUnitId)?->conversion_factor ?: 1);
+
+        return round($stocks->sum(fn (Stock $stock) => $stock->valuation_rate * $stock->actual_quantity) / $baseQuantity * $factor, 2);
     }
 
     public function delete(Model $model): void {

@@ -15,6 +15,7 @@ return [
     'issue_requires_target_location'   => 'Issue membutuhkan lokasi tujuan.',
     'receipt_requires_source_location' => 'Receipt membutuhkan lokasi asal.',
     'source_location_mismatch'         => 'Lokasi asal tidak sesuai dengan lokasi aset :code saat ini.',
+    'mixed_source_branches'            => 'Semua aset dalam satu perpindahan harus berasal dari cabang yang sama.',
     'duplicate_asset'                  => 'Aset yang sama tidak boleh ada di lebih dari satu baris perpindahan.',
     'same_source_and_target'           => 'Lokasi tujuan aset :code sama dengan lokasi asalnya.',
     'same_location'                    => 'Lokasi tujuan harus berbeda dari lokasi asal.',

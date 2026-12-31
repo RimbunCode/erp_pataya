@@ -90,6 +90,9 @@ class AssetValueAdjustmentService implements SubmitableService {
         return DB::transaction(function () use ($model) {
             $model->lockDraft();
             Asset::assertNoneCanceled([$model->asset_id]);
+            Asset::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($model->asset_id)->assertStatusNotIn([
+                FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::REJECTED, FormStatus::SCRAPPED, FormStatus::SOLD,
+            ]);
             // Draft bisa berumur lama atau diajukan ulang sesudah ditolak: selisih dihitung dari nilai buku saat ini.
             $model->update(['current_asset_value' => Asset::withoutGlobalScope('branch')->findOrFail($model->asset_id)->bookValue()]);
             $this->assertAccounts($model);
