@@ -329,7 +329,7 @@ export default function SalesOrderForm({ salesOrder, ...props }) {
 ```
 
 ### DataTable2
-**File:** `resources/js/Pages/Core/DataTable2.jsx`. Tabel server-side: pagination, sort/filter, resize kolom, column visibility, template render, bulk action. Data dari `model.datatable` ([Routes · Core API](routes.md#4-core-api-non-inertia)).
+**File:** `resources/js/Pages/Core/DataTable2.jsx`. Tabel server-side: pagination, sort/filter, resize kolom, column visibility, template render, bulk action. Data dari `model.datatable` ([Routes · Core API](routes.md#4-core-api-non-inertia)). Bila `beforeTable` (ringkasan/grafik) diisi, kartu tabel punya tinggi minimum (`min-h-96`) dan halaman menggulir; tanpa `beforeTable` kartu mengisi sisa layar.
 
 Cookie `datatable_columns_*` hanya ditulis untuk kolom yang diubah pengguna (QA W10B-3). Jumlah baris awal dibaca dari `data.per_page` server, bukan cookie (QA STK-56). Server menambah primary key sebagai pemecah seri urutan (QA W8-5) dan menolak `sort`/`group`/`groupPath` berbentuk salah dengan 422 (QA RT35B-1).
 
