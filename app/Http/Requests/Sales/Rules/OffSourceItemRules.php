@@ -49,7 +49,9 @@ final class OffSourceItemRules {
 
         $ids    = array_values(array_unique($assetIdByIndex));
         $active = DB::table('assets')->whereIn('id', $ids)->whereJsonContains('status', 'active')->pluck('id')->flip();
-        $used   = DB::table($itemsTable . ' as i')
+        // Baris sewa tidak menjual aset, dan baris yang sudah diretur seluruhnya tidak lagi memakainya.
+        $orderItemColumn = $itemsTable === 'sales_invoice_items' ? 'i.sales_order_item_id' : 'i.referenceable_id';
+        $used            = DB::table($itemsTable . ' as i')
             ->join($documentsTable . ' as d', 'd.id', '=', "i.{$documentKey}")
             ->whereIn('i.asset_id', $ids)
             ->whereNotNull('d.submitted_at')
@@ -57,6 +59,11 @@ final class OffSourceItemRules {
             ->whereNull('d.return_against_id')
             ->whereNull('d.deleted_at')
             ->whereNull('i.deleted_at')
+            ->whereColumn('i.returned_quantity', '<', 'i.quantity')
+            ->whereNotExists(fn ($query) => $query->from('sales_order_items as soi')
+                ->join('sales_orders as so', 'so.id', '=', 'soi.sales_order_id')
+                ->whereColumn('soi.id', $orderItemColumn)
+                ->where('so.is_rent', true))
             ->pluck('i.asset_id')
             ->flip();
 

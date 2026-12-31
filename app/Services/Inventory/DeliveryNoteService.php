@@ -831,7 +831,8 @@ class DeliveryNoteService implements SubmitableService {
                 continue;
             }
 
-            $asset->reduceSoldQuantity((float) $line->quantity);
+            // Unit yang sudah dipulihkan retur faktur tidak dikurangi dua kali.
+            $asset->reduceSoldQuantity((float) $line->quantity - (float) $line->returned_quantity);
 
             $movement = AssetMovement::query()
                 ->where('reference_type', DeliveryNote::class)

@@ -549,19 +549,17 @@ class StockEntryService implements SubmitableService {
     }
 
     public function onRejected(Model $stockEntry): mixed {
-        DB::beginTransaction();
-        $stockEntry->update([
-            'status' => [
-                FormStatus::REJECTED,
-            ],
-        ]);
+        DB::transaction(function () use ($stockEntry): void {
+            $stockEntry->update([
+                'status' => [
+                    FormStatus::REJECTED,
+                ],
+            ]);
 
-        $this->rolllbackItems($stockEntry);
-
-        DB::commit();
+            $this->rolllbackItems($stockEntry);
+        });
 
         return $stockEntry;
-
     }
 
     public function cancel(Model $stockEntry): mixed {

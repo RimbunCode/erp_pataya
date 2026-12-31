@@ -218,8 +218,9 @@ Sinkron baris dan Mark Done SO (29 Desember 2026, temuan teknis): hanya faktur d
 
 Berlaku juga untuk Purchase Invoice. Data lama tidak dimigrasikan.
 
-- W5B-11: faktur tidak bisa dibatalkan selama returnya menunggu persetujuan; retur atas faktur batal ditolak saat diajukan dan disetujui.
-- SAL-3, PUR-11: retur memakai pelanggan/pemasok dan mata uang faktur asal; pajak baris sama dengan baris asal (tarif mengikuti tanggal retur); harga dan nilai bersih per baris tidak boleh melebihi baris asal (toleransi pembulatan 2 satuan terkecil mata uang). Batas "tidak melebihi" (bukan "harus sama") belum dikonfirmasi pemilik produk.
-- W11C-14: faktur yang merujuk pesanan bermata uang lain ditolak saat disimpan dan diajukan. Ini menggantikan konversi nilai lintas mata uang pada cek toleransi saat simpan; konversinya tetap ada untuk data lama saat approve.
+- W5B-11: faktur dengan retur aktif apa pun (menunggu persetujuan atau sudah disetujui, termasuk faktur overdue) tidak bisa dibatalkan, seperti Delivery Note (keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk; alasan: mengikuti pola ERP lazim); retur atas faktur batal ditolak saat diajukan dan disetujui.
+- SAL-3, PUR-11: retur memakai pelanggan/pemasok dan mata uang faktur asal; pajak baris sama dengan baris asal (tarif mengikuti tanggal retur); harga dan nilai bersih per baris tidak boleh melebihi baris asal (toleransi pembulatan 2 satuan terkecil mata uang). Harga retur boleh lebih rendah dari asal, tidak boleh lebih tinggi (keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk; alasan: mengikuti pola ERP lazim).
+- W11C-14: faktur yang merujuk pesanan bermata uang lain ditolak saat disimpan dan diajukan. Ini menggantikan konversi nilai lintas mata uang pada cek toleransi saat simpan; konversinya tetap ada untuk data lama saat approve. Penolakan beda mata uang disetujui, termasuk penggantian tiga test lama (keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk; alasan: mengikuti pola ERP lazim).
 - PUR-7, SAL-18: submit dan persetujuan otomatis satu transaksi; persetujuan yang gagal meninggalkan draft tanpa nomor resmi.
 
+- Update Sales Invoice, Purchase Invoice, Sales Order, atau Purchase Order tanpa `payment_schedules` mempertahankan termin dan menghitung ulang jumlahnya dari `invoice_portion`.

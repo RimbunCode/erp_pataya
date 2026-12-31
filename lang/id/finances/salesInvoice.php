@@ -23,6 +23,7 @@ return [
     'validation.rate_changed'                          => 'Tarif Sales Order :source berbeda dengan tarif invoice ini :document.',
     'validation.below_cost'                            => 'Tarif penjualan bersih :sales lebih rendah dari nilai valuasi gudang :cost.',
     'validation.below_cost_hidden'                     => 'Tarif penjualan bersih :sales lebih rendah dari nilai valuasi gudang.',
+    'validation.asset_return_not_revertible'           => 'Retur tidak bisa dibatalkan: aset sudah dijual, disewakan, atau dihapus lagi.',
     'validation.asset_already_invoiced'                => 'Aset ini sudah ditagih di faktur penjualan lain.',
     'validation.asset_already_delivered'               => 'Aset sudah dikirim lewat Delivery Note yang masih berlaku. Batalkan Delivery Note-nya lebih dulu sebelum membatalkan invoice ini.',
     'validation.branch_forbidden'                      => 'Anda tidak punya akses ke cabang sales invoice ini. Pilih cabang yang boleh Anda akses.',

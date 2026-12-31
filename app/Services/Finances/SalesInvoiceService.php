@@ -34,6 +34,7 @@ use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
+use App\Services\Asset\AssetSaleReturnService;
 use App\Services\Core\DerivedQuantity;
 use App\Services\Core\PermissionChecker;
 use App\Services\Core\Setting\CurrencyMatcher;
@@ -379,6 +380,16 @@ class SalesInvoiceService implements SubmitableService {
                     ...$payment_schedule,
                 ]);
             }
+        } else {
+            // Total dapat berubah; jumlah termin mengikutinya.
+            foreach ($salesInvoice->paymentSchedules()->get() as $schedule) {
+                $schedule->update([
+                    'payment_amount'     => $salesInvoice->amount * ($schedule->invoice_portion / 100),
+                    'currency_code'      => $salesInvoice->currency_code,
+                    'base_currency_code' => $salesInvoice->base_currency_code,
+                    'exchange_rate'      => $salesInvoice->exchange_rate,
+                ]);
+            }
         }
 
         return $salesInvoice;
@@ -392,6 +403,7 @@ class SalesInvoiceService implements SubmitableService {
             throw ValidationException::withMessages(['customer.id' => __('finances/salesInvoice.errors.customer_required')]);
         }
         $sourceOrderIds = SourceDocumentGuard::invoiceOrderIds($salesInvoice, 'sales');
+        $assetLines = $this->assetLinesOf($salesInvoice);
         // Submit dan persetujuan otomatis satu transaksi: persetujuan yang gagal tidak meninggalkan draft bernomor resmi
         // atau cadangan (QA PUR-7, SAL-18).
         $level = DB::transactionLevel();
@@ -400,14 +412,11 @@ class SalesInvoiceService implements SubmitableService {
             // Urutan kunci sama dengan persetujuan dan pembatalan: header pesanan (juga untuk retur), dokumen, lalu nomor
             // seri. Semuanya sebelum pembacaan biasa, supaya snapshot MariaDB tidak terbentuk sebelum antre.
             SourceDocumentGuard::lockOrders('sales_orders', $sourceOrderIds);
+            $this->lockAssets($assetLines);
             if (! $salesInvoice->return_against_id && SourceDocumentGuard::hasCompletedOrder('sales_orders', $sourceOrderIds, lock: true)) {
                 throw SourceDocumentGuard::completedOrderError();
             }
             $this->assertDraft($salesInvoice, 'submit_not_draft');
-            // Pemeriksaan di bawah yang gagal menggulung nomor ini juga.
-            $salesInvoice->update([
-                'code' => FormatingSeries::generate(SalesInvoice::class, $salesInvoice),
-            ]);
             SourceDocumentGuard::assertOriginNotCanceled('sales_invoices', $salesInvoice->return_against_id);
             ReturnAgainstItemRules::assertBoundToOrigin($salesInvoice, 'customer_id');
             // Draft lama tidak melewati aturan request lagi.
@@ -419,6 +428,10 @@ class SalesInvoiceService implements SubmitableService {
                 $items   = $salesInvoice->items()->get();
                 $rentals->assertDurations($salesInvoice, $items, $rentals->assertPeriodsFree($salesInvoice, $items));
             }
+            // Sesudah pemeriksaan sewa; kegagalan sesudah ini menggulung nomornya juga.
+            $salesInvoice->update([
+                'code' => FormatingSeries::generate(SalesInvoice::class, $salesInvoice),
+            ]);
 
             if ($salesInvoice->paymentSchedules()->count() === 0) {
                 $salesInvoice->paymentSchedules()->create([
@@ -462,8 +475,8 @@ class SalesInvoiceService implements SubmitableService {
     public function onApproved(Model $salesInvoice): mixed {
         $this->assertBranch($salesInvoice);
         app(InvoiceRateOverride::class)->assertRecorded($salesInvoice);
-        $orderIds = SourceDocumentGuard::invoiceOrderIds($salesInvoice, 'sales');
-        DB::beginTransaction();
+        $orderIds   = SourceDocumentGuard::invoiceOrderIds($salesInvoice, 'sales');
+        $assetLines = $this->assetLinesOf($salesInvoice);
 
         // Tanggal pembukuan = tanggal dokumen, bukan saat approve (D-21, disetujui pemilik produk 4 Desember 2026).
         // Satu tanggal untuk jurnal Sales Invoice, event pelepasan aset (bentuk jurnal pelepasan mengikuti tanggal ini),
@@ -472,8 +485,11 @@ class SalesInvoiceService implements SubmitableService {
         $periods     = app(FiscalPeriodService::class);
         $bookingDate = $periods->bookingDate($salesInvoice->date ?? now());
 
+        DB::beginTransaction();
         try {
             SourceDocumentGuard::lockOrders('sales_orders', $orderIds);
+            // Aset dikunci sebelum header faktur mana pun (sama di submit dan pembatalan).
+            $this->lockAssets($assetLines);
             $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
             if (! $salesInvoice->return_against_id && SourceDocumentGuard::hasCompletedOrder('sales_orders', $orderIds, lock: true)) {
                 throw SourceDocumentGuard::completedOrderError();
@@ -495,9 +511,10 @@ class SalesInvoiceService implements SubmitableService {
 
             // Sebelum efek apa pun: penjualan aset bertanggal sebelum penyusutan terposting terakhirnya ditolak (jurnal
             // pelepasan hanya mengakumulasi sampai tanggal faktur; keputusan pemilik produk 6 Desember 2026).
+            $rentalOrderItemIds = SalesInvoiceItem::rentalOrderItemIds($items->pluck('sales_order_item_id'));
             if (! $returnAgainst) {
                 // Baris sewa tidak melepas aset (QA W5B-30), jadi tidak ikut kedua pemeriksaan pelepasan.
-                $soldAssetLines = $items->filter(fn (SalesInvoiceItem $item): bool => $item->asset_id !== null && ! $item->isRental());
+                $soldAssetLines = $items->filter(fn (SalesInvoiceItem $item): bool => $item->asset_id !== null && ! \in_array($item->sales_order_item_id, $rentalOrderItemIds, true));
                 $this->assertAssetNotInvoicedTwice($salesInvoice, $soldAssetLines);
                 $this->assertAssetDepreciationNotAfter($soldAssetLines, $bookingDate);
             }
@@ -562,7 +579,7 @@ class SalesInvoiceService implements SubmitableService {
                         && ! Asset::where('id', $item->asset_id)->whereJsonContains('status', FormStatus::ACTIVE->value)->lockForUpdate()->exists()) {
                         throw new \LogicException(__('sales/offSource.asset_not_active'));
                     }
-                    if (! $item->isRental()) {
+                    if (! \in_array($item->sales_order_item_id, $rentalOrderItemIds, true)) {
                         event(new AssetSoldViaInvoice($item, $bookingDate, Auth::id() === null ? null : (string) Auth::id()));
                     }
                 }
@@ -644,7 +661,7 @@ class SalesInvoiceService implements SubmitableService {
             DB::commit();
 
             return $salesInvoice;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
             throw $e;
         }
@@ -652,23 +669,25 @@ class SalesInvoiceService implements SubmitableService {
 
     /**
      * Kuantitas aset yang sudah difakturkan jual ditambah faktur ini tidak boleh melebihi kuantitas aset (QA W5B-32):
-     * tiap faktur memposting pelepasan sendiri. Retur tidak mengurangi hitungan karena jurnal pelepasannya tetap
-     * terposting; baris sewa tidak dihitung. Aset dikunci (urut id) supaya dua persetujuan tidak sama-sama lolos.
+     * tiap faktur memposting pelepasan sendiri. Retur hanya mengurangi hitungan bila pembalikan pelepasannya `posted`;
+     * baris sewa tidak dihitung. Pemanggil sudah mengunci aset (`lockAssets`), sehingga header faktur lain cukup dibaca
+     * dengan shared lock.
      *
      * @param  Collection<int, SalesInvoiceItem>  $lines
+     * @param  bool  $adding  false saat retur dibatalkan: faktur asalnya sudah ikut terhitung, jadi hanya aset `$lines` yang diperiksa
      */
-    private function assertAssetNotInvoicedTwice(SalesInvoice $salesInvoice, Collection $lines): void {
+    private function assertAssetNotInvoicedTwice(SalesInvoice $salesInvoice, Collection $lines, bool $adding = true): void {
         if ($lines->isEmpty()) {
             return;
         }
 
-        $assets = Asset::query()->whereIn('id', $lines->pluck('asset_id')->unique())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $assets = Asset::query()->whereIn('id', $lines->pluck('asset_id')->unique())->get()->keyBy('id');
         // Baris dan header dibaca berkunci terpisah: subquery `whereHas` tidak ikut terkunci dan membaca snapshot lama.
         $others = SalesInvoiceItem::query()
             ->whereIn('asset_id', $assets->keys())
             ->where('sales_invoice_id', '!=', $salesInvoice->id)
             ->orderBy('id')
-            ->lockForUpdate()
+            ->sharedLock()
             ->get();
         $approved = DB::table('sales_invoices')
             ->whereIn('id', $others->pluck('sales_invoice_id')->unique())
@@ -676,20 +695,40 @@ class SalesInvoiceService implements SubmitableService {
             ->whereNull('canceled_at')
             ->whereNull('return_against_id')
             ->orderBy('id')
-            ->lockForUpdate()
+            ->sharedLock()
             ->get(['id', 'status'])
             ->filter(fn (object $invoice): bool => array_intersect((array) json_decode((string) $invoice->status, true), [
                 FormStatus::UNPAID->value, FormStatus::OVERDUE->value, FormStatus::PARTIALLY_PAID->value, FormStatus::PAID->value,
             ]) !== [])
             ->pluck('id');
-        $billed = $others->filter(fn (SalesInvoiceItem $item): bool => $approved->contains($item->sales_invoice_id) && ! $item->isRental());
+        $rentalOrderItemIds = SalesInvoiceItem::rentalOrderItemIds($others->pluck('sales_order_item_id'));
+        $billed             = $others->filter(fn (SalesInvoiceItem $item): bool => $approved->contains($item->sales_invoice_id) && ! \in_array($item->sales_order_item_id, $rentalOrderItemIds, true));
+        $reversed           = $this->reversedDisposalLines($others->whereIn('return_against_item_id', $billed->modelKeys()));
 
         foreach ($lines->groupBy('asset_id') as $assetId => $assetLines) {
-            $total = (float) $billed->where('asset_id', $assetId)->sum('quantity') + (float) $assetLines->sum('quantity');
+            $total = (float) $billed->where('asset_id', $assetId)->sum('quantity')
+                - (float) $reversed->where('asset_id', $assetId)->sum('quantity')
+                + ($adding ? (float) $assetLines->sum('quantity') : 0.0);
             if ($total > (float) $assets->get($assetId)?->asset_quantity + 0.000001) {
                 throw ValidationException::withMessages(['items' => __('finances/salesInvoice.validation.asset_already_invoiced')]);
             }
         }
+    }
+
+    /**
+     * Baris retur yang pembalikan pelepasannya sudah terposting.
+     *
+     * @param  Collection<int, SalesInvoiceItem>  $lines
+     * @return Collection<int, SalesInvoiceItem>
+     */
+    private function reversedDisposalLines(Collection $lines): Collection {
+        $posted = GlPostingStatus::query()
+            ->where('referenceable_type', SalesInvoiceItem::class)
+            ->whereIn('referenceable_id', $lines->pluck('id'))
+            ->where('status', FormStatus::POSTED->value)
+            ->pluck('referenceable_id');
+
+        return $lines->whereIn('id', $posted->all())->values();
     }
 
     /**
@@ -947,9 +986,16 @@ class SalesInvoiceService implements SubmitableService {
         return $salesInvoice;
     }
 
-    /** Header pesanan dikunci `Controller::cancel` sebelum baris dokumen (urutan yang sama dengan persetujuan). */
-    public function cancelLockQuery(SalesInvoice $salesInvoice): QueryBuilder {
-        return SourceDocumentGuard::orderLockQuery('sales_orders', SourceDocumentGuard::invoiceOrderIds($salesInvoice, 'sales'));
+    /**
+     * Header pesanan lalu aset dikunci `Controller::cancel` sebelum baris dokumen (urutan yang sama dengan persetujuan).
+     *
+     * @return list<QueryBuilder>
+     */
+    public function cancelLockQuery(SalesInvoice $salesInvoice): array {
+        return [
+            SourceDocumentGuard::orderLockQuery('sales_orders', SourceDocumentGuard::invoiceOrderIds($salesInvoice, 'sales')),
+            DB::table('assets')->whereIn('id', $this->assetLinesOf($salesInvoice)->pluck('asset_id')->unique()->sort()->values()->all())->orderBy('id')->select('id'),
+        ];
     }
 
     public function cancel(Model $salesInvoice): mixed {
@@ -971,6 +1017,12 @@ class SalesInvoiceService implements SubmitableService {
             // Nota kredit milik retur yang dibatalkan dibalik lebih dulu (keputusan 4 Desember 2026, D1).
             // Urutan kunci sama dengan persetujuan: header SO (di atas), aset, retur dan faktur asal, item faktur asal, item SO.
             app(PaymentAllocationService::class)->lockReturnDocuments($salesInvoice);
+            SourceDocumentGuard::assertNoActiveReturn('sales_invoices', $salesInvoice->getKey());
+            // Retur dibatalkan: pelepasan aset yang sudah dibalik dipulihkan; dibaca sebelum statusnya menjadi `skipped`.
+            $reversedLines = $salesInvoice->return_against_id ? $this->reversedDisposalLines($assetLines) : new Collection;
+            $assetReturns  = app(AssetSaleReturnService::class);
+            $this->assertAssetNotInvoicedTwice($salesInvoice, $reversedLines, adding: false);
+            $assetReturns->assertCanRevert($reversedLines);
             app(ReturnedQuantityRestorer::class)->lockBillingTargets($salesInvoice, 'sales_invoice_items', 'sales_invoice_id', 'sales_order_items', 'sales_order_item_id');
             // Pembalikan tagihan SO/PO yang melewati toleransi kelebihan tagih ditolak sebelum penulisan apa pun (8 Desember 2026).
             app(ReturnedQuantityRestorer::class)->assertCancelWithinBillingTolerance($salesInvoice, 'sales_invoice_items', 'sales_invoice_id', 'sales_order_items', 'sales_order_item_id', SalesSetting::current()->over_billing_tolerance_percent);
@@ -1006,7 +1058,6 @@ class SalesInvoiceService implements SubmitableService {
             }
             app(PaymentAllocationService::class)->reverseReturnCredits($salesInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($salesInvoice);
-            SourceDocumentGuard::assertNoPendingReturn('sales_invoices', $salesInvoice->getKey());
 
             // Retur yang dibatalkan mengembalikan kuantitas teretur dan tagihan SO baris faktur asal (dan status pembayarannya), setelah
             // semua pemeriksaan penolakan di atas lolos.
@@ -1023,6 +1074,7 @@ class SalesInvoiceService implements SubmitableService {
             ]);
 
             $this->voidAssetDisposalJournals($assetLines);
+            $reversedLines->each(fn (SalesInvoiceItem $line) => $assetReturns->revert($line));
             $this->restoreAssetDepreciationSchedules($salesInvoice, $assetLines);
         });
 
@@ -1093,6 +1145,8 @@ class SalesInvoiceService implements SubmitableService {
         $delivered = DeliveryNoteItem::query()
             ->whereIn('asset_id', $assetIds)
             ->whereNotNull('processed_at')
+            // Unit yang sudah diretur seluruhnya tidak lagi "terkirim".
+            ->whereColumn('returned_quantity', '<', 'quantity')
             ->whereHas('deliveryNote', fn ($query) => $query
                 ->whereNull('canceled_at')
                 ->whereNull('return_against_id'))
@@ -1159,7 +1213,7 @@ class SalesInvoiceService implements SubmitableService {
         $assetIds = $assetLines->pluck('asset_id')->unique()->all();
 
         foreach (Asset::query()->whereIn('id', $assetIds)->get() as $asset) {
-            if ($asset->isFullySold() || \in_array(FormStatus::SCRAPPED, (array) $asset->status, true)) {
+            if ($asset->isFullySold() || $asset->hasReversedDisposal() || \in_array(FormStatus::SCRAPPED, (array) $asset->status, true)) {
                 continue;
             }
 
@@ -1186,7 +1240,7 @@ class SalesInvoiceService implements SubmitableService {
         return SalesInvoiceItem::query()
             ->where('sales_invoice_id', $salesInvoice->getKey())
             ->whereNotNull('asset_id')
-            ->get(['id', 'asset_id', 'quantity', 'sales_order_item_id']);
+            ->get(['id', 'asset_id', 'quantity', 'sales_order_item_id', 'return_against_item_id']);
     }
 
     /**

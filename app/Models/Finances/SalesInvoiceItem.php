@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 class SalesInvoiceItem extends Model {
     use ComputesLegacyInvoiceItemAmounts, ExposesInvoiceItemTaxes, GuardsInvoiceChildLookup, HasFactory, HasUlids, SoftDeletes;
@@ -215,6 +216,19 @@ class SalesInvoiceItem extends Model {
     public function isRental(): bool {
         // Tanpa global scope: cabang sesi atau antrean tidak boleh mengubah jawabannya.
         return (bool) $this->salesOrderItem?->salesOrder()->withoutGlobalScopes()->value('is_rent');
+    }
+
+    /**
+     * @param  iterable<?string>  $orderItemIds
+     * @return list<string> baris pesanan yang pesanannya sewa (satu query, untuk banyak baris faktur)
+     */
+    public static function rentalOrderItemIds(iterable $orderItemIds): array {
+        return DB::table('sales_order_items')
+            ->join('sales_orders', 'sales_orders.id', '=', 'sales_order_items.sales_order_id')
+            ->whereIn('sales_order_items.id', collect($orderItemIds)->filter()->unique()->values()->all())
+            ->where('sales_orders.is_rent', true)
+            ->pluck('sales_order_items.id')
+            ->all();
     }
 
     public function salesOrderItem() {

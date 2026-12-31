@@ -32,7 +32,8 @@ final class SourceDocumentGuard {
     public const VOIDED = [FormStatus::CANCELED, FormStatus::REJECTED];
 
     /**
-     * Urutan kunci semua dokumen turunan pesanan: header pesanan (urut id) dulu, baru faktur, baris, aset, dan stok.
+     * Urutan kunci semua dokumen turunan pesanan: header pesanan (urut id) dulu, lalu aset (urut id), baru faktur, baris, dan
+     * stok.
      *
      * @param  iterable<?string>  $ids
      */
@@ -86,17 +87,19 @@ final class SourceDocumentGuard {
     }
 
     /**
-     * Faktur tidak dibatalkan selama returnya masih menunggu persetujuan (QA W5B-11). Dipanggil di dalam transaksi
-     * pembatalan sesudah baris faktur terkunci.
+     * Faktur dengan retur yang masih berlaku (menunggu persetujuan atau sudah disetujui) tidak bisa dibatalkan, seperti
+     * Delivery Note (keputusan pemilik produk 31 Desember 2026). Dipanggil di dalam transaksi pembatalan sesudah baris
+     * faktur terkunci.
      *
      * @param  'sales_invoices'|'purchase_invoices'  $table
      */
-    public static function assertNoPendingReturn(string $table, string $invoiceId): void {
-        $pending = DB::table($table)->where('return_against_id', $invoiceId)->whereNull('deleted_at')->whereNull('canceled_at')
-            ->whereJsonContains('status', FormStatus::NEED_APPROVAL->value)
-            ->exists();
-        if ($pending) {
-            throw ValidationException::withMessages(['status' => __('finances/returnAgainst.cancel_blocked_by_pending_return')]);
+    public static function assertNoActiveReturn(string $table, string $invoiceId): void {
+        $query = DB::table($table)->where('return_against_id', $invoiceId)->whereNull('deleted_at')->whereNull('canceled_at');
+        foreach ([FormStatus::DRAFT, FormStatus::REJECTED, FormStatus::CANCELED] as $inactive) {
+            $query->whereJsonDoesntContain('status', $inactive->value);
+        }
+        if ($query->sharedLock()->first(['id']) !== null) {
+            throw ValidationException::withMessages(['status' => __('finances/returnAgainst.cancel_blocked_by_return')]);
         }
     }
 

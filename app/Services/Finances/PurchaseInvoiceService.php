@@ -348,27 +348,39 @@ class PurchaseInvoiceService implements SubmitableService {
             'amount' => $this->applyItemTaxes($data, $purchaseInvoice, $items, $taxRules, $itemTaxIds),
         ]);
 
-        $paymentSchedules = $data['payment_schedules'] ?? [];
-        $purchaseInvoice->paymentSchedules()
-            ->whereNotIn('id', array_column($paymentSchedules, 'id'))
-            ->delete();
-        $paymentScheduleIds = collect($paymentSchedules)
-            ->pluck('id')
-            ->filter(fn ($id) => Ulid::isValid((string) $id))
-            ->values()
-            ->all();
-        $existingPaymentSchedules = $purchaseInvoice->paymentSchedules()
-            ->whereIn('id', $paymentScheduleIds)
-            ->get()
-            ->keyBy('id');
-        foreach ($paymentSchedules as $payment_schedule) {
-            $payment_schedule = $this->fillPaymentScheduleRelations($payment_schedule, $purchaseInvoice);
-            if (Ulid::isValid($payment_schedule['id'])) {
-                $existingPaymentSchedules->get($payment_schedule['id'])?->update($payment_schedule);
+        // Payload tanpa termin tidak menghapus termin tersimpan (QA SAL-18).
+        if (isset($data['payment_schedules'])) {
+            $purchaseInvoice->paymentSchedules()
+                ->whereNotIn('id', array_column($data['payment_schedules'], 'id'))
+                ->delete();
+            $paymentScheduleIds = collect($data['payment_schedules'])
+                ->pluck('id')
+                ->filter(fn ($id) => Ulid::isValid((string) $id))
+                ->values()
+                ->all();
+            $existingPaymentSchedules = $purchaseInvoice->paymentSchedules()
+                ->whereIn('id', $paymentScheduleIds)
+                ->get()
+                ->keyBy('id');
+            foreach ($data['payment_schedules'] as $payment_schedule) {
+                $payment_schedule = $this->fillPaymentScheduleRelations($payment_schedule, $purchaseInvoice);
+                if (Ulid::isValid($payment_schedule['id'])) {
+                    $existingPaymentSchedules->get($payment_schedule['id'])?->update($payment_schedule);
 
-                continue;
+                    continue;
+                }
+                $purchaseInvoice->paymentSchedules()->create($payment_schedule);
             }
-            $purchaseInvoice->paymentSchedules()->create($payment_schedule);
+        } else {
+            // Total dapat berubah; jumlah termin mengikutinya.
+            foreach ($purchaseInvoice->paymentSchedules()->get() as $schedule) {
+                $schedule->update([
+                    'payment_amount'     => $purchaseInvoice->amount * ($schedule->invoice_portion / 100),
+                    'currency_code'      => $purchaseInvoice->currency_code,
+                    'base_currency_code' => $purchaseInvoice->base_currency_code,
+                    'exchange_rate'      => $purchaseInvoice->exchange_rate,
+                ]);
+            }
         }
 
         return $purchaseInvoice;
@@ -446,7 +458,6 @@ class PurchaseInvoiceService implements SubmitableService {
         $this->assertBranch($purchaseInvoice);
         app(InvoiceRateOverride::class)->assertRecorded($purchaseInvoice);
         $orderIds = SourceDocumentGuard::invoiceOrderIds($purchaseInvoice, 'purchase');
-        DB::beginTransaction();
 
         // Tanggal pembukuan = tanggal dokumen, bukan saat approve (D-21, disetujui pemilik produk 4 Desember 2026):
         // satu tanggal untuk jurnal Purchase Invoice dan pemeriksaan peran withholding. Dokumen bertanggal pada
@@ -454,6 +465,7 @@ class PurchaseInvoiceService implements SubmitableService {
         $periods     = app(FiscalPeriodService::class);
         $bookingDate = $periods->bookingDate($purchaseInvoice->date ?? now());
 
+        DB::beginTransaction();
         try {
             SourceDocumentGuard::lockOrders('purchase_orders', $orderIds);
             $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
@@ -663,7 +675,7 @@ class PurchaseInvoiceService implements SubmitableService {
             }
 
             return $purchaseInvoice;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
             throw $e;
         }
@@ -1652,9 +1664,9 @@ class PurchaseInvoiceService implements SubmitableService {
                 app(TaxPeriodLockService::class)->assertStoredDateOpen($purchaseInvoice->tax_invoice_date);
             }
 
+            SourceDocumentGuard::assertNoActiveReturn('purchase_invoices', $purchaseInvoice->getKey());
             app(PaymentAllocationService::class)->reverseReturnCredits($purchaseInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($purchaseInvoice);
-            SourceDocumentGuard::assertNoPendingReturn('purchase_invoices', $purchaseInvoice->getKey());
             // `restoreInvoiceBilling` menulis baris ini sesudah stok, jadi dikunci dulu.
             $targets = DB::table('return_billing_applications')->where('return_type', $purchaseInvoice::class)->where('return_id', $purchaseInvoice->getKey())->get(['target_type', 'target_id']);
             $this->lockBillingRows($targets->where('target_type', 'order_item')->pluck('target_id'), $targets->where('target_type', 'receipt_item')->pluck('target_id'));

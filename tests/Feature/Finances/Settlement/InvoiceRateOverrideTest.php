@@ -51,6 +51,8 @@ class InvoiceRateOverrideTest extends TestCase {
         $this->setUpSettlement();
         $this->withoutVite();
         $this->makeRate('USD', 'IDR', '15600', now()->toDateString());
+        // Faktur beda mata uang dengan pesanan ditolak (31 Desember 2026), jadi PO bawaan bermata uang faktur.
+        DB::table('purchase_orders')->where('id', $this->purchaseOrder->id)->update(['currency_code' => 'USD']);
 
         $versions  = app(TaxRuleVersionService::class);
         $this->tax = Tax::query()->create(['name' => 'Bebas pajak', 'rate' => 0, 'category' => Tax::CATEGORY_PPN_STANDARD]);
@@ -450,7 +452,8 @@ class InvoiceRateOverrideTest extends TestCase {
     public function test_a_source_rate_in_another_currency_or_without_a_rate_is_not_inherited(string $class, string $url): void {
         $this->enableSettlement();
 
-        $this->http($class, false)->post($url, $this->payload($class, $this->sourceOrder($class, 'EUR')))->assertSessionHasErrors(['exchange_rate' => $this->message($class, 'override_forbidden')]);
+        // Pesanan bermata uang lain ditolak seluruhnya sejak 31 Desember 2026, sebelum kurs dinilai.
+        $this->http($class, false)->post($url, $this->payload($class, $this->sourceOrder($class, 'EUR')))->assertSessionHasErrors('currency.code');
         $this->http($class, false)->post($url, $this->payload($class, $this->sourceOrder($class, 'USD', null)))->assertSessionHasErrors(['exchange_rate' => $this->message($class, 'override_forbidden')]);
         $this->assertSame(0, $class::query()->withoutGlobalScopes()->count());
     }

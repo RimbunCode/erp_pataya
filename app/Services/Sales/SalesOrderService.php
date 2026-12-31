@@ -240,6 +240,16 @@ class SalesOrderService implements SubmitableService {
                     ...$payment_schedule,
                 ]);
             }
+        } else {
+            // Total dapat berubah; jumlah termin mengikutinya.
+            foreach ($salesOrder->paymentSchedules()->get() as $schedule) {
+                $schedule->update([
+                    'payment_amount'     => $salesOrder->amount * ($schedule->invoice_portion / 100),
+                    'currency_code'      => $salesOrder->currency_code,
+                    'base_currency_code' => $salesOrder->base_currency_code,
+                    'exchange_rate'      => $salesOrder->exchange_rate,
+                ]);
+            }
         }
 
         return $salesOrder;

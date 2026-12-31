@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Finances\Settlement;
 
+use App\Enums\FormStatus;
 use App\Events\Finances\SalesInvoiceGeneralLedgerPostingRequested;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\SalesInvoiceService;
@@ -61,7 +62,7 @@ class ReturnBoundToOriginTest extends TestCase {
         $invoice = $this->makeSalesInvoice($this->receivable, $this->sales, [
             'customer_id' => $this->customerId,
             'code'        => 'DRAFT-1',
-            'status'      => ['draft'],
+            'status'      => [FormStatus::DRAFT],
         ], ['quantity' => 1, 'price' => 100, 'tax_rate' => 0]);
         Event::listen(SalesInvoiceGeneralLedgerPostingRequested::class, static fn () => throw new \RuntimeException('posting gagal'));
 

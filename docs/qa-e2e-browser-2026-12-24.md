@@ -202,7 +202,7 @@ PUR-3, SAL-6, STK-2, W5B-11. Heuristik Data.
 - Batal Stock Entry: jurnal dan ledger dibatalkan, tetapi stok tidak dibalik dan reservasi menjadi minus.
 - Sales Invoice bisa dibatalkan saat returnya menunggu persetujuan. Retur itu lalu tetap bisa disetujui dan mengurangi piutang yang sudah tidak ada.
 
-Status 31 Desember 2026: diperbaiki (PUR-3, SAL-6, STK-2, W5B-11). STK-2 sudah beres sebelumnya (`965958fa`). Faktur penjualan dan pembelian tidak bisa dibatalkan selama returnya menunggu persetujuan, dan retur atas faktur batal ditolak saat diajukan atau disetujui.
+Status 31 Desember 2026: diperbaiki (PUR-3, SAL-6, STK-2, W5B-11). STK-2 sudah beres sebelumnya (`965958fa`). Faktur penjualan dan pembelian tidak bisa dibatalkan selama ada retur aktif (menunggu persetujuan atau disetujui; diperluas atas keputusan pemilik produk), dan retur atas faktur batal ditolak saat diajukan atau disetujui.
 
 ### D. Barang bersatuan selain satuan dasar dihitung salah
 
@@ -288,7 +288,7 @@ W5B-30, W5B-32.
 - Faktur sewa ikut memposting pelepasan aset: aset Rp24 juta keluar dari neraca dan pendapatan sewa Rp4 juta terhapus. Berulang di setiap tagihan. `SalesInvoiceService.php:506-512` tidak memeriksa apakah barisnya sewa.
 - Aset yang sama bisa difakturkan dua kali. Akun Aset Tetap dikurangi dua kali.
 
-Status 31 Desember 2026: diperbaiki (W5B-30, W5B-32). Baris faktur sewa tidak memposting pelepasan aset. Total qty aset yang difakturkan jual tidak boleh melebihi qty aset; retur tidak membuka kuotanya karena jurnal pelepasan tidak dibalik. Data lama tidak diperbaiki.
+Status 31 Desember 2026: diperbaiki (W5B-30, W5B-32). Baris faktur sewa tidak memposting pelepasan aset. Total qty aset yang difakturkan jual tidak boleh melebihi qty aset; retur kini membalik jurnal pelepasan dan membuka kuotanya (keputusan pemilik produk 31 Desember 2026); penyusutan selama aset terjual belum diputuskan. Data lama tidak diperbaiki.
 
 ### S. Keaslian PDF dokumen
 

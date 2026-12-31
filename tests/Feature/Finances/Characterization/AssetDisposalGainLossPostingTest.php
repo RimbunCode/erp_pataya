@@ -665,4 +665,122 @@ class AssetDisposalGainLossPostingTest extends TestCase {
             '4900' => [0.0, 100.0],
         ], $this->disposalLines($asset, $line));
     }
+
+    // ---- Retur membalik pelepasan (keputusan pemilik produk 31 Desember 2026) -------------------------------------
+
+    private function returnLine(Asset $asset, SalesInvoiceItem $origin, float $price, float $quantity = 1): SalesInvoiceItem {
+        $return = SalesInvoice::factory()->create(['return_against_id' => $origin->sales_invoice_id]);
+
+        return $this->sell($asset, $price, $quantity, ['sales_invoice_id' => $return->id, 'return_against_item_id' => $origin->id]);
+    }
+
+    public function test_a_return_posts_the_disposal_with_swapped_sides_at_the_return_price(): void {
+        ['asset' => $asset] = $this->bookedAsset();
+        $origin             = $this->sell($asset, 700);
+
+        $line = $this->returnLine($asset, $origin, 500);
+
+        $this->assertSame([
+            '1500' => [1000.0, 0.0],
+            '1590' => [0.0, 400.0],
+            '4100' => [0.0, 500.0],
+            '7100' => [0.0, 100.0],
+        ], $this->disposalLines($asset, $line));
+        $this->assertPostingStatus($line, 'posted');
+        $this->assertSame(0.0, $asset->refresh()->postedDisposalQuantity());
+    }
+
+    public function test_a_partial_bulk_return_reverses_the_returned_share_of_cost(): void {
+        ['asset' => $asset] = $this->bookedAsset(['allow_bulk_quantity' => true, 'asset_quantity' => 2]);
+        $origin             = $this->sell($asset, 1400, 2);
+
+        $line = $this->returnLine($asset, $origin, 700);
+
+        $this->assertSame([500.0, 0.0], $this->disposalLines($asset, $line)['1500']);
+        $this->assertSame(1.0, $asset->refresh()->postedDisposalQuantity());
+    }
+
+    public function test_a_return_waits_for_the_original_disposal_to_be_posted(): void {
+        ['asset' => $asset] = $this->bookedAsset();
+        $origin             = SalesInvoiceItem::factory()->create(['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1, 'price' => 700]);
+
+        $this->expectException(LogicException::class);
+        $this->returnLine($asset, $origin, 700);
+    }
+
+    /**
+     * @return array{0: Asset, 1: SalesInvoice, 2: SalesInvoice, 3: DeliveryNoteItem, 4: SalesOrderItem}
+     */
+    private function approvedDeliveredReturn(): array {
+        ['asset' => $asset] = $this->bookedAsset();
+        $orderItem          = $this->salesOrderItemForBulkTest();
+        $line               = ['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1, 'sales_order_item_id' => $orderItem->id];
+        $original           = $this->makeSalesInvoice($this->receivable, $this->revenue, [], $line);
+        app(SalesInvoiceService::class)->onApproved($original);
+        // Retur memakai pihak faktur asal (kosong di keduanya) dan pajak baris yang sama.
+        $this->deliverAsset($asset, $orderItem);
+        $asset->refresh()->addSoldQuantity(1);
+
+        $return = $this->makeSalesInvoice($this->receivable, $this->revenue, ['return_against_id' => $original->id], [...$line, 'return_against_item_id' => $original->items()->sole()->id]);
+        app(SalesInvoiceService::class)->onApproved($return);
+
+        return [$asset->refresh(), $original->fresh(), $return->fresh(), DeliveryNoteItem::query()->where('asset_id', $asset->id)->sole(), $orderItem];
+    }
+
+    public function test_a_return_frees_the_asset_and_canceling_it_sells_the_asset_again(): void {
+        [$asset, $original, $return, $delivered] = $this->approvedDeliveredReturn();
+        $this->assertSame([0.0, 1.0], [(float) $asset->sold_quantity, (float) $delivered->returned_quantity]);
+        $this->assertContains(FormStatus::ACTIVE, $asset->status);
+
+        try {
+            app(SalesInvoiceService::class)->cancel($original);
+            $this->fail('Faktur dengan retur aktif tidak boleh dibatalkan.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('status', $e->errors());
+        }
+
+        app(SalesInvoiceService::class)->cancel($return);
+
+        $this->assertSame([1.0, 0.0], [(float) $asset->fresh()->sold_quantity, (float) $delivered->fresh()->returned_quantity]);
+        $this->assertContains(FormStatus::SOLD, $asset->fresh()->status);
+        $this->assertSame(1.0, $asset->fresh()->postedDisposalQuantity());
+        $this->assertEquals(FormStatus::SKIPPED, GlPostingStatus::where('referenceable_id', $return->items()->sole()->id)->first()->status);
+    }
+
+    public function test_a_returned_asset_can_be_billed_again_and_then_the_return_cannot_be_canceled(): void {
+        [$asset, , $return] = $this->approvedDeliveredReturn();
+        $again              = $this->makeSalesInvoice($this->receivable, $this->revenue, [], ['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1]);
+        app(SalesInvoiceService::class)->onApproved($again);
+        $this->assertSame(1.0, $asset->fresh()->postedDisposalQuantity());
+
+        $this->expectException(ValidationException::class);
+        app(SalesInvoiceService::class)->cancel($return);
+    }
+
+    public function test_a_discounted_return_nets_revenue_and_discount_to_zero(): void {
+        app(SettingsService::class)->update(FinanceSetting::class, [FinanceSetting::DISCOUNT_SPLIT_COLUMNS[PostingDocumentType::SalesInvoice->value] => '2020-01-01']);
+        ['asset' => $asset] = $this->bookedAsset(['gross_purchase_amount' => 10000, 'opening_accumulated_depreciation' => 4000]);
+        $row                = ['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1, 'price' => 7000, 'tax_rate' => 0, 'discount_amount' => 500];
+        $original           = $this->makeSalesInvoice($this->receivable, $this->revenue, [], $row);
+        app(SalesInvoiceService::class)->onApproved($original);
+        $return = $this->makeSalesInvoice($this->receivable, $this->revenue, ['return_against_id' => $original->id], [...$row, 'return_against_item_id' => $original->items()->sole()->id]);
+        app(SalesInvoiceService::class)->onApproved($return);
+
+        $net = GeneralLedger::query()->get()->groupBy('account_id')->map(fn ($rows) => round((float) $rows->sum('debit') - (float) $rows->sum('credit'), 2));
+
+        $this->assertSame([], $net->filter(fn ($value) => $value !== 0.0)->all());
+    }
+
+    public function test_canceling_a_return_is_refused_once_the_undelivered_asset_is_scrapped(): void {
+        ['asset' => $asset] = $this->bookedAsset();
+        $row                = ['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1];
+        $original           = $this->makeSalesInvoice($this->receivable, $this->revenue, [], $row);
+        app(SalesInvoiceService::class)->onApproved($original);
+        $return = $this->makeSalesInvoice($this->receivable, $this->revenue, ['return_against_id' => $original->id], [...$row, 'return_against_item_id' => $original->items()->sole()->id]);
+        app(SalesInvoiceService::class)->onApproved($return);
+        $asset->forceFill(['status' => [FormStatus::SCRAPPED]])->saveQuietly();
+
+        $this->expectException(ValidationException::class);
+        app(SalesInvoiceService::class)->cancel($return->fresh());
+    }
 }

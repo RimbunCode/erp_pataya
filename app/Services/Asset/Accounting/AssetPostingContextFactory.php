@@ -9,6 +9,7 @@ use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Accounting\DocumentFxScaler;
 use App\Services\Finances\Ledger\Branch\SourceBranchRegistry;
 use App\Services\Finances\Posting\Contexts\LineAttributes;
@@ -116,9 +117,11 @@ final class AssetPostingContextFactory {
             $proceeds    = $fx->base($proceeds);
             $discount    = $fx->base($discount);
         }
-        $split = $discount > 0
+        // Retur mengikuti bentuk diskon faktur ASAL, sama dengan jurnal Sales Invoice retur dan jurnal yang dibaliknya.
+        $origin = $line->salesInvoice?->returnAgainst;
+        $split  = $discount > 0
             && ($this->salesInvoiceFactory ?? app(SalesInvoicePostingContextFactory::class))
-                ->postsDiscountSplit($line->salesInvoice, $invoiceDate ?? $transactionDate);
+                ->postsDiscountSplit($origin ?? $line->salesInvoice, $origin ? app(FiscalPeriodService::class)->bookingDate($origin->date ?? now()) : ($invoiceDate ?? $transactionDate));
 
         return new PostingContext(
             documentType: PostingDocumentType::AssetDisposal,
@@ -137,6 +140,7 @@ final class AssetPostingContextFactory {
             flags: [
                 'sales_invoice_item_id' => (string) $line->getKey(),
                 'discount_split'        => $split,
+                'is_return'             => $line->salesInvoice?->return_against_id !== null,
             ],
             masterAccounts: $this->masters($accounts, ['gain_loss_disposal', 'fixed_asset', 'accumulated_depreciation']),
             lines: [new LineAttributes(

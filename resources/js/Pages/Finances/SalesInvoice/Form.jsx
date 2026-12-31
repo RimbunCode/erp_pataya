@@ -39,6 +39,8 @@ import ItemForm from "./ItemForm";
 import ItemUnitLinkModel from "@/Pages/Inventory/Items/ItemUnitLinkModel";
 import SalesOrderItemLinkModel from "@/Pages/Sales/SalesOrders/SalesOrderItemLinkModel";
 import PaymentSchedule from "../Components/PaymentSchedule";
+import { gooeyToast } from "@/lib/gooeyToast";
+import loadOrderPaymentSchedules from "../Components/loadOrderPaymentSchedules";
 import SalesInvoiceLinkModel from "./SalesInvoiceLinkModel";
 import SalesOrderLinkModel from "@/Pages/Sales/SalesOrders/SalesOrderLinkModel";
 import TaxLinkModel from "@/Pages/Finances/Taxes/TaxLinkModel";
@@ -756,13 +758,6 @@ export default function Form() {
                   "items.tax_rate",
                   "items.tax_amount",
                   "items.conversion_factor",
-                  "payment_schedules.due_date",
-                  "payment_schedules.payment_amount",
-                  "payment_schedules.invoice_portion",
-                  "payment_schedules.description",
-                  "payment_schedules.discount_type",
-                  "payment_schedules.discount",
-                  "payment_schedules.discount_date",
                 ]}
                 value={data.sales_order}
                 onValueChange={(val) => {
@@ -801,6 +796,25 @@ export default function Form() {
                       external_note: val?.external_note,
                     };
                   });
+                  if (val?.id && !val.payment_schedules) {
+                    loadOrderPaymentSchedules(val.id)
+                      .then((schedules) =>
+                        setData((prev) =>
+                          prev.sales_order?.id === val.id
+                            ? {
+                                ...prev,
+                                payment_schedules: schedules.map((schedule) => ({
+                                  ...schedule,
+                                  id: generateRandom(8),
+                                })),
+                              }
+                            : prev,
+                        ),
+                      )
+                      .catch(() => {
+                        gooeyToast.error(t("core.errors.fetch_failed"));
+                      });
+                  }
                 }}
               />
             </FormInput>

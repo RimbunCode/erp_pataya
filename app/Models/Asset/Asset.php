@@ -430,8 +430,8 @@ class Asset extends Model {
     }
 
     /**
-     * Total qty baris Sales Invoice aset ini yang jurnal pelepasannya berstatus `posted`.
-     * Baris yang dibatalkan/retur berstatus `skipped` sehingga tidak dihitung.
+     * Total qty baris Sales Invoice aset ini yang jurnal pelepasannya berstatus `posted`, dikurangi baris retur yang
+     * pembalikannya `posted`. Baris yang dibatalkan (dan retur lama tanpa pembalikan) berstatus `skipped`.
      */
     public function postedDisposalQuantity(): float {
         $postedLineIds = GlPostingStatus::query()
@@ -439,15 +439,29 @@ class Asset extends Model {
             ->where('status', FormStatus::POSTED->value)
             ->select('referenceable_id');
 
-        return (float) SalesInvoiceItem::query()
+        $lines = SalesInvoiceItem::query()
             ->where('asset_id', $this->getKey())
             ->whereIn('id', $postedLineIds)
-            ->sum('quantity');
+            ->get(['quantity', 'return_against_item_id']);
+
+        return (float) $lines->whereNull('return_against_item_id')->sum('quantity') - (float) $lines->whereNotNull('return_against_item_id')->sum('quantity');
     }
 
     /** Qty pada jurnal pelepasan yang sudah `posted` mencapai seluruh qty aset. */
     public function hasFullyPostedDisposal(): bool {
         return (float) $this->asset_quantity > 0 && round($this->postedDisposalQuantity(), 6) >= round((float) $this->asset_quantity, 6);
+    }
+
+    /**
+     * Ada pelepasan yang sudah dibalik retur. Penyusutan selama aset terjual belum diputuskan pemilik produk, jadi jadwal
+     * yang dihentikan tidak dipulihkan oleh jalur mana pun.
+     */
+    public function hasReversedDisposal(): bool {
+        return SalesInvoiceItem::query()
+            ->where('asset_id', $this->getKey())
+            ->whereNotNull('return_against_item_id')
+            ->whereIn('id', GlPostingStatus::query()->where('referenceable_type', SalesInvoiceItem::class)->where('status', FormStatus::POSTED->value)->select('referenceable_id'))
+            ->exists();
     }
 
     public function sell(): void {
@@ -535,7 +549,9 @@ class Asset extends Model {
             $this->disposal_date = null;
             $this->save();
 
-            $this->depreciationSchedules()->onlyTrashed()->restore();
+            if (! $this->hasReversedDisposal()) {
+                $this->depreciationSchedules()->onlyTrashed()->restore();
+            }
         });
     }
 

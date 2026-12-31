@@ -180,10 +180,6 @@ class SalesOrder extends Model {
         'currency' => [
             'groupable' => true,
         ],
-        // Relasi harus terdaftar agar termin ikut pada lookup form faktur (QA W11C-14).
-        'paymentSchedules' => [
-            'hidden' => true,
-        ],
         'branch',
         'customer_name' => [
             'ignore' => true,

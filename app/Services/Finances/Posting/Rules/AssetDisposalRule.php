@@ -26,8 +26,8 @@ use LogicException;
  * `lines[0]` = atribut barang baris (peran `revenue` peka-barang); `flags['sales_invoice_item_id']`,
  * `flags['discount_split']` dengan `amounts['discount_amount']`.
  *
- * Diposting bila harga perolehan > 0 (kasus impas tetap mengeluarkan aset dan akumulasi). Retur tidak memposting
- * pelepasan (listener tidak membangun konteksnya; rule tidak membaca arah retur). Saat Sales Invoice sumber memposting
+ * Diposting bila harga perolehan > 0 (kasus impas tetap mengeluarkan aset dan akumulasi). Baris retur
+ * (`flags['is_return']`, 31 Desember 2026) memposting jurnal yang sama dengan sisi terbalik. Saat Sales Invoice sumber memposting
  * diskon terpisah (SI mengkredit `revenue` kotor dan mendebit `discount`), pelepasan membalik kotor: Dr `revenue`
  * (proceeds + diskon) dan Cr `discount` (diskon), sehingga pendapatan dan diskon baris aset kembali nol. Kunci idempotensi per baris invoice (Q-P1-6).
  */
@@ -92,6 +92,12 @@ final class AssetDisposalRule extends BasePostingRule {
             $lines[] = $gainLoss > 0
                 ? RoleLine::credit(AccountRole::GainLossDisposal, $gainLoss)
                 : RoleLine::debit(AccountRole::GainLossDisposal, -$gainLoss);
+        }
+
+        // Retur membalik setiap sisi. Hasil penjualannya dari baris retur, sehingga pendapatan baris aset tetap nol dan
+        // selisih harga retur tinggal di untung/rugi pelepasan.
+        if ((bool) $ctx->flag('is_return', false)) {
+            $lines = array_map(fn (RoleLine $row): RoleLine => new RoleLine($row->role, $row->side === RoleLine::DEBIT ? RoleLine::CREDIT : RoleLine::DEBIT, $row->amount, line: $row->line), $lines);
         }
 
         return [new RoleJournalDraft(self::purpose($lineId), $lines)];

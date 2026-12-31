@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Purchase;
 
+use App\Models\Finances\PaymentSchedule;
 use App\Models\Core\Country;
 use App\Models\Core\FormatingSeries;
 use App\Models\Purchase\PurchaseOrder;
@@ -154,23 +155,28 @@ class PurchaseOrderCanUpdateScopeTest extends TestCase {
      * setup request kompleks yang tidak menambah cakupan verifikasi baru.
      */
 
-    /** QA W11C-14: mata uang dan termin ikut saat PO dipilih di form faktur. */
+    /** QA W11C-14: mata uang ikut saat PO dipilih; termin dibaca form lewat lookup `PaymentSchedule`. */
     public function test_lookup_returns_currency_and_payment_terms(): void {
         $purchaseOrder = $this->createPurchaseOrder();
         DB::table('currencies')->insertOrIgnore(['code' => 'USD', 'name' => 'US Dollar', 'created_at' => now(), 'updated_at' => now()]);
         $purchaseOrder->forceFill(['currency_code' => 'USD'])->saveQuietly();
         $purchaseOrder->paymentSchedules()->create(['due_date' => now(), 'invoice_portion' => 100, 'payment_amount' => 111, 'for_internal' => false]);
 
-        $response = $this->authenticatedRequest()->postJson(route('model'), [
-            'model'  => PurchaseOrder::class,
-            'with'   => ['currency', 'paymentSchedules'],
-            'fields' => ['payment_schedules.due_date', 'payment_schedules.invoice_portion'],
-        ], ['X-Requested-With' => 'XMLHttpRequest']);
+        // Termin pesanan lain tidak boleh ikut (filter yang diabaikan akan meloloskannya).
+        $this->createPurchaseOrder()->paymentSchedules()->create(['due_date' => now(), 'invoice_portion' => 50, 'payment_amount' => 1, 'for_internal' => false]);
 
-        $response->assertStatus(200);
-        $row = collect($response->json('data'))->firstWhere('id', $purchaseOrder->id);
-        $this->assertSame('USD', $row['currency']['code'] ?? null);
-        $this->assertEquals(100, $row['payment_schedules'][0]['invoice_portion'] ?? null);
-        $this->assertNotEmpty($row['payment_schedules'][0]['due_date'] ?? null);
+        $response = $this->authenticatedRequest()->postJson(route('model'), [
+            'model' => PurchaseOrder::class,
+            'with'  => ['currency'],
+        ], ['X-Requested-With' => 'XMLHttpRequest'])->assertStatus(200);
+        $this->assertSame('USD', collect($response->json('data'))->firstWhere('id', $purchaseOrder->id)['currency']['code'] ?? null);
+
+        $schedules = $this->authenticatedRequest()->postJson(route('model'), [
+            'model'   => PaymentSchedule::class,
+            'fields'  => ['due_date', 'invoice_portion'],
+            'filters' => ['payment_scheduleable_id' => $purchaseOrder->id],
+        ], ['X-Requested-With' => 'XMLHttpRequest'])->assertStatus(200)->json('data');
+        $this->assertCount(1, $schedules);
+        $this->assertEquals(100, $schedules[0]['invoice_portion'] ?? null);
     }
 }
