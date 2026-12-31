@@ -1,7 +1,7 @@
 import { generateRandom } from "@/lib/utils";
 import { useFormPage } from "@/Pages/Core/FormPage";
 import axios from "axios";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const SOURCE_ROW_KEYS = [
   "referenceable_id",
@@ -79,6 +79,19 @@ export function taxPatch(taxes, withRate = true) {
     tax: list[0] ?? null,
     ...(withRate ? { tax_rate: list[0]?.rate ?? 0 } : {}),
   };
+}
+
+/**
+ * Gudang bawaan milik cabang lain dibuang (tidak diisikan) pada dokumen yang gudang sumbernya terikat cabang dokumen.
+ * @param {object|undefined} source default modul atau hasil resolve aturan
+ * @param {string|null|undefined} branchId cabang dokumen; kosong = tidak terikat
+ */
+export function warehouseWithin(source, branchId) {
+  const owner = source?.warehouse?.branch_id;
+
+  return branchId && owner && owner !== branchId
+    ? { ...source, warehouse: null }
+    : source;
 }
 
 export function documentItemId(item) {
@@ -232,8 +245,12 @@ export function paymentTemplateToSchedule(template, date) {
 export function useDocumentDefaults(
   defaults,
   documentType,
-  { items, setData, multiTax = false } = {},
+  { items, setData, multiTax = false, warehouseBranchId } = {},
 ) {
+  const moduleDefaults = useMemo(
+    () => warehouseWithin(defaults, warehouseBranchId),
+    [defaults, warehouseBranchId],
+  );
   const pendingResolutions = useRef(new Map());
   const activeBatches = useRef(new Set());
   const flushTimer = useRef(null);
@@ -385,13 +402,13 @@ export function useDocumentDefaults(
 
   const applyLineDefaults = useCallback(
     (line, item, options) =>
-      applyToNewLine(line, item, defaults, {
+      applyToNewLine(line, item, moduleDefaults, {
         multiTax,
         ...options,
         isFieldEdited: (rowId, field) =>
           editedFields.current.has(`${rowId}:${field}`),
       }),
-    [defaults, multiTax],
+    [moduleDefaults, multiTax],
   );
   const markFieldEdited = useCallback((rowId, field) => {
     if (rowId != null && field) {
@@ -504,8 +521,8 @@ export function useDocumentDefaults(
         const nextLine = applyResolvedToNewLine(
           line,
           request.item,
-          request.resolvedDefaults,
-          defaults,
+          warehouseWithin(request.resolvedDefaults, warehouseBranchId),
+          moduleDefaults,
           {
             warehouseField: request.warehouseField,
             isFieldEdited,
@@ -519,7 +536,15 @@ export function useDocumentDefaults(
 
       return { ...prev, items: nextItems };
     });
-  }, [items, resolutionVersion, defaults, isFieldEdited, setData, multiTax]);
+  }, [
+    items,
+    resolutionVersion,
+    moduleDefaults,
+    warehouseBranchId,
+    isFieldEdited,
+    setData,
+    multiTax,
+  ]);
 
   // Berubah identitas setiap hasil resolusi masuk agar `itemColumns` ber-memo
   // ikut menghitung ulang penanda wajib pajak.

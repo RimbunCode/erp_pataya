@@ -18,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 /**
@@ -41,7 +42,7 @@ use Tests\TestCase;
  * checkApproval() sehingga tidak perlu setup Account/ApprovalScheme.
  */
 class StockEntrySubmitStockValidationMessageTest extends TestCase {
-    use RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     protected function setUp(): void {
         parent::setUp();
@@ -71,7 +72,11 @@ class StockEntrySubmitStockValidationMessageTest extends TestCase {
             'updated_at' => now(),
         ]);
 
-        return User::find($id);
+        $user = User::find($id);
+        // Gudang dokumen harus di cabang yang boleh dipakai pengguna; pengguna cabang utama tidak dibatasi.
+        $this->affiliateWithMainBranch($user);
+
+        return $user;
     }
 
     public function test_submit_error_message_includes_item_identity_and_units_when_stock_is_insufficient(): void {

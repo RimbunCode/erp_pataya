@@ -73,27 +73,17 @@ function isValidUrl(url) {
     return true;
   }
 
-  // Check for javascript: protocol
-  if (/^\s*javascript:/i.test(url)) {
-    return false;
-  }
+  // Browser mengabaikan spasi dan karakter kontrol di dalam nama skema, jadi dibuang sebelum dicocokkan.
+  // eslint-disable-next-line no-control-regex
+  const compact = url.replace(/[\x00-\x20]+/g, "");
 
-  // Check for data: protocol with script content
-  if (/^\s*data:.*script/i.test(url)) {
-    return false;
-  }
+  // Berskema: hanya http, https, mailto, dan tel. Tanpa skema berarti URL relatif.
+  const scheme = compact.match(/^([a-z][a-z0-9+.-]*):/i);
 
-  // Allow relative URLs, http, https, mailto, tel
-  if (/^(https?:\/\/|mailto:|tel:|\/|\.\/|\.\.\/|#)/i.test(url)) {
-    return true;
-  }
-
-  // Allow URLs without protocol (relative paths)
-  if (!/^[a-z]+:/i.test(url)) {
-    return true;
-  }
-
-  return false;
+  return (
+    !scheme ||
+    ["http", "https", "mailto", "tel"].includes(scheme[1].toLowerCase())
+  );
 }
 
 /**
@@ -147,17 +137,8 @@ export function sanitizeHTML(html) {
     processNode(wrapper, removedTags, removedAttributes);
   }
 
-  // Extract sanitized HTML from wrapper's children
-  let sanitizedHTML = "";
-  if (wrapper && wrapper.hasChildNodes()) {
-    for (const child of wrapper.childNodes) {
-      if (child.nodeType === Node.TEXT_NODE) {
-        sanitizedHTML += child.textContent;
-      } else if (child.nodeType === Node.ELEMENT_NODE) {
-        sanitizedHTML += child.outerHTML;
-      }
-    }
-  }
+  // Serialisasi oleh browser: simpul teks tetap di-escape.
+  const sanitizedHTML = wrapper?.innerHTML ?? "";
 
   // Generate warnings
   const uniqueRemovedTags = [...new Set(removedTags)];

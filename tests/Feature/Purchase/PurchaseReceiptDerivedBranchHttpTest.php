@@ -64,7 +64,7 @@ class PurchaseReceiptDerivedBranchHttpTest extends TestCase {
         $this->branchA   = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
         $this->branchB   = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
         $this->supplier  = SupplierFactory::new()->create();
-        $this->warehouse = WarehouseFactory::new()->create();
+        $this->warehouse = WarehouseFactory::new()->create(['branch_id' => $this->branchA->id]);
 
         $item           = ItemFactory::new()->create();
         $this->variant  = ItemVariantFactory::new()->create(['item_id' => $item->id]);
@@ -344,6 +344,7 @@ class PurchaseReceiptDerivedBranchHttpTest extends TestCase {
     }
 
     public function test_a_disabled_reference_branch_is_rejected_for_every_user_with_a_clear_message(): void {
+        $this->warehouse->forceFill(['branch_id' => $this->branchB->id])->save();
         [$po, $line] = $this->orderIn($this->branchA);
         $this->branchA->forceFill(['is_disabled' => true])->save();
         $owner = $this->limitedUser($this->branchB);
@@ -359,6 +360,7 @@ class PurchaseReceiptDerivedBranchHttpTest extends TestCase {
     }
 
     public function test_a_disabled_branch_the_user_does_not_own_gives_the_uniform_error(): void {
+        $this->warehouse->forceFill(['branch_id' => $this->branchB->id])->save();
         [$po, $line] = $this->orderIn($this->branchA);
         $this->branchA->forceFill(['is_disabled' => true])->save();
 

@@ -16,6 +16,7 @@ use App\Models\Inventory\StockEntry;
 use App\Models\Inventory\StockEntryItem;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Model;
+use App\Rules\UsableWarehouse;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalVoidGuard;
 use App\Services\Finances\Posting\PostingGateway;
@@ -274,11 +275,18 @@ class StockEntryService implements SubmitableService {
         $periods = app(FiscalPeriodService::class);
         $periods->assertDocumentDateCanBeSubmitted($periods->bookingDate($stockEntry->date ?? now()), Auth::user(), $stockEntry);
 
+        UsableWarehouse::usableBranchIds();
+
         // Submit dan persetujuan otomatis satu transaksi: persetujuan yang gagal tidak meninggalkan draft bernomor resmi
         // atau cadangan (QA PUR-7, SAL-18).
         $level = DB::transactionLevel();
         DB::beginTransaction();
         try {
+            // Stock Entry tidak lewat penjaga status `Controller`: gudang diperiksa ulang di sini, di bawah kunci dokumen.
+            // `toBase`: tanpa eager load, supaya tidak ada pembacaan biasa sebelum dokumen sumber terkunci.
+            StockEntry::withoutGlobalScopes()->whereKey($stockEntry->getKey())->toBase()->lockForUpdate()->first();
+            UsableWarehouse::assertDocument($stockEntry, locked: true);
+
             $stockEntry->update([
                 'code' => FormatingSeries::generate(StockEntry::class, $stockEntry),
             ]);

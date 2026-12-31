@@ -6,9 +6,21 @@ import {
   paymentTemplateToSchedule,
   taxPatch,
   taxRowError,
+  warehouseWithin,
 } from "./documentDefaults";
 
 describe("document defaults", () => {
+  it("drops a default warehouse of another branch only when the document is bound to a branch", () => {
+    const source = { tax: null, warehouse: { id: "w", branch_id: "b" } };
+
+    expect(warehouseWithin(source, "a")).toEqual({
+      tax: null,
+      warehouse: null,
+    });
+    expect(warehouseWithin(source, "b")).toBe(source);
+    expect(warehouseWithin(source, undefined)).toBe(source);
+  });
+
   it("preserves cleared fields in synchronous defaults for a replacement item", () => {
     const item = { id: "replacement", is_stock_item: true };
     const line = {

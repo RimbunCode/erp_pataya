@@ -34,6 +34,12 @@ export default function Form() {
     useFormPage(defaultValue);
   const { branchSettings, canSeeRates = true } = usePage().props;
   const { currentBranch } = branchSettings;
+  // Gudang sumber harus dari cabang dokumen. `data.id`, bukan `data.branch_id`: buat dari Work Order sudah terisi
+  // cabang Work Order, padahal dokumen disimpan di cabang aktif.
+  const sourceBranchId = (data.id ? data.branch_id : null) ?? currentBranch?.id;
+  // Tujuan transfer boleh cabang lain yang boleh dipakai pengguna; server yang membatasi daftarnya.
+  const targetBranchScope =
+    data.type === "item_transfer" ? "transferTarget" : false;
   const { t } = useLaravelReactI18n();
   const itemsTableRef = useRef();
 
@@ -157,9 +163,7 @@ export default function Form() {
               value={data}
               onValueChange={(val) => setData("source_warehouse", val)}
               filters={{
-                branch_id: currentBranch?.is_main_branch
-                  ? undefined
-                  : currentBranch?.id,
+                branch_id: sourceBranchId,
                 id: {
                   not: dataRow.target_warehouse?.id,
                 },
@@ -187,10 +191,8 @@ export default function Form() {
               value={data}
               onValueChange={(val) => setData("target_warehouse", val)}
               {...attributes}
+              includeGlobalBranch={targetBranchScope}
               filters={{
-                branch_id: currentBranch?.is_main_branch
-                  ? undefined
-                  : currentBranch?.id,
                 id: {
                   not: dataRow.source_warehouse?.id,
                 },
@@ -362,7 +364,7 @@ export default function Form() {
           ]
         : []),
     ].filter((column) => canSeeRates || !RATE_COLUMNS.includes(column?.name));
-  }, [data, currentBranch, canSeeRates]);
+  }, [data, sourceBranchId, canSeeRates]);
 
   const additionalCostColumns = useMemo(() => {
     return [
@@ -472,7 +474,7 @@ export default function Form() {
                   })
                 }
                 filters={{
-                  branch_id: data.branch_id,
+                  branch_id: sourceBranchId,
                   id: {
                     not: data.default_target_warehouse?.id,
                   },
@@ -486,6 +488,7 @@ export default function Form() {
               label={t("inventory.stockEntry.columns.default_target_warehouse")}
             >
               <WarehouseLinkModel
+                includeGlobalBranch={targetBranchScope}
                 value={data.default_target_warehouse}
                 onValueChange={(val) =>
                   setData((prev) => {
@@ -502,7 +505,6 @@ export default function Form() {
                   })
                 }
                 filters={{
-                  branch_id: data.branch_id,
                   id: {
                     not: data.default_source_warehouse?.id,
                   },

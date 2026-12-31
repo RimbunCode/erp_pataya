@@ -304,6 +304,28 @@ describe("Internal Order Form.jsx", () => {
   // itemColumns["item"].cell onValueChange -- cascade unit/conversion_factor/
   // source_warehouse
   // --------------------------------------------------------------------
+  it("pilihan gudang sumber disaring menurut cabang aktif pada dokumen baru", () => {
+    usePageMock.mockReturnValue({
+      props: {
+        preferences: { default_currency_id: "idr" },
+        branchSettings: { currentBranch: { id: "cabang-aktif" } },
+      },
+    });
+    renderForm({ data: { date: new Date(), items: [] } });
+
+    const column = captured.formTableProps.columns.find(
+      (c) => c.name === "source_warehouse",
+    );
+    const cell = column.cell({
+      dataRow: {},
+      data: null,
+      setData: () => {},
+      attributes: {},
+    });
+
+    expect(cell.props.filters).toEqual({ branch_id: "cabang-aktif" });
+  });
+
   describe("itemColumns item.cell onValueChange", () => {
     it("set item, unit default, conversion_factor, dan source_warehouse dari dataRow.source_warehouse bila ada", () => {
       renderForm({ data: { date: new Date(), items: [] } });

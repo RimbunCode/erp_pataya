@@ -218,6 +218,7 @@ Kriteria penerimaan rinci ada di `requirements.md` tiap spec.
 | D-S20 | Setting Service dikeluarkan dari `module-settings-other-modules`: kajian Work Order tidak menemukan nilai berulang (`WorkOrderRequest` hanya memuat tanggal, pelanggan, cabang, item jasa, item, catatan). Setting Service baru ditambahkan hanya bila ada kebutuhan nyata. Q-S2 tidak berlaku karena masa berlaku Quotation berada di Sales Settings | **DECIDED** (2026-10-27) |
 | D-S21 | Default depresiasi Asset mengisi form **Aset** baru (bukan form Kategori Aset): form Kategori tidak memiliki field depresiasi dan kolom `asset_categories.default_*` tidak punya pembaca. Kolom itu dibiarkan apa adanya. Mengubah Requirement 1 spek other-modules | **DECIDED** (2026-10-28) |
 | D-S22 | Form Tiket baru dibuka kuncinya (`Tickets/Show.jsx`: `disabled={!!ticket}`); sebelumnya `disabled` tanpa syarat sejak 2026-06-11 sehingga tiket baru tidak dapat diisi dan default tiket tidak berfungsi. Tiket yang sudah ada tetap `disabled` (perubahan lewat dialog update). Perubahan di luar spek asli, disetujui pemilik produk | **DECIDED** (2026-10-28) |
+| D-S23 | Gudang bawaan (setting modul atau aturan default) milik cabang lain tidak diisikan pada dokumen yang gudang sumbernya terikat cabang dokumen (Sales Order, Delivery Note); isian dibiarkan kosong. Disetujui pemilik produk; alasan: nilai itu pasti ditolak saat simpan | **DECIDED** (2026-12-31) |
 
 ### Pertanyaan terbuka
 

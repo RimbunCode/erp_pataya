@@ -4,10 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Asset\AssetOwnershipMorphTo;
 use App\Models\Core\Log;
+use App\Models\Inventory\StockEntry;
 use App\Models\Inventory\Warehouse;
 use App\Models\Purchase\PurchaseSetting;
 use App\Models\Sales\SalesSetting;
 use App\Models\User\RolePermission;
+use App\Rules\UsableWarehouse;
+use App\Services\Core\BranchAccess;
 use App\Services\Core\DataTable\Group\GroupColumnGate;
 use App\Services\Core\DataTable\Group\GroupLevelResolver;
 use App\Services\Core\DataTable\Group\GroupNodeQuery;
@@ -578,7 +581,8 @@ class ModelController extends Controller {
         LookupRelations::sanitizeRequest($request, $model);
         $search                 = $isCache ? '' : $this->searchTerm($request);
         $includeGlobalWarehouse = $this->canLookupGlobalWarehouse($request, $model);
-        $request->attributes->set('includeGlobalBranchAuthorized', $includeGlobalWarehouse);
+        $transferTargets        = $this->canLookupTransferTargets($request, $model);
+        $request->attributes->set('includeGlobalBranchAuthorized', $includeGlobalWarehouse || $transferTargets);
         LookupGuard::authorizeAcrossBranches($request, $model);
         $template = $model::templateLink();
         // Ekstrak daftar atribut dari template
@@ -698,6 +702,8 @@ class ModelController extends Controller {
         }
         if ($includeGlobalWarehouse) {
             $query->withoutGlobalScope('branch');
+        } elseif ($transferTargets) {
+            $this->includeUsableBranches($query);
         }
         $with = $request->with ?? [];
         $with = $isCache ? ($model::getRelationKeys(relations: $with) ?? []) : $with;
@@ -819,6 +825,9 @@ class ModelController extends Controller {
             if ($includeGlobalWarehouse) {
                 $request->validate(['id' => ['required', 'ulid']]);
                 $lookupQuery->withoutGlobalScope('branch');
+            } elseif ($transferTargets) {
+                $request->validate(['id' => ['required', 'ulid']]);
+                $this->includeUsableBranches($lookupQuery);
             }
             if ($usesSoftDeletes) {
                 $lookupQuery->withTrashed();
@@ -924,6 +933,39 @@ class ModelController extends Controller {
             ->get(['permissions'])
             ->contains(fn (RolePermission $permission): bool => ($permission->permissions['read'] ?? false)
                 || ($permission->permissions['write'] ?? false));
+    }
+
+    /**
+     * Gudang tujuan transfer Stock Entry (`includeGlobalBranch: "transferTarget"`): lookup Gudang juga menampilkan cabang lain
+     * yang boleh dipakai pengguna, sama dengan yang diterima saat simpan. Permintaan dengan `select`, `with`, `fields`,
+     * `columns`, `joins`, atau `cacheMode` tidak mendapat cabang tambahan.
+     */
+    private function canLookupTransferTargets(Request $request, string $model): bool {
+        $user = $request->user();
+        if ($request->input('includeGlobalBranch') !== 'transferTarget' || $model !== Warehouse::class
+            || $request->input('model') !== Warehouse::class || $request->filled('select') || $request->boolean('cacheMode')
+            || ! empty($request->input('with')) || ! empty($request->input('fields')) || ! empty($request->input('columns'))
+            || ! empty($request->input('joins'))
+            || $user === null) {
+            return false;
+        }
+        // Cabang aktif yang tidak sah tetap tidak mendapat baris apa pun (`HasBranch`).
+        if (! BranchAccess::isMainBranchUser($user) && ! BranchAccess::usableActive($user, $request->session()->get('currentBranch'))) {
+            return false;
+        }
+
+        $permissions = PermissionChecker::forUser($request);
+
+        return $permissions->canAction(StockEntry::class, 'create') || $permissions->canAction(StockEntry::class, 'write');
+    }
+
+    private function includeUsableBranches(Builder $query): void {
+        $query->withoutGlobalScope('branch');
+        $branchIds = UsableWarehouse::usableBranchIds();
+        if ($branchIds !== null) {
+            // Global scope, bukan `where` biasa: filter `or` dari klien tidak bisa melewatinya.
+            $query->withGlobalScope('usableBranches', fn (Builder $scoped) => $scoped->whereIn($scoped->getModel()->qualifyColumn('branch_id'), $branchIds));
+        }
     }
 
     /**
@@ -1158,7 +1200,8 @@ class ModelController extends Controller {
 
         $this->enforceSelectForGuardedLookup($request, $target);
         $includeGlobalWarehouse = $this->canLookupGlobalWarehouse($request, $target);
-        $request->attributes->set('includeGlobalBranchAuthorized', $includeGlobalWarehouse);
+        $transferTargets        = $this->canLookupTransferTargets($request, $target);
+        $request->attributes->set('includeGlobalBranchAuthorized', $includeGlobalWarehouse || $transferTargets);
         LookupGuard::authorizeAcrossBranches($request, $target);
         $columns       = $target::getColumns(1);
         $showedColumns = $request->columns ?? [];
@@ -1221,6 +1264,8 @@ class ModelController extends Controller {
         $query = $target::query();
         if ($includeGlobalWarehouse) {
             $query->withoutGlobalScope('branch');
+        } elseif ($transferTargets) {
+            $this->includeUsableBranches($query);
         }
 
         // Per-item: macro `dataTable` membangun ulang kolom via getColumns(1)

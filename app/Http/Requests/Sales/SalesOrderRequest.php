@@ -17,6 +17,7 @@ use App\Models\Inventory\ItemVariant;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Service\WorkOrder;
 use App\Rules\ExistsExcludingTrashed;
+use App\Rules\UsableWarehouse;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Core\SourceQuantityGuard;
 use App\Services\Finances\Tax\ItemTaxSelection;
@@ -78,7 +79,7 @@ class SalesOrderRequest extends BaseFormRequest {
             'items.*.taxes.*.id'          => ['required', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
             'items.*.taxes.*.*'           => ['nullable'],
             'items.*.price'               => ['nullable', 'numeric', 'min:0', InputBounds::MONEY],
-            'items.*.source_warehouse.id' => ['nullable', new ExistsExcludingTrashed('warehouses')],
+            'items.*.source_warehouse.id' => ['nullable', new UsableWarehouse],
             'items.*.referenceable.type'  => ['nullable', 'string', Rule::in([AssetService::class, AssetServiceConsumedItem::class])],
             'items.*.referenceable.id'    => ['nullable', 'string', 'required_with:items.*.referenceable.type'],
             'currency.code'               => ['nullable', 'exists:currencies,code'],

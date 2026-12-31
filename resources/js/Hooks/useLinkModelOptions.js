@@ -65,7 +65,7 @@ export function buildPersistKey({
   translate,
   includeGlobalBranch,
 }) {
-  return `linkmodel:${model}:${stableStringify(filters)}:${stableStringify(joins)}:${stableStringify(withParam)}:${keywords ?? ""}:${order ?? ""}:${translate ?? ""}:${includeGlobalBranch ? "global-branch" : "branch-scoped"}`;
+  return `linkmodel:${model}:${stableStringify(filters)}:${stableStringify(joins)}:${stableStringify(withParam)}:${keywords ?? ""}:${order ?? ""}:${translate ?? ""}:${includeGlobalBranch ? `global-branch-${includeGlobalBranch}` : "branch-scoped"}`;
 }
 
 function getSyncStore(cacheStorage) {
@@ -169,7 +169,8 @@ export function buildOptionsPayload({
     joins,
     filters: { ...filters, ...filterForDefaultValue },
   };
-  if (includeGlobalBranch) payload.includeGlobalBranch = true;
+  // Nilai diteruskan apa adanya: `true` atau mode khusus seperti "transferTarget".
+  if (includeGlobalBranch) payload.includeGlobalBranch = includeGlobalBranch;
   if (!cacheMode) {
     Object.assign(payload, {
       limit: limit ?? 10,

@@ -17,6 +17,7 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Rules\ExistsExcludingTrashed;
+use App\Rules\UsableWarehouse;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Core\SourceDocumentGuard;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -59,7 +60,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
             'delivery_date'                  => ['required', 'date', ...InputBounds::DATE],
             'items.*'                        => ['required', 'array', 'min:1'],
             'items.*.id'                     => ['required', 'string'],
-            'items.*.source_warehouse.id'    => ['nullable', new ExistsExcludingTrashed('warehouses')],
+            'items.*.source_warehouse.id'    => ['nullable', new UsableWarehouse],
             'items.*.referenceable_id'       => ['nullable', 'string', 'required_without_all:items.*.item.id,items.*.asset.id'],
             'items.*.referenceable_type'     => ['nullable', 'required_with:items.*.referenceable_id', Rule::in([SalesOrderItem::class, InternalOrderItem::class])],
             'items.*.item.id'                => ['nullable', new ExistsExcludingTrashed('item_variants')],

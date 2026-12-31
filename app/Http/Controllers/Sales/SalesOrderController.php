@@ -13,6 +13,7 @@ use App\Models\CRM\Quotation;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Sales\SalesOrder;
 use App\Models\Service\WorkOrder;
+use App\Rules\UsableWarehouse;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Core\SourceQuantityGuard;
@@ -197,16 +198,17 @@ class SalesOrderController extends Controller {
             || ! $sourceType::query()->whereKey($data['referenceable_id'] ?? null)->exists())) {
             throw ValidationException::withMessages(['referenceable_id' => __('core/errors.source_not_available')]);
         }
-        DB::beginTransaction();
-
         // branch dari session
         $data['branch_id']     = $request->session()->get('currentBranch');
         $data['created_by_id'] = $request->user()->id;
 
         // create SO
-        $so = $this->service->create($data);
+        $so = DB::transaction(function () use ($data) {
+            $so = $this->service->create($data);
+            UsableWarehouse::assertDocument($so);
 
-        DB::commit();
+            return $so;
+        });
 
         return redirect()->route('salesOrders.show', $so)->with('id', $so->id);
     }
@@ -237,13 +239,13 @@ class SalesOrderController extends Controller {
      */
     public function update(SalesOrderRequest $request, SalesOrder $salesOrder) {
         $data = $request->validated();
+        // Cabang dokumen tidak berubah saat diubah; nilai sisipan dari cabang sesi dibuang.
+        unset($data['branch_id'], $data['branch']);
         // Sumber dokumen tidak bisa diganti lewat ubah.
         unset($data['referenceable_type'], $data['referenceable_id']);
-        DB::beginTransaction();
-
-        $so = $this->service->update($salesOrder, $data);
-
-        DB::commit();
+        DB::transaction(function () use ($salesOrder, $data): void {
+            UsableWarehouse::assertDocument($this->service->update($salesOrder, $data));
+        });
 
         return redirect()->back();
     }

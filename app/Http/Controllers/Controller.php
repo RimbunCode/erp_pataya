@@ -27,6 +27,7 @@ use App\Models\Inventory\StockEntry;
 use App\Models\Service\WorkOrder;
 use App\Models\User\Permission;
 use App\Models\User\User;
+use App\Rules\UsableWarehouse;
 use App\Services\Asset\MovedAssetNames;
 use App\Services\Core\Approval\SignatureResolverService;
 use App\Services\Core\BranchAccess;
@@ -261,6 +262,11 @@ abstract class Controller {
      * @param  array<string, mixed>  $parameters
      */
     public function callAction($method, $parameters): mixed {
+        // Sebelum transaksi penjaga status: pembacaan biasa di dalamnya membuat snapshot sebelum dokumen sumber terkunci.
+        if ($method === 'submit') {
+            $this->assertSubmittedWarehouses();
+        }
+
         $run      = fn (): mixed => $this->{$method}(...array_values($parameters));
         $document = $this->guardsDocumentStatus($method) ? request()->route(Str::camel(class_basename($this->model))) : null;
         if ($document === null) {
@@ -274,6 +280,10 @@ abstract class Controller {
             $locked = $this->model::query()->withoutGlobalScopes()->setEagerLoads([])->whereKey($id)->lockForUpdate()->first();
             if ($locked !== null) {
                 $this->assertStatusAllows($method, (array) $locked->status);
+                // Diulang di bawah kunci: baris bisa berubah sesudah pemeriksaan di atas.
+                if ($method === 'submit') {
+                    UsableWarehouse::assertDocument($locked, locked: true);
+                }
                 // Model hasil route binding dibaca sebelum kunci didapat. Disalin dari baris terkunci, bukan `refresh()`:
                 // pembacaan biasa di sini membuat snapshot MariaDB sebelum dokumen sumber terkunci.
                 if ($document instanceof Model) {
@@ -293,6 +303,18 @@ abstract class Controller {
             DB::rollBack($level);
 
             throw $e;
+        }
+    }
+
+    /** Berlaku juga untuk Stock Entry, yang tidak lewat penjaga status di `callAction`. */
+    private function assertSubmittedWarehouses(): void {
+        $document = isset($this->model) ? request()->route(Str::camel(class_basename($this->model))) : null;
+        if (\is_string($document)) {
+            $document = $this->model::query()->withoutGlobalScopes()->setEagerLoads([])->whereKey($document)->first();
+        }
+        // Bukan draft dibiarkan: penjaga status yang menjawab pengajuan ulang.
+        if ($document instanceof Model && \in_array(FormStatus::DRAFT, (array) $document->status, true)) {
+            UsableWarehouse::assertDocument($document);
         }
     }
 
@@ -577,6 +599,9 @@ abstract class Controller {
         $relationTracker                                             = app(RelationTrackerService::class);
         ['relations' => $validRelations, 'modelColumns' => $columns] = $relationTracker->validateRelations($this->model, $usedRelations, true);
         $data->load($validRelations);
+        if ($data instanceof StockEntry) {
+            $data->reloadTargetWarehouses();
+        }
         MovedAssetNames::apply($data);
         MovedAssetNames::fillAssetLineItems($data);
         $this->hideRestrictedColumns($data);

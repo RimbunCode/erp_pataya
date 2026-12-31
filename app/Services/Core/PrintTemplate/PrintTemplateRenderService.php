@@ -4,6 +4,7 @@ namespace App\Services\Core\PrintTemplate;
 
 use App\Models\Core\Currency;
 use App\Models\Core\PrintTemplate;
+use App\Models\Inventory\StockEntry;
 use App\Services\Asset\MovedAssetNames;
 use App\Services\Core\Approval\SignatureResolverService;
 use App\Services\Core\Setting\LegacyPreferenceMap;
@@ -46,6 +47,9 @@ class PrintTemplateRenderService {
         // `$template->columns` berbentuk list untuk editor dan tidak bisa dipakai memformat data.
         ['relations' => $relations, 'modelColumns' => $columns] = $this->relationTracker->validateRelations($doc::class, $template->getUsedRelations(), true);
         $doc->load($relations);
+        if ($doc instanceof StockEntry) {
+            $doc->reloadTargetWarehouses();
+        }
         MovedAssetNames::apply($doc);
         MovedAssetNames::fillAssetLineItems($doc);
         // Tanpa ini penanda tangan memicu satu kueri per langkah. `loadMissing()` melempar untuk relasi yang tidak ada.
