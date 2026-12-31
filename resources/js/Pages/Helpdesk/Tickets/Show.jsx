@@ -12,7 +12,7 @@ import { Button } from "@/Components/ui/button";
 import Form from "./Form";
 import { FormPage, FormPageDialog } from "@/Pages/Core/FormPage";
 import ResponseForm from "./ResponseForm";
-import { sanitizeHTML } from "@/lib/htmlSanitizer";
+import { sanitizeCommentHTML } from "@/lib/htmlSanitizer";
 import { router, usePage } from "@inertiajs/react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { useRef, useState } from "react";
@@ -163,7 +163,7 @@ function TicketResponseList({ responses }) {
               <div
                 className="prose prose-sm mt-2 max-w-none"
                 dangerouslySetInnerHTML={{
-                  __html: sanitizeHTML(res.content).sanitizedHTML,
+                  __html: sanitizeCommentHTML(res.content),
                 }}
               />
             )}

@@ -21,4 +21,21 @@ class CommentHtmlSanitizerTest extends TestCase {
 
         $this->assertSame($html, $this->clean($html));
     }
+
+    public function test_keeps_the_formats_of_the_editor(): void {
+        $html = '<blockquote><p><u>a</u><s>b</s></p></blockquote><pre><code>c</code></pre><hr><ol start="3"><li><p>d</p></li></ol>';
+
+        $this->assertSame($html, $this->clean($html));
+    }
+
+    public function test_editor_json_follows_the_same_rules(): void {
+        $clean = (new CommentHtmlSanitizer)->sanitizeEditorJson(['content' => [['attrs' => [
+            'class' => 'tiptap-link fixed', 'style' => 'position:fixed', 'textAlign' => 'x', 'language' => 'a b',
+        ]]]]);
+
+        $this->assertSame(
+            ['class' => 'tiptap-link', 'style' => null, 'textAlign' => null, 'language' => null],
+            $clean['content'][0]['attrs'],
+        );
+    }
 }

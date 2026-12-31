@@ -132,4 +132,11 @@ describe("sanitizeCommentHTML", () => {
       '<p style="text-align: center">x</p><a href="/y" class="tiptap-link">z</a><span class="mention">@a</span>',
     );
   });
+
+  it("tidak membuang format editor teks", () => {
+    const html =
+      '<blockquote><p><u>a</u><s>b</s></p></blockquote><pre><code>c</code></pre><hr><ol start="3"><li><p>d</p></li></ol>';
+
+    expect(sanitizeCommentHTML(html)).toBe(html);
+  });
 });

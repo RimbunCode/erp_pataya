@@ -638,4 +638,26 @@ class TicketTest extends TestCase {
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame(1, Fileable::count());
     }
+
+    public function test_ticket_content_keeps_editor_formats_and_drops_other_attributes(): void {
+        $ticket = Ticket::factory()->create();
+
+        $this->mockService()->shouldReceive('create')
+            ->once()
+            ->withArgs(fn (array $data) => $data['content'] === '<blockquote><p>a</p></blockquote><p>b</p>')
+            ->andReturn($ticket);
+
+        $this->authenticatedRequest()
+            ->post(route('tickets.store'), [
+                'type'       => 'task',
+                'priority'   => 'low',
+                'subject'    => 'Format',
+                'status'     => 'new',
+                'progress'   => 0,
+                'assign_to'  => ['id' => $this->user->id, 'type' => 'user'],
+                'start_date' => now()->toDateTimeString(),
+                'content'    => '<blockquote><p>a</p></blockquote><p id="x" class="fixed" style="position:fixed">b</p>',
+            ])
+            ->assertRedirect(route('tickets.show', $ticket));
+    }
 }

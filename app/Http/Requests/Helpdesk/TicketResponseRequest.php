@@ -4,7 +4,7 @@ namespace App\Http\Requests\Helpdesk;
 
 use App\Enums\TodoType;
 use App\Http\Requests\BaseFormRequest;
-use App\Services\Core\PrintTemplate\HTMLSanitizerService;
+use App\Services\Core\PrintTemplate\CommentHtmlSanitizer;
 use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Validation\Rule;
 
@@ -20,7 +20,7 @@ class TicketResponseRequest extends BaseFormRequest {
         if (is_array($html)) {
             $this->merge(['content' => null]);
         } elseif (is_string($html) && $html !== '') {
-            $sanitizer = app(HTMLSanitizerService::class);
+            $sanitizer = app(CommentHtmlSanitizer::class);
             $this->merge(['content' => $sanitizer->sanitize($html)->sanitizedHTML]);
         }
 
@@ -30,7 +30,7 @@ class TicketResponseRequest extends BaseFormRequest {
             $this->merge(['content_json' => is_array($contentJson) ? $contentJson : null]);
         }
         if (is_array($contentJson)) {
-            $this->merge(['content_json' => app(HTMLSanitizerService::class)->sanitizeEditorJson($contentJson)]);
+            $this->merge(['content_json' => app(CommentHtmlSanitizer::class)->sanitizeEditorJson($contentJson)]);
         }
     }
 
