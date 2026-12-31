@@ -626,6 +626,7 @@ export default memo(function Form() {
       name: "unit",
       minWidth: 64,
       titleTrans: "sales.salesOrder.columns.unit",
+      show: true,
       width: 2,
       cell({ data, setData, attributes, dataRow }) {
         return (
@@ -865,6 +866,13 @@ export default memo(function Form() {
               placeholder={t("sales.salesOrder.currency.placeholder")}
               value={data.currency}
               onValueChange={(val) => {
+                // Kurs lama milik mata uang lama; kosongkan supaya kurs mata uang baru diambil.
+                if (val?.code !== data.currency?.code) {
+                  setData(
+                    "exchange_rate",
+                    val?.code === default_currency_id ? 1 : null,
+                  );
+                }
                 setData("currency", val);
               }}
             />

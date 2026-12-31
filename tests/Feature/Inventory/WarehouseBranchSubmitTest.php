@@ -102,9 +102,11 @@ class WarehouseBranchSubmitTest extends TestCase {
         $this->assertSame(0, StockEntry::withoutGlobalScopes()->count());
 
         // Tujuan transfer boleh cabang lain yang boleh dipakai.
-        $transfer = $payload('item_transfer', ['source_warehouse' => ['id' => $inventory['warehouse']->id], 'target_warehouse' => ['id' => $other->id]]);
+        $transfer                            = $payload('item_transfer', ['source_warehouse' => ['id' => $inventory['warehouse']->id], 'target_warehouse' => ['id' => $other->id]]);
+        $transfer['items'][0]['description'] = 'Uraian baris';
         $as($this->branch->id)->post(route('stockEntries.store'), $transfer)->assertSessionHasNoErrors();
         $entry = StockEntry::withoutGlobalScopes()->sole();
+        $this->assertSame('Uraian baris', $entry->items()->value('description'));
 
         // Pengguna cabang utama mengubah dari cabang lain: dokumen tidak berpindah.
         $transfer['items'][0]['id'] = $entry->items()->value('id');
@@ -133,8 +135,13 @@ class WarehouseBranchSubmitTest extends TestCase {
             ->assertStatus(422)->assertJsonValidationErrors('items.0.source_warehouse.id');
         $this->assertSame(0, InternalOrder::withoutGlobalScopes()->count());
 
-        $as($this->branch->id)->post(route('internalOrders.store'), $payload($inventory['warehouse']->id))->assertSessionHasNoErrors();
+        $withNotes                            = $payload($inventory['warehouse']->id);
+        $withNotes['external_note']           = 'Catatan luar';
+        $withNotes['items'][0]['description'] = 'Uraian baris';
+        $as($this->branch->id)->post(route('internalOrders.store'), $withNotes)->assertSessionHasNoErrors();
         $order = InternalOrder::withoutGlobalScopes()->sole();
+        $this->assertSame('Catatan luar', $order->external_note);
+        $this->assertSame('Uraian baris', $order->items()->value('description'));
 
         // Pengguna cabang utama mengubah dari cabang lain: dokumen tidak berpindah.
         $as($branch->id)->put(route('internalOrders.update', $order->id), $payload($inventory['warehouse']->id, $order->items()->value('id')))

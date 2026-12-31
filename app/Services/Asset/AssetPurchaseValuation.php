@@ -61,6 +61,11 @@ class AssetPurchaseValuation {
         return $this->eligibleRows($rows)->isNotEmpty();
     }
 
+    /** Adakah penerimaan berlaku yang bisa ditagih (faktur yang punya tidak membuat aset sendiri). */
+    public function hasBillableRows(?string $orderItemId, ?string $receiptItemId): bool {
+        return $this->eligibleRows($this->rowsFor($orderItemId, $receiptItemId))->isNotEmpty();
+    }
+
     /** Job penerimaan mengambil kunci yang sama dengan job faktur sebelum menyentuh aset, supaya tidak deadlock. */
     public function lockForReceipt(PurchaseReceiptItem $receiptItem): void {
         $this->lockRows($receiptItem->purchase_order_item_id ?? $receiptItem->replaces_purchase_order_item_id, $receiptItem->id);

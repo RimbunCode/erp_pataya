@@ -255,6 +255,8 @@ export default function QuotationSections({
 
   const handleSaveTemplateSubmit = (e) => {
     e.preventDefault();
+    // Dialog ada di portal, tetapi event React tetap merambat ke form dokumen dan ikut menyimpannya (QA GAPB-20).
+    e.stopPropagation();
     if (savingSectionIndex === null) return;
     const targetSection = sections[savingSectionIndex];
     if (!targetSection) return;

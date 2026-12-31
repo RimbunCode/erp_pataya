@@ -331,11 +331,15 @@ export default function SalesOrderForm({ salesOrder, ...props }) {
 ### DataTable2
 **File:** `resources/js/Pages/Core/DataTable2.jsx`. Tabel server-side: pagination, sort/filter, resize kolom, column visibility, template render, bulk action. Data dari `model.datatable` ([Routes · Core API](routes.md#4-core-api-non-inertia)).
 
+Cookie `datatable_columns_*` hanya ditulis untuk kolom yang diubah pengguna (QA W10B-3). Jumlah baris awal dibaca dari `data.per_page` server, bukan cookie (QA STK-56). Server menambah primary key sebagai pemecah seri urutan (QA W8-5) dan menolak `sort`/`group`/`groupPath` berbentuk salah dengan 422 (QA RT35B-1).
+
 ### ShowGeneral
 **File:** `resources/js/Pages/ShowGeneral.jsx`. Halaman show universal. Di-render `Controller::renderShow()` memakai `$model->formComponent` sebagai path komponen form. Props: `name`, `title`, `formPathname`, `{name}` (data model).
 
 ### LinkModel
 **File:** `resources/js/Components/LinkModel.jsx`. Selector related model dengan popup search + lazy load via endpoint [`POST /model`](routes.md#4-core-api-non-inertia). Diekspor sebagai `memo(forwardRef(...))` — bisa di-`ref`. Wrapper per-entitas: [Peta LinkModel](#peta-linkmodel-relasi-ui). Penggunaan: [Penggunaan LinkModel](#penggunaan-linkmodel).
+
+Tab di `LinkModel` dan `MultiSelect` hanya menulis label opsi tersorot bila pengguna sudah mengetik atau menekan panah, dan hanya sekali: Tab yang sekadar lewat, Tab berikutnya, Shift+Tab, dan Tab dari tombol di dalam isian memindahkan fokus seperti biasa (QA W5D-46, W5D-47, W9C-4, W10B-9).
 
 | Prop | Tipe | Default | Deskripsi |
 |---|---|---|---|
@@ -483,6 +487,10 @@ const itemColumns = [
 
 `onValueChange` tidak dipanggil bila isian hanya dilewati (fokus lalu blur tanpa mengetik), kecuali nilainya di luar `min`/`max`.
 
+Angka berformat lain (QA W5A-1): tempelan diterjemahkan `parsePastedNumber` (mis. `150000.50` pada format id), dan yang tidak terbaca (`1e5`, minus pada isian tanpa minus) ditolak dengan toast. Saat diketik, pemisah ribuan di ujung angka yang hanya diikuti 1-2 digit dibaca sebagai desimal. `1.234` / `1,234` yang ambigu mengikuti format pengguna.
+
+`enableExchangeRate` tidak mengambil kurs saat dipasang bila `value` sudah terisi (QA W7-3); kurs diambil saat mata uang atau `exchangeRateDate` diganti. Form yang mengganti mata uang wajib mengosongkan `exchange_rate`.
+
 **Helper `formatNumber`** — `resources/js/Components/NumberInput/formatNumber.js`. Fungsi pure sinkron untuk memformat angka jadi string display (di luar komponen, mis. tabel/print/handlebars). Menggantikan `formatValue` lama.
 
 ```jsx
@@ -506,6 +514,8 @@ formatNumber(1234.5, { numberFormat: "#.###,##" });      // "1.234,50" (gaya ID/
 <DatetimePicker type="datetime" value={data.date} onValueChange={(v) => setData("date", v)} />
 <DatetimePicker type="daterange" value={data.rent_date} onValueChange={(r) => setData("rent_date", r)} />
 ```
+
+Tahun dua digit dibaca 20xx dan tahun di bawah 1900 ditolak (QA W5A-2). Tipe `datetime` menerima tanggal tanpa jam, dan teks yang tidak terbaca dikembalikan ke nilai lama disertai toast (QA V-02).
 
 Enter di `DatetimePicker` di dalam form mengirim form, sama seperti isian tanggal bawaan. Ketikan yang tidak terbaca tidak dikirim; Enter pada tombol kalender tetap memilih tanggal. Diputuskan pemilik produk 26 Desember 2026 (keputusan 34 di `qa-e2e-browser-2026-12-24.md`).
 
@@ -785,6 +795,12 @@ Inertia form + auto-save draft ke localStorage (debounce 600ms). **Param:** `(na
 **Return:** `InertiaFormProps` (data, setData, post, put, processing, errors, ...) plus integrasi alert draft. Dipakai internal oleh `FormPage`.
 
 `setData`, `reset`, `submit`, `post`, `put`, dan `patch` memakai data terbaru yang dipegang hook ini, bukan data yang sedang tampil seperti `useForm` bawaan Inertia. Jadi perubahan yang masih menunggu di dalam `startTransition` (ketikan di `FormTable`) tidak hilang.
+
+Draf dan data basi (QA GAPC-C1, W9C-9, GAPB-4):
+
+- Draf **tidak** dihapus saat Simpan dikirim, hanya sesudah sukses. Jawaban yang mendarat di halaman `Auth/*` (sesi habis), 419, 409, 500, atau jaringan putus membiarkan draf.
+- Draf yang `updated_at`-nya berbeda dari dokumen di server ditandai basi di dialog "Formulir Belum Selesai". Sesudah "Lanjutkan", `updated_at` diambil dari server.
+- Server (`Controller::assertRecordNotStale`, aksi `update`) menjawab 409 bila `updated_at` yang dikirim berbeda dari barisnya. Payload tanpa `updated_at` tidak diperiksa. Perubahan yang hanya menyentuh baris anak (tanpa mengubah baris induk) tidak terdeteksi.
 
 ```jsx
 const form = useDraftForm("salesOrder", salesOrder, { isCreate: true });

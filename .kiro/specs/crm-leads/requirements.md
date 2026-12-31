@@ -53,7 +53,7 @@ Cakupan v1 dibatasi pada kemampuan inti: mencatat lead, mengategorikan sumbernya
 #### Acceptance Criteria
 
 1. THE sistem SHALL menyediakan field `status` dengan opsi tetap: `new`, `contacted`, `qualified`, `unqualified`, `converted`.
-2. WHEN user mengubah status Lead, THE sistem SHALL menyimpan perubahan dan mencatatnya ke audit log (`logForUpdated`).
+2. WHEN user mengubah status Lead, THE sistem SHALL menyimpan perubahan dan mencatatnya ke audit log (`logForUpdated`). Status `converted` hanya dihasilkan aksi "Convert to Customer"; Lead yang sudah punya customer hasil konversi tidak dapat diubah ke status lain (temuan QA CRM-8, 31 Desember 2026).
 3. THE sistem SHALL menyediakan field `assigned_to` yang merujuk ke user aplikasi (penanggung jawab lead), bersifat opsional.
 4. IF user tidak memiliki permission `write` pada Lead, THEN sistem SHALL menolak perubahan status atau penugasan.
 

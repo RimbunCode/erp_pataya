@@ -59,9 +59,9 @@ describe("PaymentRateField override (V-30, V-37)", () => {
     );
     expect(latest.exchange_rate_overridden).toBe(true);
 
-    // Format id: "1.5" terbaca 15 -> peringatan, bukan diam-diam.
+    // Format id: "1.5" terbaca 1,5 (spec number-input) -> peringatan, bukan diam-diam.
     await user.type(input(), "1.5");
-    expect(latest.exchange_rate).toBe(15);
+    expect(latest.exchange_rate).toBe(1.5);
     expect(screen.getByText(warning)).toBeInTheDocument();
 
     await user.clear(input());

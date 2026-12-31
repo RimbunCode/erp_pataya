@@ -10,6 +10,7 @@ use App\Models\Inventory\ItemVariant;
 use App\Models\Sales\InternalOrder;
 use App\Models\Sales\SalesOrder;
 use App\Models\Service\WorkOrder;
+use App\Models\Service\WorkOrderItem;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -117,15 +118,22 @@ final class SourceQuantityGuard {
             ? DB::table('asset_service_consumed_items')->where('asset_service_id', $id)->pluck('id')->all()
             : [];
 
-        return collect(self::ORDERS)->flatMap(function (array $tables) use ($type, $id, $currentOrderId, $consumedIds): Collection {
+        $workLineIds = $type === WorkOrder::class
+            ? DB::table('work_order_items')->where('work_order_id', $id)->pluck('id')->all()
+            : [];
+
+        return collect(self::ORDERS)->flatMap(function (array $tables) use ($type, $id, $currentOrderId, $consumedIds, $workLineIds): Collection {
             [$lines, $headers, $key] = $tables;
 
             return DB::table($lines)
                 ->join($headers, "{$headers}.id", '=', "{$lines}.{$key}")
                 ->whereNull("{$headers}.deleted_at")
                 ->whereNull("{$lines}.deleted_at")
-                ->where(function (Builder $query) use ($lines, $headers, $type, $id, $consumedIds): void {
+                ->where(function (Builder $query) use ($lines, $headers, $type, $id, $consumedIds, $workLineIds): void {
                     $query->where(fn (Builder $query) => $query->where("{$headers}.referenceable_type", $type)->where("{$headers}.referenceable_id", $id));
+                    if ($type === WorkOrder::class) {
+                        $query->orWhere(fn (Builder $query) => $query->where("{$lines}.referenceable_type", WorkOrderItem::class)->whereIn("{$lines}.referenceable_id", $workLineIds));
+                    }
                     if ($type === AssetService::class) {
                         $query->orWhere(fn (Builder $query) => $query->where("{$lines}.referenceable_type", $type)->where("{$lines}.referenceable_id", $id))
                             ->orWhere(fn (Builder $query) => $query->where("{$lines}.referenceable_type", AssetServiceConsumedItem::class)->whereIn("{$lines}.referenceable_id", $consumedIds));
@@ -146,12 +154,20 @@ final class SourceQuantityGuard {
             $sources[$order->referenceable_id] = [$order->referenceable_type, $order->referenceable_id];
         }
 
-        // Tautan Asset Service yang hanya ada di baris.
+        // Tautan Work Order dan Asset Service yang hanya ada di baris. Semua bacaan berkunci, termasuk barisnya: bacaan
+        // biasa (juga di dalam subquery) membentuk snapshot MariaDB sebelum sumber terkunci.
         [$lines, , $key] = self::ORDERS[$order::class];
         $rows            = DB::table($lines)->where($key, $order->id)->whereNull('deleted_at')
-            ->whereIn('referenceable_type', [AssetService::class, AssetServiceConsumedItem::class])
+            ->whereIn('referenceable_type', [WorkOrderItem::class, AssetService::class, AssetServiceConsumedItem::class])
             ->lockForUpdate()
             ->get(['referenceable_type', 'referenceable_id']);
+        $workOrderIds = DB::table('work_order_items')
+            ->whereIn('id', $rows->where('referenceable_type', WorkOrderItem::class)->pluck('referenceable_id'))
+            ->sharedLock()
+            ->pluck('work_order_id');
+        foreach ($workOrderIds as $workOrderId) {
+            $sources[$workOrderId] = [WorkOrder::class, $workOrderId];
+        }
         $serviceIds = $rows->where('referenceable_type', AssetService::class)->pluck('referenceable_id')
             ->merge(DB::table('asset_service_consumed_items')
                 ->whereIn('id', $rows->where('referenceable_type', AssetServiceConsumedItem::class)->pluck('referenceable_id'))

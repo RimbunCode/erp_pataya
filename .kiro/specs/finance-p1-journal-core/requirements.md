@@ -271,3 +271,7 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 |---|---|---|---|---|
 | 7 | Jurnal yang berasal dari dokumen (mis. faktur) tidak bisa dibalik dari halaman Jurnal; pembalikan lewat dokumennya. | Pembalikan dari halaman Jurnal membuat dokumen dan buku besar tidak sama | CLS-7 | Selesai 26 Desember 2026 |
 | M-6 | Jurnal penyusutan dan scrap tetap tidak dapat dibalik dari halaman Jurnal; koreksi lewat Journal Voucher. Pesan galat menyebutkannya. | Pesan lama buntu untuk jurnal aset | temuan review | Selesai 26 Desember 2026 |
+
+## Perbaikan temuan QA e2e, 31 Desember 2026
+
+- W10A-7: nominal baris Journal Voucher yang tidak bisa disimpan persis (lebih dari 14 angka penting, sennya akan terpotong) ditolak 422 pada barisnya.

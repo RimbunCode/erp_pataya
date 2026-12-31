@@ -57,6 +57,7 @@ return [
         'is_fixed_asset'         => 'Merupakan Aset Tetap (Fixed Asset)',
         'is_fixed_asset.tooltip' => 'Kategori jasa tidak dapat dijadikan aset tetap.',
     ],
-    'variant_of' => 'Varian Dari',
-    'variants'   => [],
+    'variant_has_transactions' => 'Barang tidak dapat dihapus karena salah satu variannya sudah memiliki transaksi.',
+    'variant_of'               => 'Varian Dari',
+    'variants'                 => [],
 ];

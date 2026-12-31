@@ -37,6 +37,7 @@ class AssetService implements SubmitableService {
     }
 
     private function createInTransaction(array $data): Model {
+        $this->assertDirectInvoiceUnits(new Asset, $data['purchase_invoice_item_id'] ?? null, $data['purchase_receipt_item_id'] ?? null, (int) ($data['asset_quantity'] ?? 1));
         $data = $this->applyPurchaseLinkOverrides($this->flattenRelationFields($data));
 
         return Asset::create([
@@ -72,6 +73,13 @@ class AssetService implements SubmitableService {
         DB::beginTransaction();
 
         try {
+            // Sebelum bacaan biasa: baris faktur dikunci sebelum asetnya, sama dengan persetujuan retur.
+            $this->assertDirectInvoiceUnits(
+                $model,
+                \array_key_exists('purchase_invoice_item_id', $data) ? $data['purchase_invoice_item_id'] : $model->purchase_invoice_item_id,
+                \array_key_exists('purchase_receipt_item_id', $data) ? $data['purchase_receipt_item_id'] : $model->purchase_receipt_item_id,
+                (int) ($data['asset_quantity'] ?? $model->asset_quantity),
+            );
             $data = $this->applyPurchaseLinkOverrides($this->flattenRelationFields($data), $model);
             $model->fill(Arr::only($data, [
                 'asset_name', 'asset_category_id', 'asset_location_id',
@@ -107,6 +115,29 @@ class AssetService implements SubmitableService {
         }
 
         return $model;
+    }
+
+    /**
+     * Aset tanpa penerimaan tidak boleh memegang lebih dari unit bersih baris faktur yang belum dipegang aset hidup lain
+     * (spec asset-cancel-and-purchase-return 2.5).
+     *
+     * @throws ValidationException
+     */
+    private function assertDirectInvoiceUnits(Asset $asset, ?string $lineId, ?string $receiptItemId, int $quantity): void {
+        if (! $lineId || $receiptItemId) {
+            return;
+        }
+        $line    = PurchaseInvoiceItem::query()->lockForUpdate()->find($lineId);
+        $returns = app(AssetPurchaseReturn::class);
+        if ($line === null || ! $returns->isDirectInvoiceLine($line)) {
+            return;
+        }
+        $held = Asset::withoutGlobalScope('branch')->alive()->whereNull('purchase_receipt_item_id')->where('purchase_invoice_item_id', $line->id)
+            ->whereKeyNot($asset->id)->lockForUpdate()->get()->sum('asset_quantity');
+        $max = max(0, $returns->netUnits($line) - (int) $held);
+        if ($quantity > $max) {
+            throw ValidationException::withMessages(['asset_quantity' => __('asset/asset.quantity_exceeds_invoice_units', ['max' => $max])]);
+        }
     }
 
     public function delete(Model $model): void {
@@ -188,6 +219,11 @@ class AssetService implements SubmitableService {
                     // Aset dari penerimaan: bagian unit yang belum ditagih memakai taksiran pesanan.
                     [$net, $gross] = app(AssetPurchaseValuation::class)
                         ->shareFor($row, $invoiceItem, (float) ($data['asset_quantity'] ?? $current?->asset_quantity ?? 1));
+                } elseif ((float) $invoiceItem->quantity > 0 && app(AssetPurchaseReturn::class)->isDirectInvoiceLine($invoiceItem)) {
+                    // Tanpa penerimaan: nilai mengikuti unit bersih sesudah retur, sama dengan jumlah unitnya.
+                    $share = $invoiceItem->netQuantity() / (float) $invoiceItem->quantity;
+                    $net *= $share;
+                    $gross *= $share;
                 }
                 $data['net_purchase_amount']   = $net;
                 $data['gross_purchase_amount'] = $gross;
@@ -236,6 +272,7 @@ class AssetService implements SubmitableService {
             if ($receiptItem) {
                 app(AssetPurchaseValuation::class)->applyReceiptRow($receiptItem);
             }
+            $this->assertDirectInvoiceUnits($model, $model->purchase_invoice_item_id, $model->purchase_receipt_item_id, (int) $model->asset_quantity);
             $model->lockDraft();
             $missingFields = [];
             if (! $model->asset_category_id) {

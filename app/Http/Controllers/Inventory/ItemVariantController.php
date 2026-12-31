@@ -105,7 +105,10 @@ class ItemVariantController extends Controller {
     public function update(ItemVariantRequest $request, ItemVariant $itemVariant) {
         $data = $request->validated();
         $itemVariant->fillForUpdate($data);
-        $this->itemService->updateBarcodes($itemVariant, $data['barcodes']);
+        // Tanpa key `barcodes`, barcode tersimpan tidak disentuh.
+        if (array_key_exists('barcodes', $data)) {
+            $this->itemService->updateBarcodes($itemVariant, $data['barcodes'] ?? []);
+        }
 
         return back();
     }

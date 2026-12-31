@@ -828,5 +828,16 @@ describe("Internal Order Form.jsx", () => {
       });
       expect(stateRef.data.items).toEqual([]);
     });
+
+    it("form baru yang belum punya items tidak crash saat gudang header dipilih", async () => {
+      const user = userEvent.setup({ delay: null });
+      captured.warehousePayload = { id: 30, name: "Gudang B" };
+      const { stateRef } = renderForm({ data: { date: new Date() } });
+
+      await user.click(screen.getByRole("button", { name: /^warehouse:/ }));
+
+      expect(stateRef.data.source_warehouse.id).toBe(30);
+      expect(stateRef.data.items).toEqual([]);
+    });
   });
 });

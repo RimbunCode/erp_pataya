@@ -25,7 +25,7 @@ class Branch extends Model {
     protected $appends = [
         'title',
         'shippingAddress',
-        'billingAddress',
+        'billingFullAddress',
     ];
     protected $with = [
         'billingCountry',
@@ -42,7 +42,8 @@ class Branch extends Model {
         ])->filter()->implode(', ');
     }
 
-    public function getBillingAddressAttribute() {
+    // Bukan `billingAddress`: aksesor itu juga menimpa kolom `billing_address` (QA W6-5).
+    public function getBillingFullAddressAttribute() {
         return collect([
             $this->billing_street,
             $this->billing_city,
@@ -122,7 +123,7 @@ class Branch extends Model {
             'order'     => 2,
             'dependsOn' => ['shipping_street', 'shipping_city', 'shipping_state', 'shipping_zip_code', 'shippingCountry.name'],
         ],
-        'billingAddress' => [
+        'billingFullAddress' => [
             'show'      => true,
             'order'     => 3,
             'dependsOn' => ['billing_street', 'billing_city', 'billing_state', 'billing_zip_code', 'billingCountry.name'],

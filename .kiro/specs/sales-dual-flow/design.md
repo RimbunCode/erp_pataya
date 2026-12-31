@@ -122,6 +122,7 @@ markDone(SalesOrder):
    - total_delivered_qty = SUM qty dari DeliveryNoteItem
    - total_billed_qty = SUM qty dari SalesInvoiceItem
    - Jika total_delivered_qty ≠ total_billed_qty → VALIDASI GAGAL
+     (baris jasa: hanya bila delivered > billed; 31 Desember 2026)
      → kumpulkan ke mismatches[]
    Barang di luar SO (`offOrderMismatches`, keputusan pemilik produk 31 Desember 2026): baris bebas
    DeliveryNote dan SalesInvoice yang headernya menunjuk SO, per barang/aset dalam satuan dasar.
@@ -157,14 +158,20 @@ Status disimpan sebagai array JSON (Submitable). Update dimensi deliver & bill s
 ```
 updateSalesOrderStatus(SalesOrder):
   totalQty       = SUM item.quantity
-  totalDelivered = SUM item.delivered_quantity
   totalBilled    = SUM item.billed_quantity
 
-  // Dimensi DELIVER
-  if totalDelivered == 0:            status → TO_DELIVER
-  elif totalDelivered > totalQty:    status → OVER_DELIVERED
-  elif totalDelivered < totalQty:    status → PARTIALLY_DELIVERED
-  else:                              status → DELIVERED
+  // Dimensi DELIVER: dinilai per baris barang stok dan aset (baris jasa dilewati), supaya kelebihan satu baris tidak
+  // menutup kekurangan baris lain. Tanpa baris seperti itu tidak ada status kirim (31 Desember 2026)
+  rows  = baris yang bisa dikirim
+  any   = ada baris dengan dikirim > 0
+  short = ada baris dengan dikirim < quantity
+  over  = ada baris dengan dikirim > quantity
+  if rows kosong:    status kirim dibuang
+  elif not any:      status → TO_DELIVER
+  elif short:        status → PARTIALLY_DELIVERED
+  elif over:         status → OVER_DELIVERED
+  else:              status → DELIVERED
+  // dikirim = delivered_quantity; baris aset SO sewa: min(quantity, delivered_quantity - returned_quantity)
 
   // Dimensi BILL (pola sama)
   if totalBilled == 0:               status → TO_BILL
@@ -288,7 +295,7 @@ public function markDone(SalesOrder $salesOrder): array
 | 2   | `is_valuated` di DeliveryNote SLE         | Selalu `true` sejak dibuat — tidak ada fase pending. SLE existing tidak diubah.                                |
 | 3   | `allocated_qty` di SalesInvoiceItem       | **Tidak ditambah** — tidak relevan karena Invoice tak memvaluasi SLE.                                          |
 | 4   | Status SO over-deliver/bill               | Tambah `OVER_DELIVERED` ke `FormStatus` enum; `OVER_BILLED` sudah ada.                                         |
-| 5   | Validasi Mark Done                        | `delivered_quantity === billed_quantity` per item; mismatch → `ValidationException(['mismatches'])`           |
+| 5   | Validasi Mark Done                        | `delivered_quantity === billed_quantity` per item (baris jasa: delivered tidak melebihi billed); mismatch → `ValidationException(['mismatches'])`           |
 | 6   | FK InvoiceItem/DeliveryItem setelah sync  | Tidak diubah; baris pesanan tidak dipecah |
 | 7   | Migration strategy                        | Gabung `parent_item_id` ke `create_sales_order_items_table` (bukan `add_*`); status baru enum-only            |
 | 8   | Workflow spec                             | design-first (mirror purchase-dual-flow)                                                                       |

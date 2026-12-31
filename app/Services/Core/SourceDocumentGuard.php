@@ -7,6 +7,7 @@ use App\Models\Asset\AssetService;
 use App\Models\CRM\Quotation;
 use App\Models\Sales\SalesOrder;
 use App\Models\Service\WorkOrder;
+use App\Models\Service\WorkOrderItem;
 use App\Services\Core\Setting\CurrencyMatcher;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
@@ -234,6 +235,24 @@ final class SourceDocumentGuard {
             $isQuotation            => __('sales/salesOrder.source_quotation_not_active'),
             default                 => __('core/errors.source_not_active'),
         };
+    }
+
+    /**
+     * Seperti `headerProblem`, untuk Work Order yang dirujuk baris Sales Order.
+     *
+     * @param  list<FormStatus>  $blocked
+     */
+    public static function workOrderLineProblem(string $salesOrderId, array $blocked = self::INACTIVE): ?string {
+        $lineIds = DB::table('sales_order_items')->where('sales_order_id', $salesOrderId)->whereNull('deleted_at')
+            ->where('referenceable_type', WorkOrderItem::class)->select('referenceable_id');
+        foreach (DB::table('work_order_items')->whereIn('id', $lineIds)->pluck('work_order_id')->unique()->sort() as $id) {
+            $problem = self::headerProblem(WorkOrder::class, $id, blocked: $blocked, lock: true);
+            if ($problem !== null) {
+                return $problem;
+            }
+        }
+
+        return null;
     }
 
     /**

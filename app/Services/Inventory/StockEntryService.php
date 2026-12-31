@@ -267,8 +267,24 @@ class StockEntryService implements SubmitableService {
         }
     }
 
+    /** Barang stok dan satuan miliknya, diperiksa lagi di sini: draf lama tidak melewati aturan request. */
+    private function assertStockRows(Model $stockEntry): void {
+        $errors = [];
+        foreach ($stockEntry->items()->with(['item', 'item.item', 'unit'])->get() as $row) {
+            if ($row->item && (! $row->item->is_stock_item || $row->item->item?->is_fixed_asset)) {
+                $errors[] = "{$row->item->code}: " . __('inventory/stockEntry.not_stock_item');
+            } elseif ($row->item && $row->unit && strcasecmp((string) $row->unit->item_id, (string) $row->item->item_id) !== 0) {
+                $errors[] = "{$row->item->code}: " . __('validation.exists', ['attribute' => 'unit']);
+            }
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages(['items' => $errors]);
+        }
+    }
+
     public function submit(Model $stockEntry): mixed {
         $this->assertDistinctWarehouses($stockEntry);
+        $this->assertStockRows($stockEntry);
 
         // Pra-pemeriksaan periode juga di awal submit, supaya dokumen yang akan menunggu persetujuan langsung ditolak.
         // Task 11.1, review 12 Desember 2026.
@@ -367,6 +383,7 @@ class StockEntryService implements SubmitableService {
      */
     public function onApproved(Model $stockEntry): mixed {
         $this->assertDistinctWarehouses($stockEntry);
+        $this->assertStockRows($stockEntry);
         // Tanggal pembukuan = tanggal dokumen (D-21, diperluas ke titik posting lain pada 12 Desember 2026, Task 11.1).
         // Periode tertutup atau tak terdefinisi menolak approve sebelum efek apa pun (hanya bila penegakan periode aktif).
         $periods     = app(FiscalPeriodService::class);
@@ -471,7 +488,8 @@ class StockEntryService implements SubmitableService {
             $item->refresh();
         }
 
-        $totalBasicAmount = $items->sum('basic_amount');
+        $totalBasicAmount   = $items->sum('basic_amount');
+        $totalIncomingValue = 0.0;
 
         foreach ($items as $item) {
             $defaultUom              = $item->item->defaultUom;
@@ -486,6 +504,7 @@ class StockEntryService implements SubmitableService {
             if (! $movesIn) {
                 continue;
             }
+            $totalIncomingValue += $basicAmount + $additionalCost;
 
             $stockTarget = $stockFor($item, $item->target_warehouse_id);
             $queue       = (array) $stockTarget->stock_queue;
@@ -515,6 +534,11 @@ class StockEntryService implements SubmitableService {
                 'transaction_date'           => $stockEntry->date ?? now(),
             ]);
         }
+
+        $stockEntry->update([
+            'total_outgoing_value' => array_sum($pickedValues),
+            'total_incoming_value' => $totalIncomingValue,
+        ]);
 
         // Gateway Posting Engine (Finance Fase 2, Task 8.3; closure legacy dihapus Task 14.1).
         // `UnresolvedAccountRoleException` dan sejenisnya menggulung seluruh approve.

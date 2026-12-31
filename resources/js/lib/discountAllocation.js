@@ -33,6 +33,17 @@ function roundWithResidual(values) {
   return rounded;
 }
 
+// Tanpa diskon, nilai dasar baris apa adanya: pembulatan tidak boleh muncul sebagai diskon (sama dengan `undiscounted` PHP).
+function undiscounted(lines, taxAmounts) {
+  const roundedTax = roundWithResidual(taxAmounts);
+
+  return lines.map((line, i) => ({
+    basic_amount: line.basic_amount,
+    tax_amount: roundedTax[i],
+    amount: Math.round((line.basic_amount + roundedTax[i]) * 10000) / 10000,
+  }));
+}
+
 function toResult(lines, basicAmounts, taxAmounts) {
   const roundedBasic = roundWithResidual(basicAmounts);
   const roundedTax = roundWithResidual(taxAmounts);
@@ -102,11 +113,7 @@ export function allocateDiscount(
   const preTax = lines.map((line) => taxOf(line.basic_amount, line));
 
   if (discountOn !== BASIS_NET_TOTAL && discountOn !== BASIS_GRAND_TOTAL) {
-    return toResult(
-      lines,
-      lines.map((line) => line.basic_amount),
-      preTax,
-    );
+    return undiscounted(lines, preTax);
   }
 
   const sumBasic = lines.reduce((a, line) => a + line.basic_amount, 0);
@@ -122,6 +129,9 @@ export function allocateDiscount(
     discountValue = Math.min(discountValue, basis);
   } else {
     discountValue = 0;
+  }
+  if (!(discountValue > 0)) {
+    return undiscounted(lines, preTax);
   }
 
   const newBasicAmounts = lines.map((line, i) => {

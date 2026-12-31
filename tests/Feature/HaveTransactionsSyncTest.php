@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -117,6 +118,17 @@ class HaveTransactionsSyncTest extends TestCase {
 
         $this->assertSame(1, (int) $parent->fresh()->have_transactions);
         $this->assertSame(1, (int) $target->fresh()->have_transactions);
+    }
+
+    public function test_recalculate_ignores_references_from_the_parents_own_child_table(): void {
+        config()->set('have_transactions.excluded_child_relations', ['test_have_transaction_parents' => ['test_have_transaction_children']]);
+        $parentId = (string) Str::ulid();
+        DB::table('test_have_transaction_parents')->insert(['id' => $parentId, 'have_transactions' => true]);
+        DB::table('test_have_transaction_children')->insert(['id' => (string) Str::ulid(), 'parent_id' => $parentId]);
+
+        app(HaveTransactionsSyncService::class)->recalculate('test_have_transaction_parents');
+
+        $this->assertFalse((bool) DB::table('test_have_transaction_parents')->where('id', $parentId)->value('have_transactions'));
     }
 
     public function test_delete_guard_blocks_delete_when_have_transactions_is_true(): void {

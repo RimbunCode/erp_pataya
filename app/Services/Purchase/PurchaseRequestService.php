@@ -15,6 +15,7 @@ use App\Models\Purchase\PurchaseRequest;
 use App\Models\Purchase\PurchaseRequestItem;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
+use App\Services\Asset\AssetServiceService;
 use App\Services\Core\DerivedQuantity;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
@@ -57,6 +58,9 @@ class PurchaseRequestService implements SubmitableService {
             $itemModel = $pr->items()->create($item);
             $this->recordItemRequestCoverage($itemModel);
         }
+        app(AssetServiceService::class)->markWaitingPartsForConsumedItems(
+            $pr->items()->where('referenceable_type', AssetServiceConsumedItem::class)->pluck('referenceable_id')->all(),
+        );
 
         return $pr;
     }
@@ -110,6 +114,10 @@ class PurchaseRequestService implements SubmitableService {
             $purchaseRequest->items()->create($item);
         }
 
+        app(AssetServiceService::class)->markWaitingPartsForConsumedItems(
+            $purchaseRequest->items()->where('referenceable_type', AssetServiceConsumedItem::class)->pluck('referenceable_id')->all(),
+        );
+
         return $purchaseRequest;
     }
 
@@ -117,6 +125,8 @@ class PurchaseRequestService implements SubmitableService {
         $purchaseRequest->update([
             'code' => FormatingSeries::generate(PurchaseRequest::class, $purchaseRequest),
         ]);
+        // Revisi amend dan baris yang ditambah saat ubah belum tercatat menutup Item Request.
+        $purchaseRequest->items()->get()->each($this->recordItemRequestCoverage(...));
         $purchaseRequest->checkApproval();
 
         return $purchaseRequest;

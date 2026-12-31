@@ -44,7 +44,8 @@ class FormTable implements CastsAttributes {
                     return false;
                 }
 
-                return ! empty($value); // `empty()` akan mengecek null, false, '' (string kosong), dan array kosong
+                // `empty()` membuang null, false, '', dan array kosong; angka 0 adalah nilai.
+                return ! empty($value) || $value === 0 || $value === 0.0 || $value === '0';
             }, ARRAY_FILTER_USE_BOTH);
 
             return count($validValues) > 0;

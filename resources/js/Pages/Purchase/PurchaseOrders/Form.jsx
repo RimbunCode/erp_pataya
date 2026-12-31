@@ -579,6 +579,13 @@ export function PurchaseOrderFields({
               )}
               value={data.currency}
               onValueChange={(val) => {
+                // Kurs lama milik mata uang lama; kosongkan supaya kurs mata uang baru diambil.
+                if (val?.code !== data.currency?.code) {
+                  setData(
+                    "exchange_rate",
+                    val?.code === default_currency_id ? 1 : null,
+                  );
+                }
                 setData("currency", val);
               }}
               className="h-8"

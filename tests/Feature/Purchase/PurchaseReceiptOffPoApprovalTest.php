@@ -47,6 +47,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -565,6 +566,58 @@ class PurchaseReceiptOffPoApprovalTest extends TestCase {
         $this->assertEquals(0, $this->xItem->fresh()->received_quantity);
         $this->assertEquals(10, $xStock->fresh()->details['incomings'][$this->po->code]);
         $this->assertEquals(2, $row->fresh()->returned_quantity);
+    }
+
+    /** Dua baris dari satu baris PO, salah satunya ke gudang selain gudang PO: `incomings` dilepas satu kali per baris. */
+    #[Test]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function two_rows_of_one_order_line_keep_both_incoming_releases(bool $otherWarehouseFirst): void {
+        $xStock = $this->seedXIncoming(10);
+        $rows   = [[WarehouseFactory::new()->create()->id, 3], [$this->warehouse->id, 4]];
+        $rows   = $otherWarehouseFirst ? $rows : array_reverse($rows);
+        $row    = fn (PurchaseReceipt $receipt, string $warehouseId, int $quantity, array $over = []): PurchaseReceiptItem => $this->makeRow($receipt, [
+            'purchase_order_item_id' => $this->xItem->id,
+            'item_id'                => $this->xVariant->id,
+            'item_unit_id'           => $this->xUnit->id,
+            'target_warehouse_id'    => $warehouseId,
+            'quantity'               => $quantity,
+            ...$over,
+        ]);
+
+        $receipt = $this->makeReceipt();
+        $origins = array_map(fn (array $entry) => $row($receipt, ...$entry), $rows);
+        $this->service->onApproved($receipt);
+
+        $this->assertEquals(3, $xStock->fresh()->details['incomings'][$this->po->code]);
+
+        $return = $this->makeReceipt(['return_against_id' => $receipt->id]);
+        foreach ($rows as $index => [$warehouseId, $quantity]) {
+            $row($return, $warehouseId, $quantity, ['return_against_item_id' => $origins[$index]->id]);
+        }
+        $this->service->onApproved($return);
+
+        $this->assertEquals(10, $xStock->fresh()->details['incomings'][$this->po->code]);
+    }
+
+    #[Test]
+    public function an_invoice_without_header_order_cannot_bill_another_suppliers_order_line(): void {
+        $invoice = BaseModel::withoutEvents(fn () => PurchaseInvoice::create([
+            'code'          => 'PI-LAIN',
+            'date'          => now(),
+            'supplier_id'   => SupplierFactory::new()->create()->id,
+            'created_by_id' => $this->user->id,
+        ]));
+        PurchaseInvoiceItem::create([
+            'purchase_invoice_id'    => $invoice->id,
+            'purchase_order_item_id' => $this->xItem->id,
+            'item_id'                => $this->xVariant->id,
+            'quantity'               => 1,
+            'rate'                   => 1000,
+        ]);
+
+        $this->expectExceptionMessage(__('finances/purchaseInvoice.validation.line_of_other_order'));
+        (new PurchaseInvoiceService)->onApproved($invoice);
     }
 
     // --- hand-off Purchase Invoice (Requirement 7) ---------------------------

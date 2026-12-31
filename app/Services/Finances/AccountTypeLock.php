@@ -52,15 +52,53 @@ final class AccountTypeLock {
      * @throws ValidationException
      */
     public function assertAllowedUnderLock(Account $account, array $data): void {
-        if (! \array_key_exists('account_type', $data)) {
+        $parentId = $data['parent_account']['id'] ?? null;
+        if (! \array_key_exists('account_type', $data) && empty($data['is_group']) && $parentId === null) {
             return;
         }
 
         $locked = Account::query()->withoutGlobalScopes()->whereKey($account->getKey())->lockForUpdate()->firstOrFail();
 
-        if ($this->rejects($locked, $data['account_type'])) {
+        // Paling dulu: semua bacaannya berkunci sampai pemeriksaan jurnal, sebelum bacaan biasa membentuk snapshot.
+        if ($this->rejectsParent($locked, $parentId, lock: true)) {
+            throw ValidationException::withMessages(['parent_account.id' => __('finances/account.errors.root_type_locked')]);
+        }
+        if (\array_key_exists('account_type', $data) && $this->rejects($locked, $data['account_type'])) {
             throw ValidationException::withMessages(['account_type' => __('finances/account.errors.account_type_locked')]);
         }
+        if ($this->rejectsGroup($locked, $data['is_group'] ?? null)) {
+            throw ValidationException::withMessages(['is_group' => __('finances/account.errors.group_locked')]);
+        }
+    }
+
+    /**
+     * True bila akun hendak dipindah ke induk berjenis akar lain padahal akun itu atau salah satu turunannya sudah punya
+     * jurnal (`general_ledgers`, termasuk soft-deleted): laporan periode lama tidak boleh berubah.
+     */
+    public function rejectsParent(Account $account, mixed $parentId, bool $lock = false): bool {
+        if (! \is_string($parentId) || $parentId === '' || $parentId === $account->parent_id) {
+            return false;
+        }
+
+        $query  = fn () => Account::query()->withoutGlobalScopes()->when($lock, fn ($q) => $q->lockForUpdate());
+        $parent = $query()->whereKey($parentId)->first(['id', 'root_type']);
+        if ($parent === null || $parent->root_type === $account->root_type) {
+            return false;
+        }
+
+        $ids   = [(string) $account->getKey()];
+        $level = $ids;
+        while ($level !== []) {
+            $level = array_values(array_diff($query()->whereIn('parent_id', $level)->pluck('id')->all(), $ids));
+            $ids   = [...$ids, ...$level];
+        }
+
+        return DB::table('general_ledgers')->whereIn('account_id', $ids)->exists();
+    }
+
+    /** True bila akun yang sudah dipakai hendak dijadikan grup (grup tidak boleh memegang jurnal). */
+    public function rejectsGroup(Account $account, mixed $isGroup): bool {
+        return (bool) $isGroup && ! $account->is_group && $this->isLocked((string) $account->getKey());
     }
 
     /**

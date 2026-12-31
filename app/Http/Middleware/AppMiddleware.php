@@ -77,13 +77,12 @@ class AppMiddleware extends Middleware {
                         ->get();
 
                     // Serialisasi Branch memuat relasi negara LAGI per cabang walau
-                    // without() di atas: aksesor getBillingAddressAttribute()
-                    // (juga yang ada di $appends) membaca billingCountry, dan Eloquent
-                    // menerapkan aksesor ke KOLOM `billing_address` yang namanya sama.
+                    // without() di atas: aksesor alamat di $appends
+                    // membaca billingCountry dan shippingCountry.
                     // Frontend hanya memakai id/name/is_main_branch. makeHidden (bukan
                     // setAppends): LinkModel::getArrayableAppends() menimpa $appends
                     // tiap serialisasi, sedangkan filter hidden tetap berlaku.
-                    $branches->makeHidden(['billing_address', 'billingAddress', 'shippingAddress']);
+                    $branches->makeHidden(['billing_address', 'billingFullAddress', 'shippingAddress']);
 
                     // Frontend memakai `is_main_branch` untuk membuka pilihan semua cabang; alamat utama
                     // pelanggan/pemasok bukan cabang utama (SEC-11). Hanya payload, tidak disimpan.

@@ -6,14 +6,20 @@ use App\Enums\FormStatus;
 use App\Http\Requests\Sales\SalesOrderRequest;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
+use App\Models\Core\Branch;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Sales\Customer;
 use App\Models\Sales\InternalOrder;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
+use App\Models\Service\WorkOrder;
+use App\Models\Service\WorkOrderItem;
 use App\Models\User\User;
+use App\Services\Core\SourceDocumentGuard;
+use App\Services\Core\SourceQuantityGuard;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Test;
@@ -177,5 +183,73 @@ class SalesOrderRequestReferenceableTest extends TestCase {
         ]);
 
         $this->assertFalse($validator->fails());
+    }
+
+    #[Test]
+    public function orders_referring_a_work_order_line_cannot_exceed_its_quantity(): void {
+        SalesOrder::initPermissions();
+        WorkOrder::initPermissions();
+        $workOrderId = (string) Str::ulid();
+        DB::table('work_orders')->insert(['id' => $workOrderId, 'code' => 'WO-SO', 'created_at' => now(), 'updated_at' => now()]);
+        $line  = WorkOrderItem::create(['work_order_id' => $workOrderId, 'item_variant_id' => ItemVariant::factory()->create()->id, 'quantity' => 2]);
+        $order = SalesOrder::create(['code' => 'SO-WO', 'date' => now(), 'status' => [FormStatus::DRAFT]]);
+        SalesOrderItem::create([
+            'sales_order_id'     => $order->id,
+            'item_id'            => $line->item_variant_id,
+            'quantity'           => 3,
+            'price'              => 0,
+            'referenceable_type' => WorkOrderItem::class,
+            'referenceable_id'   => $line->id,
+        ]);
+
+        $this->assertNotEmpty(SourceQuantityGuard::errors($order));
+    }
+
+    /** Aturan Cabang: rujukan baris mengikuti keterlihatan sumber header. */
+    #[Test]
+    public function a_work_order_line_of_another_branch_is_reported_as_unavailable(): void {
+        WorkOrder::initPermissions();
+        $mine  = Branch::create(['name' => 'Cabang A', 'code' => 'A', 'is_main_branch' => false]);
+        $other = Branch::create(['name' => 'Cabang B', 'code' => 'B', 'is_main_branch' => false]);
+        $user  = User::factory()->create();
+        $user->branches()->attach($mine->id);
+        $this->actingAs($user);
+        session(['currentBranch' => $mine->id]);
+
+        foreach ([[$mine, false], [$other, true]] as [$branch, $rejected]) {
+            $workOrderId = (string) Str::ulid();
+            DB::table('work_orders')->insert(['id' => $workOrderId, 'code' => "WO-{$branch->code}", 'branch_id' => $branch->id, 'created_at' => now(), 'updated_at' => now()]);
+            $line = WorkOrderItem::create(['work_order_id' => $workOrderId, 'item_variant_id' => ItemVariant::factory()->create()->id, 'quantity' => 2]);
+
+            $validator = $this->validateReferenceable([
+                'id'            => (string) Str::ulid(),
+                'item'          => ['id' => $line->item_variant_id],
+                'referenceable' => ['type' => WorkOrderItem::class, 'id' => $line->id],
+            ]);
+
+            $this->assertSame($rejected, \in_array(__('sales/salesOrder.work_order_line_invalid'), $validator->errors()->get('items.0.item.id'), true));
+        }
+    }
+
+    #[Test]
+    public function a_canceled_work_order_referred_by_a_line_blocks_submission(): void {
+        WorkOrder::initPermissions();
+        $workOrderId = (string) Str::ulid();
+        DB::table('work_orders')->insert(['id' => $workOrderId, 'code' => 'WO-X', 'status' => json_encode([FormStatus::APPROVED->value]), 'created_at' => now(), 'updated_at' => now()]);
+        $line  = WorkOrderItem::create(['work_order_id' => $workOrderId, 'item_variant_id' => ItemVariant::factory()->create()->id, 'quantity' => 2]);
+        $order = SalesOrder::create(['code' => 'SO-WOX', 'date' => now(), 'status' => [FormStatus::DRAFT]]);
+        SalesOrderItem::create([
+            'sales_order_id'     => $order->id,
+            'item_id'            => $line->item_variant_id,
+            'quantity'           => 1,
+            'price'              => 0,
+            'referenceable_type' => WorkOrderItem::class,
+            'referenceable_id'   => $line->id,
+        ]);
+        $this->assertNull(SourceDocumentGuard::workOrderLineProblem($order->id));
+
+        DB::table('work_orders')->where('id', $workOrderId)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
+
+        $this->assertNotNull(SourceDocumentGuard::workOrderLineProblem($order->id, SourceDocumentGuard::VOIDED));
     }
 }

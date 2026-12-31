@@ -1,12 +1,15 @@
 <?php
 
 return [
-    'rejection_reason' => 'Alasan penolakan',
-    'unfinished'       => [
+    'date_invalid'         => '":text" bukan tanggal yang bisa dibaca.',
+    'number_paste_invalid' => 'Teks tempelan ":text" bukan angka yang bisa dipakai di sini.',
+    'rejection_reason'     => 'Alasan penolakan',
+    'unfinished'           => [
         'title'    => 'Formulir Belum Selesai',
         'subtitle' => 'Anda memiliki draf form ini yang belum selesai. Apakah Anda ingin melanjutkan?',
         'ignore'   => 'Abaikan',
         'continue' => 'Lanjutkan',
+        'stale'    => 'Dokumen ini sudah berubah di server sesudah draf dibuat. Melanjutkan lalu menyimpan akan menimpa perubahan itu.',
     ],
     'leave' => [
         'title'         => 'Tinggalkan Halaman',

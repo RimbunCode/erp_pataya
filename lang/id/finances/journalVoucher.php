@@ -28,6 +28,7 @@ return [
         'too_few'    => 'Minimal 2 baris diperlukan',
     ],
     'errors' => [
+        'too_many_digits'  => 'Nominal ini terlalu panjang untuk disimpan persis. Gunakan paling banyak 14 angka penting.',
         'update_not_draft' => 'Voucher Jurnal yang sudah diajukan tidak dapat diubah.',
         'submit_not_draft' => 'Voucher Jurnal yang sudah diajukan tidak dapat diajukan lagi.',
     ],

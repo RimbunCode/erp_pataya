@@ -45,10 +45,13 @@ use App\Services\Core\TodoService;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Traits\Submitable;
 use App\Utils;
+use Carbon\Exceptions\InvalidFormatException;
 use Exception;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log as LogFacade;
 use Illuminate\Support\Facades\Route;
@@ -267,7 +270,14 @@ abstract class Controller {
             $this->assertSubmittedWarehouses();
         }
 
-        $run      = fn (): mixed => $this->{$method}(...array_values($parameters));
+        $run = function () use ($method, $parameters): mixed {
+            // Di dalam `run` supaya dokumen submitable diperiksa di bawah kunci barisnya.
+            if ($method === 'update') {
+                $this->assertRecordNotStale();
+            }
+
+            return $this->{$method}(...array_values($parameters));
+        };
         $document = $this->guardsDocumentStatus($method) ? request()->route(Str::camel(class_basename($this->model))) : null;
         if ($document === null) {
             return $run();
@@ -304,6 +314,40 @@ abstract class Controller {
 
             throw $e;
         }
+    }
+
+    /**
+     * Data basi: form mengirim balik `updated_at` yang dimuatnya. Bila barisnya sudah berubah, simpan ditolak (409) supaya
+     * tidak menimpa perubahan tab atau pengguna lain (QA GAPB-4). Klien yang tidak mengirim `updated_at` tidak diperiksa.
+     * Work Order `start`/`complate` adalah aksi, bukan simpan form.
+     */
+    private function assertRecordNotStale(): void {
+        $sent = request()->input('updated_at');
+        if (! \is_string($sent) || $sent === '' || ! isset($this->model) || \in_array(request()->route('level'), ['start', 'complate'], true)) {
+            return;
+        }
+        $record = request()->route(Str::camel(class_basename($this->model)));
+        $id     = $record instanceof Model ? $record->getKey() : $record;
+        // `id` lain di payload berarti `updated_at` itu milik baris lain.
+        if (! \is_string($id) && ! \is_int($id) || (request()->has('id') && (string) request()->input('id') !== (string) $id)) {
+            return;
+        }
+        $model  = new $this->model;
+        $column = $model->getUpdatedAtColumn();
+        if (! $model->usesTimestamps() || $column === null) {
+            return;
+        }
+        $current = $model->newQueryWithoutScopes()->whereKey($id)->value($column);
+        try {
+            $sentAt = Carbon::parse($sent);
+        } catch (InvalidFormatException) {
+            return;
+        }
+        if ($current === null || Carbon::parse($current)->getTimestamp() === $sentAt->getTimestamp()) {
+            return;
+        }
+
+        throw new HttpResponseException(response()->json(['message' => __('core/errors.record_stale')], 409));
     }
 
     /** Berlaku juga untuk Stock Entry, yang tidak lewat penjaga status di `callAction`. */
@@ -674,6 +718,12 @@ abstract class Controller {
         $data = $this->model::findOrFail($id);
         $this->hideRestrictedColumns($data);
 
+        // Tanpa pilihan: template bawaan model ini, atau satu-satunya template yang ada (spec email-template-trigger 2.2 dan 2.3).
+        if ($emailTemplate === null) {
+            $templates     = EmailTemplate::where('model', $this->model)->orderByDesc('is_default')->limit(2)->get();
+            $emailTemplate = $templates->count() === 1 || $templates->first()?->is_default ? $templates->first() : null;
+        }
+
         $compiled = $emailTemplate
             ? app(EmailTemplateRenderService::class)->render($emailTemplate, $data)
             : ['subject' => '', 'body' => ''];
@@ -699,10 +749,11 @@ abstract class Controller {
         // Nilai aktual (bukan nama field) untuk mention di dialog trigger —
         // beda dari emailTemplates.fields (spec 1) yang hanya kirim nama field
         // tanpa nilai, karena spec 1 untuk authoring template (belum ada dokumen nyata).
-        // Hanya kolom non-relasi (getColumns(0), tanpa nameOfFunction) yang
+        // Hanya kolom non-relasi (tanpa nameOfFunction) yang
         // diproses — kolom relasi (hasMany/belongsTo dst) butuh eager-load
         // tersendiri untuk aman diakses, di luar scope mention field sederhana.
-        $resolvedFields = collect($this->model::getColumns(0))
+        // Kedalaman 1: `getColumns(0)` menelusuri seluruh pohon relasi dan menghabiskan memori pada dokumen (QA W5D-10).
+        $resolvedFields = collect($this->model::getColumns(1))
             ->reject(fn ($col) => isset($col['nameOfFunction']) || in_array($col['name'], $data->getHidden(), true))
             ->reject(fn ($col) => is_array(data_get($data, $col['name'])) || is_object(data_get($data, $col['name'])))
             ->map(fn ($col) => [

@@ -243,8 +243,22 @@ class DataTableScope implements Scope {
         $query->where(fn (Builder $builder) => $builder->where($column, $branch->id)->orWhereNull($column));
     }
 
+    /** Bentuk `sort`/`group`/`groupPath` yang salah dijawab 422, bukan 500 (QA RT35B-1). */
+    public static function assertRequestShape(Request $request): void {
+        abort_if(\is_array($request->input('sort')) || \is_array($request->input('groupPath')), 422, 'Invalid sort or groupPath');
+        abort_if(\is_array($request->input('search')), 422, 'Invalid search');
+        foreach ((array) $request->input('group') as $key => $level) {
+            // Satu level `{column, ...}` langsung, atau daftar kolom/level.
+            abort_unless($key === 'column' || $key === 'granularity' || $key === 'range'
+                ? $level === null || \is_scalar($level)
+                : $level === null || \is_string($level) || \is_string($level['column'] ?? null), 422, 'Invalid group');
+        }
+    }
+
     protected function addDataTable(Builder $builder) {
         $builder->macro('dataTable', function (Builder $query, Request $request, ?array $showedColumns = null) {
+            self::assertRequestShape($request);
+
             $this->applyBranchFilter(
                 $query,
                 $request->attributes->get('includeGlobalBranchAuthorized') === true,
@@ -402,6 +416,11 @@ class DataTableScope implements Scope {
             $query          = $sortExpression !== null
                 ? $query->orderByRaw("{$sortExpression} {$sortDirection}")
                 : $query->orderBy($sortKey, $sortDirection);
+            // Pemecah seri: tanpa urutan unik, baris bernilai sama bisa ganda atau hilang antar halaman (QA W8-5).
+            $keyName = $query->getModel()->getKeyName();
+            if ($sortKeyRaw !== $keyName && empty($query->getQuery()->groups) && SchemaColumnCache::hasColumn($query->getModel()->getTable(), $keyName)) {
+                $query->orderBy("$nameOfTable.$keyName", $sortDirection);
+            }
 
             // Pruning adaptif (strict, tanpa fallbackAll): SELECT hanya kolom visible
             // (+PK+FK relasi+dependsOn append) dan with() hanya relasi visible. Kolom

@@ -30,7 +30,7 @@ return [
         'zip_code'                    => 'Zip Code',
         'country'                     => 'Country',
         'country.placeholder'         => 'Select a country',
-        'billingAddress'              => 'Billing Address',
+        'billingFullAddress'          => 'Billing Address',
         'billing_address'             => 'Billing Address',
         'billing_address.placeholder' => 'Select billing address source',
         'billing_address.options'     => [

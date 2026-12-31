@@ -3,9 +3,12 @@
 namespace App\Http\Requests\Inventory;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Rules\RowUnitRules;
+use App\Models\Inventory\ItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\UsableWarehouse;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Validation\Rule;
 
 class StockEntryRequest extends BaseFormRequest {
@@ -39,6 +42,7 @@ class StockEntryRequest extends BaseFormRequest {
             'items.*.unit.*'              => ['nullable'],
             'items.*.source_warehouse.id' => ['nullable', 'required_if:type,item_transfer,item_issue,item_consumption', new UsableWarehouse],
             'items.*.source_warehouse.*'  => ['nullable'],
+            'items.*.description'         => ['nullable', 'string'],
             'items.*.target_warehouse.id' => ['nullable', 'required_if:type,item_transfer,item_receipt', new UsableWarehouse, Rule::when($this->input('type') === 'item_transfer', 'different:items.*.source_warehouse.id')],
             'items.*.target_warehouse.*'  => ['nullable'],
             'items.*.basic_rate'          => ['nullable', 'required_if:type,item_receipt', 'numeric', 'min:0', InputBounds::MONEY],
@@ -48,6 +52,25 @@ class StockEntryRequest extends BaseFormRequest {
             'additional_costs.*.purpose'  => ['required', 'string'],
             'additional_costs.*.amount'   => ['required', 'numeric', 'min:0', InputBounds::MONEY],
         ];
+    }
+
+    /** Stock Entry hanya untuk barang stok, dengan satuan milik barang itu. */
+    public function withValidator(Validator $validator): void {
+        $validator->after(function (Validator $validator): void {
+            $rows = [];
+            foreach ((array) $this->input('items', []) as $index => $item) {
+                $rows[$index] = [data_get($item, 'item.id'), data_get($item, 'unit.id')];
+            }
+
+            RowUnitRules::validate($validator, $rows);
+
+            $nonStock = ItemVariant::nonStockIds(array_filter(array_column($rows, 0), 'is_string'));
+            foreach ($rows as $index => [$variantId]) {
+                if (\in_array($variantId, $nonStock, true)) {
+                    $validator->errors()->add("items.{$index}.item.id", __('inventory/stockEntry.not_stock_item'));
+                }
+            }
+        });
     }
 
     /** @return array<string, string> */

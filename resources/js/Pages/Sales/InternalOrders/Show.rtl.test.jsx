@@ -157,6 +157,19 @@ describe("Show (InternalOrders)", () => {
       );
     });
 
+    it("hanya baris jasa: tombol Delivery Note tidak muncul", () => {
+      const internalOrder = baseInternalOrder({
+        items: [
+          { id: 1, item: { is_stock_item: false }, undelivered_quantity: 3 },
+        ],
+      });
+      render(<Show internalOrder={internalOrder} />);
+
+      expect(
+        screen.queryByText("sales.internalOrder.actions.create_delivery_note"),
+      ).not.toBeInTheDocument();
+    });
+
     it("submitted_at kosong: tombol tidak muncul meski status/items memenuhi syarat lain", () => {
       const internalOrder = baseInternalOrder({ submitted_at: null });
       render(<Show internalOrder={internalOrder} />);

@@ -57,6 +57,11 @@ return [
         'model_connections',
     ],
 
+    // Induk => tabel anak miliknya sendiri: baris ini bukan transaksi atas induknya (INV-5).
+    'excluded_child_relations' => [
+        'items' => ['item_variants', 'item_units', 'item_attributes', 'item_default_taxes'],
+    ],
+
     'excluded_target_tables' => [
         'files',
         'users',

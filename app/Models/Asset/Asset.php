@@ -232,7 +232,12 @@ class Asset extends Model {
             : ($this->purchase_invoice_item_id ? PurchaseInvoiceItem::find($this->purchase_invoice_item_id) : null);
 
         // Unit yang diretur ke pemasok bukan pecahan lain.
-        return $row !== null && $this->asset_quantity < max(1, (int) $row->netQuantity());
+        if ($row === null) {
+            return false;
+        }
+        $quantity = $row instanceof PurchaseReceiptItem ? $row->netQuantity() : app(AssetPurchaseReturn::class)->invoiceLineQuantity($row);
+
+        return $this->asset_quantity < max(1, (int) $quantity);
     }
 
     public function purchaseReceiptItem(): BelongsTo {

@@ -322,6 +322,16 @@ class TemplateColumnQueryTest extends TestCase {
     }
 
     #[Test]
+    public function rows_with_equal_sort_values_are_ordered_by_key(): void {
+        TqtOrder::query()->update(['name' => 'sama']);
+
+        $ids = fn (string $sort): array => array_map(fn ($row) => $row->id, $this->rows(['sort' => $sort]));
+
+        $this->assertSame([$this->orderA->id, $this->orderB->id, $this->orderC->id], $ids('name'));
+        $this->assertSame([$this->orderC->id, $this->orderB->id, $this->orderA->id], $ids('-name'));
+    }
+
+    #[Test]
     public function expression_columns_are_sortable_asc_and_desc(): void {
         $asc  = array_map(fn ($row) => $row->code, $this->rows(['sort' => 'total_amount']));
         $desc = array_map(fn ($row) => $row->code, $this->rows(['sort' => '-total_amount']));

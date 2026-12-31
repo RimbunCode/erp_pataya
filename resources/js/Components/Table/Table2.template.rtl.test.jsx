@@ -425,3 +425,13 @@ describe("isRelationsChipColumn (opt-in relations)", () => {
     expect(isRelationsChipColumn(null)).toBe(false);
   });
 });
+
+describe("cookie susunan kolom (W10B-3)", () => {
+  it("tidak ditulis selama kolom masih bawaan", () => {
+    renderTable({ title: { name: "title", title: "Title", type: "string" } }, [
+      { id: 1, title: "Judul A" },
+    ]);
+
+    expect(document.cookie).not.toContain("datatable_columns");
+  });
+});

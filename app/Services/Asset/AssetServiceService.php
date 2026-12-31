@@ -476,17 +476,20 @@ class AssetServiceService implements SubmitableService {
             return;
         }
 
-        AssetServiceConsumedItem::whereIn('id', $consumedItemIds)
-            ->with('assetService')
-            ->get()
-            ->pluck('assetService')
-            ->filter()
-            ->unique('id')
-            ->each(function (AssetService $assetService) {
-                if (in_array(FormStatus::NEED_CONFIRMATION, $assetService->status ?? [], true)) {
-                    $assetService->update(['status' => [FormStatus::WAITING_PARTS]]);
-                }
-            });
+        // Status dinilai di bawah kunci dokumen: selesai atau batal yang bersamaan tidak boleh tertimpa.
+        DB::transaction(function () use ($consumedItemIds): void {
+            // Scope cabang tetap berlaku: rujukan dari klien tidak mengubah servis aset cabang lain.
+            AssetService::query()
+                ->whereKey(AssetServiceConsumedItem::whereIn('id', $consumedItemIds)->pluck('asset_service_id'))
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->each(function (AssetService $assetService): void {
+                    if (in_array(FormStatus::NEED_CONFIRMATION, $assetService->status ?? [], true)) {
+                        $assetService->update(['status' => [FormStatus::WAITING_PARTS]]);
+                    }
+                });
+        });
     }
 
     /**

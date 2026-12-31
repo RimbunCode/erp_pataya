@@ -12,6 +12,7 @@ import { formatNumber, formatTyping, normalizeSign } from "./formatNumber";
 
 import { cleanNumber } from "./cleanNumber";
 import { parseNumberFormat } from "./parseNumberFormat";
+import { parsePastedNumber } from "./parsePastedNumber";
 import { resolveCurrencyInput, useCurrency } from "./useCurrency";
 import { fetchCompanyRate, fetchExchangeRate } from "./fetchExchangeRate";
 import { gooeyToast as toast } from "@/lib/gooeyToast";
@@ -364,6 +365,9 @@ export default forwardRef(function NumberInput(
   const pendingCaretRef = useRef(null);
   // Sudah diketik sejak fokus terakhir; blur tanpa ketikan tidak mengubah nilai.
   const typedRef = useRef(false);
+  // Pemisah ribuan yang diketik sendiri di ujung angka (mis. `150000.50` pada format id): 1-2 digit sesudahnya adalah
+  // desimal, 3 digit adalah ribuan (W5A-1).
+  const pendingGroupRef = useRef(false);
   const [displayValue, setDisplayValue] = useState(() =>
     value === null || value === undefined || Number.isNaN(value)
       ? ""
@@ -387,6 +391,7 @@ export default forwardRef(function NumberInput(
   useDidMountEffect(() => {
     if (prevValueRef.current === value) return;
     prevValueRef.current = value;
+    pendingGroupRef.current = false;
     if (value === null || value === undefined || Number.isNaN(value)) {
       setDisplayValue("");
     } else {
@@ -471,8 +476,14 @@ export default forwardRef(function NumberInput(
     });
   }, [currencyCodePrimitive, preferences?.default_currency_id, rateDay]);
 
+  // Dokumen yang sudah punya kurs tidak diambil ulang saat form dibuka (W7-3); hanya saat mata uang atau tanggal diganti.
+  const rateKey = `${currencyCodePrimitive}|${rateDay}`;
+  const keptRateKeyRef = useRef(toFloatOrNull(value) === null ? null : rateKey);
+
   useEffect(() => {
     if (!enableExchangeRate) return;
+    if (keptRateKeyRef.current === rateKey) return;
+    keptRateKeyRef.current = null;
     // doFetchExchangeRate() memanggil fetch() SUNGGUHAN ke API pihak ketiga
     // (Frankfurter, lihat fetchExchangeRate.js) -- di test ini tidak
     // di-mock, jadi promise-nya resolve/reject di luar act() (microtask
@@ -484,7 +495,7 @@ export default forwardRef(function NumberInput(
     // exchange-rate ini secara langsung, jadi aman displace.
     if (import.meta.env?.MODE === "test") return;
     doFetchExchangeRate();
-  }, [enableExchangeRate, doFetchExchangeRate]);
+  }, [enableExchangeRate, doFetchExchangeRate, rateKey]);
 
   const emit = (raw, formatted) => {
     if (!onValueChange) return;
@@ -494,11 +505,152 @@ export default forwardRef(function NumberInput(
     onValueChange(float, { float, formatted, value: raw });
   };
 
+  const stripAffixes = (text) => {
+    let result = String(text);
+    if (config.prefix && result.startsWith(config.prefix)) {
+      result = result.slice(config.prefix.length);
+    }
+    if (config.suffix && result.endsWith(config.suffix)) {
+      result = result.slice(0, -config.suffix.length);
+    }
+    return result;
+  };
+
+  // Angka mentah untuk tampilan "150.000.50": bagian depan bulat, ekor 1-2 digit desimal.
+  const pendingRaw = (text) => {
+    const core = stripAffixes(text);
+    const at = core.lastIndexOf(config.groupSeparator);
+    const head = cleanNumber(core.slice(0, at), {
+      ...config,
+      prefix: "",
+      suffix: "",
+    });
+    const tail = core.slice(at + 1);
+    return tail ? `${head}.${tail}` : head;
+  };
+
+  const applyPendingGroup = (el, input, caret) => {
+    const grp = config.groupSeparator;
+    const before = stripAffixes(displayValue);
+    const after = stripAffixes(input);
+    const appended =
+      !!grp &&
+      after.length === before.length + 1 &&
+      after.startsWith(before) &&
+      caret === input.length - (config.suffix?.length ?? 0);
+    if (!appended) {
+      pendingGroupRef.current = false;
+      return false;
+    }
+    const typed = after.at(-1);
+    if (typed === grp) {
+      // Sesudah desimal, pemisah ribuan berarti format asing: "1.234," pada format en -> desimal tadi adalah ribuan.
+      const at = before.indexOf(config.decimalSeparator);
+      if (at >= 0) {
+        if (countDigits(before.slice(at + 1)) !== 3) return false;
+        const whole = before.replace(config.decimalSeparator, "");
+        const next = `${formatTyping(whole.replaceAll(grp, ""), {
+          ...config,
+          prefix: "",
+          suffix: "",
+        })}${config.decimalSeparator}`;
+        commit(
+          el,
+          `${config.prefix}${next}${config.suffix}`,
+          cleanNumber(next, { ...config, prefix: "", suffix: "" }),
+          config.prefix.length + next.length,
+        );
+        return true;
+      }
+      if (countDigits(before) === 0) return false;
+      pendingGroupRef.current = true;
+    }
+    // "1.500." lalu "000" pada format en: desimal kedua sesudah tiga digit berarti keduanya pemisah ribuan.
+    const decimalAt = before.indexOf(config.decimalSeparator);
+    if (
+      typed === config.decimalSeparator &&
+      decimalAt >= 0 &&
+      countDigits(before.slice(decimalAt + 1)) === 3
+    ) {
+      const whole = `${before.replace(config.decimalSeparator, grp)}${grp}`;
+      pendingGroupRef.current = true;
+      commit(
+        el,
+        `${config.prefix}${whole}${config.suffix}`,
+        pendingRaw(whole),
+        config.prefix.length + whole.length,
+      );
+      return true;
+    }
+    if (!pendingGroupRef.current) return false;
+    const at = after.lastIndexOf(grp);
+    const tail = after.slice(at + 1);
+    if (!/^\d{0,2}$/.test(tail)) {
+      // Tiga digit: memang pemisah ribuan.
+      pendingGroupRef.current = false;
+      return false;
+    }
+    if (maxLength !== null && countDigits(after) > maxLength) return false;
+    const display = `${config.prefix}${after}${config.suffix}`;
+    commit(
+      el,
+      display,
+      pendingRaw(display),
+      config.prefix.length + after.length,
+    );
+    return true;
+  };
+
+  const commit = (el, formatted, raw, caret) => {
+    if (formatted === displayValue) {
+      el.value = formatted;
+      el.setSelectionRange(caret, caret);
+    } else {
+      pendingCaretRef.current = caret;
+      setDisplayValue(formatted);
+    }
+    typedRef.current = true;
+    emit(raw, formatted);
+  };
+
   const handleChange = (e) => {
     const el = e.target;
     const input = el.value;
     const caret = el.selectionStart ?? input.length;
+    if (applyPendingGroup(el, input, caret)) return;
+    applyInput(el, input, caret);
+  };
 
+  const handlePaste = (e) => {
+    props.onPaste?.(e);
+    const text = e.clipboardData?.getData("text") ?? "";
+    // Digit polos dibiarkan ke jalur ketikan biasa.
+    if (e.defaultPrevented || props.readOnly || /^\d*$/.test(text.trim()))
+      return;
+    e.preventDefault();
+    const number = parsePastedNumber(text, config);
+    const canTypeNegative = allowNegativeValue ?? Number(value) < 0;
+    if (number === null || (number.startsWith("-") && !canTypeNegative)) {
+      toast.warning(t("core.form.number_paste_invalid", { text }));
+      return;
+    }
+    const el = e.target;
+    const current = el.value;
+    const start = el.selectionStart ?? current.length;
+    const end = el.selectionEnd ?? current.length;
+    const piece = number.replace(".", config.decimalSeparator);
+    const whole =
+      stripAffixes(current) === "" ||
+      (start <= config.prefix.length &&
+        end >= current.length - config.suffix.length);
+    const next = whole
+      ? piece
+      : current.slice(0, start) + piece + current.slice(end);
+    pendingGroupRef.current = false;
+    applyInput(el, next, whole ? piece.length : start + piece.length);
+  };
+
+  const applyInput = (el, input, caret) => {
     // Sanitasi karakter: digit, decimalSeparator, dan minus (jika diizinkan). Nilai yang sudah negatif tetap boleh
     // diedit, supaya tandanya tidak terbalik diam-diam.
     const canTypeNegative =
@@ -623,7 +775,10 @@ export default forwardRef(function NumberInput(
       return;
     }
 
-    const raw = cleanNumber(displayValue, config);
+    const raw = pendingGroupRef.current
+      ? pendingRaw(displayValue)
+      : cleanNumber(displayValue, config);
+    pendingGroupRef.current = false;
     let float = toFloatOrNull(raw);
 
     if (float === null) {
@@ -657,7 +812,11 @@ export default forwardRef(function NumberInput(
     // sehingga terasa "tidak bisa menghapus". Geser kursor melewati separator
     // agar yang terhapus adalah digit di sebelahnya.
     const grp = config.groupSeparator;
-    if (grp && (e.key === "Backspace" || e.key === "Delete")) {
+    if (
+      grp &&
+      !pendingGroupRef.current &&
+      (e.key === "Backspace" || e.key === "Delete")
+    ) {
       const el = e.target;
       const start = el.selectionStart;
       const end = el.selectionEnd;
@@ -677,7 +836,12 @@ export default forwardRef(function NumberInput(
     props.onKeyDown?.(e);
   };
 
-  const { onBlur: _onBlur, onKeyDown: _onKeyDown, ...rest } = props;
+  const {
+    onBlur: _onBlur,
+    onKeyDown: _onKeyDown,
+    onPaste: _onPaste,
+    ...rest
+  } = props;
 
   // Placeholder default: hasil format nilai saat ini (atau 0 bila kosong).
   const defaultPlaceholder = formatNumber(value ?? 0, config);
@@ -692,6 +856,7 @@ export default forwardRef(function NumberInput(
       onChange={handleChange}
       onBlur={handleBlur}
       onKeyDown={handleKeyDown}
+      onPaste={handlePaste}
       className={cn(
         DEFAULT_CLASSNAME,
         valueBefore !== undefined && !diff.same && DIFF_HIGHLIGHT,

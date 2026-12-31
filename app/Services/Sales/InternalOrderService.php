@@ -113,8 +113,14 @@ class InternalOrderService implements SubmitableService {
             ->keyBy(fn ($stock) => "{$stock->item_variant_id}-{$stock->warehouse_id}");
         $errorItems     = [];
         $validatedItems = [];
+        // Dua baris barang dan gudang yang sama dijumlah: `ready_quantity` tidak berubah di antara baris.
+        $requestedByStock = [];
 
         foreach ($items as $item) {
+            // Jasa tidak punya stok dan tidak dicadangkan.
+            if (! $item->item?->is_stock_item) {
+                continue;
+            }
             $stockKey  = "{$item->item_id}-{$item->source_warehouse_id}";
             $stock     = $stocks->get($stockKey);
             $itemLabel = "{$item->item->code} - {$item->item->item_name}";
@@ -127,13 +133,15 @@ class InternalOrderService implements SubmitableService {
 
             $quantity = $item->quantity * $item->conversion_factor / $stock->conversion_factor;
 
-            if ($stock->ready_quantity < $quantity) {
+            $ready = $stock->ready_quantity - ($requestedByStock[$stockKey] ?? 0);
+            if ($ready < $quantity) {
                 $stockUnitName = $stock->unit?->name;
                 $orderUnitName = $item->unit?->name;
-                $errorItems[]  = "Item {$itemLabel} stock {$stock->ready_quantity} {$stockUnitName}, need {$quantity} {$stockUnitName} ({$item->quantity} {$orderUnitName})";
+                $errorItems[]  = "Item {$itemLabel} stock {$ready} {$stockUnitName}, need {$quantity} {$stockUnitName} ({$item->quantity} {$orderUnitName})";
 
                 continue;
             }
+            $requestedByStock[$stockKey] = ($requestedByStock[$stockKey] ?? 0) + $quantity;
 
             $validatedItems[] = [
                 'itemVariantId' => $item->item_id,
@@ -185,7 +193,14 @@ class InternalOrderService implements SubmitableService {
         $countUndeliveredItems = $undeliveredItems->sum('undelivered_quantity');
         $sumQuantity           = $undeliveredItems->sum('quantity');
         // Hasil konversi satuan (mis. 12 x 1/12) tidak persis nol atau sama dengan kuantitas pesanan.
-        if (abs($countUndeliveredItems - $sumQuantity) < 0.0001) {
+        if ($undeliveredItems->isEmpty()) {
+            // Jasa saja: tidak ada yang dikirim, jadi tanpa status kirim.
+            $status = Utils::replaceStatus(
+                $internalOrder->status,
+                [FormStatus::TO_DELIVER, FormStatus::PARTIALLY_DELIVERED, FormStatus::DELIVERED],
+                FormStatus::APPROVED,
+            );
+        } elseif (abs($countUndeliveredItems - $sumQuantity) < 0.0001) {
             $status = Utils::replaceStatus(
                 $internalOrder->status,
                 [FormStatus::DELIVERED, FormStatus::PARTIALLY_DELIVERED],
@@ -218,9 +233,10 @@ class InternalOrderService implements SubmitableService {
         if ($errors !== []) {
             throw ValidationException::withMessages(['items' => $errors]);
         }
+        $hasStock = $internalOrder->items()->get()->contains(fn ($row): bool => (bool) $row->item()->withTrashed()->first()?->is_stock_item);
         $internalOrder->update([
             'status' => [
-                FormStatus::TO_DELIVER,
+                $hasStock ? FormStatus::TO_DELIVER : FormStatus::APPROVED,
             ],
         ]);
 

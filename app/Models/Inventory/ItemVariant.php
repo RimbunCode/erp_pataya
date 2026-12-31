@@ -110,6 +110,18 @@ class ItemVariant extends Model {
     ];
     public string $formComponent = 'Inventory/Items/FormVariant';
 
+    /**
+     * Id dari `$ids` yang bukan barang stok (jasa dan aset).
+     *
+     * @param  array<int, string>  $ids
+     * @return list<string>
+     */
+    public static function nonStockIds(array $ids): array {
+        return self::query()->withTrashed()->with(['item' => fn ($query) => $query->withTrashed()])->whereKey($ids)->get()
+            ->filter(fn (self $variant): bool => ! $variant->is_stock_item || $variant->item?->is_fixed_asset)
+            ->modelKeys();
+    }
+
     public static function templateLink() {
         return '<title>:code - :item_name</title><b>:code</b><br/><span>:item_name</span>';
     }

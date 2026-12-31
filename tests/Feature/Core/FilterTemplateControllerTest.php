@@ -271,6 +271,21 @@ class FilterTemplateControllerTest extends TestCase {
         $this->assertSame('quarter', $group[1]['granularity']);
     }
 
+    public function test_update_with_filter_saves_name_and_tree(): void {
+        $user   = $this->makeUser();
+        $shared = SavedFilter::create([
+            'user_id' => $user->id, 'model' => ApprovalScheme::class,
+            'filter'  => $this->sampleTree(), 'name' => 'A', 'is_saved' => true, 'is_shared' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->withSession($this->fullPermissions())
+            ->putJson(route('filterTemplates.update', $shared), ['name' => 'B', 'filter' => $this->sampleTree('bar')])
+            ->assertRedirect();
+
+        $this->assertSame('B', SavedFilter::find($shared->id)->name);
+    }
+
     public function test_update_with_null_group_clears_it(): void {
         $user   = $this->makeUser();
         $shared = SavedFilter::create([

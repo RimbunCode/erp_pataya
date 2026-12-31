@@ -302,3 +302,32 @@ describe("DatetimePicker: Enter di dalam form", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 });
+
+describe("DatetimePicker masukan longgar (W5A-2, V-02)", () => {
+  const type = async (props, text) => {
+    const user = userEvent.setup({ delay: null });
+    const onValueChange = vi.fn();
+    render(<DatetimePicker {...props} onValueChange={onValueChange} />);
+    await user.type(screen.getByRole("textbox"), `${text}{Enter}`);
+    return onValueChange;
+  };
+
+  it("tahun dua digit berarti 20xx", async () => {
+    const onValueChange = await type({ type: "date" }, "20/12/26");
+    expect(onValueChange.mock.calls.at(-1)[0]).toBe("2026-12-20");
+  });
+
+  it("menolak tahun di bawah 1900", async () => {
+    const onValueChange = await type({ type: "date" }, "01/01/0001");
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it("type='datetime' menerima tanggal tanpa jam", async () => {
+    const onValueChange = await type({ type: "datetime" }, "20.12.2026");
+    const [value] = onValueChange.mock.calls.at(-1);
+    expect([value.getFullYear(), value.getMonth(), value.getDate()]).toEqual([
+      2026, 11, 20,
+    ]);
+    expect(value.getHours()).toBe(new Date().getHours());
+  });
+});

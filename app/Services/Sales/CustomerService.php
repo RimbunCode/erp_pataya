@@ -4,9 +4,48 @@ namespace App\Services\Sales;
 
 use App\Models\Core\Branch;
 use App\Models\Sales\Customer;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\Uid\Ulid;
 
 class CustomerService {
+    /** Kolom dokumen yang menunjuk cabang pelanggan. */
+    private const BRANCH_REFERENCES = [
+        'sales_orders'         => ['customer_branch_id'],
+        'sales_invoices'       => ['customer_branch_id'],
+        'delivery_notes'       => ['customer_branch_id'],
+        'work_orders'          => ['customer_branch_id'],
+        'asset_movement_items' => ['customer_branch_id'],
+        'asset_services'       => ['customer_branch_id'],
+        'assets'               => ['ownership_customer_branch_id'],
+    ];
+
+    /**
+     * Hapus (soft delete) cabang non-utama yang tidak lagi dikirim form; ditolak bila sudah dipakai dokumen.
+     */
+    public function removeMissingBranches(Customer $customer, array $branches): void {
+        $removed = $customer->branches()
+            ->where('is_main_branch', false)
+            ->whereNotIn('branches.id', collect($branches)->pluck('id')->filter()->values()->all())
+            ->orderBy('branches.id')
+            // Dikunci sebelum pemeriksaan pemakaian, yang juga membaca berkunci (snapshot bisa sudah terbentuk).
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($removed as $branch) {
+            foreach (self::BRANCH_REFERENCES as $table => $columns) {
+                foreach ($columns as $column) {
+                    if (DB::table($table)->where($column, $branch->id)->sharedLock()->value($column) !== null) {
+                        throw ValidationException::withMessages([
+                            'branches' => __('sales/customer.errors.branch_in_use', ['branch' => $branch->name]),
+                        ]);
+                    }
+                }
+            }
+            $branch->delete();
+        }
+    }
+
     public function storeBranches(Customer $customer, array $branches) {
         $mainBranch = $customer->branches()->where('is_main_branch', true)->first();
         $branches   = [

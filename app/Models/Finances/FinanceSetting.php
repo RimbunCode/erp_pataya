@@ -181,7 +181,7 @@ class FinanceSetting extends ModuleSetting {
                 }
             }],
             // Umur piutang/utang (Finance Fase 5, Requirement 7.1): tiga batas hari yang naik; kosong = bawaan. Satu
-            // aturan untuk seluruh array, karena halaman setting mengirim balik setiap kunci aturan.
+            // aturan untuk seluruh array.
             'aging_buckets' => ['sometimes', 'nullable', static function (string $attribute, mixed $value, Closure $fail): void {
                 if (! AgingBuckets::isValid($value)) {
                     $fail(__('report.finance.aging.invalid_buckets', ['count' => AgingBuckets::COUNT, 'max' => AgingBuckets::MAX_DAYS]));

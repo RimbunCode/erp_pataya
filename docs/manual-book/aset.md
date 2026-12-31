@@ -332,7 +332,8 @@ perlu menghitung manual.
 > Aturan yang sama berlaku untuk retur Purchase Invoice bila asetnya dibuat
 > langsung dari faktur (barangnya tidak lewat Purchase Receipt): unit dan nilai
 > aset draft ikut berkurang, dan kembali bila returnya dibatalkan. Bila ada
-> Purchase Receipt, unit aset hanya berkurang lewat retur penerimaan.
+> Purchase Receipt, unit aset hanya berkurang lewat retur penerimaan. Jumlah
+> aset tanpa penerimaan tidak bisa diisi melebihi sisa unit fakturnya.
 >
 > Aset yang menunggu persetujuan tidak bisa dibatalkan (tolak persetujuannya).
 > Aset yang pernah disewakan, dipindahkan, atau diservis baru bisa dibatalkan

@@ -410,7 +410,10 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
     Route::resourceDetail('assetLocation', AssetLocationController::class);
     // Assets
     Route::put('/assets/{asset}/completeData', [AssetController::class, 'completeData'])->name('assets.completeData');
-    Route::post('/assets/{asset}/{action}', [AssetController::class, 'action'])->name('assets.action');
+    // Dibatasi supaya tidak menelan `comment`, `tag`, `file`, `assignee`, dan `email` dari `resourceDetail` (QA W5D-7).
+    Route::post('/assets/{asset}/{action}', [AssetController::class, 'action'])
+        ->whereIn('action', ['scrap', 'setInMaintenance', 'setOutOfOrder', 'reactivate', 'sell'])
+        ->name('assets.action');
     Route::resourceDetail('asset', AssetController::class, isSubmmitable: true);
     // Asset Value Adjustments
     Route::resourceDetail('assetValueAdjustment', AssetValueAdjustmentController::class, isSubmmitable: true);

@@ -170,7 +170,7 @@ Status SO berubah menjadi **Ditolak** atau **Dibatalkan**. Semua reservasi stok 
 
 ### Status Auto-Update
 
-SO status di-update otomatis setiap ada perubahan Delivery Note atau Sales Invoice terkait:
+SO status di-update otomatis setiap ada perubahan Delivery Note atau Sales Invoice terkait. SO dan Internal Order yang seluruh barisnya jasa tidak punya status kirim (Internal Order berstatus `approved`):
 - Delivered: 0 → `TO_DELIVER`, partial → `PARTIALLY_DELIVERED`, full → `DELIVERED`
 - Billed: 0 → `TO_BILL`, partial → `PARTIALLY_BILLED`, full → `BILLED`
 - Jika semua delivery dan billing selesai → `CLOSED`

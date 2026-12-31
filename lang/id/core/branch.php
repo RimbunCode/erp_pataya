@@ -30,7 +30,7 @@ return [
         'zip_code'                    => 'Kode Pos',
         'country'                     => 'Negara',
         'country.placeholder'         => 'Pilih negara',
-        'billingAddress'              => 'Alamat Penagihan',
+        'billingFullAddress'          => 'Alamat Penagihan',
         'billing_address'             => 'Alamat Penagihan',
         'billing_address.placeholder' => 'Pilih sumber alamat penagihan',
         'billing_address.options'     => [

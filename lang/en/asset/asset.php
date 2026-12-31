@@ -39,6 +39,7 @@ return [
     'cannot_complete_after_submit'           => 'Asset data cannot be completed after the asset has been submitted.',
     'source_document_mismatch'               => 'This asset does not originate from the document currently open.',
     'item_must_be_fixed_asset'               => 'The selected Item is not a fixed asset (is_fixed_asset).',
+    'quantity_exceeds_invoice_units'         => 'The quantity exceeds the units left on the invoice line after returns (maximum :max).',
     'purchase_item_fully_returned'           => 'All units on this receipt line have been returned.',
     'purchase_item_already_converted'        => 'This purchase line has already been converted into another asset.',
     'purchase_item_mismatch'                 => 'The Item on this purchase line does not match the selected Item.',

@@ -240,6 +240,29 @@ describe("Show (SalesOrders)", () => {
       expect(screen.getAllByText("-3 core.reconcile.under")).toHaveLength(2);
     });
 
+    it("baris jasa yang belum dikirim tidak dihitung selisih kirim", () => {
+      const salesOrder = baseSalesOrder({
+        items: [
+          {
+            id: 1,
+            item_name: "Jasa",
+            item: { is_stock_item: false },
+            quantity: 2,
+            delivered_quantity: 0,
+            billed_quantity: 2,
+          },
+        ],
+      });
+      render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
+
+      expect(
+        screen.queryByText(/core\.reconcile\.under/),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("core.reconcile.sync_items"),
+      ).not.toBeInTheDocument();
+    });
+
     // Spec sales-order-asset-in-items-column: `items` berisi baris biasa dan baris asset.
     it("ItemsQtyTable menampilkan baris item biasa DAN baris asset", () => {
       const salesOrder = baseSalesOrder({

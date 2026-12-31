@@ -19,6 +19,7 @@ use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Inventory\DeliveryNoteService;
 use App\Utils;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -161,7 +162,13 @@ class DeliveryNoteController extends Controller {
                             }
 
                             $doTarget->loadRelations();
-                            $doTarget->load('items.asset', 'items.item');
+                            // `load` memuat ulang `items`, jadi nama barang baris sumber ikut dimuat di sini.
+                            $doTarget->load(['items.asset', 'items.item', 'items.referenceable' => function (MorphTo $morphTo): void {
+                                $morphTo->morphWith([
+                                    SalesOrderItem::class    => ['item', 'asset'],
+                                    InternalOrderItem::class => ['item'],
+                                ]);
+                            }]);
 
                             // Baris retur membawa asset_id dan relasi Asset langsung
                             // dari DN asal; quantity tetap dapat dikurangi untuk retur sebagian.

@@ -5,6 +5,7 @@ namespace App\Http\Requests\CRM;
 use App\Rules\PhoneNumber;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class LeadRequest extends FormRequest {
     /**
@@ -21,12 +22,15 @@ class LeadRequest extends FormRequest {
      */
     public function rules(): array {
         return [
-            'company_name'                => ['required', 'string', 'min:3', 'max:255'],
-            'contact_name'                => ['nullable', 'string', 'max:255'],
-            'email'                       => ['nullable', 'string', 'max:255', 'email:rfc'],
-            'phone'                       => ['nullable', 'string', 'max:255', new PhoneNumber],
-            'lead_source.code'            => ['nullable', 'string', 'exists:lead_sources,code'],
-            'status'                      => ['required', 'string', 'in:new,contacted,qualified,unqualified,converted'],
+            'company_name'     => ['required', 'string', 'min:3', 'max:255'],
+            'contact_name'     => ['nullable', 'string', 'max:255'],
+            'email'            => ['nullable', 'string', 'max:255', 'email:rfc'],
+            'phone'            => ['nullable', 'string', 'max:255', new PhoneNumber],
+            'lead_source.code' => ['nullable', 'string', 'exists:lead_sources,code'],
+            // `converted` hanya dihasilkan tombol Convert; lead yang sudah punya customer tidak bisa kembali.
+            'status' => ['required', 'string', Rule::in($this->route('lead')?->converted_customer_id
+                ? ['converted']
+                : ['new', 'contacted', 'qualified', 'unqualified'])],
             'notes'                       => ['nullable', 'string'],
             'assigned_to.id'              => ['nullable', 'string', 'exists:users,id'],
             'street'                      => ['nullable', 'string', 'max:255'],

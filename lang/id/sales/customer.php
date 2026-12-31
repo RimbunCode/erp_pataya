@@ -9,7 +9,10 @@ return [
     'address'         => 'Alamat Pelanggan',
     'branches'        => 'Cabang',
     'new'             => 'Pelanggan Baru',
-    'columns'         => [
+    'errors'          => [
+        'branch_in_use' => 'Cabang :branch sudah dipakai dokumen sehingga tidak bisa dihapus. Nonaktifkan saja.',
+    ],
+    'columns' => [
         'name'                    => 'Nama',
         'phone'                   => 'Telepon',
         'email'                   => 'Email',

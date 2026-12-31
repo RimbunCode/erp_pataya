@@ -158,6 +158,13 @@ dihitung: jumlah yang dikirim harus sama dengan yang ditagih. Untuk jasa
 dan ongkir, tagihan boleh tanpa pengiriman, tetapi yang sudah dikirim
 tetap harus ditagih. Pastikan tagihannya merujuk pesanan yang sama.
 
+Saat ditandai Selesai, stok yang masih dicadangkan untuk pesanan itu
+dilepas. **Buka Kembali** mencadangkan lagi sisa yang belum dikirim.
+Baris jasa tidak membuat pesanan tertahan di status terkirim sebagian.
+
+Pesanan yang isinya jasa saja tidak punya status pengiriman dan tidak perlu
+surat jalan; cukup ditagih, lalu bisa ditandai Selesai.
+
 ## Contoh: Bayar di Muka Dulu, Baru Kirim Barang
 
 Kalau pelanggan kamu harus bayar dulu sebelum barang dikirim (misalnya DP
@@ -190,6 +197,12 @@ dikoreksi. Kamu tidak perlu membenarkannya secara manual.
 Dokumen yang masih berstatus **Butuh Persetujuan** juga bisa dibatalkan —
 begitu di-Cancel, langkah persetujuan yang sedang menunggu ikut dihentikan
 dan approver diberi tahu bahwa dokumen itu tak perlu ditinjau lagi.
+
+## Menghapus Cabang Pelanggan
+
+Cabang yang dihapus dari tab **Cabang** pada form Pelanggan ikut terhapus
+saat disimpan. Cabang yang sudah dipakai dokumen (misalnya Sales Order atau
+Delivery Note) tidak bisa dihapus; nonaktifkan saja.
 
 ## Mengirim Barang ke Cabang Sendiri (Internal Order)
 
