@@ -140,6 +140,25 @@ class AssetServiceSubmitGuardTest extends TestCase {
     }
 
     #[Test]
+    public function submit_rejects_salvage_above_a_cost_that_is_still_zero(): void {
+        $asset = Asset::factory()->create([
+            'asset_category_id'                => AssetCategory::factory()->create()->id,
+            'asset_location_id'                => AssetLocation::factory()->create()->id,
+            'item_id'                          => Item::factory()->create()->id,
+            'calculate_depreciation'           => true,
+            'gross_purchase_amount'            => 0,
+            'additional_asset_cost'            => 0,
+            'expected_value_after_useful_life' => 100,
+            'status'                           => [FormStatus::DRAFT],
+        ]);
+
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage(__('asset/asset.salvage_exceeds_cost'));
+
+        $this->service->submit($asset);
+    }
+
+    #[Test]
     public function submit_rejects_when_purchase_history_incomplete(): void {
         $category = AssetCategory::factory()->create();
         $location = AssetLocation::factory()->create();

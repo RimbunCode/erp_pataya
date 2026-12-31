@@ -409,6 +409,21 @@ class AssetServiceServiceTest extends TestCase {
         $this->assertSame(1, AssetService::count());
     }
 
+    #[Test]
+    public function the_spare_part_rate_follows_the_unit_of_the_line(): void {
+        [$itemVariant, $branch] = $this->makeItemVariantWithStock(readyQuantity: 2);
+        // Stok disimpan per dus isi 12, harga 1.200 per dus.
+        Stock::query()->where('item_variant_id', $itemVariant->id)->firstOrFail()
+            ->update(['conversion_factor' => 12, 'stock_queue' => [['quantity' => 2, 'rate' => 1200]]]);
+        $piece   = ItemUnit::query()->where('item_id', $itemVariant->item_id)->firstOrFail();
+        $box     = ItemUnit::create(['item_id' => $itemVariant->item_id, 'unit_id' => $piece->unit_id, 'conversion_factor' => 12]);
+        $service = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'branch_id' => $branch->id]);
+        $rate    = new \ReflectionMethod(AssetServiceService::class, 'stockRate');
+
+        $this->assertSame(100.0, $rate->invoke(new AssetServiceService, $service, $itemVariant->id, $piece->id));
+        $this->assertSame(1200.0, $rate->invoke(new AssetServiceService, $service, $itemVariant->id, $box->id));
+    }
+
     /**
      * @return array{0: ItemVariant, 1: Branch}
      */

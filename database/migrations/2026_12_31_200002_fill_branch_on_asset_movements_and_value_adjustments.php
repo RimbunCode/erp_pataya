@@ -5,7 +5,11 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Cabang perpindahan dan penyesuaian nilai aset = cabang asetnya (Aturan Cabang); sebelumnya kosong sehingga pengguna
- * cabang tidak melihatnya. Perpindahan berisi aset dari beberapa cabang dibiarkan kosong. Aman dijalankan berulang.
+ * cabang tidak melihatnya. Perpindahan memakai cabang ASAL: cabang lokasi asal baris, atau cabang aset bila baris tanpa
+ * lokasi asal (aset sekarang sudah di tujuan). Lebih dari satu cabang asal dibiarkan kosong. Aman dijalankan berulang.
+ *
+ * Batas: penyesuaian nilai tidak menyimpan lokasi, jadi memakai cabang aset saat migrasi dijalankan; untuk aset yang
+ * sudah pindah cabang sesudah penyesuaian, itu cabang barunya.
  */
 return new class extends Migration
 {
@@ -19,10 +23,13 @@ return new class extends Migration
 
         DB::statement(<<<'SQL'
             UPDATE asset_movements SET branch_id = (
-                SELECT MIN(assets.branch_id) FROM asset_movement_items items
+                SELECT MIN(CASE WHEN items.source_location_id IS NULL THEN assets.branch_id ELSE locations.branch_id END)
+                FROM asset_movement_items items
                 INNER JOIN assets ON assets.id = items.asset_id
+                LEFT JOIN asset_locations locations ON locations.id = items.source_location_id
                 WHERE items.asset_movement_id = asset_movements.id
-                HAVING COUNT(DISTINCT assets.branch_id) = 1 AND COUNT(*) = COUNT(assets.branch_id)
+                HAVING COUNT(DISTINCT CASE WHEN items.source_location_id IS NULL THEN assets.branch_id ELSE locations.branch_id END) = 1
+                    AND COUNT(*) = COUNT(CASE WHEN items.source_location_id IS NULL THEN assets.branch_id ELSE locations.branch_id END)
             )
             WHERE branch_id IS NULL
             SQL);
