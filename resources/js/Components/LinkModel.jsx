@@ -229,6 +229,8 @@ export default memo(
     // LinkModel gak py flag "lagi ngetik" spt Select/MultiSelect (di sini
     // ketikan langsung `setOption(null)` di `onInputKeyDown`, gak ditunda).
     const [isDirty, setIsDirty] = useState(false);
+    // Tab sudah menulis label: Tab berikutnya harus keluar dari isian (W5D-47).
+    const autocompletedRef = useRef(false);
     useEffect(() => {
       if (open) setIsDirty(false);
     }, [open]);
@@ -663,6 +665,7 @@ export default memo(
         return;
       }
       if (readOnly || disabled) return;
+      autocompletedRef.current = false;
       if (option) {
         setOption(null);
       }
@@ -1169,6 +1172,17 @@ export default memo(
                   return;
                 }
                 if (e.key !== "Tab") return;
+                // Hanya dari kotak cari, maju, dan sesudah pengguna mengetik atau menekan panah: Tab yang sekadar lewat
+                // tidak memilih apa pun (W5D-46), dan tombol di dalam isian tidak memerangkap fokus (W5D-47).
+                if (
+                  e.shiftKey ||
+                  e.target.tagName !== "INPUT" ||
+                  !open ||
+                  !isDirty ||
+                  autocompletedRef.current
+                ) {
+                  return;
+                }
                 if (
                   highlightedValue == null ||
                   isGroupHeaderValue(highlightedValue) ||
@@ -1183,10 +1197,10 @@ export default memo(
                     (o, i) => `${o.id ?? i}` === highlightedValue,
                   ) ?? knownRowsRef.current.get(highlightedValue);
                 if (!opt) return;
-                if (isDirty) e.preventDefault();
+                e.preventDefault();
+                autocompletedRef.current = true;
                 setAllowSearch(true);
                 setSearch(convertTemplateLink(opt));
-                setIsDirty(true);
               }}
             >
               <Tooltip>

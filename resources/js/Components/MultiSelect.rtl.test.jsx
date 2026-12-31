@@ -697,16 +697,16 @@ describe("MultiSelect", () => {
       expect(input).toHaveValue("");
     });
 
-    it("popover baru dibuka (opsi pertama ter-highlight default, belum ngetik apa²/tidak dirty), lalu Tab -> label ditulis, fokus PINDAH keluar -> blur otomatis commit", async () => {
+    it("belum ngetik apa pun: Tab lewat tanpa memilih apa pun (W10B-9)", async () => {
       const user = userEvent.setup({ delay: null });
       const onValueChange = vi.fn();
       render(
         <div>
           <MultiSelect
-            chips={false}
             options={options}
             value={[]}
             onValueChange={onValueChange}
+            showAllOption
           />
           <button type="button">Outside</button>
         </div>,
@@ -716,31 +716,9 @@ describe("MultiSelect", () => {
       await user.click(input);
       await user.tab();
 
-      // Gak dirty sebelum Tab -> Tab TIDAK di-preventDefault -> fokus pindah
-      // keluar spt tab-navigation biasa -- itu trigger blur ASLI, dan blur-
-      // lah (bukan Tab-nya sendiri) yang commit label yg baru ditulis.
       expect(input).not.toHaveFocus();
-      expect(onValueChange).toHaveBeenCalledWith(["a"]);
-      expect(input).toHaveValue("Alpha");
-    });
-
-    it("Tab di baris All (showAllOption) -> tulis label All ke buffer, blur berikutnya commit select-semua", async () => {
-      const user = userEvent.setup({ delay: null });
-      const onValueChange = vi.fn();
-      render(
-        <MultiSelect
-          options={options}
-          value={[]}
-          onValueChange={onValueChange}
-          showAllOption
-        />,
-      );
-
-      const input = screen.getByRole("textbox");
-      await user.click(input);
-      await user.tab();
-
-      expect(onValueChange).toHaveBeenCalledWith(["a", "b", "c"]);
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(input).toHaveValue("");
     });
 
     it("ArrowDown pindah highlight ke opsi ke-2, lalu Tab -> label opsi ke-2 yg ditulis (bukan yang pertama)", async () => {

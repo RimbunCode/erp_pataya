@@ -11,8 +11,9 @@ vi.mock("@inertiajs/react", () => ({
   usePage: () => usePageMock(),
 }));
 
+const toastWarning = vi.fn();
 vi.mock("@/lib/gooeyToast", () => ({
-  gooeyToast: { promise: vi.fn() },
+  gooeyToast: { promise: vi.fn(), warning: (...a) => toastWarning(...a) },
 }));
 
 const fetchExchangeRate = vi.fn();
@@ -251,5 +252,56 @@ describe("NumberInput", () => {
     await user.keyboard("{Escape}");
 
     expect(input).not.toHaveFocus();
+  });
+});
+
+describe("NumberInput format angka lain (W5A-1)", () => {
+  const setup = (format) => {
+    usePageMock.mockReturnValue({
+      props: { preferences: { default_number_format: format } },
+    });
+    getCurrencyConfig.mockResolvedValue(null);
+    const onValueChange = vi.fn();
+    renderInput(<NumberInput onValueChange={onValueChange} />);
+    return {
+      user: userEvent.setup({ delay: null }),
+      input: screen.getByRole("textbox"),
+      last: () => onValueChange.mock.calls.at(-1)?.[0],
+    };
+  };
+
+  it.each([
+    ["#.###,##", "150000.50", 150000.5, "150.000,50"],
+    ["#.###,##", "1500000.75", 1500000.75, "1.500.000,75"],
+    ["#.###,##", "1.500.000", 1500000, "1.500.000,00"],
+    ["#.###,##", "1,234.56", 1234.56, "1.234,56"],
+    ["#,###.##", "1.234,56", 1234.56, "1,234.56"],
+    ["#,###.##", "1500000,75", 1500000.75, "1,500,000.75"],
+    ["#,###.##", "1.500.000", 1500000, "1,500,000.00"],
+    ["#,###.##", "1,500,000", 1500000, "1,500,000.00"],
+  ])("format %s, diketik %s", async (format, typed, value, shown) => {
+    const { user, input, last } = setup(format);
+    await user.type(input, typed);
+    expect(last()).toBe(value);
+    await user.tab();
+    expect(input).toHaveValue(shown);
+    expect(last()).toBe(value);
+  });
+
+  it("menerjemahkan tempelan berformat lain", async () => {
+    const { user, input, last } = setup("#.###,##");
+    await user.click(input);
+    await user.paste("150000.50");
+    expect(last()).toBe(150000.5);
+    expect(input).toHaveValue("150.000,50");
+  });
+
+  it("menolak tempelan yang bukan angka dengan pesan", async () => {
+    const { user, input, last } = setup("#,###.##");
+    await user.click(input);
+    await user.paste("1e5");
+    expect(input).toHaveValue("");
+    expect(last()).toBeUndefined();
+    expect(toastWarning).toHaveBeenCalled();
   });
 });
