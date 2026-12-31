@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Keadaan aset (`sold_quantity`, status) pada retur penjualan (keputusan pemilik produk 31 Desember 2026). Hanya unit
  * yang pernah dikirim lewat Delivery Note yang mengubah aset; yang dipulihkan dicatat di `returned_quantity` baris kirim.
- * Jadwal penyusutan yang dihentikan tidak dipulihkan (`Asset::hasReversedDisposal`).
+ * Penagihan ulang baris pesanan yang sama menandai unit itu terjual lagi (`resell`).
  * Pemanggil wajib sudah mengunci baris aset.
  */
 final class AssetSaleReturnService {
@@ -49,11 +49,28 @@ final class AssetSaleReturnService {
         }
     }
 
-    public function revert(SalesInvoiceItem $returnLine): void {
-        $asset     = Asset::query()->whereKey($returnLine->asset_id)->lockForUpdate()->first();
+    /**
+     * Sebelum persetujuan faktur: unit yang sudah diretur dan akan ditagih ulang harus masih tersedia.
+     *
+     * @param  iterable<SalesInvoiceItem>  $lines
+     *
+     * @throws ValidationException
+     */
+    public function assertCanResell(iterable $lines): void {
+        foreach (collect($lines)->groupBy('asset_id') as $assetId => $assetLines) {
+            $needed = $assetLines->sum(fn (SalesInvoiceItem $line): float => min((float) $line->quantity, (float) $this->deliveryLines($line)->sum('returned_quantity')));
+            if ($needed > 0 && $needed > (float) Asset::query()->find($assetId)?->available_quantity + 0.000001) {
+                throw ValidationException::withMessages(['items' => __('finances/salesInvoice.validation.asset_not_available_for_resale')]);
+            }
+        }
+    }
+
+    /** Unit yang pernah dilepas retur terjual lagi: retur dibatalkan, atau baris pesanannya ditagih ulang. */
+    public function resell(SalesInvoiceItem $invoiceLine): void {
+        $asset      = Asset::query()->whereKey($invoiceLine->asset_id)->lockForUpdate()->first();
         $reapplied = 0.0;
-        foreach ($this->deliveryLines($returnLine) as $line) {
-            $take = min((float) $returnLine->quantity - $reapplied, (float) $line->returned_quantity);
+        foreach ($this->deliveryLines($invoiceLine) as $line) {
+            $take = min((float) $invoiceLine->quantity - $reapplied, (float) $line->returned_quantity);
             if ($take > 0) {
                 DerivedQuantity::add($line, 'returned_quantity', -$take);
                 $reapplied += $take;

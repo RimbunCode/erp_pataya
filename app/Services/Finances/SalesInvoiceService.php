@@ -516,6 +516,7 @@ class SalesInvoiceService implements SubmitableService {
                 // Baris sewa tidak melepas aset (QA W5B-30), jadi tidak ikut kedua pemeriksaan pelepasan.
                 $soldAssetLines = $items->filter(fn (SalesInvoiceItem $item): bool => $item->asset_id !== null && ! \in_array($item->sales_order_item_id, $rentalOrderItemIds, true));
                 $this->assertAssetNotInvoicedTwice($salesInvoice, $soldAssetLines);
+                app(AssetSaleReturnService::class)->assertCanResell($soldAssetLines);
                 $this->assertAssetDepreciationNotAfter($soldAssetLines, $bookingDate);
             }
 
@@ -713,6 +714,25 @@ class SalesInvoiceService implements SubmitableService {
                 throw ValidationException::withMessages(['items' => __('finances/salesInvoice.validation.asset_already_invoiced')]);
             }
         }
+    }
+
+    /**
+     * Baris faktur yang menagih ulang unit yang diretur: ada retur baris pesanan yang sama yang terposting lebih dulu.
+     * Faktur yang terposting sebelum retur tetap terikat aturan pengiriman.
+     *
+     * @param  Collection<int, SalesInvoiceItem>  $lines
+     * @return Collection<int, SalesInvoiceItem>
+     */
+    private function rebilledLines(Collection $lines): Collection {
+        $returns = $this->reversedDisposalLines(SalesInvoiceItem::query()
+            ->whereIn('sales_order_item_id', $lines->pluck('sales_order_item_id')->filter())
+            ->whereNotNull('asset_id')
+            ->whereNotNull('return_against_item_id')
+            ->get(['id', 'sales_order_item_id', 'processed_at']));
+
+        return $this->reversedDisposalLines($lines)->filter(fn (SalesInvoiceItem $line): bool => $returns
+            ->where('sales_order_item_id', $line->sales_order_item_id)
+            ->contains(fn (SalesInvoiceItem $return): bool => $return->processed_at <= $line->processed_at))->values();
     }
 
     /**
@@ -1023,6 +1043,8 @@ class SalesInvoiceService implements SubmitableService {
             $assetReturns  = app(AssetSaleReturnService::class);
             $this->assertAssetNotInvoicedTwice($salesInvoice, $reversedLines, adding: false);
             $assetReturns->assertCanRevert($reversedLines);
+            // Penagihan ulang atas unit yang sudah diretur: dibaca sebelum status posting barisnya menjadi `skipped`.
+            $rebilledLines = $salesInvoice->return_against_id ? new Collection : $this->rebilledLines($assetLines);
             app(ReturnedQuantityRestorer::class)->lockBillingTargets($salesInvoice, 'sales_invoice_items', 'sales_invoice_id', 'sales_order_items', 'sales_order_item_id');
             // Pembalikan tagihan SO/PO yang melewati toleransi kelebihan tagih ditolak sebelum penulisan apa pun (8 Desember 2026).
             app(ReturnedQuantityRestorer::class)->assertCancelWithinBillingTolerance($salesInvoice, 'sales_invoice_items', 'sales_invoice_id', 'sales_order_items', 'sales_order_item_id', SalesSetting::current()->over_billing_tolerance_percent);
@@ -1074,7 +1096,15 @@ class SalesInvoiceService implements SubmitableService {
             ]);
 
             $this->voidAssetDisposalJournals($assetLines);
-            $reversedLines->each(fn (SalesInvoiceItem $line) => $assetReturns->revert($line));
+            $reversedLines->each(fn (SalesInvoiceItem $line) => $assetReturns->resell($line));
+            $rebilledLines->each(fn (SalesInvoiceItem $line) => $assetReturns->release($line, Asset::query()->findOrFail($line->asset_id)));
+            // Aset terlepas lagi: hentikan penyusutan dan balik bulan yang dikejar sejak retur.
+            foreach (Asset::query()->whereIn('id', $reversedLines->pluck('asset_id'))->get() as $asset) {
+                if ($asset->isFullySold()) {
+                    $asset->reverseDepreciationPostedSince(Carbon::parse($reversedLines->where('asset_id', $asset->id)->min('processed_at')));
+                    $asset->deleteUnpostedDepreciationSchedules();
+                }
+            }
             $this->restoreAssetDepreciationSchedules($salesInvoice, $assetLines);
         });
 
@@ -1142,7 +1172,8 @@ class SalesInvoiceService implements SubmitableService {
             return;
         }
 
-        $delivered = DeliveryNoteItem::query()
+        $rebilledOrderItemIds = $this->rebilledLines($assetLines)->pluck('sales_order_item_id')->all();
+        $delivered            = DeliveryNoteItem::query()
             ->whereIn('asset_id', $assetIds)
             ->whereNotNull('processed_at')
             // Unit yang sudah diretur seluruhnya tidak lagi "terkirim".
@@ -1152,8 +1183,9 @@ class SalesInvoiceService implements SubmitableService {
                 ->whereNull('return_against_id'))
             ->with('referenceable.salesOrder')
             ->get()
+            // Faktur ini penagihan ulang unit yang diretur, pembatalannya melepas unit itu lagi.
             ->reject(fn (DeliveryNoteItem $item): bool => $item->referenceable instanceof SalesOrderItem
-                && (bool) ($item->referenceable->salesOrder?->is_rent ?? false));
+                && ((bool) ($item->referenceable->salesOrder?->is_rent ?? false) || \in_array($item->referenceable_id, $rebilledOrderItemIds, true)));
 
         if ($delivered->isEmpty()) {
             return;
@@ -1213,11 +1245,11 @@ class SalesInvoiceService implements SubmitableService {
         $assetIds = $assetLines->pluck('asset_id')->unique()->all();
 
         foreach (Asset::query()->whereIn('id', $assetIds)->get() as $asset) {
-            if ($asset->isFullySold() || $asset->hasReversedDisposal() || \in_array(FormStatus::SCRAPPED, (array) $asset->status, true)) {
+            if ($asset->isFullySold() || \in_array(FormStatus::SCRAPPED, (array) $asset->status, true)) {
                 continue;
             }
 
-            $asset->depreciationSchedules()->onlyTrashed()->restore();
+            $asset->restoreStoppedDepreciation();
         }
     }
 
@@ -1240,7 +1272,7 @@ class SalesInvoiceService implements SubmitableService {
         return SalesInvoiceItem::query()
             ->where('sales_invoice_id', $salesInvoice->getKey())
             ->whereNotNull('asset_id')
-            ->get(['id', 'asset_id', 'quantity', 'sales_order_item_id', 'return_against_item_id']);
+            ->get(['id', 'asset_id', 'quantity', 'sales_order_item_id', 'return_against_item_id', 'processed_at']);
     }
 
     /**

@@ -64,6 +64,16 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
                 return;
             }
 
+            // Retur yang dibatalkan sebelum job berjalan tidak boleh melepas apa pun, juga pada jalur tanpa jurnal.
+            if ($isReturn && \in_array(FormStatus::CANCELED, (array) $line->salesInvoice->status, true)) {
+                GlPostingStatus::updateOrCreate(
+                    ['referenceable_type' => $line::class, 'referenceable_id' => $line->id],
+                    ['status' => FormStatus::SKIPPED->value],
+                );
+
+                return;
+            }
+
             $asset       = $line->asset;
             $releaseOnly = false;
             if ($isReturn) {
@@ -104,7 +114,8 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
                 throw new LogicException("Asset {$asset->id} memiliki penyusutan terposting sampai {$laterDepreciation}, sesudah tanggal pembukuan faktur.");
             }
             // Retur memakai akumulasi pada tanggal faktur asal, sama dengan jurnal yang dibaliknya.
-            // shortcut: harga perolehan dibaca dari aset saat ini; simpan di baris bila revaluasi sesudah penjualan sebagian jadi lazim.
+            // shortcut: harga perolehan dan akumulasi dibaca dari aset saat ini, bukan jurnal asal; simpan di baris bila revaluasi atau
+            // penyusutan bertanggal mundur antara jual dan retur jadi lazim (spec asset-rental-migration).
             $accumulatedAsOf = $isReturn ? app(FiscalPeriodService::class)->bookingDate($line->salesInvoice->returnAgainst->date ?? now()) : $event->invoiceDate;
             $accumulated     = $asset->accumulatedDepreciation($accumulatedAsOf) * $ratio;
 
@@ -148,9 +159,18 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
 
             if ($isReturn) {
                 app(AssetSaleReturnService::class)->release($line, $asset);
+                // Juga untuk penjualan tanpa Delivery Note, yang tidak mengubah `sold_quantity`.
+                $asset->refresh();
+                if (! $asset->isFullySold() && ! \in_array(FormStatus::SCRAPPED, (array) $asset->status, true)) {
+                    $asset->restoreStoppedDepreciation();
+                }
 
                 return;
             }
+
+            // Baris pesanan yang asetnya sudah diretur ditagih lagi: unit terkirimnya terjual lagi.
+            app(AssetSaleReturnService::class)->resell($line);
+            $asset->refresh();
 
             // Seluruh qty aset sudah dilepas lewat jurnal terposting (walau DN belum/tak pernah dibuat): hentikan jadwal
             // penyusutan yang belum terposting agar tidak ada akumulasi bersaldo kredit tanpa aset. Idempoten.

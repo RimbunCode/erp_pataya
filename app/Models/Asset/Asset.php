@@ -6,6 +6,9 @@ use App\Enums\AssetMovementPurpose;
 use App\Enums\AssetOwnershipType;
 use App\Enums\AssetType;
 use App\Enums\FormStatus;
+use App\Services\Finances\Ledger\JournalReversalService;
+use App\Models\Finances\Journal;
+use App\Enums\JournalStatus;
 use App\Events\Asset\AssetScrapped;
 use App\Models\Asset\Maintenance\AssetMaintenance;
 use App\Models\Core\Branch;
@@ -453,15 +456,48 @@ class Asset extends Model {
     }
 
     /**
-     * Ada pelepasan yang sudah dibalik retur. Penyusutan selama aset terjual belum diputuskan pemilik produk, jadi jadwal
-     * yang dihentikan tidak dipulihkan oleh jalur mana pun.
+     * Pulihkan jadwal penyusutan yang dihentikan saat aset terlepas; bulan yang terlewat dikejar `assets:post-depreciation`
+     * (keputusan pemilik produk 31 Desember 2026). Jadwal yang jurnalnya sudah dibalik tidak dihidupkan: penggantinya
+     * (`reverseDepreciationPostedSince`) yang dipulihkan.
      */
-    public function hasReversedDisposal(): bool {
-        return SalesInvoiceItem::query()
-            ->where('asset_id', $this->getKey())
-            ->whereNotNull('return_against_item_id')
-            ->whereIn('id', GlPostingStatus::query()->where('referenceable_type', SalesInvoiceItem::class)->where('status', FormStatus::POSTED->value)->select('referenceable_id'))
-            ->exists();
+    public function restoreStoppedDepreciation(): void {
+        $type     = (new AssetDepreciationSchedule)->getMorphClass();
+        $trashed  = $this->depreciationSchedules()->onlyTrashed()->pluck('id');
+        $reversed = Journal::query()->withoutGlobalScopes()->where('source_type', $type)->whereIn('source_id', $trashed)
+            ->where('status', JournalStatus::Reversed->value)->pluck('source_id');
+        $ids = $trashed->diff($reversed)->values()->all();
+
+        // Jadwal yang dilewati karena asetnya terjual harus bisa diposting lagi: perintah hanya mengambil yang tanpa status.
+        GlPostingStatus::query()->where('referenceable_type', $type)->whereIn('referenceable_id', $ids)
+            ->where('status', FormStatus::SKIPPED->value)->delete();
+        $this->depreciationSchedules()->onlyTrashed()->whereIn('id', $ids)->restore();
+    }
+
+    /**
+     * Retur dibatalkan: penyusutan yang terposting sejak retur dibalik, dan tiap jadwalnya diganti baris baru yang belum
+     * terposting (jurnal lama memegang kunci posting jadwal lama).
+     */
+    public function reverseDepreciationPostedSince(CarbonInterface $since): void {
+        $type      = (new AssetDepreciationSchedule)->getMorphClass();
+        $schedules = $this->depreciationSchedules()
+            ->whereHas('glPostingStatus', fn ($query) => $query->where('status', FormStatus::POSTED)->where('posted_at', '>=', $since))
+            ->get();
+        if ($schedules->isEmpty()) {
+            return;
+        }
+
+        foreach ($schedules as $schedule) {
+            Journal::query()->withoutGlobalScopes()->where('source_type', $type)->where('source_id', $schedule->id)
+                ->where('status', JournalStatus::Posted->value)->whereNull('reverses_journal_id')->get()
+                ->each(fn (Journal $journal) => app(JournalReversalService::class)->reverse($journal));
+            $schedule->glPostingStatus()->update(['status' => FormStatus::SKIPPED->value]);
+            $schedule->replicate()->save();
+            $schedule->delete();
+        }
+
+        $this->status               = $this->removeStatuses([FormStatus::FULLY_DEPRECIATED]);
+        $this->is_fully_depreciated = false;
+        $this->save();
     }
 
     public function sell(): void {
@@ -549,9 +585,7 @@ class Asset extends Model {
             $this->disposal_date = null;
             $this->save();
 
-            if (! $this->hasReversedDisposal()) {
-                $this->depreciationSchedules()->onlyTrashed()->restore();
-            }
+            $this->restoreStoppedDepreciation();
         });
     }
 

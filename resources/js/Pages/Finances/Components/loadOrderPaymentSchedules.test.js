@@ -16,6 +16,7 @@ describe("loadOrderPaymentSchedules", () => {
     expect(axios.post.mock.calls[0][1].filters).toEqual({
       payment_scheduleable_id: "order-1",
     });
+    expect(axios.post.mock.calls[0][1].order).toBe("due_date:asc");
     expect(row.invoice_portion).toBe(100);
     expect(row).not.toHaveProperty("id");
     expect(row).not.toHaveProperty("paid_amount");

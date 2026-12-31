@@ -20,6 +20,7 @@ export default async function loadOrderPaymentSchedules(orderId) {
     model: "App\\Models\\Finances\\PaymentSchedule",
     fields: FIELDS,
     filters: { payment_scheduleable_id: orderId },
+    order: "due_date:asc",
   });
 
   return (res.data.data ?? []).map((row) =>

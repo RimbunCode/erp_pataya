@@ -23,6 +23,7 @@ return [
     'validation.rate_changed'                          => 'Sales Order rate :source differs from this invoice rate :document.',
     'validation.below_cost'                            => 'Net sales rate :sales is below the warehouse valuation rate :cost.',
     'validation.below_cost_hidden'                     => 'Net sales rate :sales is below the warehouse valuation rate.',
+    'validation.asset_not_available_for_resale'        => 'The returned asset is no longer available, so it cannot be billed again.',
     'validation.asset_return_not_revertible'           => 'The return cannot be canceled: the asset has since been sold, rented, or scrapped.',
     'validation.asset_already_invoiced'                => 'This asset has already been billed by another sales invoice.',
     'validation.asset_already_delivered'               => 'The asset was already delivered through an active Delivery Note. Cancel that Delivery Note first before canceling this invoice.',

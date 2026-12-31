@@ -288,7 +288,7 @@ W5B-30, W5B-32.
 - Faktur sewa ikut memposting pelepasan aset: aset Rp24 juta keluar dari neraca dan pendapatan sewa Rp4 juta terhapus. Berulang di setiap tagihan. `SalesInvoiceService.php:506-512` tidak memeriksa apakah barisnya sewa.
 - Aset yang sama bisa difakturkan dua kali. Akun Aset Tetap dikurangi dua kali.
 
-Status 31 Desember 2026: diperbaiki (W5B-30, W5B-32). Baris faktur sewa tidak memposting pelepasan aset. Total qty aset yang difakturkan jual tidak boleh melebihi qty aset; retur kini membalik jurnal pelepasan dan membuka kuotanya (keputusan pemilik produk 31 Desember 2026); penyusutan selama aset terjual belum diputuskan. Data lama tidak diperbaiki.
+Status 31 Desember 2026: diperbaiki (W5B-30, W5B-32). Baris faktur sewa tidak memposting pelepasan aset. Total qty aset yang difakturkan jual tidak boleh melebihi qty aset; retur kini membalik jurnal pelepasan dan membuka kuotanya (keputusan pemilik produk 31 Desember 2026); penyusutan selama aset terjual dipulihkan dan dikejar, dan baris pesanan yang asetnya diretur dapat ditagih ulang (keputusan pemilik produk 31 Desember 2026). Data lama tidak diperbaiki.
 
 ### S. Keaslian PDF dokumen
 
