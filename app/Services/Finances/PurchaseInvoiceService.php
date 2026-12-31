@@ -387,14 +387,25 @@ class PurchaseInvoiceService implements SubmitableService {
         return $purchaseInvoice;
     }
 
-    /** Draf lama tidak melewati aturan request: baris PO harus milik PO faktur. */
+    /** Draf lama tidak melewati aturan request: baris PO harus milik PO faktur (bila ada) dan pemasok faktur. */
     private function assertLinesOfOrder(Model $purchaseInvoice): void {
-        if ($purchaseInvoice->return_against_id || blank($purchaseInvoice->purchase_order_id)) {
+        $orderId    = $purchaseInvoice->purchase_order_id;
+        $supplierId = $purchaseInvoice->supplier_id;
+        // Faktur tanpa pemasok sudah ditolak saat ajukan.
+        if ($purchaseInvoice->return_against_id || (blank($orderId) && blank($supplierId))) {
             return;
         }
         $foreign = DB::table('purchase_order_items')
-            ->whereIn('id', $purchaseInvoice->items()->whereNotNull('purchase_order_item_id')->pluck('purchase_order_item_id'))
-            ->where('purchase_order_id', '<>', $purchaseInvoice->purchase_order_id)
+            ->join('purchase_orders', 'purchase_orders.id', '=', 'purchase_order_items.purchase_order_id')
+            ->whereIn('purchase_order_items.id', $purchaseInvoice->items()->whereNotNull('purchase_order_item_id')->pluck('purchase_order_item_id'))
+            ->where(function ($query) use ($orderId, $supplierId): void {
+                if (filled($orderId)) {
+                    $query->orWhere('purchase_order_items.purchase_order_id', '<>', $orderId);
+                }
+                if (filled($supplierId)) {
+                    $query->orWhere('purchase_orders.supplier_id', '<>', $supplierId);
+                }
+            })
             ->exists();
         if ($foreign) {
             throw ValidationException::withMessages(['items' => __('finances/purchaseInvoice.validation.line_of_other_order')]);

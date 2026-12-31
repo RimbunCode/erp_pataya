@@ -387,8 +387,8 @@ class PurchaseReceiptService implements SubmitableService {
         foreach ($items as $item) {
             if (\in_array($item->item_id, $nonStockIds, true)) {
                 $returnAgainst
-                    ? $this->returnNonStockItem($purchaseReceipt, $item, $purchaseOrder, $applications)
-                    : $this->receiveNonStockItem($item, $purchaseOrder);
+                    ? $this->returnNonStockItem($purchaseReceipt, $item, $purchaseOrder, $applications, $stocks)
+                    : $this->receiveNonStockItem($item, $purchaseOrder, $stocks);
 
                 continue;
             }
@@ -466,7 +466,7 @@ class PurchaseReceiptService implements SubmitableService {
                     'quantity'    => $stock->quantity - $quantity,
                 ]);
                 if ($poItem) {
-                    $this->adjustIncoming($poItem, $this->toOrderUnit($poItem, $quantity, $stock->conversion_factor), 'increment', $purchaseOrder, $stock);
+                    $this->adjustIncoming($poItem, $this->toOrderUnit($poItem, $quantity, $stock->conversion_factor), 'increment', $purchaseOrder, $stocks);
                 }
                 // `returned_quantity` bertambah dalam satuan baris asal (bukan satuan stok, sama dengan `unreturned_quantity`).
                 $originQuantity = $this->quantityInOriginUnit($item, $returnAgainstItem);
@@ -476,7 +476,7 @@ class PurchaseReceiptService implements SubmitableService {
                 if ($poItem) {
                     DerivedQuantity::add($poItem, 'received_quantity', -$orderQuantity);
                 } else {
-                    $substitution = $this->reverseSubstitution($returnAgainstItem, $item, $purchaseOrder);
+                    $substitution = $this->reverseSubstitution($returnAgainstItem, $item, $purchaseOrder, $stocks);
                 }
                 $stock->refresh();
 
@@ -658,7 +658,7 @@ class PurchaseReceiptService implements SubmitableService {
                     }
                 }
 
-                $this->recordFulfilment($item, $poItem, $replacedItem, $stock, $quantity, $purchaseOrder);
+                $this->recordFulfilment($item, $poItem, $replacedItem, $stock, $quantity, $purchaseOrder, $stocks);
 
             } else {
                 // === ALUR-1: Receipt duluan, belum ada Invoice ===
@@ -675,7 +675,7 @@ class PurchaseReceiptService implements SubmitableService {
                     'stock_queue' => $queue,
                     'quantity'    => $stock->quantity + $quantity,
                 ]);
-                $this->recordFulfilment($item, $poItem, $replacedItem, $stock, $quantity, $purchaseOrder);
+                $this->recordFulfilment($item, $poItem, $replacedItem, $stock, $quantity, $purchaseOrder, $stocks);
                 $stock->refresh();
 
                 // 2. Buat SLE dengan data Stock yang sudah final
@@ -771,7 +771,7 @@ class PurchaseReceiptService implements SubmitableService {
     }
 
     /** Penerimaan baris non-stok: hanya pemenuhan PO dan, untuk baris berdiri sendiri, alokasi faktur yang datang lebih dulu. */
-    private function receiveNonStockItem(PurchaseReceiptItem $item, PurchaseOrder $purchaseOrder): void {
+    private function receiveNonStockItem(PurchaseReceiptItem $item, PurchaseOrder $purchaseOrder, Collection $stocks): void {
         $poItemId = $item->purchase_order_item_id ?? $item->replaces_purchase_order_item_id;
         if ($poItemId) {
             $poItem = PurchaseOrderItem::where('id', $poItemId)->lockForUpdate()->first();
@@ -782,6 +782,7 @@ class PurchaseReceiptService implements SubmitableService {
                 null,
                 $this->nonStockQuantity($item),
                 $purchaseOrder,
+                $stocks,
             );
 
             return;
@@ -808,7 +809,7 @@ class PurchaseReceiptService implements SubmitableService {
     }
 
     /** Retur baris non-stok: kuantitas retur baris asal dan pemenuhan PO dibalik, dengan jejak yang sama untuk pembatalannya. */
-    private function returnNonStockItem(PurchaseReceipt $purchaseReceipt, PurchaseReceiptItem $item, PurchaseOrder $purchaseOrder, StockReturnApplications $applications): void {
+    private function returnNonStockItem(PurchaseReceipt $purchaseReceipt, PurchaseReceiptItem $item, PurchaseOrder $purchaseOrder, StockReturnApplications $applications, Collection $stocks): void {
         $origin         = $item->returnAgainstItem()->lockForUpdate()->first();
         $originQuantity = $this->quantityInOriginUnit($item, $origin);
         DerivedQuantity::add($origin, 'returned_quantity', $originQuantity);
@@ -819,7 +820,7 @@ class PurchaseReceiptService implements SubmitableService {
         if ($poItem) {
             DerivedQuantity::add($poItem, 'received_quantity', -$quantity);
         } else {
-            $substitution = $this->reverseSubstitution($origin, $item, $purchaseOrder);
+            $substitution = $this->reverseSubstitution($origin, $item, $purchaseOrder, $stocks);
         }
 
         $applications->record($purchaseReceipt, $item->id, $origin->id, null, 0.0, $originQuantity, $quantity, [], [
@@ -987,7 +988,7 @@ class PurchaseReceiptService implements SubmitableService {
      *    dilepas); `incomings` item pengganti tak disentuh (tak pernah direservasi);
      *  - berdiri sendiri: tidak menyentuh PO.
      */
-    private function recordFulfilment(PurchaseReceiptItem $item, ?PurchaseOrderItem $poItem, ?PurchaseOrderItem $replacedItem, ?Stock $stock, float $quantity, PurchaseOrder $purchaseOrder): void {
+    private function recordFulfilment(PurchaseReceiptItem $item, ?PurchaseOrderItem $poItem, ?PurchaseOrderItem $replacedItem, ?Stock $stock, float $quantity, PurchaseOrder $purchaseOrder, Collection $stocks): void {
         // Pengurangan `incomings` terpotong di nol; jumlah yang benar-benar dilepas dicatat di baris agar pembatalan
         // mengembalikan persis itu.
         if ($poItem && $stock === null) {
@@ -999,7 +1000,7 @@ class PurchaseReceiptService implements SubmitableService {
         if ($poItem) {
             // `incomings` dipegang gudang baris PO, bukan gudang penerimaan.
             $orderQuantity = $this->toOrderUnit($poItem, $quantity, $stock->conversion_factor);
-            $item->update(['incoming_released' => $this->adjustIncoming($poItem, $orderQuantity, 'decrement', $purchaseOrder, $stock)]);
+            $item->update(['incoming_released' => $this->adjustIncoming($poItem, $orderQuantity, 'decrement', $purchaseOrder, $stocks)]);
             DerivedQuantity::add($poItem, 'received_quantity', $orderQuantity);
 
             return;
@@ -1008,7 +1009,7 @@ class PurchaseReceiptService implements SubmitableService {
         if ($replacedItem) {
             $replacedQuantity = (float) $item->replaced_quantity;
             DerivedQuantity::add($replacedItem, 'received_quantity', $replacedQuantity);
-            $item->update(['incoming_released' => $this->adjustIncoming($replacedItem, $replacedQuantity, 'decrement', $purchaseOrder)]);
+            $item->update(['incoming_released' => $this->adjustIncoming($replacedItem, $replacedQuantity, 'decrement', $purchaseOrder, $stocks)]);
         }
     }
 
@@ -1016,7 +1017,7 @@ class PurchaseReceiptService implements SubmitableService {
      * Retur baris substitusi: balik pemenuhan PO Item yang digantikan, proporsional
      * terhadap kuantitas yang diretur (`replaced_quantity × qty_retur ÷ qty_asal`).
      */
-    private function reverseSubstitution(?PurchaseReceiptItem $returnAgainstItem, PurchaseReceiptItem $returnItem, PurchaseOrder $purchaseOrder): ?array {
+    private function reverseSubstitution(?PurchaseReceiptItem $returnAgainstItem, PurchaseReceiptItem $returnItem, PurchaseOrder $purchaseOrder, Collection $stocks): ?array {
         if (! $returnAgainstItem?->replaces_purchase_order_item_id) {
             return null;
         }
@@ -1034,7 +1035,7 @@ class PurchaseReceiptService implements SubmitableService {
         $back     = $replacedQuantity * ((float) $returnItem->quantity / $originalQuantity);
         $received = (float) $replacedItem->received_quantity;
         $replacedItem->update(['received_quantity' => DerivedQuantity::normalize($received - $back, (float) $replacedItem->quantity)]);
-        $this->adjustIncoming($replacedItem, $back, 'increment', $purchaseOrder);
+        $this->adjustIncoming($replacedItem, $back, 'increment', $purchaseOrder, $stocks);
 
         // Dicatat di jejak penerapan: pembatalan retur membalik persis selisih received_quantity yang benar-benar dikurangi
         // (terpotong di 0) dan reservasi `incomings` yang ditambahkan.
@@ -1043,16 +1044,18 @@ class PurchaseReceiptService implements SubmitableService {
 
     /**
      * Ubah reservasi `incomings` stok milik PO Item (kuantitas dalam satuan PO Item,
-     * dikonversi ke satuan dasar stok seperti saat PO di-approve). `$current` = baris stok yang sedang dipegang pemanggil:
-     * dipakai ulang bila sama, supaya `details` lama di memorinya tidak menimpa tulisan ini.
+     * dikonversi ke satuan dasar stok seperti saat PO di-approve). `$stocks` = baris stok terkunci milik pemanggil: satu
+     * instance per baris stok, supaya `details` lama di memori tidak menimpa tulisan sebelumnya.
      */
-    private function adjustIncoming(PurchaseOrderItem $poItem, float $quantity, string $operator, PurchaseOrder $purchaseOrder, ?Stock $current = null): float {
-        $stock = $current && $current->item_variant_id === $poItem->item_id && $current->warehouse_id === $poItem->target_warehouse_id
-            ? $current
-            : Stock::where('item_variant_id', $poItem->item_id)
-                ->where('warehouse_id', $poItem->target_warehouse_id)
-                ->lockForUpdate()
-                ->first();
+    private function adjustIncoming(PurchaseOrderItem $poItem, float $quantity, string $operator, PurchaseOrder $purchaseOrder, Collection $stocks): float {
+        $key   = "{$poItem->item_id}-{$poItem->target_warehouse_id}";
+        $stock = $stocks->get($key) ?? Stock::where('item_variant_id', $poItem->item_id)
+            ->where('warehouse_id', $poItem->target_warehouse_id)
+            ->lockForUpdate()
+            ->first();
+        if ($stock) {
+            $stocks->put($key, $stock);
+        }
         if (! $stock) {
             return 0.0;
         }

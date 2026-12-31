@@ -276,7 +276,7 @@ Disetujui pemilik produk, alasan: pola ERP lazim.
 ## Perbaikan temuan QA e2e, 31 Desember 2026
 
 - W10A-2: `incomings` PO dipegang gudang baris PO. Penerimaan ke gudang lain melepasnya di gudang baris PO; retur dan pembatalannya memulihkan di gudang yang sama. `incoming_released` disimpan dalam satuan stok gudang itu. Data lama diperbaiki migrasi `2026_12_31_200001` (boleh dijalankan ulang): `incomings` PO terdampak disetel ke sisa barisnya per gudang.
-- W5B-4: baris PO pada Purchase Invoice harus milik PO faktur dan pemasok yang sama; diperiksa saat simpan, ajukan, dan setujui.
+- W5B-4: baris PO pada Purchase Invoice harus milik PO faktur dan pemasok yang sama; diperiksa saat simpan, ajukan, dan setujui. Pemasok baris PO tetap diperiksa pada faktur tanpa PO di header.
 - W5B-5: sumber baris Purchase Order hanya baris Purchase Request, Work Order, suku cadang servis aset, Sales Order, atau Internal Order yang ada dan barangnya sama. Purchase Request sumber harus di cabang yang boleh dipakai pengguna (`BranchAccess::canSwitchTo`; pengguna cabang utama bebas) (mengikuti pola ERP lazim dan Aturan Cabang, 31 Desember 2026; alasan: Aturan Cabang yang sudah berlaku).
 - W5B-36: cakupan Item Request dicatat satu kali per baris Purchase Request/Order, saat simpan dan diulang saat ajukan, sehingga revisi hasil amend ikut terhitung. Dokumen draft, ditolak, atau batal tidak dihitung.
 - W5C-A15: PO yang bersumber dari suku cadang servis aset bisa disetujui.
