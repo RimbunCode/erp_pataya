@@ -1,6 +1,6 @@
 # Requirements: Pembatalan Asset dan Retur Pembelian Aset
 
-**Status:** DRAF, menunggu persetujuan pemilik produk. Pengerjaan sebagai PR terpisah disetujui pemilik produk 31 Desember 2026.
+**Status:** DISETUJUI pemilik produk 31 Desember 2026 (Requirement 1, 2, dan 3), dikerjakan sebagai PR terpisah.
 
 ## Latar belakang
 
