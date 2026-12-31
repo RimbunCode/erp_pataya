@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Sales\Rules;
 
+use App\Enums\FormStatus;
+use App\Models\Sales\SalesOrder;
 use App\Services\Core\PermissionChecker;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -69,11 +71,56 @@ final class OffSourceItemRules {
 
         foreach ($assetIdByIndex as $index => $assetId) {
             if (! $active->has($assetId)) {
-                $validator->errors()->add("items.{$index}.asset.id", __('sales/offSource.asset_not_active'));
+                $validator->errors()->add("items.{$index}.asset.id", __($itemsTable === 'sales_invoice_items' ? 'sales/offSource.asset_not_billable' : 'sales/offSource.asset_not_active'));
             } elseif ($used->has($assetId)) {
                 $validator->errors()->add("items.{$index}.asset.id", __('sales/offSource.asset_already_used'));
             }
         }
+    }
+
+    /**
+     * Unit aset bebas yang sudah dikirim lewat Delivery Note atas Sales Order ini dan belum difaktur atas pesanan yang sama
+     * (keputusan pemilik produk 31 Desember 2026): sebatas itu aset boleh difaktur walau sudah berstatus terjual.
+     *
+     * @param  bool  $lock  bacaan berkunci saat persetujuan (pemanggil sudah mengunci Sales Order dan aset)
+     */
+    public static function deliveredUnbilledAssetQuantity(?string $salesOrderId, string $assetId, bool $lock = false): float {
+        if (blank($salesOrderId)) {
+            return 0.0;
+        }
+
+        $delivered = DB::table('delivery_note_items as i')
+            ->join('delivery_notes as d', 'd.id', '=', 'i.delivery_note_id')
+            ->where('i.asset_id', $assetId)
+            ->whereNull('i.referenceable_id')
+            ->whereNotNull('i.processed_at')
+            ->whereNull('i.deleted_at')
+            ->where('d.referenceable_type', SalesOrder::class)
+            ->where('d.referenceable_id', $salesOrderId)
+            ->whereNull('d.return_against_id')
+            ->whereNull('d.canceled_at')
+            ->whereNull('d.deleted_at')
+            ->when($lock, fn ($query) => $query->sharedLock())
+            ->get(['i.quantity', 'i.returned_quantity']);
+        $billed = DB::table('sales_invoice_items as i')
+            ->join('sales_invoices as d', 'd.id', '=', 'i.sales_invoice_id')
+            ->where('i.asset_id', $assetId)
+            ->whereNull('i.sales_order_item_id')
+            ->whereNull('i.deleted_at')
+            ->where('d.sales_order_id', $salesOrderId)
+            ->whereNull('d.return_against_id')
+            ->whereNull('d.canceled_at')
+            ->whereNull('d.deleted_at')
+            ->where(function ($query): void {
+                foreach ([FormStatus::UNPAID, FormStatus::OVERDUE, FormStatus::PARTIALLY_PAID, FormStatus::PAID] as $status) {
+                    $query->orWhereJsonContains('d.status', $status->value);
+                }
+            })
+            ->when($lock, fn ($query) => $query->sharedLock())
+            ->get(['i.quantity', 'i.returned_quantity']);
+        $net = fn ($rows): float => (float) $rows->sum(fn (object $row): float => (float) $row->quantity - (float) $row->returned_quantity);
+
+        return $net($delivered) - $net($billed);
     }
 
     /**

@@ -110,6 +110,9 @@ class SalesInvoiceRequest extends BaseFormRequest {
             if (SourceDocumentGuard::hasOtherCurrencyOrder('sales_orders', $orderIds, $this->input('currency.code'))) {
                 $validator->errors()->add('currency.code', __('core/errors.source_other_currency'));
             }
+            if (filled($this->input('customer.id')) && SourceDocumentGuard::hasOtherCustomerOrder($orderIds, $this->input('customer.id'))) {
+                $validator->errors()->add('customer.id', __('core/errors.source_other_customer'));
+            }
         });
         $validator->after(function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {
@@ -153,6 +156,15 @@ class SalesInvoiceRequest extends BaseFormRequest {
             // Baris di luar SO: izin khusus, Asset aktif dan belum ada di SI submitted lain;
             // baris SO harus milik SO header.
             OffSourceItemRules::validatePermission($validator, $this, SalesInvoice::class, $freeRows);
+            // Aset yang sudah dikirim atas pesanan yang sama dan belum difaktur boleh ditagih walau berstatus terjual.
+            $salesOrderId = $this->input('sales_order.id');
+            foreach (array_unique($freeAsset) as $assetId) {
+                $indexes = array_keys($freeAsset, $assetId, true);
+                $wanted  = array_sum(array_map(fn ($index): float => (float) $rows[$index]['quantity'], $indexes));
+                if ($wanted <= OffSourceItemRules::deliveredUnbilledAssetQuantity($salesOrderId, $assetId) + 0.000001) {
+                    $freeAsset = array_diff_key($freeAsset, array_flip($indexes));
+                }
+            }
             OffSourceItemRules::validateFreeAssets($validator, $freeAsset, 'sales_invoice_items', 'sales_invoices', 'sales_invoice_id');
             OffSourceItemRules::validateSourceBelongsToHeader($validator, $this->sourceOrderOf($rows), $this->input('sales_order.id'), 'sales_order_item.id');
 

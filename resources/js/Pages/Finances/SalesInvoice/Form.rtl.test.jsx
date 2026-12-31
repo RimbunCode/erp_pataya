@@ -1559,7 +1559,7 @@ describe("SalesInvoice Form", () => {
         }),
         expect.objectContaining({
           model: ASSET_MODEL,
-          filters: { status: { jsonContains: ["active"] } },
+          filters: { status: { jsonContains: ["active", "sold"] } },
         }),
       ]);
       expect(cell.props.filters).toEqual({ sales_order_id: 9 });
