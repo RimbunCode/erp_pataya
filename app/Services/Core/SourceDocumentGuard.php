@@ -346,7 +346,7 @@ final class SourceDocumentGuard {
             $source instanceof InternalOrder, $source instanceof Quotation => [],
             // Pembayaran yang sudah disetujui tidak ada di daftar penahan.
             $source instanceof SalesInvoice, $source instanceof PurchaseInvoice => [FormStatus::PAID, FormStatus::PARTIALLY_PAID],
-            default => [FormStatus::COMPLETED],
+            default                                                             => [FormStatus::COMPLETED],
         };
         foreach ($final as $status) {
             if (\in_array($status, (array) $source->status, true)) {
