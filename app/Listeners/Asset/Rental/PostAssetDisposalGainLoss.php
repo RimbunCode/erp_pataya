@@ -158,7 +158,7 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
             $line->update(['processed_at' => now()]);
 
             if ($isReturn) {
-                app(AssetSaleReturnService::class)->release($line, $asset);
+                app(AssetSaleReturnService::class)->release($line, $asset, (float) $line->quantity);
                 // Juga untuk penjualan tanpa Delivery Note, yang tidak mengubah `sold_quantity`.
                 $asset->refresh();
                 if (! $asset->isFullySold() && ! \in_array(FormStatus::SCRAPPED, (array) $asset->status, true)) {
@@ -167,10 +167,6 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
 
                 return;
             }
-
-            // Baris pesanan yang asetnya sudah diretur ditagih lagi: unit terkirimnya terjual lagi.
-            app(AssetSaleReturnService::class)->resell($line);
-            $asset->refresh();
 
             // Seluruh qty aset sudah dilepas lewat jurnal terposting (walau DN belum/tak pernah dibuat): hentikan jadwal
             // penyusutan yang belum terposting agar tidak ada akumulasi bersaldo kredit tanpa aset. Idempoten.

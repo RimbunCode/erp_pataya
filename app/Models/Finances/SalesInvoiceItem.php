@@ -44,7 +44,7 @@ class SalesInvoiceItem extends Model {
      */
     public string $translateKey = 'finances.salesInvoice';
 
-    protected $guarded = ['id'];
+    protected $guarded = ['id', 'resold_quantity'];
     protected $appends = ['tax_names', 'tax_rates'];
     protected $casts   = [
         'quantity'             => 'float',
@@ -52,6 +52,7 @@ class SalesInvoiceItem extends Model {
         'rental_billed_from'   => 'date:Y-m-d',
         'rental_duration_days' => 'integer',
         'returned_quantity'    => 'float',
+        'resold_quantity'      => 'float',
         'unreturned_quantity'  => 'float',
         'price'                => 'float',
         'price_base_currency'  => 'float',
@@ -161,6 +162,9 @@ class SalesInvoiceItem extends Model {
             'type'  => 'numeric',
             'show'  => false,
             'order' => 11,
+        ],
+        'resold_quantity' => [
+            'ignore' => true,
         ],
         'conversion_factor' => [
             'hidden'   => true,

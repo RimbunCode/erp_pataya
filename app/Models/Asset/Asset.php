@@ -2,6 +2,7 @@
 
 namespace App\Models\Asset;
 
+use App\Exceptions\Finances\ClosedPeriodException;
 use App\Enums\AssetMovementPurpose;
 use App\Enums\AssetOwnershipType;
 use App\Enums\AssetType;
@@ -489,7 +490,13 @@ class Asset extends Model {
         foreach ($schedules as $schedule) {
             Journal::query()->withoutGlobalScopes()->where('source_type', $type)->where('source_id', $schedule->id)
                 ->where('status', JournalStatus::Posted->value)->whereNull('reverses_journal_id')->get()
-                ->each(fn (Journal $journal) => app(JournalReversalService::class)->reverse($journal));
+                ->each(function (Journal $journal): void {
+                    try {
+                        app(JournalReversalService::class)->reverse($journal);
+                    } catch (ClosedPeriodException $e) {
+                        throw ValidationException::withMessages(['date' => __('finances/salesInvoice.validation.return_cancel_period_closed', ['reason' => $e->getMessage()])]);
+                    }
+                });
             $schedule->glPostingStatus()->update(['status' => FormStatus::SKIPPED->value]);
             $schedule->replicate()->save();
             $schedule->delete();
