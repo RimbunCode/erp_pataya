@@ -383,6 +383,7 @@ class ChartSourceAccessTest extends TestCase {
     }
 
     public function test_heatmap_accepts_table_qualified_date_column(): void {
+        $this->travelTo(now()->setDate(now()->year, 6, 15)->setTime(5, 0));
         ChartAccessRecord::create(['category' => 'A']);
         $chart = $this->chart(ChartAccessRecord::class, [
             'chart_source_type' => 'count', 'visual_type' => 'heatmap', 'based_on' => 'chart_access_records.created_at', 'group_by_based_on' => null,

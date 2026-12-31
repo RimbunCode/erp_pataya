@@ -1,27 +1,16 @@
 import AppLayout from "@/Layouts/AppLayout";
 import { Head } from "@inertiajs/react";
+import { useLaravelReactI18n } from "laravel-react-i18n";
 
-const statuses = {
-  403: {
-    title: "403: Forbidden",
-    description: "You are not allowed to access this page.",
-  },
-  404: {
-    title: "404: Page Not Found",
-    description: "The page you are looking for could not be found.",
-  },
-  500: {
-    title: "500: Server Error",
-    description: "Something went wrong on our side.",
-  },
-  503: {
-    title: "503: Service Unavailable",
-    description: "The service is temporarily unavailable.",
-  },
-};
+const STATUSES = [403, 404, 500, 503];
 
 export default function Error({ status, useAppLayout = false }) {
-  const page = statuses[status] ?? statuses[500];
+  const { t } = useLaravelReactI18n();
+  const code = STATUSES.includes(status) ? status : 500;
+  const page = {
+    title: `${code}: ${t(`core.errors.page_title.${code}`)}`,
+    description: t(`core.errors.http.${code}`),
+  };
 
   const content = (
     <>

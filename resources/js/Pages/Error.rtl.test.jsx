@@ -19,53 +19,39 @@ vi.mock("@/Layouts/AppLayout", () => ({
   ),
 }));
 
+vi.mock("laravel-react-i18n", () => ({
+  useLaravelReactI18n: () => ({ t: (key) => key }),
+}));
+
 import Error from "./Error";
 
 describe("Error - status dikenal", () => {
-  it.each([
-    [403, "403: Forbidden", "You are not allowed to access this page."],
-    [
-      404,
-      "404: Page Not Found",
-      "The page you are looking for could not be found.",
-    ],
-    [500, "500: Server Error", "Something went wrong on our side."],
-    [
-      503,
-      "503: Service Unavailable",
-      "The service is temporarily unavailable.",
-    ],
-  ])(
-    "status %i menampilkan title dan description yang sesuai",
-    (status, title, description) => {
+  it.each([403, 404, 500, 503])(
+    "status %i menampilkan title dan description terjemahan",
+    (status) => {
       render(<Error status={status} />);
 
+      const title = `${status}: core.errors.page_title.${status}`;
       expect(
         screen.getByRole("heading", { level: 1, name: title }),
       ).toBeInTheDocument();
-      expect(screen.getByText(description)).toBeInTheDocument();
+      expect(
+        screen.getByText(`core.errors.http.${status}`),
+      ).toBeInTheDocument();
       expect(screen.getByTestId("head-title")).toHaveTextContent(title);
     },
   );
 });
 
 describe("Error - status tidak dikenal", () => {
-  it("fallback ke halaman 500 saat status bukan salah satu dari 403/404/500/503", () => {
-    render(<Error status={418} />);
+  it.each([418, undefined])("status %s jatuh ke halaman 500", (status) => {
+    render(<Error status={status} />);
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "500: Server Error" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Something went wrong on our side."),
-    ).toBeInTheDocument();
-  });
-
-  it("fallback ke halaman 500 saat status undefined", () => {
-    render(<Error status={undefined} />);
-
-    expect(
-      screen.getByRole("heading", { level: 1, name: "500: Server Error" }),
+      screen.getByRole("heading", {
+        level: 1,
+        name: "500: core.errors.page_title.500",
+      }),
     ).toBeInTheDocument();
   });
 });
@@ -92,7 +78,10 @@ describe("Error - useAppLayout", () => {
     expect(layout).toHaveClass("justify-center");
     // Konten (heading) tetap dirender sebagai children AppLayout.
     expect(
-      screen.getByRole("heading", { level: 1, name: "404: Page Not Found" }),
+      screen.getByRole("heading", {
+        level: 1,
+        name: "404: core.errors.page_title.404",
+      }),
     ).toBeInTheDocument();
   });
 });

@@ -123,6 +123,9 @@ markDone(SalesOrder):
    - total_billed_qty = SUM qty dari SalesInvoiceItem
    - Jika total_delivered_qty ≠ total_billed_qty → VALIDASI GAGAL
      → kumpulkan ke mismatches[]
+   Barang di luar SO (`offOrderMismatches`, keputusan pemilik produk 31 Desember 2026): baris bebas
+   DeliveryNote dan SalesInvoice yang headernya menunjuk SO, per barang/aset dalam satuan dasar.
+   Barang stok dan aset harus sama; jasa hanya tidak boleh dikirim melebihi difaktur.
 3. Jika mismatches tidak kosong → throw ValidationException(['mismatches' => ...])
 4. VALIDASI LULUS → jalankan syncItems()
 5. Update status SO: ganti [TO_DELIVER, PARTIALLY_DELIVERED, DELIVERED,

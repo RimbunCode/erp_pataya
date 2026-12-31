@@ -110,6 +110,9 @@ class SalesInvoiceRequest extends BaseFormRequest {
             if (SourceDocumentGuard::hasOtherCurrencyOrder('sales_orders', $orderIds, $this->input('currency.code'))) {
                 $validator->errors()->add('currency.code', __('core/errors.source_other_currency'));
             }
+            if (filled($this->input('customer.id')) && SourceDocumentGuard::hasOtherCustomerOrder($orderIds, $this->input('customer.id'))) {
+                $validator->errors()->add('customer.id', __('core/errors.source_other_customer'));
+            }
         });
         $validator->after(function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {

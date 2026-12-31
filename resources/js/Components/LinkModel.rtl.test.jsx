@@ -232,7 +232,7 @@ describe("LinkModel", () => {
   });
 
   describe("Tab -- autocomplete label yg di-highlight keyboard, TIDAK langsung pilih", () => {
-    it("popover baru dibuka (opsi pertama ter-highlight default, belum ngetik apa²/tidak dirty), Tab -> label ditulis, blur otomatis pilih", async () => {
+    it("belum ngetik apa pun: Tab lewat tanpa memilih apa pun (W5D-46)", async () => {
       const user = userEvent.setup({ delay: null });
       const onValueChange = vi.fn();
       await render(
@@ -253,10 +253,9 @@ describe("LinkModel", () => {
         await user.tab();
       });
 
-      expect(onValueChange).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 1, name: "Alpha" }),
-      );
-      expect(input).toHaveValue("Alpha");
+      expect(input).not.toHaveFocus();
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(input).toHaveValue("");
     });
 
     it("sedang dirty (lagi ngetik) -> Tab CUMA nulis label lengkap ke input, TIDAK langsung pilih; blur baru commit", async () => {
@@ -292,6 +291,12 @@ describe("LinkModel", () => {
       // Requirement: Tab jangan langsung pilih -- tunggu blur.
       expect(onValueChange).not.toHaveBeenCalled();
       expect(input).toHaveValue("Alpha");
+
+      // Tab kedua keluar dari isian, tidak terkunci (W5D-47).
+      await act(async () => {
+        await user.tab();
+      });
+      expect(input).not.toHaveFocus();
 
       await act(async () => {
         await user.click(screen.getByText("Outside"));

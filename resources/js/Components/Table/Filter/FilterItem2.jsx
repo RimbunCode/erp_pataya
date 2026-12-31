@@ -60,6 +60,25 @@ function FilterItem2({ id, depth = 0 }) {
     return Array.isArray(cols) ? cols : Object.values(cols);
   }, []);
 
+  // Node di cache adalah node jadi: anaknya yang diambil belakangan harus
+  // dipasang ulang dari cache, kalau tidak NestedSelect memintanya terus
+  // (React #185 pada "Items > Item").
+  const withCachedChildren = useCallback(
+    function attach(nodes) {
+      return (nodes ?? []).filter(Boolean).map((node) => {
+        if (node.type !== "relation" && node.type !== "relations") return node;
+        const cached = getCachedChildren?.(node.value);
+        const children = attach(node.children?.length ? node.children : cached);
+        return {
+          ...node,
+          children,
+          loadable: children.length === 0 && cached === undefined,
+        };
+      });
+    },
+    [getCachedChildren],
+  );
+
   const buildColumnNode = useCallback(
     function build(col, parentPath = "") {
       if (
@@ -80,13 +99,12 @@ function FilterItem2({ id, depth = 0 }) {
       const value = parentPath ? `${parentPath}.${segment}` : segment;
       const isRelation = col.type === "relation" || col.type === "relations";
       const cachedChildren = getCachedChildren?.(value);
-      const children =
+      const resolvedChildren =
         col.columns && toArrayColumns(col.columns).length > 0
           ? toArrayColumns(col.columns)
               .map((child) => build(child, value))
               .filter((x) => x)
-          : (cachedChildren ?? []);
-      const resolvedChildren = Array.isArray(children) ? children : [];
+          : withCachedChildren(cachedChildren);
       return {
         label: col.title ?? t(col.titleTrans),
         title: col.title ?? (col.titleTrans ? t(col.titleTrans) : col.name),
@@ -98,10 +116,14 @@ function FilterItem2({ id, depth = 0 }) {
         options: col.options,
         valueTrans: col.valueTrans,
         children: resolvedChildren,
-        loadable: isRelation && resolvedChildren.length === 0,
+        // Sudah pernah diambil (walau kosong) = tidak diambil lagi.
+        loadable:
+          isRelation &&
+          resolvedChildren.length === 0 &&
+          cachedChildren === undefined,
       };
     },
-    [getCachedChildren, t, toArrayColumns],
+    [getCachedChildren, t, toArrayColumns, withCachedChildren],
   );
 
   const findNodeByValue = useCallback((nodes, value) => {

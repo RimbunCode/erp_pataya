@@ -32,6 +32,7 @@ use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\PurchaseSetting;
 use App\Models\Purchase\Supplier;
+use App\Services\Asset\AssetPurchaseReturn;
 use App\Services\Core\DerivedQuantity;
 use App\Services\Core\Setting\CurrencyMatcher;
 use App\Services\Core\Setting\RateChangeComparator;
@@ -427,6 +428,7 @@ class PurchaseInvoiceService implements SubmitableService {
             SourceDocumentGuard::assertOriginNotCanceled('purchase_invoices', $purchaseInvoice->return_against_id);
             ReturnAgainstItemRules::assertBoundToOrigin($purchaseInvoice, 'supplier_id');
             $this->assertLinesOfOrder($purchaseInvoice);
+            $this->assertReturnedAssetsFree($purchaseInvoice);
             // Draft lama tidak melewati aturan request lagi.
             if (! $purchaseInvoice->return_against_id && SourceDocumentGuard::hasOtherCurrencyOrder('purchase_orders', $sourceOrderIds, $purchaseInvoice->currency_code)) {
                 throw ValidationException::withMessages(['currency.code' => __('core/errors.source_other_currency')]);
@@ -467,6 +469,61 @@ class PurchaseInvoiceService implements SubmitableService {
         }
 
         return $purchaseInvoice;
+    }
+
+    /**
+     * Retur faktur atas aset tanpa penerimaan diperlakukan sama dengan retur penerimaan (spec asset-cancel-and-purchase-return
+     * 2.5, keputusan pemilik produk 31 Desember 2026): ditolak bila unit yang diretur dipegang aset non-draft.
+     */
+    private function assertReturnedAssetsFree(PurchaseInvoice $purchaseInvoice, bool $lock = false): void {
+        if ($purchaseInvoice->return_against_id === null) {
+            return;
+        }
+        $returned = $purchaseInvoice->items()->whereNotNull('return_against_item_id')->get(['return_against_item_id', 'quantity'])
+            ->groupBy('return_against_item_id')->map(fn (Collection $rows): float => (float) $rows->sum('quantity'))->all();
+        $errors = app(AssetPurchaseReturn::class)->returnErrors($returned, $lock, PurchaseInvoiceItem::class);
+        if ($errors !== []) {
+            throw ValidationException::withMessages(['items' => $errors]);
+        }
+    }
+
+    /**
+     * Aset draft dari baris faktur asal mengikuti unit bersihnya.
+     *
+     * @param  Collection<int, PurchaseInvoiceItem>  $items  baris retur
+     * @return list<array{0: string, 1: string, 2: string, 3: float, 4: float}> jejak `recordApplication` jalur `asset`
+     */
+    private function reduceReturnedAssets(Collection $items): array {
+        $applications = [];
+        foreach ($items->whereNotNull('return_against_item_id')->sortBy('return_against_item_id')->unique('return_against_item_id') as $item) {
+            $origin = PurchaseInvoiceItem::query()->with('item.item')->lockForUpdate()->find($item->return_against_item_id);
+            if ($origin === null) {
+                continue;
+            }
+            foreach (app(AssetPurchaseReturn::class)->reduceDrafts($origin) as $assetId => $units) {
+                $applications[] = [$item->id, 'asset', (string) $assetId, (float) $units, (float) $units];
+            }
+        }
+
+        return $applications;
+    }
+
+    /** Retur faktur dibatalkan: unit aset draft yang dikurangi dikembalikan. Dipanggil sesudah `returned_quantity` turun. */
+    private function restoreReturnedAssets(PurchaseInvoice $purchaseInvoice): void {
+        $rows    = $purchaseInvoice->items()->whereNotNull('return_against_item_id')->get(['id', 'return_against_item_id', 'quantity']);
+        $reduced = DB::table('return_billing_applications')->where('return_type', $purchaseInvoice::class)
+            ->where('return_id', $purchaseInvoice->getKey())->where('target_type', 'asset')
+            ->get(['return_item_id', 'target_id', 'applied_quantity']);
+
+        foreach ($rows->groupBy('return_against_item_id')->sortKeys() as $originId => $returnRows) {
+            $origin = PurchaseInvoiceItem::query()->with('item.item')->lockForUpdate()->find($originId);
+            if ($origin === null) {
+                continue;
+            }
+            $units = $reduced->whereIn('return_item_id', $returnRows->pluck('id')->all())
+                ->pluck('applied_quantity', 'target_id')->map(fn ($quantity): int => (int) $quantity)->all();
+            app(AssetPurchaseReturn::class)->restore($origin, $units, (float) $returnRows->sum('quantity'));
+        }
     }
 
     public function onApproved(Model $purchaseInvoice): mixed {
@@ -520,6 +577,8 @@ class PurchaseInvoiceService implements SubmitableService {
 
             // Retur: kunci item faktur asal, lalu item PO dan baris receipt (urut id) sebelum loop baris, sama dengan pembatalan retur.
             app(ReturnedQuantityRestorer::class)->lockBillingTargets($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id', 'purchase_order_items', 'purchase_order_item_id', reverseReceiptRows: true);
+            // Unit aset yang sudah diajukan tidak boleh ikut diretur; di bawah kunci, sebelum efek apa pun.
+            $this->assertReturnedAssetsFree($purchaseInvoice, lock: true);
 
             if (! $returnAgainst) {
                 $this->assertRateChanges($purchaseInvoice, $items);
@@ -604,6 +663,8 @@ class PurchaseInvoiceService implements SubmitableService {
             $totalAmount = $basicAmount + $taxAmount;
 
             if ($returnAgainst) {
+                // Sesudah loop: `returned_quantity` baris asal sudah naik.
+                array_push($applications, ...$this->reduceReturnedAssets($items));
                 app(ReturnedQuantityRestorer::class)->recordApplication($purchaseInvoice, $applications);
             }
 
@@ -1690,9 +1751,11 @@ class PurchaseInvoiceService implements SubmitableService {
 
             // Retur yang dibatalkan mengembalikan kuantitas teretur dan tagihan PO/receipt baris faktur asal (dan status pembayarannya), setelah
             // semua pemeriksaan penolakan di atas lolos.
-            if (app(ReturnedQuantityRestorer::class)->restoreOnCancel($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id', 'purchase_order_items', 'purchase_order_item_id', reverseReceiptRows: true)
-                && $purchaseInvoice->purchaseOrder) {
-                event(new PurchaseOrderBillStatusRecalculationRequested($purchaseInvoice->purchaseOrder, $purchaseInvoice->returnAgainst));
+            if (app(ReturnedQuantityRestorer::class)->restoreOnCancel($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id', 'purchase_order_items', 'purchase_order_item_id', reverseReceiptRows: true)) {
+                $this->restoreReturnedAssets($purchaseInvoice);
+                if ($purchaseInvoice->purchaseOrder) {
+                    event(new PurchaseOrderBillStatusRecalculationRequested($purchaseInvoice->purchaseOrder, $purchaseInvoice->returnAgainst));
+                }
             }
 
             // Faktur Pajak Masukan dikosongkan sesudah semua pemeriksaan penolakan lolos (spek finance-tax-invoice-issue,

@@ -35,8 +35,16 @@ class BranchAddressFormattingTest extends TestCase {
 
         $this->assertSame(
             'Jl. Asia Afrika No. 8, Bandung, Jawa Barat, 40111, Indonesia',
-            $branch->billingAddress,
+            $branch->billingFullAddress,
         );
+    }
+
+    public function test_billing_address_column_is_not_overwritten_by_the_formatted_address(): void {
+        $branch = new Branch(['billing_address' => 'same_shipping', 'billing_street' => 'Jl. Asia Afrika No. 8']);
+        $branch->setRelation('billingCountry', null)->setRelation('shippingCountry', null);
+
+        $this->assertSame('same_shipping', $branch->billing_address);
+        $this->assertSame('same_shipping', $branch->toArray()['billing_address']);
     }
 
     public function test_address_omits_empty_segments_without_trailing_separator(): void {

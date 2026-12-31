@@ -143,6 +143,8 @@ const MultiSelect = memo(
     const { t } = useLaravelReactI18n();
     const [open, setOpen] = useState(false);
     const [isDirty, setIsDirty] = useState(false);
+    // Tab sudah menulis label: Tab berikutnya harus keluar dari isian (W10B-9).
+    const autocompletedRef = useRef(false);
 
     // defaultValue boleh array atau nilai tunggal -- selalu dinormalisasi ke
     // array agar konsisten dgn bentuk `value`.
@@ -558,6 +560,7 @@ const MultiSelect = memo(
           return;
         }
         if (readOnly || disabled) return;
+        autocompletedRef.current = false;
         setIsDirty(true);
         if (!open) setOpen(true);
       },
@@ -627,22 +630,29 @@ const MultiSelect = memo(
                   // Tab TIDAK langsung check -- cuma "autocomplete" nulis
                   // label opsi yg lagi di-highlight ke buffer edit, sama kayak
                   // ngetik manual. Commit beneran nunggu delimiter berikutnya
-                  // atau blur (lihat commitMatchingSegments, yg jg dipanggil
-                  // dari onChange & efek [open] close). Label baris All
+                  // atau blur (lihat commitMatchingSegments). Label baris All
                   // (allOptionLabel/"All") jg didukung sbg teks yg di-match
-                  // saat commit. isDirty HANYA di-preventDefault (fokus
-                  // terkunci di input) kalau SUDAH dirty sebelum Tab ini --
-                  // kalau tidak, fokus pindah keluar spt biasa, yg otomatis
-                  // trigger blur -> commit teks yg baru ditulis (bukan bikin
-                  // fitur "jangan langsung check" ini gagal).
-                  if (isDirty) e.preventDefault();
+                  // saat commit. Hanya dari kotak cari, maju, dan sesudah
+                  // pengguna mengetik atau menekan panah: Tab yang sekadar
+                  // lewat tidak memilih apa pun, dan tombol x tidak
+                  // memerangkap fokus (W10B-9).
+                  if (
+                    e.shiftKey ||
+                    e.target.tagName !== "INPUT" ||
+                    !open ||
+                    !isDirty ||
+                    autocompletedRef.current
+                  ) {
+                    return;
+                  }
                   const label =
                     val === ALL_OPTION_VALUE
                       ? (allOptionLabel ?? t("core.form.all"))
                       : oriOptions.find((opt) => `${opt.value}` === val)?.label;
                   if (label != null) {
+                    e.preventDefault();
+                    autocompletedRef.current = true;
                     setSearch(`${label}`);
-                    setIsDirty(true);
                   }
                 }
               }}

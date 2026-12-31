@@ -148,6 +148,7 @@ function Tags() {
             </Link>
             {canDetach && (
               <Button
+                type="button"
                 variant="ghost"
                 className="rounded-full p-0! m-0! w-auto h-auto group-data-[disabled=true]/form:hidden"
                 size="icon"

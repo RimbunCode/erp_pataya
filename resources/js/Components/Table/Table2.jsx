@@ -658,25 +658,34 @@ const Table2 = forwardRef(function Table2(
 
   useEffect(() => {
     if (skipCookie) return;
-    const newShowedColumns = {};
-    showedColumns.forEach((col, index) => {
-      newShowedColumns[col.name] = {
-        size: col.size,
-        order: index,
-      };
-    });
+    const toCookie = (cols) =>
+      JSON.stringify(
+        Object.fromEntries(
+          cols.map((col, index) => [
+            col.name,
+            { size: col.size, order: index },
+          ]),
+        ),
+      );
+    const key = datatableColumnsCookieKey(window.location.pathname);
+    const value = toCookie(showedColumns);
+    // Cookie hanya untuk kolom yang diubah: satu cookie per halaman daftar dikirim di setiap request dan bisa melampaui
+    // batas header server (QA W10B-3). Cookie lama yang isinya sama dengan bawaan ikut dibuang.
+    const defaults = getShowedColumns(createHeaders(headers, true)).sort(
+      (a, b) => (a.order ?? Infinity) - (b.order ?? Infinity),
+    );
+    if (value === toCookie(defaults)) {
+      removeCookie(key, "/");
+      return;
+    }
     // Nama cookie unik per-path (suffix path ter-sanitize) → isolasi antar-halaman
     // tanpa bergantung path-scoping yang rapuh di sebagian browser. path:"/" agar
     // cookie pasti terkirim ke request halaman ybs (nama yang membedakan, bukan path).
-    setCookie(
-      datatableColumnsCookieKey(window.location.pathname),
-      JSON.stringify(newShowedColumns),
-      {
-        days: DATATABLE_COLUMNS_EXPIRED,
-        path: "/",
-        sameSite: "lax",
-      },
-    );
+    setCookie(key, value, {
+      days: DATATABLE_COLUMNS_EXPIRED,
+      path: "/",
+      sameSite: "lax",
+    });
   }, [showedColumns]);
   // Tinggi baris header kolom TIDAK LAGI konstan sejak header boleh wrap
   // (revisi wrap sel, gantikan running-text/truncate) -- header panjang di

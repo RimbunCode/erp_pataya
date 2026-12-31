@@ -227,6 +227,11 @@ class PurchaseInvoiceItem extends Model {
         ],
     ];
 
+    /** Qty faktur dikurangi retur yang berlaku, satuan baris. */
+    public function netQuantity(): float {
+        return max(0.0, (float) $this->quantity - (float) $this->returned_quantity);
+    }
+
     public function purchaseInvoice() {
         return $this->belongsTo(PurchaseInvoice::class);
     }

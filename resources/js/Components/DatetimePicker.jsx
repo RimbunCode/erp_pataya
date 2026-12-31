@@ -28,6 +28,7 @@ import {
 } from "@/Components/ui/date-selector";
 import { Input } from "./ui/input";
 import { buildDatetimePickerI18n } from "./datetimePickerI18n";
+import { gooeyToast as toast } from "@/lib/gooeyToast";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
 
@@ -207,6 +208,8 @@ export default memo(
             DATETIME_DISPLAY_FORMAT,
             DATE_DISPLAY_FORMAT,
             ...DATETIME_INPUT_FORMATS,
+            // Tanggal tanpa jam (V-02): jamnya diisi seperti memilih hari di kalender.
+            ...DATE_INPUT_FORMATS,
           ]),
         ),
       [],
@@ -343,6 +346,13 @@ export default memo(
               });
 
               if (isValid(parsedDate)) {
+                // `yyyy` juga menerima "26" sebagai tahun 26 (W5A-2): dua digit = 20xx, tahun lain di bawah 1900 ditolak.
+                const year = parsedDate.getFullYear();
+                if (year < 100 && !/\d{3}/.test(candidate)) {
+                  parsedDate.setFullYear(2000 + year);
+                } else if (year < 1900) {
+                  return null;
+                }
                 return parsedDate;
               }
             }
@@ -609,14 +619,20 @@ export default memo(
           return true;
         }
 
+        // Teks yang tidak terbaca dikembalikan ke nilai lama, dengan pesan (V-02).
+        const reject = () => {
+          setSearch(currentValueText);
+          toast.warning(t("core.form.date_invalid", { text: rawValue }));
+          return false;
+        };
+
         if (type === "daterange") {
           const rangeParts = rawValue.includes(" - ")
             ? rawValue.split(/\s+-\s+/)
             : rawValue.split(/\s+(?:to|until|s\/d|sampai|hingga)\s+/i);
 
           if (rangeParts.length > 2 || rangeParts.length <= 0) {
-            setSearch(value ? getDateValue(value) : "");
-            return false;
+            return reject();
           }
 
           const fromRaw = rangeParts.at(0)?.trim() ?? "";
@@ -628,8 +644,7 @@ export default memo(
           const toDate = toRaw ? parseByFormats(toRaw, dateParseFormats) : null;
 
           if (!fromDate || (toRaw && !toDate)) {
-            setSearch(value ? getDateValue(value) : "");
-            return false;
+            return reject();
           }
 
           let fromValue = clampDateValue(fromDate);
@@ -657,8 +672,7 @@ export default memo(
             .map((item) => parseByFormats(item, dateParseFormats));
 
           if (parsedValues.some((item) => !item)) {
-            setSearch(value ? getDateValue(value) : "");
-            return false;
+            return reject();
           }
 
           const nextValues = parsedValues.map((item) => clampDateValue(item));
@@ -679,16 +693,16 @@ export default memo(
         );
 
         if (!parsedValue) {
-          setSearch(value ? getDateValue(value) : "");
-          return false;
+          return reject();
         }
 
         let nextDateValue = new Date(parsedValue);
 
         if (type === "datetime") {
+          // Tanggal bertitik ("20.12.2026") bukan jam.
           const hasTimeInput =
             /(?:\d{1,2}[:.]\d{1,2})(?:[:.]\d{1,2})?|\b(am|pm)\b/i.test(
-              rawValue,
+              rawValue.replace(/\d{1,4}[./-]\d{1,2}[./-]\d{1,4}/, ""),
             );
 
           if (!hasTimeInput) {
@@ -734,6 +748,7 @@ export default memo(
         dateParseFormats,
         datetimeParseFormats,
         readOnly,
+        t,
         timeDraft,
         type,
         value,
