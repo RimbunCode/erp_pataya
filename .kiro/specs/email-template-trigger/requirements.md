@@ -37,7 +37,7 @@ Proyek prasyarat (render PDF server-side dan auto-attach saat approval) sudah se
 #### Acceptance Criteria
 
 1. THE system SHALL menampilkan tombol "Kirim Email" pada FormPage untuk setiap dokumen submitable, mengikuti pola tombol Print yang sudah ada.
-2. WHEN terdapat lebih dari satu EmailTemplate untuk Model dokumen tersebut, THE system SHALL menampilkan dropdown untuk memilih EmailTemplate mana yang dipakai.
+2. WHEN terdapat lebih dari satu EmailTemplate untuk Model dokumen tersebut, THE system SHALL menampilkan dropdown untuk memilih EmailTemplate mana yang dipakai. Sebelum pengguna memilih, template bertanda `is_default` dipakai (31 Desember 2026).
 3. WHEN hanya terdapat satu EmailTemplate untuk Model dokumen tersebut, THE system SHALL langsung membuka dialog kirim email dengan template itu tanpa langkah pemilihan tambahan.
 4. IF Model dokumen belum memiliki EmailTemplate sama sekali, THEN THE system SHALL tetap menampilkan tombol dalam keadaan aktif (bukan disabled), dan mengklik tombol tersebut SHALL tetap membuka dialog kirim email dengan subject dan body kosong.
 5. WHEN dialog kirim email dibuka, THE system SHALL mengambil data pratinjau (subject, body ter-compile, penerima default, daftar lampiran yang tersedia) dari server berdasarkan data dokumen yang sedang dilihat — bukan data contoh (example data).

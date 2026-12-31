@@ -36,7 +36,13 @@ class EmailTemplateRenderService {
      * @return array{subject: string, body: string}
      */
     public function render(EmailTemplate $emailTemplate, Model $doc): array {
-        $relations = $this->extractRelationPaths($emailTemplate->subject . $emailTemplate->body_html);
+        // Editor menyimpan `->` di isi sebagai `-&gt;` (QA W11C-10).
+        [$subject, $body] = array_map(
+            fn (?string $text): string => preg_replace_callback('/\{\{[^{}]*\}\}/', fn (array $token): string => str_replace('-&gt;', '->', $token[0]), (string) $text),
+            [$emailTemplate->subject, $emailTemplate->body_html],
+        );
+
+        $relations = $this->extractRelationPaths($subject . $body);
 
         if ($relations !== [] && $emailTemplate->model) {
             $validRelations = $this->relationTracker->validateRelations($emailTemplate->model, $relations);
@@ -53,8 +59,8 @@ class EmailTemplateRenderService {
         ];
 
         return [
-            'subject' => $this->renderMergeTags($emailTemplate->subject, $data),
-            'body'    => $this->renderMergeTags($emailTemplate->body_html, $data),
+            'subject' => $this->renderMergeTags($subject, $data),
+            'body'    => $this->renderMergeTags($body, $data),
         ];
     }
 

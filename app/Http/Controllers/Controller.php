@@ -718,6 +718,12 @@ abstract class Controller {
         $data = $this->model::findOrFail($id);
         $this->hideRestrictedColumns($data);
 
+        // Tanpa pilihan: template bawaan model ini, atau satu-satunya template yang ada (spec email-template-trigger 2.2 dan 2.3).
+        if ($emailTemplate === null) {
+            $templates     = EmailTemplate::where('model', $this->model)->orderByDesc('is_default')->limit(2)->get();
+            $emailTemplate = $templates->count() === 1 || $templates->first()?->is_default ? $templates->first() : null;
+        }
+
         $compiled = $emailTemplate
             ? app(EmailTemplateRenderService::class)->render($emailTemplate, $data)
             : ['subject' => '', 'body' => ''];
@@ -743,10 +749,11 @@ abstract class Controller {
         // Nilai aktual (bukan nama field) untuk mention di dialog trigger —
         // beda dari emailTemplates.fields (spec 1) yang hanya kirim nama field
         // tanpa nilai, karena spec 1 untuk authoring template (belum ada dokumen nyata).
-        // Hanya kolom non-relasi (getColumns(0), tanpa nameOfFunction) yang
+        // Hanya kolom non-relasi (tanpa nameOfFunction) yang
         // diproses — kolom relasi (hasMany/belongsTo dst) butuh eager-load
         // tersendiri untuk aman diakses, di luar scope mention field sederhana.
-        $resolvedFields = collect($this->model::getColumns(0))
+        // Kedalaman 1: `getColumns(0)` menelusuri seluruh pohon relasi dan menghabiskan memori pada dokumen (QA W5D-10).
+        $resolvedFields = collect($this->model::getColumns(1))
             ->reject(fn ($col) => isset($col['nameOfFunction']) || in_array($col['name'], $data->getHidden(), true))
             ->reject(fn ($col) => is_array(data_get($data, $col['name'])) || is_object(data_get($data, $col['name'])))
             ->map(fn ($col) => [
