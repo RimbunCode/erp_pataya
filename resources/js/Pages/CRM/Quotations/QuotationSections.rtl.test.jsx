@@ -573,18 +573,22 @@ describe("CRM QuotationSections", () => {
         options.onSuccess();
       });
 
+      // Form dokumen pembungkus: dialog template tidak boleh ikut men-submit-nya (GAPB-20).
+      const documentSubmit = vi.fn();
       render(
-        <Harness
-          type="rental"
-          initial={[
-            {
-              id: "sec-tenant",
-              title: "Tenant Obligation",
-              content: "1. Menjaga keamanan",
-              order: 0,
-            },
-          ]}
-        />,
+        <div onSubmit={documentSubmit}>
+          <Harness
+            type="rental"
+            initial={[
+              {
+                id: "sec-tenant",
+                title: "Tenant Obligation",
+                content: "1. Menjaga keamanan",
+                order: 0,
+              },
+            ]}
+          />
+        </div>,
       );
 
       const editor = screen.getByDisplayValue("1. Menjaga keamanan");
@@ -628,6 +632,7 @@ describe("CRM QuotationSections", () => {
           content: "1. Menjaga keamanan alat",
         }),
       );
+      expect(documentSubmit).not.toHaveBeenCalled();
       expect(inertiaFormMocks.clearErrors).toHaveBeenCalled();
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(toastSuccessMock).toHaveBeenCalledWith(

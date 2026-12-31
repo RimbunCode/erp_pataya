@@ -38,9 +38,12 @@ export const withBranchHeader = (method, headers) => {
 export const setupBranchHeader = (initialProps = {}) => {
   setActiveBranchId(initialProps.activeBranchId);
 
-  const offNavigate = router.on("navigate", (event) => {
+  const follow = (event) => {
     setActiveBranchId(event?.detail?.page?.props?.activeBranchId);
-  });
+  };
+  // `navigate` tidak dipicu bila tujuan sama dengan URL sekarang (pindah cabang memakai `back()`); `success` selalu (GAPA-1).
+  const offNavigate = router.on("navigate", follow);
+  const offSuccess = router.on("success", follow);
   const offRequest = http.onRequest((config) => ({
     ...config,
     headers: withBranchHeader(config.method, config.headers),
@@ -48,6 +51,7 @@ export const setupBranchHeader = (initialProps = {}) => {
 
   return () => {
     offNavigate?.();
+    offSuccess?.();
     offRequest?.();
   };
 };

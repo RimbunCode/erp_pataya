@@ -26,13 +26,18 @@ function Form() {
   // Batas waktu (setting default_due_days): due_date = start_date + N hari pada tiket baru,
   // mengikuti start_date sampai user mengubahnya sendiri.
   const dueDate = useFollowingDate(defaults.due_days ?? null);
-  const { data, setData, defaultData, isCreate } = useFormPage({
-    type: defaults.type ?? "task",
-    priority: defaults.priority ?? "medium",
-    status: "new",
-    progress: 0,
-  });
   const ticket = pageProps.ticket;
+  // Nilai awal hanya untuk tiket baru: di dialog "Update Ticket" nilai ini menimpa nilai tiket (QA GAPC-H4).
+  const { data, setData, defaultData, isCreate } = useFormPage(
+    ticket
+      ? undefined
+      : {
+          type: defaults.type ?? "task",
+          priority: defaults.priority ?? "medium",
+          status: "new",
+          progress: 0,
+        },
+  );
   const imageUploadUrl = ticket
     ? window.route("tickets.addFile", ticket.id)
     : null;

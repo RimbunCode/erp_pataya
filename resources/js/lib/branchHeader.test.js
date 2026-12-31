@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 let navigateHandler = null;
+let successHandler = null;
 let requestHandler = null;
 const offNavigate = vi.fn();
 const offRequest = vi.fn();
@@ -10,6 +11,9 @@ vi.mock("@inertiajs/react", () => ({
     on: (event, handler) => {
       if (event === "navigate") {
         navigateHandler = handler;
+      }
+      if (event === "success") {
+        successHandler = handler;
       }
       return offNavigate;
     },
@@ -60,6 +64,13 @@ describe("branchHeader", () => {
     expect(
       requestHandler({ method: "put", headers: {} }).headers[BRANCH_HEADER],
     ).toBe("branch-b");
+
+    successHandler({
+      detail: { page: { props: { activeBranchId: "branch-c" } } },
+    });
+    expect(
+      requestHandler({ method: "put", headers: {} }).headers[BRANCH_HEADER],
+    ).toBe("branch-c");
 
     teardown();
     expect(offNavigate).toHaveBeenCalled();

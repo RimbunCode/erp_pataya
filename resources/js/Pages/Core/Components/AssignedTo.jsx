@@ -145,6 +145,7 @@ function AssignedTo() {
                 </Button>
                 {canRemove && (
                   <Button
+                    type="button"
                     variant="ghost"
                     size="icon"
                     className="rounded-full p-0! m-0! w-auto h-auto group-data-[disabled=true]/form:hidden"

@@ -75,6 +75,17 @@ describe("Tags", () => {
     axiosGet.mockResolvedValue({ data: [] });
   });
 
+  it("tombol hapus tag tidak men-submit form dokumen (W9B-6)", async () => {
+    usePageMock.mockReturnValue({
+      props: { tags: [{ id: 1, name: "urgent" }] },
+    });
+    await render(<Tags />);
+
+    for (const button of screen.getAllByRole("button")) {
+      expect(button).toHaveAttribute("type", "button");
+    }
+  });
+
   it("mode edit: menampilkan daftar tag dari shared props", async () => {
     usePageMock.mockReturnValue({
       props: {
