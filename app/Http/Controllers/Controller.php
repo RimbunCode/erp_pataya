@@ -286,12 +286,21 @@ abstract class Controller {
             return $this->{$method}(...array_values($parameters));
         };
         $document = $this->guardsDocumentStatus($method) ? request()->route(Str::camel(class_basename($this->model))) : null;
+        $level    = DB::transactionLevel();
         if ($document === null) {
-            return $run();
+            try {
+                return $run();
+            } catch (\Throwable $e) {
+                // Transaksi yang dibuka aksi tetapi belum ditutup: tanpa ini catatan galat dan sesi di database ikut hilang.
+                if (DB::transactionLevel() > $level) {
+                    DB::rollBack($level);
+                }
+
+                throw $e;
+            }
         }
 
-        $id    = $document instanceof Model ? $document->getKey() : $document;
-        $level = DB::transactionLevel();
+        $id = $document instanceof Model ? $document->getKey() : $document;
         DB::beginTransaction();
         try {
             $locked = $this->model::query()->withoutGlobalScopes()->setEagerLoads([])->whereKey($id)->lockForUpdate()->first();

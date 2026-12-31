@@ -26,8 +26,10 @@ class FormatingSeriesNumberingTest extends TestCase {
     public function test_used_number_is_skipped(): void {
         $this->series();
         Todo::factory()->create(['code' => 'TD-0001']);
+        Todo::factory()->create(['code' => 'TD-0002']);
 
-        $this->assertSame('TD-0002', FormatingSeries::generate(Todo::class, []));
+        $this->assertSame('TD-0003', FormatingSeries::generate(Todo::class, []));
+        $this->assertSame('TD-0004', FormatingSeries::generate(Todo::class, []));
     }
 
     public function test_missing_series_is_a_validation_error(): void {
