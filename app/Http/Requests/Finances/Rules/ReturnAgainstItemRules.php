@@ -3,7 +3,12 @@
 namespace App\Http\Requests\Finances\Rules;
 
 use App\Enums\FormStatus;
+use App\Models\Finances\PurchaseInvoice;
+use App\Models\Finances\SalesInvoice;
+use App\Services\Core\Setting\CurrencyMatcher;
+use App\Services\Finances\Tax\InvoiceItemTaxLines;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -12,7 +17,10 @@ use Illuminate\Validation\ValidationException;
  * - invoice yang diretur harus sudah di-approve (bukan draft/pending/dibatalkan/retur);
  * - tiap baris retur wajib menunjuk baris asal (`return_against_item_id`) milik invoice itu;
  * - sumber baris (SO/PO item, item, asset, satuan) harus sama dengan baris asal;
- * - total kuantitas retur per baris asal tidak boleh melebihi `quantity − returned_quantity`.
+ * - total kuantitas retur per baris asal tidak boleh melebihi `quantity − returned_quantity`;
+ * - pelanggan/pemasok dan mata uang retur sama dengan faktur asal (`validateOrigin`, `assertBoundToOrigin`);
+ * - harga baris tidak melebihi harga baris asal, dan nilai bersih (sesudah diskon) per unit saat submit/approve juga
+ *   tidak (QA SAL-3, PUR-11). Lebih rendah tetap boleh.
  *
  * Pengecekan sisa diulang saat approve (`assertRemainingOnApprove`) di bawah lock.
  */
@@ -82,6 +90,97 @@ final class ReturnAgainstItemRules {
                 $validator->errors()->add("items.{$index}.quantity", __('finances/returnAgainst.quantity_exceeds_remaining', ['max' => $remaining]));
             }
         }
+    }
+
+    /**
+     * Retur terikat faktur asal, pada payload: pihak, mata uang, dan harga per baris.
+     *
+     * @param  array<int|string,mixed>  $rows  payload `items`
+     * @param  string  $partyColumn  `customer_id` atau `supplier_id`
+     * @param  string  $partyField  nama field payload, mis. `customer`
+     * @param  string  $priceColumn  `price` atau `rate`
+     */
+    public static function validateOrigin(Validator $validator, ?string $originId, string $documentsTable, string $itemsTable, array $rows, string $partyColumn, string $partyField, ?string $partyId, ?string $currency, string $priceColumn): void {
+        if (blank($originId)) {
+            return;
+        }
+        $origin = DB::table($documentsTable)->where('id', $originId)->first([$partyColumn, 'currency_code']);
+        if ($origin === null) {
+            return;
+        }
+
+        if (self::otherParty($origin->{$partyColumn}, $partyId)) {
+            $validator->errors()->add("{$partyField}.id", __('finances/returnAgainst.party_mismatch'));
+        }
+        if (! app(CurrencyMatcher::class)->same($origin->currency_code, $currency)) {
+            $validator->errors()->add('currency.code', __('finances/returnAgainst.currency_mismatch'));
+        }
+
+        $prices = DB::table($itemsTable)
+            ->whereIn('id', array_filter(array_column($rows, 'return_against_item_id')))
+            ->pluck($priceColumn, 'id');
+        foreach ($rows as $index => $row) {
+            $source = $prices[$row['return_against_item_id'] ?? ''] ?? null;
+            if ($source !== null && (float) ($row[$priceColumn] ?? 0) > (float) $source + 0.0001) {
+                $validator->errors()->add("items.{$index}.{$priceColumn}", __('finances/returnAgainst.price_exceeds_source', ['max' => (float) $source]));
+            }
+        }
+    }
+
+    /**
+     * Sama, atas baris tersimpan saat submit dan approve: draft lama tidak melewati aturan request, dan diskon atau pajak
+     * asal yang diubah di retur baru terlihat di sini. Pajak dibandingkan menurut jenisnya, bukan nilainya, karena tarif
+     * retur mengikuti tanggal retur.
+     *
+     * @param  SalesInvoice|PurchaseInvoice  $return
+     *
+     * @throws ValidationException
+     */
+    public static function assertBoundToOrigin(Model $return, string $partyColumn): void {
+        $originId = $return->getAttribute('return_against_id');
+        if ($originId === null) {
+            return;
+        }
+        $origin = DB::table($return->getTable())->where('id', $originId)->first([$partyColumn, 'currency_code']);
+        if ($origin === null) {
+            return;
+        }
+
+        if (self::otherParty($origin->{$partyColumn}, $return->getAttribute($partyColumn))) {
+            throw ValidationException::withMessages(['status' => __('finances/returnAgainst.party_mismatch')]);
+        }
+        if (! app(CurrencyMatcher::class)->same($origin->currency_code, $return->getAttribute('currency_code'))) {
+            throw ValidationException::withMessages(['status' => __('finances/returnAgainst.currency_mismatch')]);
+        }
+
+        $rows = $return->items()->with('taxLines')->whereNotNull('return_against_item_id')->get();
+        if ($rows->isEmpty()) {
+            return;
+        }
+        $sources = $rows->first()->newQuery()->with('taxLines')->whereKey($rows->pluck('return_against_item_id'))->get()->keyBy('id');
+        // Sisa pembulatan alokasi diskon header: dua satuan terkecil mata uang.
+        $minorUnit = DB::table('currencies')->where('code', $return->getAttribute('currency_code'))->value('minor_unit');
+        $tolerance = 2 * 10 ** -(int) ($minorUnit ?? 2);
+        $taxesOf   = static fn (object $line): array => collect(InvoiceItemTaxLines::of($line))->pluck('tax_id')->sort()->values()->all();
+
+        foreach ($rows as $row) {
+            $source = $sources->get($row->return_against_item_id);
+            if ($source === null || (float) $source->quantity <= 0) {
+                continue;
+            }
+            if ($taxesOf($row) !== $taxesOf($source)) {
+                throw ValidationException::withMessages(['items' => __('finances/returnAgainst.tax_mismatch')]);
+            }
+            $limit = ((float) $source->basic_amount - (float) $source->discount_amount) * (float) $row->quantity / (float) $source->quantity;
+            if ((float) $row->basic_amount - (float) $row->discount_amount > $limit + $tolerance) {
+                throw ValidationException::withMessages(['items' => __('finances/returnAgainst.value_exceeds_source', ['max' => round($limit, 2)])]);
+            }
+        }
+    }
+
+    /** Faktur asal tanpa pihak (data lama) tidak membatasi. */
+    private static function otherParty(?string $originParty, ?string $party): bool {
+        return $originParty !== null && strcasecmp($originParty, (string) $party) !== 0;
     }
 
     /**

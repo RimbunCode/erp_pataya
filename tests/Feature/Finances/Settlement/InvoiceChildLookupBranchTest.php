@@ -460,6 +460,26 @@ class InvoiceChildLookupBranchTest extends TestCase {
         return $cases;
     }
 
+    /** Form faktur menyalin termin SO/PO: izin "hanya data sendiri" berlaku untuk pesanan buatannya sendiri saja. */
+    public function test_an_only_creator_gets_the_terms_of_their_own_order_only(): void {
+        $own     = $this->makeSalesOrder($this->branchA, 'SO-OWN');
+        $foreign = $this->makeSalesOrder($this->branchB, 'SO-FOREIGN');
+        DB::table('sales_orders')->whereIn('id', [$own->id, $foreign->id])->update(['created_by_id' => $this->limited->id]);
+        $terms = fn (SalesInvoice|SalesOrder $parent): array => array_column(
+            $this->http($this->limited, $this->branchA->id, $this->everything(), array_keys($this->everything()))
+                ->postJson(route('model'), ['model' => PaymentSchedule::class, 'filters' => ['payment_scheduleable_id' => $parent->id]])
+                ->assertOk()->json('data'),
+            'id',
+        );
+        $mine = $this->scheduleFor($own);
+        $this->scheduleFor($foreign);
+
+        $this->assertSame([$mine], $terms($own));
+        $this->assertSame([], $terms($this->salesOrderA), 'pesanan buatan orang lain');
+        $this->assertSame([], $terms($foreign), 'pesanan sendiri di cabang lain');
+        $this->assertSame([], $terms($this->salesA), 'faktur');
+    }
+
     public function test_children_reached_through_an_invoice_are_empty_for_an_only_creator_select_on_it(): void {
         $response = $this->http($this->user, $this->branch->id, $this->everything(), [SalesInvoice::class])
             ->postJson(route('model'), ['model' => SalesInvoice::class, 'id' => $this->salesA->id, 'with' => ['items', 'paymentSchedules']])->assertOk();

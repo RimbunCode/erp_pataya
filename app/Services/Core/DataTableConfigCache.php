@@ -4,6 +4,7 @@ namespace App\Services\Core;
 
 use App\Services\Core\DataTable\Template\TemplateDependencyExtractor;
 use App\Traits\LinkModel;
+use Illuminate\Database\ConcurrencyErrorDetector;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -82,7 +83,12 @@ class DataTableConfigCache {
             return self::$flatCache[$modelClass] = Cache::remember($key, $ttl, function () use ($modelClass) {
                 return $modelClass::computeColumnsFlat(true);
             });
-        } catch (\Throwable) {
+        } catch (\Throwable $exception) {
+            // Sama dengan `HaveTransactionsSyncService`: galat kunci dari cache store database tidak boleh ditelan.
+            if ((new ConcurrencyErrorDetector)->causedByConcurrencyError($exception)) {
+                throw $exception;
+            }
+
             return $modelClass::computeColumnsFlat(true);
         }
     }
@@ -110,7 +116,12 @@ class DataTableConfigCache {
             return self::$metaCache[$modelClass] = Cache::remember($key, $ttl, function () use ($modelClass) {
                 return static::computeMeta($modelClass);
             });
-        } catch (\Throwable) {
+        } catch (\Throwable $exception) {
+            // Sama dengan `HaveTransactionsSyncService`: galat kunci dari cache store database tidak boleh ditelan.
+            if ((new ConcurrencyErrorDetector)->causedByConcurrencyError($exception)) {
+                throw $exception;
+            }
+
             return static::computeMeta($modelClass);
         }
     }

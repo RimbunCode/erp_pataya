@@ -266,8 +266,7 @@ class PurchaseOrderService implements SubmitableService {
             'amount_base_currency' => ($totals['basic_amount'] + $totals['tax_amount']) * ($purchaseOrder->exchange_rate ?? 1),
         ]);
 
-        if (\array_key_exists('payment_schedules', $data)) {
-
+        if (isset($data['payment_schedules'])) {
             $purchaseOrder->paymentSchedules()
                 ->whereNotIn('id', array_column($data['payment_schedules'], 'id'))
                 ->delete();
@@ -291,6 +290,16 @@ class PurchaseOrderService implements SubmitableService {
                 }
                 $purchaseOrder->paymentSchedules()->create([
                     ...$payment_schedule,
+                ]);
+            }
+        } else {
+            // Total dapat berubah; jumlah termin mengikutinya.
+            foreach ($purchaseOrder->paymentSchedules()->get() as $schedule) {
+                $schedule->update([
+                    'payment_amount'     => $purchaseOrder->amount * ($schedule->invoice_portion / 100),
+                    'currency_code'      => $purchaseOrder->currency_code,
+                    'base_currency_code' => $purchaseOrder->base_currency_code,
+                    'exchange_rate'      => $purchaseOrder->exchange_rate,
                 ]);
             }
         }

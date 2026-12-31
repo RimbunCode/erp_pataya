@@ -257,6 +257,32 @@ class GlPostingStatusControllerTest extends TestCase {
         );
     }
 
+    public function test_retry_accepts_a_pending_asset_disposal_line(): void {
+        Event::fake([AssetSoldViaInvoice::class]);
+
+        $invoice = SalesInvoice::factory()->create(['date' => now()->subDay()]);
+        $line    = SalesInvoiceItem::factory()->create(['sales_invoice_id' => $invoice->id]);
+        $status  = GlPostingStatus::create(['referenceable_type' => SalesInvoiceItem::class, 'referenceable_id' => $line->id, 'status' => FormStatus::PENDING]);
+
+        $this->postRetry($status)->assertRedirect();
+
+        Event::assertDispatched(AssetSoldViaInvoice::class, fn ($e) => $e->line->is($line));
+    }
+
+    /** Tombol ulang di halaman membaca `canRetry` dari baris DataTable, bukan dari model utuh. */
+    public function test_index_offers_retry_for_a_pending_asset_disposal_line(): void {
+        $line = SalesInvoiceItem::factory()->create(['sales_invoice_id' => SalesInvoice::factory()->create()->id]);
+        GlPostingStatus::create(['referenceable_type' => SalesInvoiceItem::class, 'referenceable_id' => $line->id, 'status' => FormStatus::PENDING]);
+        GlPostingStatus::create(['referenceable_type' => PurchaseReceipt::class, 'referenceable_id' => $this->makePurchaseReceiptId(), 'status' => FormStatus::PENDING]);
+
+        $rows = $this->indexAs($this->user, $this->mainBranch->id)->viewData('page')['props']['data']['data'];
+
+        $this->assertEqualsCanonicalizing(
+            [[SalesInvoiceItem::class, true], [PurchaseReceipt::class, false]],
+            array_map(fn (array $row): array => [$row['referenceable_type'], $row['canRetry']], $rows),
+        );
+    }
+
     public function test_retry_redispatches_a_sales_return_as_a_return_event(): void {
         Event::fake([SalesInvoiceGeneralLedgerPostingRequested::class]);
 

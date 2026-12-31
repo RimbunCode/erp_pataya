@@ -107,6 +107,6 @@ class RowActionAttributesTest extends TestCase {
         $columns = collect(GlPostingStatus::getColumns())->keyBy('name');
 
         $this->assertTrue($columns['canRetry']['hidden']);
-        $this->assertSame(['status'], $columns['canRetry']['dependsOn']);
+        $this->assertSame(['status', 'referenceable_type'], $columns['canRetry']['dependsOn']);
     }
 }

@@ -6,6 +6,7 @@ use App\Enums\FormStatus;
 use App\Events\Asset\AssetSoldViaInvoice;
 use App\Events\Finances\SalesInvoiceGeneralLedgerPostingRequested;
 use App\Events\Sales\Invoice\SalesOrderItemBillingChanged;
+use App\Http\Requests\Sales\Rules\OffSourceItemRules;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetCategory;
 use App\Models\Asset\AssetDepreciationSchedule;
@@ -38,6 +39,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Test;
@@ -315,6 +317,38 @@ class SalesInvoiceServiceAssetItemsTest extends TestCase {
                     && $event->line->asset_id === $assetId,
             );
         }
+    }
+
+    /** QA W5B-30: faktur sewa tidak melepas aset. */
+    #[Test]
+    public function on_approved_a_rental_invoice_does_not_dispose_the_asset(): void {
+        $source  = $this->makeSalesOrderItem(true);
+        $service = app(SalesInvoiceService::class);
+        $invoice = $service->create($this->payload(['items' => [$this->row($source, 1)], 'payment_schedules' => []]));
+        DB::table('sales_orders')->where('id', $this->salesOrderId)->update(['is_rent' => true]);
+        // Harga 0: baris tidak menagih periode, jadi pemeriksaan hari sewa (tanpa Delivery Note) tidak ikut diuji di sini.
+        DB::table('sales_invoice_items')->where('sales_invoice_id', $invoice->id)->update(['price' => 0]);
+
+        Event::fake();
+        $service->onApproved($invoice->fresh());
+
+        Event::assertNotDispatched(AssetSoldViaInvoice::class);
+    }
+
+    /** `billed_quantity` baris SO bersatuan baris SO, bukan satuan baris faktur. */
+    #[Test]
+    public function on_approved_bills_the_order_line_in_its_own_unit(): void {
+        $source  = $this->makeSalesOrderItem(false);
+        $service = app(SalesInvoiceService::class);
+        $invoice = $service->create($this->payload(['items' => [$this->row($source, 1)], 'payment_schedules' => []]));
+        DB::table('sales_invoice_items')->where('sales_invoice_id', $invoice->id)->update(['conversion_factor' => 12]);
+        DB::table('sales_order_items')->where('id', $source)->update(['conversion_factor' => 1, 'quantity' => 24]);
+        DB::table('sales_orders')->where('id', DB::table('sales_order_items')->where('id', $source)->value('sales_order_id'))->update(['status' => json_encode(['submitted', 'to_bill'])]);
+
+        Event::fake([SalesInvoiceGeneralLedgerPostingRequested::class]);
+        $service->onApproved($invoice->fresh());
+
+        $this->assertEquals(12, DB::table('sales_order_items')->where('id', $source)->value('billed_quantity'));
     }
 
     // --- baris bebas (spec delivery-note-sales-invoice-off-source-items) ----
@@ -739,5 +773,38 @@ class SalesInvoiceServiceAssetItemsTest extends TestCase {
         ]))->fresh();
 
         $this->assertSame(1000.0, (float) $invoice->discount_amount);
+    }
+
+    #[Test]
+    public function updating_without_schedules_recalculates_the_stored_term_amounts(): void {
+        $source  = $this->makeSalesOrderItem(false);
+        $service = app(SalesInvoiceService::class);
+        $invoice = $service->create($this->payload(['items' => [$this->row($source, 2)], 'payment_schedules' => []]));
+        $invoice->paymentSchedules()->delete();
+        $invoice->paymentSchedules()->create(['due_date' => now(), 'invoice_portion' => 100, 'payment_amount' => 1, 'for_internal' => true]);
+
+        $service->update($invoice->fresh(), $this->payload(['items' => [$this->row($source, 1)]]));
+
+        $this->assertEquals($invoice->fresh()->amount, $invoice->paymentSchedules()->sole()->payment_amount);
+    }
+
+    #[Test]
+    public function a_rental_invoice_does_not_count_the_asset_as_used(): void {
+        $source  = $this->makeSalesOrderItem(true);
+        $assetId = DB::table('sales_order_items')->where('id', $source)->value('asset_id');
+        DB::table('assets')->where('id', $assetId)->update(['status' => json_encode(['active'])]);
+        $service = app(SalesInvoiceService::class);
+        $invoice = $service->create($this->payload(['items' => [$this->row($source, 1)], 'payment_schedules' => []]));
+        DB::table('sales_invoices')->where('id', $invoice->id)->update(['submitted_at' => now()]);
+        $check = function () use ($assetId): bool {
+            $validator = Validator::make([], []);
+            OffSourceItemRules::validateFreeAssets($validator, [0 => $assetId], 'sales_invoice_items', 'sales_invoices', 'sales_invoice_id');
+
+            return $validator->errors()->isNotEmpty();
+        };
+
+        $this->assertTrue($check());
+        DB::table('sales_orders')->where('id', $this->salesOrderId)->update(['is_rent' => true]);
+        $this->assertFalse($check());
     }
 }

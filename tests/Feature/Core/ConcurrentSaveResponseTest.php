@@ -2,15 +2,33 @@
 
 namespace Tests\Feature\Core;
 
+use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Route;
 use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
+use Throwable;
 
 /** QA V-27: bentrok simpan bersamaan dijawab 409, galat SQL lain tetap 500. */
 class ConcurrentSaveResponseTest extends TestCase {
+    /** @return array<string, array{Throwable}> */
+    public static function lockExceptions(): array {
+        return [
+            'deadlock di transaksi bersarang' => [new DeadlockException('Deadlock found when trying to get lock; try restarting transaction')],
+            'savepoint hilang'                => [new PDOException('SQLSTATE[42000]: Syntax error or access violation: 1305 SAVEPOINT trans2 does not exist')],
+        ];
+    }
+
+    #[DataProvider('lockExceptions')]
+    public function test_masked_lock_errors_are_mapped(Throwable $exception): void {
+        config(['app.debug' => false]);
+        Route::get('/_uji/bentrok', fn () => throw $exception);
+
+        $this->getJson('/_uji/bentrok')->assertStatus(409);
+    }
+
     /** @return array<string, array{string, int}> */
     public static function messages(): array {
         return [

@@ -26,6 +26,8 @@ import ItemForm from "./ItemForm";
 import ItemUnitLinkModel from "@/Pages/Inventory/Items/ItemUnitLinkModel";
 import PurchaseOrderItemLinkModel from "@/Pages/Purchase/PurchaseOrders/PurchaseOrderItemLinkModel";
 import PaymentSchedule from "../Components/PaymentSchedule";
+import { gooeyToast } from "@/lib/gooeyToast";
+import loadOrderPaymentSchedules from "../Components/loadOrderPaymentSchedules";
 import PurchaseInvoiceLinkModel from "../PurchaseInvoice/PurchaseInvoiceLinkModel";
 import PurchaseOrderLinkModel from "@/Pages/Purchase/PurchaseOrders/PurchaseOrderLinkModel";
 import SupplierLinkModel from "@/Pages/Purchase/Suppliers/SupplierLinkModel";
@@ -670,6 +672,27 @@ export default function Form() {
                       external_note: val?.external_note,
                     };
                   });
+                  if (val?.id && !val.payment_schedules) {
+                    loadOrderPaymentSchedules(val.id)
+                      .then((schedules) =>
+                        setData((prev) =>
+                          prev.purchase_order?.id === val.id
+                            ? {
+                                ...prev,
+                                payment_schedules: schedules.map(
+                                  (schedule) => ({
+                                    ...schedule,
+                                    id: generateRandom(8),
+                                  }),
+                                ),
+                              }
+                            : prev,
+                        ),
+                      )
+                      .catch(() => {
+                        gooeyToast.error(t("core.errors.fetch_failed"));
+                      });
+                  }
                 }}
               />
             </FormInput>

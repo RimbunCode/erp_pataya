@@ -215,28 +215,41 @@ class SalesOrderService implements SubmitableService {
         ]);
         $salesOrder->save();
 
-        $salesOrder->paymentSchedules()
-            ->whereNotIn('id', array_column($data['payment_schedules'], 'id'))
-            ->delete();
-        $paymentScheduleIds = collect($data['payment_schedules'])
-            ->pluck('id')
-            ->filter(fn ($id) => Ulid::isValid((string) $id))
-            ->values()
-            ->all();
-        $existingPaymentSchedules = $salesOrder->paymentSchedules()
-            ->whereIn('id', $paymentScheduleIds)
-            ->get()
-            ->keyBy('id');
-        foreach ($data['payment_schedules'] as $payment_schedule) {
-            $payment_schedule = $this->fillPaymentScheduleRelations($payment_schedule, $salesOrder);
-            if (Ulid::isValid($payment_schedule['id'])) {
-                $existingPaymentSchedules->get($payment_schedule['id'])?->update($payment_schedule);
+        // Payload tanpa termin tidak menyentuh termin tersimpan (QA SAL-18).
+        if (isset($data['payment_schedules'])) {
+            $salesOrder->paymentSchedules()
+                ->whereNotIn('id', array_column($data['payment_schedules'], 'id'))
+                ->delete();
+            $paymentScheduleIds = collect($data['payment_schedules'])
+                ->pluck('id')
+                ->filter(fn ($id) => Ulid::isValid((string) $id))
+                ->values()
+                ->all();
+            $existingPaymentSchedules = $salesOrder->paymentSchedules()
+                ->whereIn('id', $paymentScheduleIds)
+                ->get()
+                ->keyBy('id');
+            foreach ($data['payment_schedules'] as $payment_schedule) {
+                $payment_schedule = $this->fillPaymentScheduleRelations($payment_schedule, $salesOrder);
+                if (Ulid::isValid($payment_schedule['id'])) {
+                    $existingPaymentSchedules->get($payment_schedule['id'])?->update($payment_schedule);
 
-                continue;
+                    continue;
+                }
+                $salesOrder->paymentSchedules()->create(attributes: [
+                    ...$payment_schedule,
+                ]);
             }
-            $salesOrder->paymentSchedules()->create(attributes: [
-                ...$payment_schedule,
-            ]);
+        } else {
+            // Total dapat berubah; jumlah termin mengikutinya.
+            foreach ($salesOrder->paymentSchedules()->get() as $schedule) {
+                $schedule->update([
+                    'payment_amount'     => $salesOrder->amount * ($schedule->invoice_portion / 100),
+                    'currency_code'      => $salesOrder->currency_code,
+                    'base_currency_code' => $salesOrder->base_currency_code,
+                    'exchange_rate'      => $salesOrder->exchange_rate,
+                ]);
+            }
         }
 
         return $salesOrder;

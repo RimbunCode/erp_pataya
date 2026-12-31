@@ -13,5 +13,6 @@ class SalesOrderItemBillingChanged {
         public readonly float $quantity,
         public readonly string $operator,           // 'increment' | 'decrement'
         public readonly ?Model $returnAgainstItem = null,  // null jika bukan jalur retur
+        public readonly ?float $returnedQuantity = null,   // satuan baris faktur asal; `quantity` bersatuan baris SO
     ) {}
 }

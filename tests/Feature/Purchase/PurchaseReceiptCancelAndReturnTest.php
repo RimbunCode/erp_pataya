@@ -735,10 +735,18 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         ]);
         app(PurchaseInvoiceService::class)->onApproved($return);
 
-        app(PurchaseInvoiceService::class)->cancel($invoice->fresh());
-        $this->assertSame(0.0, (float) $this->poItem->fresh()->billed_quantity);
+        // Retur aktif menahan pembatalan faktur (31 Desember 2026): retur dibatalkan dulu.
+        try {
+            app(PurchaseInvoiceService::class)->cancel($invoice->fresh());
+            $this->fail('Faktur dengan retur aktif tidak boleh dibatalkan.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('status', $e->errors());
+        }
+        $this->assertSame(3.0, (float) $this->poItem->fresh()->billed_quantity);
 
         app(PurchaseInvoiceService::class)->cancel($return->fresh());
+        $this->assertSame(4.0, (float) $this->poItem->fresh()->billed_quantity);
+        app(PurchaseInvoiceService::class)->cancel($invoice->fresh());
         $this->assertSame(0.0, (float) $this->poItem->fresh()->billed_quantity);
     }
 

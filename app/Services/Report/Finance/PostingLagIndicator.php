@@ -5,6 +5,7 @@ namespace App\Services\Report\Finance;
 use App\Enums\FormStatus;
 use App\Models\Model;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -41,20 +42,24 @@ final class PostingLagIndicator {
         foreach ($query()->distinct()->pluck('referenceable_type') as $type) {
             $ofType = fn (): Builder => $query()->where('referenceable_type', $type);
             $table  = is_subclass_of($type, Model::class) ? (new $type)->getTable() : null;
-            if ($table === null || ! Schema::hasColumn($table, 'branch_id')) {
+            // Baris faktur tidak punya cabang sendiri: cabangnya dari faktur induk.
+            [$parent, $foreignKey] = FinanceBranchAccess::SOURCE_PARENTS[$type] ?? [null, null];
+            $header                = $parent === null ? $table : (new $parent)->getTable();
+            if ($header === null || ! Schema::hasColumn($header, 'branch_id')) {
                 $result['undetermined'] = true;
 
                 continue;
             }
             $document = fn (Builder $q): Builder => $q->selectRaw('1')
                 ->from($table)
+                ->when($parent !== null, fn (Builder $q) => $q->join($header, "{$header}.id", '=', "{$table}.{$foreignKey}"))
                 ->whereColumn("{$table}.id", self::TABLE . '.referenceable_id');
 
-            $own = $this->count($ofType()->whereExists(fn (Builder $q) => $document($q)->where("{$table}.branch_id", $branchId)));
+            $own = $this->count($ofType()->whereExists(fn (Builder $q) => $document($q)->where("{$header}.branch_id", $branchId)));
             $result['pending'] += $own['pending'];
             $result['failed'] += $own['failed'];
             $result['undetermined'] = $result['undetermined']
-                || $ofType()->whereNotExists(fn (Builder $q) => $document($q)->whereNotNull("{$table}.branch_id"))->exists();
+                || $ofType()->whereNotExists(fn (Builder $q) => $document($q)->whereNotNull("{$header}.branch_id"))->exists();
         }
 
         return $result;

@@ -9,6 +9,8 @@ use App\Models\Core\FormatingSeries;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\Journal;
+use App\Models\Finances\SalesInvoice;
+use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Helpdesk\Ticket;
 use App\Models\Model;
 use App\Models\Report\LedgerLineRow;
@@ -295,6 +297,21 @@ class TrialBalanceReportTest extends TestCase {
         $this->pendingPosting('failed', '2026-02-10 00:00:00');
         $this->assertSame("{$own} {$unknown}", $message($northProps()));
         $this->assertSame(__('report.finance.notice.posting_lag', ['total' => 3, 'pending' => 2, 'failed' => 1]), $message($this->actingWithAccess()->props()));
+    }
+
+    public function test_the_posting_lag_of_an_invoice_line_follows_the_branch_of_its_invoice(): void {
+        $line = fn (string $branchId): string => SalesInvoiceItem::factory()
+            ->create(['sales_invoice_id' => SalesInvoice::factory()->create(['branch_id' => $branchId])->id])
+            ->id;
+        $this->pendingPosting('pending', '2026-02-10 00:00:00', SalesInvoiceItem::class, $line($this->south->id));
+        $this->pendingPosting('pending', '2026-02-10 00:00:00', SalesInvoiceItem::class, $line($this->north->id));
+
+        $props = $this->actingWithAccess(current: $this->north, branches: [$this->north])->props();
+
+        $this->assertSame(
+            __('report.finance.notice.posting_lag', ['total' => 1, 'pending' => 1, 'failed' => 0]),
+            collect($props['notices'])->firstWhere('key', 'posting_lag')['message'],
+        );
     }
 
     /**

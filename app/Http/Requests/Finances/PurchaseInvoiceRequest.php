@@ -119,6 +119,9 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             if (SourceDocumentGuard::hasCompletedOrder('purchase_orders', $orderIds)) {
                 $validator->errors()->add('purchase_order.id', __('core/errors.source_completed'));
             }
+            if (SourceDocumentGuard::hasOtherCurrencyOrder('purchase_orders', $orderIds, $this->input('currency.code'))) {
+                $validator->errors()->add('currency.code', __('core/errors.source_other_currency'));
+            }
         });
         $validator->after(function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {
@@ -149,6 +152,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
                 'item.id'                  => 'item_id',
                 'unit.id'                  => 'item_unit_id',
             ]);
+            ReturnAgainstItemRules::validateOrigin($validator, $this->input('return_against.id'), 'purchase_invoices', 'purchase_invoice_items', (array) $this->input('items', []), 'supplier_id', 'supplier', $this->input('supplier.id'), $this->input('currency.code'), 'rate');
 
             if (! $this->input('return_against.id')) {
                 $this->validateRateChanges($validator, (array) $this->input('items', []));

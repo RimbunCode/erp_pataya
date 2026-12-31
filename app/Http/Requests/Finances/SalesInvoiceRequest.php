@@ -107,6 +107,9 @@ class SalesInvoiceRequest extends BaseFormRequest {
             if (SourceDocumentGuard::hasCompletedOrder('sales_orders', $orderIds)) {
                 $validator->errors()->add('sales_order.id', __('core/errors.source_completed'));
             }
+            if (SourceDocumentGuard::hasOtherCurrencyOrder('sales_orders', $orderIds, $this->input('currency.code'))) {
+                $validator->errors()->add('currency.code', __('core/errors.source_other_currency'));
+            }
         });
         $validator->after(function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {
@@ -124,6 +127,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
                 'asset.id'            => 'asset_id',
                 'unit.id'             => 'item_unit_id',
             ]);
+            ReturnAgainstItemRules::validateOrigin($validator, $this->input('return_against.id'), 'sales_invoices', 'sales_invoice_items', $rows, 'customer_id', 'customer', $this->input('customer.id'), $this->input('currency.code'), 'price');
             $freeRows  = [];
             $freeAsset = [];
 
@@ -300,6 +304,8 @@ class SalesInvoiceRequest extends BaseFormRequest {
             }
         }
         $billedValues = $resolver->billedValues(SalesInvoiceItem::class, 'salesInvoice', 'sales_order_item_id', $sourceInfo);
+        $lineFactors  = ItemUnit::whereIn('item_units.id', collect($rows)->pluck('unit.id')->filter()->unique()->values())
+            ->pluck('item_units.conversion_factor', 'item_units.id');
 
         foreach ($groupedRows as $sourceId => $sourceRows) {
             $source = $sourceItems->get($sourceId);
@@ -307,10 +313,12 @@ class SalesInvoiceRequest extends BaseFormRequest {
                 continue;
             }
 
-            $requestedQuantity = $sourceRows->sum(fn ($row) => (float) $row['quantity']);
-            $inSourceCurrency  = $sourceInfo[$sourceId]['in_source_currency'];
-            $requestedValue    = (float) $sourceRows->keys()->sum(fn ($rowIndex) => $netValues[$rowIndex] * ($inSourceCurrency ? 1 : $exchangeRate));
-            $sourceValue       = $inSourceCurrency
+            // Kuantitas dibandingkan dalam satuan baris SO, satuan `billed_quantity`.
+            $requestedQuantity = (float) $sourceRows->sum(fn ($row) => (float) $row['quantity']
+                * (float) ($lineFactors[$row['unit']['id'] ?? ''] ?? $source->conversion_factor ?: 1)) / (float) ($source->conversion_factor ?: 1);
+            $inSourceCurrency = $sourceInfo[$sourceId]['in_source_currency'];
+            $requestedValue   = (float) $sourceRows->keys()->sum(fn ($rowIndex) => $netValues[$rowIndex] * ($inSourceCurrency ? 1 : $exchangeRate));
+            $sourceValue      = $inSourceCurrency
                 ? (float) $source->basic_amount - (float) $source->discount_amount
                 : (float) $source->basic_amount_base_currency;
             $alreadyBilledValue = (float) ($billedValues[$sourceId] ?? 0);

@@ -257,4 +257,37 @@ class PostAssetDisposalGainLossTest extends TestCase {
 
         $this->assertSame(2, (int) GlPostingStatus::where('referenceable_type', SalesInvoiceItem::class)->where('referenceable_id', $failed->id)->value('retry_count'), 'retry_count bertambah pada baris FAILED yang ada.');
     }
+
+    #[Test]
+    public function exits_without_work_still_close_the_open_status(): void {
+        $asset = Asset::factory()->create(['status' => [FormStatus::ACTIVE]]);
+        $row   = fn (SalesInvoiceItem $line, FormStatus $status) => GlPostingStatus::create(['referenceable_type' => SalesInvoiceItem::class, 'referenceable_id' => $line->id, 'status' => $status->value]);
+
+        foreach ([[FormStatus::PENDING, FormStatus::POSTED], [FormStatus::FAILED, FormStatus::POSTED], [FormStatus::SKIPPED, FormStatus::SKIPPED]] as [$before, $after]) {
+            $line = $this->makeLine($asset, 1, 1500);
+            $line->update(['processed_at' => now()]);
+            $status = $row($line, $before);
+
+            (new PostAssetDisposalGainLoss)->handle(new AssetSoldViaInvoice($line));
+
+            $this->assertEquals($after, $status->fresh()->status);
+        }
+
+        $gone   = $this->makeLine($asset, 1, 1500);
+        $status = $row($gone, FormStatus::PENDING);
+        DB::table('sales_invoice_items')->where('id', $gone->id)->delete();
+
+        (new PostAssetDisposalGainLoss)->handle(new AssetSoldViaInvoice($gone));
+
+        $this->assertEquals(FormStatus::SKIPPED, $status->fresh()->status);
+
+        $deleted = $this->makeLine($asset, 1, 1500);
+        $status  = $row($deleted, FormStatus::FAILED);
+        $deleted->delete();
+
+        (new PostAssetDisposalGainLoss)->handle(new AssetSoldViaInvoice($deleted));
+
+        $this->assertEquals(FormStatus::SKIPPED, $status->fresh()->status);
+        $this->assertSame(0, GeneralLedger::count());
+    }
 }

@@ -4,6 +4,7 @@ namespace Tests\Feature\Purchase;
 
 use App\Models\Core\Country;
 use App\Models\Core\FormatingSeries;
+use App\Models\Finances\PaymentSchedule;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\Supplier;
 use App\Models\User\User;
@@ -153,4 +154,29 @@ class PurchaseOrderCanUpdateScopeTest extends TestCase {
      * (infrastruktur DataTable existing, di luar scope spec ini) butuh
      * setup request kompleks yang tidak menambah cakupan verifikasi baru.
      */
+
+    /** QA W11C-14: mata uang ikut saat PO dipilih; termin dibaca form lewat lookup `PaymentSchedule`. */
+    public function test_lookup_returns_currency_and_payment_terms(): void {
+        $purchaseOrder = $this->createPurchaseOrder();
+        DB::table('currencies')->insertOrIgnore(['code' => 'USD', 'name' => 'US Dollar', 'created_at' => now(), 'updated_at' => now()]);
+        $purchaseOrder->forceFill(['currency_code' => 'USD'])->saveQuietly();
+        $purchaseOrder->paymentSchedules()->create(['due_date' => now(), 'invoice_portion' => 100, 'payment_amount' => 111, 'for_internal' => false]);
+
+        // Termin pesanan lain tidak boleh ikut (filter yang diabaikan akan meloloskannya).
+        $this->createPurchaseOrder()->paymentSchedules()->create(['due_date' => now(), 'invoice_portion' => 50, 'payment_amount' => 1, 'for_internal' => false]);
+
+        $response = $this->authenticatedRequest()->postJson(route('model'), [
+            'model' => PurchaseOrder::class,
+            'with'  => ['currency'],
+        ], ['X-Requested-With' => 'XMLHttpRequest'])->assertStatus(200);
+        $this->assertSame('USD', collect($response->json('data'))->firstWhere('id', $purchaseOrder->id)['currency']['code'] ?? null);
+
+        $schedules = $this->authenticatedRequest()->postJson(route('model'), [
+            'model'   => PaymentSchedule::class,
+            'fields'  => ['due_date', 'invoice_portion'],
+            'filters' => ['payment_scheduleable_id' => $purchaseOrder->id],
+        ], ['X-Requested-With' => 'XMLHttpRequest'])->assertStatus(200)->json('data');
+        $this->assertCount(1, $schedules);
+        $this->assertEquals(100, $schedules[0]['invoice_portion'] ?? null);
+    }
 }

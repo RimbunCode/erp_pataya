@@ -413,15 +413,12 @@ class SalesInvoiceBilledValueToleranceTest extends TestCase {
     }
 
     #[Test]
-    public function different_currency_keeps_the_base_currency_conversion(): void {
+    public function a_currency_other_than_the_order_is_rejected(): void {
         $this->useSalesOrderInUsd(15000);
-        SalesSetting::current()->update(['over_billing_tolerance_percent' => 0, 'rate_change_action' => 'stop']);
 
-        $validator = $this->validate([$this->row(10, 100)], ['currency' => ['code' => 'EUR'], 'exchange_rate' => 17000]);
-        $this->assertArrayHasKey('items.0.price', $validator->errors()->toArray());
+        $errors = $this->validate([$this->row(10, 100)], ['currency' => ['code' => 'EUR'], 'exchange_rate' => 17000])->errors();
 
-        $equivalent = $this->validate([$this->row(10, 1500000 / 17000)], ['currency' => ['code' => 'EUR'], 'exchange_rate' => 17000]);
-        $this->assertFalse($equivalent->fails(), json_encode($equivalent->errors()->toArray()));
+        $this->assertTrue($errors->has('currency.code'));
     }
 
     #[Test]

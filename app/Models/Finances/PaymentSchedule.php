@@ -9,6 +9,7 @@ use App\Models\Purchase\PurchaseOrder;
 use App\Models\Sales\SalesOrder;
 use App\Services\Core\Lookup\LookupParentScope;
 use App\Services\Core\PermissionChecker;
+use App\Services\Finances\Settlement\FinancePermission;
 use App\Services\Report\ReportAccess;
 use App\Traits\DataTable;
 use App\Traits\GuardsGenericLookup;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Auth;
 
 class PaymentSchedule extends Model {
     use DataTable, GuardsGenericLookup, HasUlids, SoftDeletes;
@@ -43,9 +45,12 @@ class PaymentSchedule extends Model {
         return self::PARENT_TYPES;
     }
 
-    /** Jadwal tidak bisa dibatasi pada pembuat induknya: izin `select` induk yang hanya atas data sendiri tidak dihitung. */
+    /**
+     * Izin `select` "hanya data sendiri" tidak dihitung, kecuali saat menyalin termin satu pesanan (lookup disaring
+     * `payment_scheduleable_id`): untuk SO/PO buatannya sendiri (`constrainLookupParent`).
+     */
     public static function lookupRejectsOnlyCreator(): bool {
-        return true;
+        return ! \is_string(request()->input('filters.payment_scheduleable_id'));
     }
 
     /**
@@ -57,7 +62,11 @@ class PaymentSchedule extends Model {
     public static function constrainLookupParent(Builder $query): void {
         $checker = PermissionChecker::forUser(request());
         $types   = \array_values(\array_filter(self::PARENT_TYPES, fn (string $type): bool => ReportAccess::allows($checker, $type)));
-        if ($types === []) {
+        $ownOnly = self::lookupRejectsOnlyCreator() ? [] : \array_values(\array_filter(
+            [SalesOrder::class, PurchaseOrder::class],
+            fn (string $type): bool => FinancePermission::onlyCreator($type, 'select') === true,
+        ));
+        if ($types === [] && $ownOnly === []) {
             $query->whereRaw('1 = 0');
 
             return;
@@ -65,13 +74,21 @@ class PaymentSchedule extends Model {
 
         $column     = $query->getModel()->getTable() . '.payment_scheduleable_type';
         $restricted = LookupParentScope::isRestricted();
-        $query->where(function (Builder $visible) use ($types, $column, $restricted): void {
+        $query->where(function (Builder $visible) use ($types, $ownOnly, $column, $restricted): void {
             foreach ($types as $type) {
                 if ($restricted) {
                     $visible->orWhereHasMorph('referenceTo', [$type], fn (Builder $parent) => LookupParentScope::constrainParent($parent));
                 } else {
                     $visible->orWhere($column, $type);
                 }
+            }
+            foreach ($ownOnly as $type) {
+                $visible->orWhereHasMorph('referenceTo', [$type], function (Builder $parent) use ($restricted): void {
+                    $parent->where($parent->getModel()->getTable() . '.created_by_id', Auth::id());
+                    if ($restricted) {
+                        LookupParentScope::constrainParent($parent);
+                    }
+                });
             }
         });
     }
@@ -129,6 +146,12 @@ class PaymentSchedule extends Model {
             'groupable' => false,
         ],
         'paymentMethod',
+        // `linkable`: form faktur menyalin termin pesanan yang dipilih (QA W11C-14).
+        'invoice_portion' => ['linkable' => true],
+        'description'     => ['linkable' => true],
+        'discount_type'   => ['linkable' => true],
+        'discount'        => ['linkable' => true],
+        'discount_date'   => ['linkable' => true],
     ];
     protected $appends          = ['status'];
     public string $translateKey = 'finances.paymentSchedule';

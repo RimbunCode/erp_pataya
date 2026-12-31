@@ -89,14 +89,12 @@ class PostAssetDepreciationCommand extends Command {
                     // Eksekusi inline (D-1 opsi C): kegagalan satu baris menggulung transaksinya, lalu dicatat sebagai
                     // `failed` (sama dengan `failed()` listener berantrean) agar baris lain tetap diproses.
                     report($e);
-                    GlPostingStatus::create([
-                        'referenceable_type' => AssetDepreciationSchedule::class,
-                        'referenceable_id'   => $schedule->id,
-                        'status'             => FormStatus::FAILED->value,
-                        'retry_count'        => 1,
-                        'last_error'         => GlPostingStatus::safeError($e),
-                    ]);
-                    $failed++;
+                    // Run lain (mis. manual bersamaan dengan jadwal) bisa sudah menulis baris jadwal ini: tidak ditimpa.
+                    $status = GlPostingStatus::firstOrCreate(
+                        ['referenceable_type' => AssetDepreciationSchedule::class, 'referenceable_id' => $schedule->id],
+                        ['status' => FormStatus::FAILED->value, 'retry_count' => 1, 'last_error' => GlPostingStatus::safeError($e)],
+                    );
+                    $failed += $status->wasRecentlyCreated ? 1 : 0;
                     $failedAssets[$schedule->asset_id] = true;
 
                     continue;

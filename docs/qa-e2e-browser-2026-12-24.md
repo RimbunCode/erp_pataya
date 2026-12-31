@@ -202,11 +202,11 @@ PUR-3, SAL-6, STK-2, W5B-11. Heuristik Data.
 - Batal Stock Entry: jurnal dan ledger dibatalkan, tetapi stok tidak dibalik dan reservasi menjadi minus.
 - Sales Invoice bisa dibatalkan saat returnya menunggu persetujuan. Retur itu lalu tetap bisa disetujui dan mengurangi piutang yang sudah tidak ada.
 
-Status 29 Desember 2026: sebagian. Batal Purchase Invoice sudah mengembalikan `billed_quantity` dan status PO. Sales Invoice, Stock Entry, dan retur yang menunggu persetujuan tidak dikerjakan di perubahan ini.
+Status 31 Desember 2026: diperbaiki (PUR-3, SAL-6, STK-2, W5B-11). STK-2 sudah beres sebelumnya (`965958fa`). Faktur penjualan dan pembelian tidak bisa dibatalkan selama ada retur aktif (menunggu persetujuan atau disetujui; diperluas atas keputusan pemilik produk), dan retur atas faktur batal ditolak saat diajukan atau disetujui.
 
 ### D. Barang bersatuan selain satuan dasar dihitung salah
 
-Status 29 Desember 2026: diperbaiki (PUR-1, PUR-2, SAL-2 untuk qty kirim, W11B-3). Qty tertagih Sales Order belum dikonversi.
+Status 31 Desember 2026: diperbaiki (PUR-1, PUR-2, SAL-2, W11B-3). Qty tertagih Sales Order kini dikonversi ke satuan baris pesanan. Data lama tidak dihitung ulang.
 
 PUR-1, PUR-2. PO 2 lusin diterima sebagai 24 dibanding qty 2, sehingga PO menjadi "Over Received" dan stok dinilai 12 kali lipat. Sesudah faktur, hanya 2 dari 24 pcs yang dinilai. Penyebab: `updatePurchaseOrderReceiveStatus` dan penilaian stok menjumlah qty dengan satuan berbeda. SAL-2 (severity 3) adalah kasus serupa di sisi penjualan. W11B-3 (severity 3) ada di fungsi yang sama: faktur mencari penerimaan menurut barang, bukan menurut baris, jadi perbaiki sekaligus.
 
@@ -229,6 +229,8 @@ STK-3, PUR-21, PUR-22.
 ### G. Harga retur bebas
 
 SAL-3, PUR-11. Credit note menerima 2 x Rp10.000.000 atas faktur Rp1.887.000. Debit note menerima harga 3 kali lipat dan faktur asal menjadi "paid" tanpa pembayaran. Pelanggan credit note juga boleh berbeda dari faktur asal; pemeriksaan sub-ledger menandai dua retur seperti ini (SalesInvoice-0040 dan 0045) tidak akan pernah bisa mengurangi fakturnya. Saran: ikat pelanggan, harga, dan total retur ke faktur asal di server.
+
+Status 31 Desember 2026: diperbaiki (SAL-3, PUR-11). Server menolak retur yang pelanggan/pemasok atau mata uangnya beda, yang pajak barisnya berbeda, yang harganya melebihi baris asal, atau yang nilai bersihnya (sesudah diskon) melebihi baris asal. Lebih rendah tetap boleh.
 
 ### H. Dokumen sumber tidak diperiksa
 
@@ -257,6 +259,8 @@ PUR-14, SAL-20. Membayar USD 58,28 pada kurs 16.000 mencatat Rp58,28 (seharusnya
 
 PUR-24, W5B-38. Satu kali, submit PI menjawab 500 "There is no active transaction", tetapi hutang sudah terjurnal sementara `billed_quantity` dan penilaian stok belum. Pada kejadian kedua, Stock Entry tetap draft tetapi jurnal Rp245.000 sudah diposting. Dampaknya terbukti di database; pemicunya masih dugaan (deadlock dengan submit lain). Terkait: PUR-7, SAL-18, dan CLS-11 (`SAVEPOINT trans2 does not exist` saat submit bersamaan).
 
+Status 31 Desember 2026: diperbaiki, belum dibuktikan di bawah beban (PUR-24, W5B-38, PUR-7, SAL-18, CLS-11). Galat kunci dari cache store `database` tidak lagi ditelan (dugaan pemicu commit sebagian, belum terbukti). Submit Sales Invoice, Purchase Invoice, dan Stock Entry kini satu transaksi dengan persetujuan otomatis. Bentrok yang tertutup galat savepoint dijawab 409. `PUT` faktur penjualan dan Sales Order tanpa `payment_schedules` (atau `null`) tidak lagi 500.
+
 ### N. Master dan aset rusak saat alur normal
 
 - **INV-1**: menyimpan ulang barang dengan dua atribut atau lebih, tanpa mengubah apa pun, merusak nilai varian dan membuat varian ganda.
@@ -284,6 +288,8 @@ W5B-30, W5B-32.
 - Faktur sewa ikut memposting pelepasan aset: aset Rp24 juta keluar dari neraca dan pendapatan sewa Rp4 juta terhapus. Berulang di setiap tagihan. `SalesInvoiceService.php:506-512` tidak memeriksa apakah barisnya sewa.
 - Aset yang sama bisa difakturkan dua kali. Akun Aset Tetap dikurangi dua kali.
 
+Status 31 Desember 2026: diperbaiki (W5B-30, W5B-32). Baris faktur sewa tidak memposting pelepasan aset. Total qty aset yang difakturkan jual tidak boleh melebihi qty aset; retur kini membalik jurnal pelepasan dan membuka kuotanya (keputusan pemilik produk 31 Desember 2026); penyusutan selama aset terjual dipulihkan dan dikejar, dan baris pesanan yang asetnya diretur dapat ditagih ulang (keputusan pemilik produk 31 Desember 2026). Data lama tidak diperbaiki.
+
 ### S. Keaslian PDF dokumen
 
 W5D-4. Rincian disamarkan.
@@ -297,6 +303,8 @@ W10A-1, STK-5. Heuristik H5, Data. Stock Entry transfer 5 pcs dengan gudang sumb
 ### U. Faktur dari PO valuta asing tersimpan sebagai rupiah
 
 W11C-14. Heuristik H5, Data. Bila PO berdolar dipilih di form Purchase Invoice, faktur tersimpan dalam rupiah dengan kurs 1 dan angka yang sama. PO USD 111 (Rp1.776.000) menjadi hutang Rp111, PO berstatus "billed" penuh, dan server tidak menolak. Penyebab: form meminta relasi `currency`, tetapi `ModelController::safeLookupColumns` hanya meloloskan relasi yang terdaftar sebagai kolom model, dan `PurchaseOrder` tidak mendaftarkannya. Termin pembayaran (`paymentSchedules`) ikut hilang dengan sebab yang sama, juga saat Sales Order dipilih di Sales Invoice. Mata uang Sales Order dan retur tidak terkena. Membuka form lewat tombol "Buat Purchase Invoice" di PO mengisi mata uang dengan benar. Saran: daftarkan kedua relasi, dan tolak di server bila mata uang faktur berbeda dari PO.
+
+Status 31 Desember 2026: diperbaiki (W11C-14). Mata uang dan termin ikut saat PO/SO dipilih. Faktur bermata uang lain dari pesanan ditolak saat disimpan dan diajukan.
 
 ### V. Angka yang diketik di tabel barang berubah sendiri
 

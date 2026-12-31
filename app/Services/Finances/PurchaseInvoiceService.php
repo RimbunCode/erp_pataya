@@ -348,27 +348,39 @@ class PurchaseInvoiceService implements SubmitableService {
             'amount' => $this->applyItemTaxes($data, $purchaseInvoice, $items, $taxRules, $itemTaxIds),
         ]);
 
-        $paymentSchedules = $data['payment_schedules'] ?? [];
-        $purchaseInvoice->paymentSchedules()
-            ->whereNotIn('id', array_column($paymentSchedules, 'id'))
-            ->delete();
-        $paymentScheduleIds = collect($paymentSchedules)
-            ->pluck('id')
-            ->filter(fn ($id) => Ulid::isValid((string) $id))
-            ->values()
-            ->all();
-        $existingPaymentSchedules = $purchaseInvoice->paymentSchedules()
-            ->whereIn('id', $paymentScheduleIds)
-            ->get()
-            ->keyBy('id');
-        foreach ($paymentSchedules as $payment_schedule) {
-            $payment_schedule = $this->fillPaymentScheduleRelations($payment_schedule, $purchaseInvoice);
-            if (Ulid::isValid($payment_schedule['id'])) {
-                $existingPaymentSchedules->get($payment_schedule['id'])?->update($payment_schedule);
+        // Payload tanpa termin tidak menghapus termin tersimpan (QA SAL-18).
+        if (isset($data['payment_schedules'])) {
+            $purchaseInvoice->paymentSchedules()
+                ->whereNotIn('id', array_column($data['payment_schedules'], 'id'))
+                ->delete();
+            $paymentScheduleIds = collect($data['payment_schedules'])
+                ->pluck('id')
+                ->filter(fn ($id) => Ulid::isValid((string) $id))
+                ->values()
+                ->all();
+            $existingPaymentSchedules = $purchaseInvoice->paymentSchedules()
+                ->whereIn('id', $paymentScheduleIds)
+                ->get()
+                ->keyBy('id');
+            foreach ($data['payment_schedules'] as $payment_schedule) {
+                $payment_schedule = $this->fillPaymentScheduleRelations($payment_schedule, $purchaseInvoice);
+                if (Ulid::isValid($payment_schedule['id'])) {
+                    $existingPaymentSchedules->get($payment_schedule['id'])?->update($payment_schedule);
 
-                continue;
+                    continue;
+                }
+                $purchaseInvoice->paymentSchedules()->create($payment_schedule);
             }
-            $purchaseInvoice->paymentSchedules()->create($payment_schedule);
+        } else {
+            // Total dapat berubah; jumlah termin mengikutinya.
+            foreach ($purchaseInvoice->paymentSchedules()->get() as $schedule) {
+                $schedule->update([
+                    'payment_amount'     => $purchaseInvoice->amount * ($schedule->invoice_portion / 100),
+                    'currency_code'      => $purchaseInvoice->currency_code,
+                    'base_currency_code' => $purchaseInvoice->base_currency_code,
+                    'exchange_rate'      => $purchaseInvoice->exchange_rate,
+                ]);
+            }
         }
 
         return $purchaseInvoice;
@@ -382,50 +394,62 @@ class PurchaseInvoiceService implements SubmitableService {
             throw ValidationException::withMessages(['supplier.id' => __('finances/purchaseInvoice.errors.supplier_required')]);
         }
         $sourceOrderIds = SourceDocumentGuard::invoiceOrderIds($purchaseInvoice, 'purchase');
+        // Submit dan persetujuan otomatis satu transaksi: persetujuan yang gagal tidak meninggalkan draft bernomor resmi
+        // atau cadangan (QA PUR-7, SAL-18).
+        $level = DB::transactionLevel();
         DB::beginTransaction();
         try {
-            // Header pesanan dikunci lebih dulu daripada faktur (urutan yang sama dengan persetujuan).
+            // Urutan kunci sama dengan persetujuan dan pembatalan: header pesanan (juga untuk retur), dokumen, lalu nomor
+            // seri. Semuanya sebelum pembacaan biasa, supaya snapshot MariaDB tidak terbentuk sebelum antre.
+            SourceDocumentGuard::lockOrders('purchase_orders', $sourceOrderIds);
             if (! $purchaseInvoice->return_against_id && SourceDocumentGuard::hasCompletedOrder('purchase_orders', $sourceOrderIds, lock: true)) {
                 throw SourceDocumentGuard::completedOrderError();
             }
             $this->assertDraft($purchaseInvoice, 'submit_not_draft');
-        } catch (ValidationException $e) {
-            DB::rollBack();
+            // Pemeriksaan di bawah yang gagal menggulung nomor ini juga.
+            $purchaseInvoice->update([
+                'code' => FormatingSeries::generate(PurchaseInvoice::class, $purchaseInvoice),
+            ]);
+            SourceDocumentGuard::assertOriginNotCanceled('purchase_invoices', $purchaseInvoice->return_against_id);
+            ReturnAgainstItemRules::assertBoundToOrigin($purchaseInvoice, 'supplier_id');
+            // Draft lama tidak melewati aturan request lagi.
+            if (! $purchaseInvoice->return_against_id && SourceDocumentGuard::hasOtherCurrencyOrder('purchase_orders', $sourceOrderIds, $purchaseInvoice->currency_code)) {
+                throw ValidationException::withMessages(['currency.code' => __('core/errors.source_other_currency')]);
+            }
+            if ($purchaseInvoice->paymentSchedules()->count() === 0) {
+                $purchaseInvoice->paymentSchedules()->create([
+                    'payment_scheduleable_type' => PurchaseInvoice::class,
+                    'payment_scheduleable_id'   => $purchaseInvoice->id,
+                    'payment_amount'            => $purchaseInvoice->amount,
+                    'invoice_portion'           => 100,
+                    'paid_amount'               => 0,
+                    'for_internal'              => false,
+                    'due_date'                  => app(InvoiceDefaultDueDate::class)->for($purchaseInvoice->date),
+                    'exchange_rate'             => $purchaseInvoice->exchange_rate ?? 1,
+                    'currency_code'             => $purchaseInvoice->currency_code,
+                    'base_currency_code'        => $purchaseInvoice->base_currency_code,
+                    'description'               => InvoiceDefaultDueDate::description($purchaseInvoice),
+                ]);
+            } else {
+                $totalInvoicePortion = $purchaseInvoice->paymentSchedules()->sum('invoice_portion');
+                if ($totalInvoicePortion != 100) {
+                    throw ValidationException::withMessages([
+                        'invoice_portion' => 'Total invoice portion must be 100%',
+                    ]);
+                }
+            }
+            event(new DocumentSubmitted($purchaseInvoice, $purchaseInvoice->purchaseOrder));
+
+            $purchaseInvoice->checkApproval();
+            // `checkApproval` dapat sudah meng-commit tingkat ini.
+            while (DB::transactionLevel() > $level) {
+                DB::commit();
+            }
+        } catch (\Throwable $e) {
+            DB::rollBack($level);
 
             throw $e;
         }
-
-        $purchaseInvoice->update([
-            'code' => FormatingSeries::generate(PurchaseInvoice::class, $purchaseInvoice),
-        ]);
-        if ($purchaseInvoice->paymentSchedules()->count() === 0) {
-            $purchaseInvoice->paymentSchedules()->create([
-                'payment_scheduleable_type' => PurchaseInvoice::class,
-                'payment_scheduleable_id'   => $purchaseInvoice->id,
-                'payment_amount'            => $purchaseInvoice->amount,
-                'invoice_portion'           => 100,
-                'paid_amount'               => 0,
-                'for_internal'              => false,
-                'due_date'                  => app(InvoiceDefaultDueDate::class)->for($purchaseInvoice->date),
-                'exchange_rate'             => $purchaseInvoice->exchange_rate ?? 1,
-                'currency_code'             => $purchaseInvoice->currency_code,
-                'base_currency_code'        => $purchaseInvoice->base_currency_code,
-                'description'               => InvoiceDefaultDueDate::description($purchaseInvoice),
-            ]);
-        } else {
-            $totalInvoicePortion = $purchaseInvoice->paymentSchedules()->sum('invoice_portion');
-            if ($totalInvoicePortion != 100) {
-                DB::rollBack();
-                throw ValidationException::withMessages([
-                    'invoice_portion' => 'Total invoice portion must be 100%',
-                ]);
-            }
-        }
-        event(new DocumentSubmitted($purchaseInvoice, $purchaseInvoice->purchaseOrder));
-
-        DB::commit();
-
-        $purchaseInvoice->checkApproval();
 
         return $purchaseInvoice;
     }
@@ -434,7 +458,6 @@ class PurchaseInvoiceService implements SubmitableService {
         $this->assertBranch($purchaseInvoice);
         app(InvoiceRateOverride::class)->assertRecorded($purchaseInvoice);
         $orderIds = SourceDocumentGuard::invoiceOrderIds($purchaseInvoice, 'purchase');
-        DB::beginTransaction();
 
         // Tanggal pembukuan = tanggal dokumen, bukan saat approve (D-21, disetujui pemilik produk 4 Desember 2026):
         // satu tanggal untuk jurnal Purchase Invoice dan pemeriksaan peran withholding. Dokumen bertanggal pada
@@ -442,6 +465,7 @@ class PurchaseInvoiceService implements SubmitableService {
         $periods     = app(FiscalPeriodService::class);
         $bookingDate = $periods->bookingDate($purchaseInvoice->date ?? now());
 
+        DB::beginTransaction();
         try {
             SourceDocumentGuard::lockOrders('purchase_orders', $orderIds);
             $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
@@ -475,6 +499,8 @@ class PurchaseInvoiceService implements SubmitableService {
             // Nota kredit yang pasti ditolak menggagalkan persetujuan di sini; pada posting lewat antrean nota kreditnya
             // baru dibuat sesudah persetujuan tersimpan (Finance Fase 4, Requirement 6.1 dan 7.10).
             app(PaymentAllocationService::class)->assertReturnCreditNotRefused($purchaseInvoice);
+            SourceDocumentGuard::assertOriginNotCanceled('purchase_invoices', $purchaseInvoice->return_against_id);
+            ReturnAgainstItemRules::assertBoundToOrigin($purchaseInvoice, 'supplier_id');
 
             // Retur: kunci item faktur asal, lalu item PO dan baris receipt (urut id) sebelum loop baris, sama dengan pembatalan retur.
             app(ReturnedQuantityRestorer::class)->lockBillingTargets($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id', 'purchase_order_items', 'purchase_order_item_id', reverseReceiptRows: true);
@@ -578,11 +604,10 @@ class PurchaseInvoiceService implements SubmitableService {
             }
 
             // === GL posting dipindah ke queued Job (Stock/SRNB + Expense/Credit digabung 1 event) ===
-            GlPostingStatus::create([
-                'referenceable_type' => PurchaseInvoice::class,
-                'referenceable_id'   => $purchaseInvoice->id,
-                'status'             => FormStatus::PENDING,
-            ]);
+            GlPostingStatus::updateOrCreate(
+                ['referenceable_type' => PurchaseInvoice::class, 'referenceable_id' => $purchaseInvoice->id],
+                ['status' => FormStatus::PENDING, 'retry_count' => 0, 'last_error' => null],
+            );
             event(new PurchaseInvoiceGeneralLedgerPostingRequested(
                 $purchaseInvoice,
                 $totalStockGL,
@@ -649,7 +674,7 @@ class PurchaseInvoiceService implements SubmitableService {
             }
 
             return $purchaseInvoice;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
             throw $e;
         }
@@ -1638,6 +1663,7 @@ class PurchaseInvoiceService implements SubmitableService {
                 app(TaxPeriodLockService::class)->assertStoredDateOpen($purchaseInvoice->tax_invoice_date);
             }
 
+            SourceDocumentGuard::assertNoActiveReturn('purchase_invoices', $purchaseInvoice->getKey());
             app(PaymentAllocationService::class)->reverseReturnCredits($purchaseInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($purchaseInvoice);
             // `restoreInvoiceBilling` menulis baris ini sesudah stok, jadi dikunci dulu.

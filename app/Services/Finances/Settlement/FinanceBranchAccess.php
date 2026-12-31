@@ -515,7 +515,7 @@ final class FinanceBranchAccess {
      *
      * @var array<class-string<Model>, array{0: class-string<Model>, 1: string}>
      */
-    private const SOURCE_PARENTS = [
+    public const SOURCE_PARENTS = [
         SalesInvoiceItem::class    => [SalesInvoice::class, 'sales_invoice_id'],
         PurchaseInvoiceItem::class => [PurchaseInvoice::class, 'purchase_invoice_id'],
     ];

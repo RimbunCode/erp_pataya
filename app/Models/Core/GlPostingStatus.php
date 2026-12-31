@@ -91,12 +91,16 @@ class GlPostingStatus extends Model {
         // Atribut untuk `enabled` row action retry; bukan kolom tabel (hidden).
         'canRetry' => [
             'hidden'    => true,
-            'dependsOn' => ['status'],
+            'dependsOn' => ['status', 'referenceable_type'],
         ],
     ];
 
     protected function getCanRetryAttribute(): bool {
-        return $this->status === FormStatus::FAILED;
+        // Pelepasan aset `pending` juga bisa diulang: job antreannya bisa hilang, dan returnya menahan faktur berikutnya
+        // (31 Desember 2026). Aman bila job asli masih jalan: jurnal tidak ganda (`processed_at`), dan
+        // `retry()` memeriksa ulang status di bawah kunci.
+        return $this->status === FormStatus::FAILED
+            || ($this->status === FormStatus::PENDING && $this->getAttribute('referenceable_type') === SalesInvoiceItem::class);
     }
 
     protected static function permissions(): array {

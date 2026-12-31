@@ -3,10 +3,14 @@
 namespace Tests\Feature\Finances\Characterization;
 
 use App\Enums\FormStatus;
+use App\Events\Asset\AssetDepreciationDue;
 use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\PostingProfile;
+use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
+use RuntimeException;
 use Tests\Support\BuildsAssetFixtures;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\EnablesEnginePosting;
@@ -90,5 +94,20 @@ class AssetDepreciationPostingTest extends TestCase {
         $this->artisan('assets:post-depreciation')->assertSuccessful();
 
         $this->assertCount(2, $this->ledgerOf($schedule));
+    }
+
+    public function test_a_status_row_written_by_another_run_is_not_overwritten_when_this_run_fails(): void {
+        ['asset' => $asset] = $this->makeAssetWithAccounts();
+        $schedule           = $this->makeSchedule($asset, 100);
+        Event::listen(AssetDepreciationDue::class, fn () => throw new RuntimeException('Bentrok'));
+        // Run lain commit tepat sesudah transaksi run ini digulung.
+        Event::listen(TransactionRolledBack::class, fn () => GlPostingStatus::firstOrCreate(
+            ['referenceable_type' => AssetDepreciationSchedule::class, 'referenceable_id' => $schedule->id],
+            ['status' => FormStatus::POSTED->value],
+        ));
+
+        $this->artisan('assets:post-depreciation')->assertSuccessful();
+
+        $this->assertSame(FormStatus::POSTED, GlPostingStatus::where('referenceable_id', $schedule->id)->sole()->status);
     }
 }

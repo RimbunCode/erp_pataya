@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 class SalesInvoiceItem extends Model {
     use ComputesLegacyInvoiceItemAmounts, ExposesInvoiceItemTaxes, GuardsInvoiceChildLookup, HasFactory, HasUlids, SoftDeletes;
@@ -43,7 +44,7 @@ class SalesInvoiceItem extends Model {
      */
     public string $translateKey = 'finances.salesInvoice';
 
-    protected $guarded = ['id'];
+    protected $guarded = ['id', 'resold_quantity'];
     protected $appends = ['tax_names', 'tax_rates'];
     protected $casts   = [
         'quantity'             => 'float',
@@ -51,6 +52,7 @@ class SalesInvoiceItem extends Model {
         'rental_billed_from'   => 'date:Y-m-d',
         'rental_duration_days' => 'integer',
         'returned_quantity'    => 'float',
+        'resold_quantity'      => 'float',
         'unreturned_quantity'  => 'float',
         'price'                => 'float',
         'price_base_currency'  => 'float',
@@ -161,6 +163,9 @@ class SalesInvoiceItem extends Model {
             'show'  => false,
             'order' => 11,
         ],
+        'resold_quantity' => [
+            'ignore' => true,
+        ],
         'conversion_factor' => [
             'hidden'   => true,
             'linkable' => true,
@@ -209,6 +214,25 @@ class SalesInvoiceItem extends Model {
 
     public function salesInvoice() {
         return $this->belongsTo(SalesInvoice::class);
+    }
+
+    /** Baris dari Sales Order sewa: menagih periode sewa, bukan menjual barang atau aset. */
+    public function isRental(): bool {
+        // Tanpa global scope: cabang sesi atau antrean tidak boleh mengubah jawabannya.
+        return (bool) $this->salesOrderItem?->salesOrder()->withoutGlobalScopes()->value('is_rent');
+    }
+
+    /**
+     * @param  iterable<?string>  $orderItemIds
+     * @return list<string> baris pesanan yang pesanannya sewa (satu query, untuk banyak baris faktur)
+     */
+    public static function rentalOrderItemIds(iterable $orderItemIds): array {
+        return DB::table('sales_order_items')
+            ->join('sales_orders', 'sales_orders.id', '=', 'sales_order_items.sales_order_id')
+            ->whereIn('sales_order_items.id', collect($orderItemIds)->filter()->unique()->values()->all())
+            ->where('sales_orders.is_rent', true)
+            ->pluck('sales_order_items.id')
+            ->all();
     }
 
     public function salesOrderItem() {
