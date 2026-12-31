@@ -523,3 +523,12 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 | 39 | Sparepart Usage tidak memuat servis draf dan batal; CSV Purchase Invoice memuat kolom status; kode Purchase Invoice tampil bila nomor faktur pemasok kosong. | Sama dengan laporan lain | STK-69, W7-B3, W5D-16 | Sudah diterapkan 27 Desember 2026 |
 
 Keputusan 27 Desember 2026 (disetujui pemilik produk): ekspor CSV/PDF laporan menulis waktu pembuatan, nama berkas, dan kolom instan menurut zona waktu perusahaan; sebelumnya UTC sehingga berbeda dari filter laporan.
+
+## Perbaikan angka dan ekspor laporan (31 Desember 2026, temuan QA)
+
+1. THE nilai uang pada Laporan Penjualan, Pembelian, Invoice Penjualan, dan Invoice Pembelian (tabel, KPI, grafik, ekspor) SHALL dalam mata uang dasar memakai kurs dokumen.
+2. THE retur faktur SHALL mengurangi total, DPP, PPN, diskon, pelunasan, dan sisa piutang/hutang (bertanda negatif). Invoice terkait dan status bayar pada Laporan Penjualan tidak memperhitungkan retur.
+3. THE kuantitas Laporan Penjualan dan Pembelian (mengubah Requirement 10.3, 10.4, 12.3, 12.4) SHALL dalam satuan dasar barang. Total per baris hanya tampil bila semua item barisnya bersatuan dasar sama; KPI Total Kuantitas hanya tampil bila semua baris hasil filter bersatuan dasar sama. Keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk (alasan: menjumlah lusin dengan buah tidak bermakna).
+4. THE kartu stok barang lewat tagih dari Faktur Pembelian SHALL tampil pada Mutasi Stok dengan perubahan kuantitas 0, karena stoknya tidak bergerak.
+5. THE Monitoring Work Order SHALL menampilkan aset dan tanggal servis perawatan: aset dari jadwalnya; tanggal = tanggal kerusakan, bila kosong tanggal mulai, bila kosong tanggal dibuat.
+6. THE ekspor CSV/PDF SHALL memakai filter tabel (`fid`, atau filter bawaan bersama) dan urutan tabel yang sedang berlaku di layar, selain filter laporan. Bila filter tabel dipakai, angka ringkasan di berkas dihitung dari baris yang diekspor dan berkas diberi keterangan. Mengikuti pola ERP lazim, 31 Desember 2026.

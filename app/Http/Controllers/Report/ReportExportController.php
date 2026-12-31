@@ -56,24 +56,32 @@ class ReportExportController extends Controller {
             return ($definition->download)($filter, $format, $definition);
         }
 
-        $kpi       = ($definition->kpi)($filter);
+        // Ekspor mengikuti filter dan urutan tabel di layar (pola ERP lazim, 31 Desember 2026).
+        $rows    = $definition->rows($filter, $request);
+        $summary = $filter->toSummary();
+        $saved   = $definition->tableFilter($request);
+        if ($saved !== null && ! empty($saved->filter)) {
+            // Angka ringkasan dihitung dari baris yang benar-benar diekspor.
+            $values                                    = ($definition->recount)($rows);
+            $summary[__('report.export.table_filter')] = __('report.export.table_filter_applied');
+        } else {
+            $values = ($definition->kpi)($filter)->values;
+        }
         $kpiValues = [];
         foreach ($definition->kpiLabels as $key => $label) {
-            if (array_key_exists($key, $kpi->values)) {
-                $kpiValues[$label] = $kpi->values[$key];
+            if (array_key_exists($key, $values)) {
+                $kpiValues[$label] = $values[$key];
             }
         }
 
-        $rows = $definition->rows($filter);
-
         if ($format === 'csv') {
-            return response($exporter->csv($definition, $filter->toSummary(), $kpiValues, $rows), 200, [
+            return response($exporter->csv($definition, $summary, $kpiValues, $rows), 200, [
                 'Content-Type'        => 'text/csv; charset=UTF-8',
                 'Content-Disposition' => 'attachment; filename="' . $exporter->filename($definition, 'csv') . '"',
             ]);
         }
 
-        return response($exporter->pdf($definition, $filter->toSummary(), $kpiValues, $rows), 200, [
+        return response($exporter->pdf($definition, $summary, $kpiValues, $rows), 200, [
             'Content-Type'        => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="' . $exporter->filename($definition, 'pdf') . '"',
         ]);

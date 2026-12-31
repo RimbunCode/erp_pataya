@@ -137,9 +137,9 @@ final class ReportCatalog {
                 kpi: fn ($filter) => app(SalesKpiBuilder::class)->build($filter),
                 recount: fn (Collection $rows) => [
                     'total_transaction' => $rows->count(),
-                    'total_quantity'    => (float) $rows->sum('total_quantity'),
-                    'sales_value'       => (float) $rows->sum('sales_value'),
-                    'tax_value'         => (float) $rows->sum('tax_value'),
+                    ...self::quantityTotal($rows),
+                    'sales_value' => (float) $rows->sum('sales_value'),
+                    'tax_value'   => (float) $rows->sum('tax_value'),
                 ],
                 kpiLabels: [
                     'total_transaction' => __('report.sales.kpi.total_transaction'),
@@ -170,9 +170,9 @@ final class ReportCatalog {
                 kpi: fn ($filter) => app(PurchaseKpiBuilder::class)->build($filter),
                 recount: fn (Collection $rows) => [
                     'total_transaction' => $rows->count(),
-                    'total_quantity'    => (float) $rows->sum('total_quantity'),
-                    'purchase_value'    => (float) $rows->sum('purchase_value'),
-                    'tax_value'         => (float) $rows->sum('tax_value'),
+                    ...self::quantityTotal($rows),
+                    'purchase_value' => (float) $rows->sum('purchase_value'),
+                    'tax_value'      => (float) $rows->sum('tax_value'),
                 ],
                 kpiLabels: [
                     'total_transaction' => __('report.purchase.kpi.total_transaction'),
@@ -490,5 +490,16 @@ final class ReportCatalog {
             columns: array_combine($columns, array_map(fn (string $column) => __("report.finance.columns.{$column}"), $columns)),
             download: $download,
         );
+    }
+
+    /**
+     * Sama dengan KPI: total kuantitas hanya bila seluruh baris bersatuan dasar sama.
+     *
+     * @return array{total_quantity?: float}
+     */
+    private static function quantityTotal(Collection $rows): array {
+        return $rows->contains(fn ($row) => (int) $row->mixed_units === 1) || $rows->pluck('base_unit_id')->filter()->unique()->count() > 1
+            ? []
+            : ['total_quantity' => (float) $rows->sum('total_quantity')];
     }
 }

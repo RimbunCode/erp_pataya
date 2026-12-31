@@ -2,9 +2,12 @@
 
 namespace App\Services\Report;
 
+use App\Models\Core\SavedFilter;
 use App\Models\Model;
 use App\Models\Scopes\DataTableScope;
+use App\Services\Core\FilterEvaluator;
 use Closure;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -69,13 +72,41 @@ final class ReportDefinition {
      * Seluruh baris hasil filter, diurutkan seperti tabel. Dipakai export (Req 7.2) dan
      * hitung ulang akurat (Req 5.6), dengan kondisi cabang dan filter yang sama dengan tabel.
      *
+     * @param  Request|null  $table  bila diisi (export), filter dan urutan tabel di layar ikut dipakai
      * @return Collection<int, Model>
      */
-    public function rows(ReportFilter $filter): Collection {
+    public function rows(ReportFilter $filter, ?Request $table = null): Collection {
         $query = ($this->rowModel)::query();
         DataTableScope::applyBranchFilter($query);
         $filter->applyTo($query);
+        if ($table === null) {
+            return $query->orderBy(($this->rowModel)::getDefaultSortColumn())->get();
+        }
 
-        return $query->orderBy(($this->rowModel)::getDefaultSortColumn())->get();
+        // Aturan yang sama dengan `dataTable()`: `fid`, atau filter bawaan; `sort`, atau urutan filter, atau bawaan model.
+        $columns = ($this->rowModel)::getColumns(1);
+        $saved   = $this->tableFilter($table);
+        if ($saved !== null) {
+            (new FilterEvaluator($columns))->apply($query, $saved->filter ?? []);
+        }
+        $sort      = (string) ($table->input('sort') ?? $saved?->sort);
+        $column    = ltrim($sort, '-');
+        $config    = collect($columns)->firstWhere('name', $column);
+        $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
+        if (! $config || ($config['sortable'] ?? true) === false) {
+            [$column, $direction] = [($this->rowModel)::getDefaultSortColumn(), 'desc'];
+        }
+
+        return $query->orderBy($column, $direction)->orderBy((new $this->rowModel)->getKeyName())->get();
+    }
+
+    /** Filter tabel yang sedang berlaku di layar, atau null. */
+    public function tableFilter(Request $request): ?SavedFilter {
+        if (! $request->filled('fid')) {
+            return SavedFilter::defaultFor($this->rowModel)->first();
+        }
+        $saved = SavedFilter::find($request->string('fid')->toString());
+
+        return $saved?->model === $this->rowModel ? $saved : null;
     }
 }

@@ -97,6 +97,21 @@ class SalesInvoiceReportTest extends TestCase {
     }
 
     #[Test]
+    public function nilai_valas_memakai_kurs_dan_nota_kredit_mengurangi_total(): void {
+        $usd = $this->reportSalesInvoice(20, 0);
+        DB::table('sales_invoices')->where('id', $usd->id)->update(['exchange_rate' => 16000, 'currency_code' => 'USD']);
+        $original = $this->reportSalesInvoice(500000, 0);
+        $credit   = $this->reportSalesInvoice(100000, 0);
+        DB::table('sales_invoices')->where('id', $credit->id)->update(['return_against_id' => $original->id]);
+
+        $totals = DB::table('report_sales_invoices')->pluck('total_amount', 'id')->map(fn ($value) => (float) $value);
+
+        $this->assertSame(320000.0, $totals[$usd->id]);
+        $this->assertSame(-100000.0, $totals[$credit->id]);
+        $this->assertSame(720000.0, (float) DB::table('report_sales_invoices')->sum('total_amount'));
+    }
+
+    #[Test]
     public function kpi_cocok_dengan_hitungan_manual_seluruh_invoice(): void {
         $this->reportSalesInvoice(1000, 400, 900, 100);
         $this->reportSalesInvoice(500, 0);

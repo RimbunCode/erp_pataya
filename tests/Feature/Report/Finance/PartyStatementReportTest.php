@@ -366,7 +366,7 @@ class PartyStatementReportTest extends TestCase {
         $this->book(null, $this->receivable, 1, [Customer::class, $this->customerId], '2026-11-01');
         $line = (array) DB::table('general_ledgers')->where('partyable_id', $this->customerId)->first();
         $rows = [];
-        for ($i = 0; $i < FinanceReportExport::MAX_PDF_ROWS; $i++) {
+        for ($i = 0; $i < PartyStatementReport::CHUNK; $i++) {
             $rows[] = [...$line, 'id' => (string) Str::ulid(), 'code' => "X{$i}", 'line_no' => $i + 10, 'created_at' => $now];
         }
         foreach (array_chunk($rows, 50) as $batch) {
@@ -375,8 +375,9 @@ class PartyStatementReportTest extends TestCase {
 
         $this->actingWithAccess(self::GRANTS)->get(route('reports.export', ['report' => 'customer_statement', 'format' => 'pdf'] + $this->query()))
             ->assertSessionHasErrors('export');
-        $this->assertCount(FinanceReportExport::MAX_PDF_ROWS + 3, $this->tableRows($this->actingWithAccess(self::GRANTS)->downloadCsv('customer_statement', $this->query())));
-        $this->assertGreaterThan(PartyStatementReport::CHUNK, FinanceReportExport::MAX_PDF_ROWS);
+        // Melewati batas PDF dan batas potongan CSV.
+        $this->assertGreaterThanOrEqual(FinanceReportExport::MAX_PDF_ROWS, PartyStatementReport::CHUNK);
+        $this->assertCount(PartyStatementReport::CHUNK + 3, $this->tableRows($this->actingWithAccess(self::GRANTS)->downloadCsv('customer_statement', $this->query())));
     }
 
     /**

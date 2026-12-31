@@ -613,6 +613,8 @@ return [
             ],
         ],
         'export' => [
+        'table_filter'         => 'Filter Tabel',
+        'table_filter_applied' => 'diterapkan',
             'pdf_too_large' => 'PDF Buku Besar dibatasi :limit baris. Persempit rentang atau akun, atau unduh CSV.',
         ],
         'page' => [

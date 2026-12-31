@@ -49,6 +49,12 @@ class SalesReportRow extends Model {
             'show'  => true,
             'order' => 2,
         ],
+        'base_unit_id' => [
+            'ignore' => true,
+        ],
+        'mixed_units' => [
+            'ignore' => true,
+        ],
         'total_quantity' => [
             'type'  => 'numeric',
             'show'  => true,

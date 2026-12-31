@@ -24,7 +24,7 @@ use Symfony\Component\HttpFoundation\Response;
  * memori oleh dompdf, sehingga Buku Besar, buku besar pihak, dan umur piutang/utang dibatasi `MAX_PDF_ROWS` baris.
  */
 final class FinanceReportExport {
-    public const MAX_PDF_ROWS = 2000;
+    public const MAX_PDF_ROWS = 1000;
 
     /** Kolom buku besar pihak yang hanya ada dengan izin lihat Buku Besar (U-5-30). */
     private const LEDGER_COLUMNS = ['journal_code', 'account_number', 'description'];
