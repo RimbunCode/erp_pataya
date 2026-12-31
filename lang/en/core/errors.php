@@ -24,6 +24,7 @@ return [
     'cancel_not_allowed'       => 'This document cannot be canceled in its current status.',
     'cancel_downstream_first'  => 'Cancel the documents created from this one first.',
     'source_not_active'        => 'The source document is draft, canceled, or no longer active.',
+    'source_other_currency' => 'The invoice currency must match the order currency.',
     'source_completed'         => 'The order is already Completed (Mark Done), so it does not accept new deliveries, receipts, or invoices.',
     'source_quantity_exceeded' => 'Quantity of :item exceeds the source document (remaining: :remaining).',
     'source_not_available'     => 'The source document is not available.',

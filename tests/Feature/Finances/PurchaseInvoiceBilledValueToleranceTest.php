@@ -414,17 +414,12 @@ class PurchaseInvoiceBilledValueToleranceTest extends TestCase {
     }
 
     #[Test]
-    public function different_currency_keeps_the_base_currency_conversion(): void {
+    public function a_currency_other_than_the_order_is_rejected(): void {
         $this->usePurchaseOrderInUsd(15000);
-        PurchaseSetting::current()->update(['over_billing_tolerance_percent' => 0, 'rate_change_action' => 'stop']);
 
-        // Tarif sama 100 tetapi EUR kurs 17000: dalam mata uang dasar 1.700.000 vs 1.500.000.
-        $validator = $this->validate([$this->row(10, 100)], ['currency' => ['code' => 'EUR'], 'exchange_rate' => 17000]);
-        $this->assertArrayHasKey('items.0.rate', $validator->errors()->toArray());
+        $errors = $this->validate([$this->row(10, 100)], ['currency' => ['code' => 'EUR'], 'exchange_rate' => 17000])->errors();
 
-        // Setara dalam mata uang dasar (EUR 88,2353 x 17000 = 1.500.000): tidak berubah.
-        $equivalent = $this->validate([$this->row(10, 1500000 / 17000)], ['currency' => ['code' => 'EUR'], 'exchange_rate' => 17000]);
-        $this->assertFalse($equivalent->fails(), json_encode($equivalent->errors()->toArray()));
+        $this->assertTrue($errors->has('currency.code'));
     }
 
     #[Test]

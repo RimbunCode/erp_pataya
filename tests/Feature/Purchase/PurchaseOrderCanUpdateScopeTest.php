@@ -153,4 +153,24 @@ class PurchaseOrderCanUpdateScopeTest extends TestCase {
      * (infrastruktur DataTable existing, di luar scope spec ini) butuh
      * setup request kompleks yang tidak menambah cakupan verifikasi baru.
      */
+
+    /** QA W11C-14: mata uang dan termin ikut saat PO dipilih di form faktur. */
+    public function test_lookup_returns_currency_and_payment_terms(): void {
+        $purchaseOrder = $this->createPurchaseOrder();
+        DB::table('currencies')->insertOrIgnore(['code' => 'USD', 'name' => 'US Dollar', 'created_at' => now(), 'updated_at' => now()]);
+        $purchaseOrder->forceFill(['currency_code' => 'USD'])->saveQuietly();
+        $purchaseOrder->paymentSchedules()->create(['due_date' => now(), 'invoice_portion' => 100, 'payment_amount' => 111, 'for_internal' => false]);
+
+        $response = $this->authenticatedRequest()->postJson(route('model'), [
+            'model'  => PurchaseOrder::class,
+            'with'   => ['currency', 'paymentSchedules'],
+            'fields' => ['payment_schedules.due_date', 'payment_schedules.invoice_portion'],
+        ], ['X-Requested-With' => 'XMLHttpRequest']);
+
+        $response->assertStatus(200);
+        $row = collect($response->json('data'))->firstWhere('id', $purchaseOrder->id);
+        $this->assertSame('USD', $row['currency']['code'] ?? null);
+        $this->assertEquals(100, $row['payment_schedules'][0]['invoice_portion'] ?? null);
+        $this->assertNotEmpty($row['payment_schedules'][0]['due_date'] ?? null);
+    }
 }

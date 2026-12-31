@@ -210,6 +210,16 @@ Kodenya sudah diubah. Data lama tidak dimigrasikan.
 
 ### Keputusan pemilik produk 29 Desember 2026
 
-Disetujui pemilik produk: `billed_quantity` baris SO disimpan dalam satuan baris SO, sama dengan qty kirim. **Baru sebagian diterapkan**: sinkron SO dan Mark Done sudah mengonversi satuan faktur ke satuan baris SO. Approve Sales Invoice, cek toleransi tagihan, dan retur belum, karena `SalesInvoiceService` dikerjakan terpisah.
+Disetujui pemilik produk: `billed_quantity` baris SO disimpan dalam satuan baris SO, sama dengan qty kirim. Diterapkan penuh 31 Desember 2026: approve dan batal Sales Invoice, cek toleransi tagihan, dan retur ikut mengonversi (`returned_quantity` tetap satuan baris faktur asal). Data lama tidak dihitung ulang.
 
 Sinkron baris dan Mark Done SO (29 Desember 2026, temuan teknis): hanya faktur dan pengiriman yang sudah disetujui yang dihitung, dikurangi retur yang disetujui; Rincian di spek `purchase-dual-flow` butir 11. Sinkron tidak memecah baris (keputusan pemilik produk 30 Desember 2026, FR5).
+
+## Perbaikan temuan QA e2e, 31 Desember 2026
+
+Berlaku juga untuk Purchase Invoice. Data lama tidak dimigrasikan.
+
+- W5B-11: faktur tidak bisa dibatalkan selama returnya menunggu persetujuan; retur atas faktur batal ditolak saat diajukan dan disetujui.
+- SAL-3, PUR-11: retur memakai pelanggan/pemasok dan mata uang faktur asal; pajak baris sama dengan baris asal (tarif mengikuti tanggal retur); harga dan nilai bersih per baris tidak boleh melebihi baris asal (toleransi pembulatan 2 satuan terkecil mata uang). Batas "tidak melebihi" (bukan "harus sama") belum dikonfirmasi pemilik produk.
+- W11C-14: faktur yang merujuk pesanan bermata uang lain ditolak saat disimpan dan diajukan. Ini menggantikan konversi nilai lintas mata uang pada cek toleransi saat simpan; konversinya tetap ada untuk data lama saat approve.
+- PUR-7, SAL-18: submit dan persetujuan otomatis satu transaksi; persetujuan yang gagal meninggalkan draft tanpa nomor resmi.
+

@@ -389,7 +389,8 @@ class PartyLedgerReconciliationPropertyTest extends TestCase {
             case 'si_return':
                 [$original, $customerId] = array_shift($this->returnableSales);
                 $party                   = $customerId === null ? null : ['type' => Customer::class, 'id' => $customerId];
-                $document                = $this->salesInvoice($party, quantity: 1, price: $op['price'], returnOf: $original);
+                // Retur tidak boleh lebih mahal dari faktur asal.
+                $document = $this->salesInvoice($party, quantity: 1, price: min($op['price'], (int) $original->items()->first()->price), returnOf: $original);
                 app(SalesInvoiceService::class)->onApproved($document);
                 $this->counters['returns']++;
                 break;
@@ -402,7 +403,7 @@ class PartyLedgerReconciliationPropertyTest extends TestCase {
             case 'pi_return':
                 [$original, $supplierId] = array_shift($this->returnablePurchases);
                 $party                   = $supplierId === null ? null : ['type' => Supplier::class, 'id' => $supplierId];
-                $document                = $this->purchaseInvoice($party, quantity: 1, rate: $op['price'], returnOf: $original);
+                $document = $this->purchaseInvoice($party, quantity: 1, rate: min($op['price'], (int) $original->items()->first()->rate), returnOf: $original);
                 app(PurchaseInvoiceService::class)->onApproved($document);
                 $this->counters['returns']++;
                 break;

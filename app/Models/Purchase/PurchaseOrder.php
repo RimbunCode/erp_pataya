@@ -148,6 +148,13 @@ class PurchaseOrder extends Model {
             'order' => 3,
         ],
         'currency_code',
+        // Relasi harus terdaftar agar ikut pada lookup form faktur (QA W11C-14).
+        'currency' => [
+            'groupable' => true,
+        ],
+        'paymentSchedules' => [
+            'hidden' => true,
+        ],
         // Dibaca form faktur saat dokumen ini dipilih (V-16); tanpa `linkable` lookup membuangnya.
         'discount_on'        => ['linkable' => true],
         'discount_rate'      => ['type' => 'numeric', 'linkable' => true],

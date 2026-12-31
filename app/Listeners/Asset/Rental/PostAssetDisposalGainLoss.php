@@ -46,9 +46,10 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
                 return;
             }
 
+            // Baris sewa juga tidak (QA W5B-30), termasuk lewat jalur ulang posting.
             // Baris RETUR tidak memposting pelepasan (T-7): pemulihan aset karena retur diputuskan terpisah. Status `skipped`
             // tanpa `processed_at`, sama dengan jalur Sales Invoice dibatalkan.
-            if ($line->salesInvoice?->return_against_id !== null) {
+            if ($line->salesInvoice?->return_against_id !== null || $line->isRental()) {
                 GlPostingStatus::updateOrCreate(
                     ['referenceable_type' => $line::class, 'referenceable_id' => $line->id],
                     ['status' => FormStatus::SKIPPED->value],

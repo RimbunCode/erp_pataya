@@ -23,6 +23,7 @@ return [
     'validation.rate_changed'                          => 'Sales Order rate :source differs from this invoice rate :document.',
     'validation.below_cost'                            => 'Net sales rate :sales is below the warehouse valuation rate :cost.',
     'validation.below_cost_hidden'                     => 'Net sales rate :sales is below the warehouse valuation rate.',
+    'validation.asset_already_invoiced'                => 'This asset has already been billed by another sales invoice.',
     'validation.asset_already_delivered'               => 'The asset was already delivered through an active Delivery Note. Cancel that Delivery Note first before canceling this invoice.',
     'validation.branch_forbidden'                      => 'You do not have access to the branch of this sales invoice. Switch to a branch you can access.',
     'validation.override_forbidden'                    => 'You are not allowed to use an exchange rate that differs from the master rate on the document date. Use the master rate or ask an authorized user.',

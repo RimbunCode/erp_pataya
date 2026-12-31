@@ -211,6 +211,12 @@ class SalesInvoiceItem extends Model {
         return $this->belongsTo(SalesInvoice::class);
     }
 
+    /** Baris dari Sales Order sewa: menagih periode sewa, bukan menjual barang atau aset. */
+    public function isRental(): bool {
+        // Tanpa global scope: cabang sesi atau antrean tidak boleh mengubah jawabannya.
+        return (bool) $this->salesOrderItem?->salesOrder()->withoutGlobalScopes()->value('is_rent');
+    }
+
     public function salesOrderItem() {
         return $this->belongsTo(SalesOrderItem::class);
     }

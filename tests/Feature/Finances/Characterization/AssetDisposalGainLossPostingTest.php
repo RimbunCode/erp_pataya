@@ -473,17 +473,13 @@ class AssetDisposalGainLossPostingTest extends TestCase {
         $this->assertFalse($asset->refresh()->isFullySold());
     }
 
-    public function test_canceling_does_not_restore_schedules_while_another_invoice_still_fully_disposes_the_asset(): void {
-        [$asset, $invoice, , $unposted] = $this->approvedAssetInvoice();
-        $second                         = $this->makeSalesInvoice($this->receivable, $this->revenue, [], ['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1]);
+    /** QA W5B-32: aset yang sudah habis difakturkan tidak bisa difakturkan lagi (jurnal pelepasan dobel). */
+    public function test_a_fully_billed_asset_cannot_be_invoiced_again(): void {
+        [$asset] = $this->approvedAssetInvoice();
+        $second  = $this->makeSalesInvoice($this->receivable, $this->revenue, [], ['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1]);
+
+        $this->expectException(ValidationException::class);
         app(SalesInvoiceService::class)->onApproved($second);
-        $this->assertSoftDeleted($unposted);
-
-        app(SalesInvoiceService::class)->cancel($invoice->fresh());
-        $this->assertSoftDeleted($unposted); // invoice kedua masih melepas seluruh qty
-
-        app(SalesInvoiceService::class)->cancel($second->fresh());
-        $this->assertNotSoftDeleted($unposted);
     }
 
     public function test_canceling_is_rejected_without_changing_data_while_an_approved_delivery_note_covers_the_asset(): void {

@@ -129,6 +129,12 @@ class PaymentSchedule extends Model {
             'groupable' => false,
         ],
         'paymentMethod',
+        // `linkable`: form faktur menyalin termin pesanan yang dipilih (QA W11C-14).
+        'invoice_portion' => ['linkable' => true],
+        'description'     => ['linkable' => true],
+        'discount_type'   => ['linkable' => true],
+        'discount'        => ['linkable' => true],
+        'discount_date'   => ['linkable' => true],
     ];
     protected $appends          = ['status'];
     public string $translateKey = 'finances.paymentSchedule';

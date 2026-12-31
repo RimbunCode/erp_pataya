@@ -2,6 +2,7 @@
 
 namespace App\Services\Finances\Tax;
 
+use Illuminate\Database\ConcurrencyErrorDetector;
 use App\Models\Core\Currency;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
@@ -74,6 +75,11 @@ final class DocumentTaxSnapshot {
         try {
             return $this->build($items, $date, $minorUnit)?->toArray();
         } catch (Throwable $e) {
+            // Dipanggil di dalam persetujuan: sesudah deadlock transaksinya sudah hilang.
+            if ((new ConcurrencyErrorDetector)->causedByConcurrencyError($e)) {
+                throw $e;
+            }
+
             Log::warning('tax.snapshot_build_failed', [
                 'document_type' => $documentType,
                 'document_id'   => $documentId,

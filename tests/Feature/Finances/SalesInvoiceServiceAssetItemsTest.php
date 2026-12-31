@@ -317,6 +317,37 @@ class SalesInvoiceServiceAssetItemsTest extends TestCase {
         }
     }
 
+    /** QA W5B-30: faktur sewa tidak melepas aset. */
+    #[Test]
+    public function on_approved_a_rental_invoice_does_not_dispose_the_asset(): void {
+        $source  = $this->makeSalesOrderItem(true);
+        $service = app(SalesInvoiceService::class);
+        $invoice = $service->create($this->payload(['items' => [$this->row($source, 1)], 'payment_schedules' => []]));
+        DB::table('sales_orders')->where('id', $this->salesOrderId)->update(['is_rent' => true]);
+        // Harga 0: baris tidak menagih periode, jadi pemeriksaan hari sewa (tanpa Delivery Note) tidak ikut diuji di sini.
+        DB::table('sales_invoice_items')->where('sales_invoice_id', $invoice->id)->update(['price' => 0]);
+
+        Event::fake();
+        $service->onApproved($invoice->fresh());
+
+        Event::assertNotDispatched(AssetSoldViaInvoice::class);
+    }
+
+    /** `billed_quantity` baris SO bersatuan baris SO, bukan satuan baris faktur. */
+    #[Test]
+    public function on_approved_bills_the_order_line_in_its_own_unit(): void {
+        $source  = $this->makeSalesOrderItem(false);
+        $service = app(SalesInvoiceService::class);
+        $invoice = $service->create($this->payload(['items' => [$this->row($source, 1)], 'payment_schedules' => []]));
+        DB::table('sales_invoice_items')->where('sales_invoice_id', $invoice->id)->update(['conversion_factor' => 12]);
+        DB::table('sales_order_items')->where('id', $source)->update(['conversion_factor' => 1, 'quantity' => 24]);
+
+        Event::fake([SalesInvoiceGeneralLedgerPostingRequested::class]);
+        $service->onApproved($invoice->fresh());
+
+        $this->assertEquals(12, DB::table('sales_order_items')->where('id', $source)->value('billed_quantity'));
+    }
+
     // --- baris bebas (spec delivery-note-sales-invoice-off-source-items) ----
 
     /**

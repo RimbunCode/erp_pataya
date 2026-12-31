@@ -7,6 +7,7 @@ use App\Models\Asset\AssetService;
 use App\Models\CRM\Quotation;
 use App\Models\Sales\SalesOrder;
 use App\Models\Service\WorkOrder;
+use App\Services\Core\Setting\CurrencyMatcher;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -82,6 +83,50 @@ final class SourceDocumentGuard {
 
         return ($lock ? $query->lockForUpdate() : $query)->get()
             ->contains(fn (object $order): bool => \in_array(FormStatus::COMPLETED->value, (array) json_decode((string) $order->status, true), true));
+    }
+
+    /**
+     * Faktur tidak dibatalkan selama returnya masih menunggu persetujuan (QA W5B-11). Dipanggil di dalam transaksi
+     * pembatalan sesudah baris faktur terkunci.
+     *
+     * @param  'sales_invoices'|'purchase_invoices'  $table
+     */
+    public static function assertNoPendingReturn(string $table, string $invoiceId): void {
+        $pending = DB::table($table)->where('return_against_id', $invoiceId)->whereNull('deleted_at')->whereNull('canceled_at')
+            ->whereJsonContains('status', FormStatus::NEED_APPROVAL->value)
+            ->exists();
+        if ($pending) {
+            throw ValidationException::withMessages(['status' => __('finances/returnAgainst.cancel_blocked_by_pending_return')]);
+        }
+    }
+
+    /**
+     * Retur tidak diajukan atau disetujui atas faktur yang sudah dibatalkan. Baris faktur asal dibaca berkunci.
+     *
+     * @param  'sales_invoices'|'purchase_invoices'  $table
+     */
+    public static function assertOriginNotCanceled(string $table, ?string $originId): void {
+        if ($originId === null) {
+            return;
+        }
+
+        $origin = DB::table($table)->where('id', $originId)->lockForUpdate()->first(['status', 'canceled_at']);
+        if ($origin === null || $origin->canceled_at !== null || \in_array(FormStatus::CANCELED->value, (array) json_decode((string) $origin->status, true), true)) {
+            throw ValidationException::withMessages(['status' => __('finances/returnAgainst.invoice_not_returnable')]);
+        }
+    }
+
+    /**
+     * Adakah pesanan bermata uang lain dari faktur: angkanya akan tercatat salah (QA W11C-14). Kosong = mata uang dasar.
+     *
+     * @param  'sales_orders'|'purchase_orders'  $table
+     * @param  iterable<?string>  $ids
+     */
+    public static function hasOtherCurrencyOrder(string $table, iterable $ids, ?string $currency): bool {
+        $matcher = app(CurrencyMatcher::class);
+
+        return DB::table($table)->whereIn('id', collect($ids)->filter())->pluck('currency_code')
+            ->contains(fn (?string $orderCurrency): bool => ! $matcher->same($orderCurrency, $currency));
     }
 
     public static function completedOrderError(string $key = 'status'): ValidationException {

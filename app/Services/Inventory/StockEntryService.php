@@ -269,77 +269,85 @@ class StockEntryService implements SubmitableService {
     public function submit(Model $stockEntry): mixed {
         $this->assertDistinctWarehouses($stockEntry);
 
-        // Pra-pemeriksaan periode juga di awal submit: dengan auto-approve, `onApproved` berjalan sesudah submit ter-commit,
-        // sehingga penolakan di sana tidak lagi membatalkan efek submit (kode, cadangan stok, pembatalan draft lain).
+        // Pra-pemeriksaan periode juga di awal submit, supaya dokumen yang akan menunggu persetujuan langsung ditolak.
         // Task 11.1, review 12 Desember 2026.
         $periods = app(FiscalPeriodService::class);
         $periods->assertDocumentDateCanBeSubmitted($periods->bookingDate($stockEntry->date ?? now()), Auth::user(), $stockEntry);
 
+        // Submit dan persetujuan otomatis satu transaksi: persetujuan yang gagal tidak meninggalkan draft bernomor resmi
+        // atau cadangan (QA PUR-7, SAL-18).
+        $level = DB::transactionLevel();
         DB::beginTransaction();
+        try {
+            $stockEntry->update([
+                'code' => FormatingSeries::generate(StockEntry::class, $stockEntry),
+            ]);
+            if ($stockEntry->referenceable_type && $stockEntry->referenceable_id) {
+                event(new DocumentSubmitted($stockEntry, $stockEntry->referenceable));
+            }
+            if (\in_array($stockEntry->type, ['item_issue', 'item_transfer', 'item_consumption'])) {
+                $items = $stockEntry->items()
+                    ->with(['item', 'item.item', 'sourceWarehouse', 'unit'])
+                    ->get();
+                $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
+                    ->whereIn('warehouse_id', $items->pluck('source_warehouse_id'))
+                    ->with(['unit'])
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy(fn ($stock) => $this->getStockKey($stock->item_variant_id, $stock->warehouse_id));
+                $errorItems = [];
+                // Akumulasi permintaan per stok dalam satu dokumen: ready_quantity di model tidak ikut berubah setelah update
+                // cadangan (kolom turunan), sehingga baris kedua untuk item dan gudang yang sama lolos tanpa ini (temuan 48).
+                $requestedByStock = [];
+                foreach ($items as $item) {
+                    $stockKey  = $this->getStockKey($item->item_id, $item->source_warehouse_id);
+                    $stock     = $stocks->get($stockKey);
+                    $itemLabel = "{$item->item->code} - {$item->item->item_name}";
 
-        $stockEntry->update([
-            'code' => FormatingSeries::generate(StockEntry::class, $stockEntry),
-        ]);
-        if ($stockEntry->referenceable_type && $stockEntry->referenceable_id) {
-            event(new DocumentSubmitted($stockEntry, $stockEntry->referenceable));
-        }
-        if (\in_array($stockEntry->type, ['item_issue', 'item_transfer', 'item_consumption'])) {
+                    if (! $stock) {
+                        $errorItems[] = "Item {$itemLabel} is not in {$item->sourceWarehouse->name} stock";
 
-            $items = $stockEntry->items()
-                ->with(['item', 'item.item', 'sourceWarehouse', 'unit'])
-                ->get();
-            $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
-                ->whereIn('warehouse_id', $items->pluck('source_warehouse_id'))
-                ->with(['unit'])
-                ->lockForUpdate()
-                ->get()
-                ->keyBy(fn ($stock) => $this->getStockKey($stock->item_variant_id, $stock->warehouse_id));
-            $errorItems = [];
-            // Akumulasi permintaan per stok dalam satu dokumen: ready_quantity di model tidak ikut berubah setelah update
-            // cadangan (kolom turunan), sehingga baris kedua untuk item dan gudang yang sama lolos tanpa ini (temuan 48).
-            $requestedByStock = [];
-            foreach ($items as $item) {
-                $stockKey  = $this->getStockKey($item->item_id, $item->source_warehouse_id);
-                $stock     = $stocks->get($stockKey);
-                $itemLabel = "{$item->item->code} - {$item->item->item_name}";
+                        continue;
+                    }
+                    $quantity = $item->quantity * $item->conversion_factor / $stock->conversion_factor;
+                    $readyNow = $stock->ready_quantity - ($requestedByStock[$stockKey] ?? 0);
+                    if ($readyNow < $quantity) {
+                        $stockUnitName = $stock->unit?->name;
+                        $orderUnitName = $item->unit?->name;
+                        $errorItems[]  = __('inventory/stockEntry.insufficient_stock', [
+                            'item'       => $itemLabel,
+                            'warehouse'  => $item->sourceWarehouse->name,
+                            'ready'      => $readyNow,
+                            'needed'     => $quantity,
+                            'stock_unit' => $stockUnitName,
+                            'quantity'   => $item->quantity,
+                            'order_unit' => $orderUnitName,
+                        ]);
 
-                if (! $stock) {
-                    $errorItems[] = "Item {$itemLabel} is not in {$item->sourceWarehouse->name} stock";
-
-                    continue;
-                }
-                $quantity = $item->quantity * $item->conversion_factor / $stock->conversion_factor;
-                $readyNow = $stock->ready_quantity - ($requestedByStock[$stockKey] ?? 0);
-                if ($readyNow < $quantity) {
-                    $stockUnitName = $stock->unit?->name;
-                    $orderUnitName = $item->unit?->name;
-                    $errorItems[]  = __('inventory/stockEntry.insufficient_stock', [
-                        'item'       => $itemLabel,
-                        'warehouse'  => $item->sourceWarehouse->name,
-                        'ready'      => $readyNow,
-                        'needed'     => $quantity,
-                        'stock_unit' => $stockUnitName,
-                        'quantity'   => $item->quantity,
-                        'order_unit' => $orderUnitName,
+                        continue;
+                    }
+                    $requestedByStock[$stockKey] = ($requestedByStock[$stockKey] ?? 0) + $quantity;
+                    $stock->update([
+                        'reserved_quantity' => $stock->reserved_quantity + $quantity,
                     ]);
-
-                    continue;
                 }
-                $requestedByStock[$stockKey] = ($requestedByStock[$stockKey] ?? 0) + $quantity;
-                $stock->update([
-                    'reserved_quantity' => $stock->reserved_quantity + $quantity,
-                ]);
+                if (\count($errorItems) > 0) {
+                    throw ValidationException::withMessages([
+                        'items' => $errorItems,
+                    ]);
+                }
             }
-            if (\count($errorItems) > 0) {
-                DB::rollBack();
-                throw ValidationException::withMessages([
-                    'items' => $errorItems,
-                ]);
-            }
-        }
-        DB::commit();
 
-        $stockEntry->checkApproval();
+            $stockEntry->checkApproval();
+            // `checkApproval` dapat sudah meng-commit tingkat ini.
+            while (DB::transactionLevel() > $level) {
+                DB::commit();
+            }
+        } catch (\Throwable $e) {
+            DB::rollBack($level);
+
+            throw $e;
+        }
 
         return $stockEntry;
     }

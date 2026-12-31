@@ -134,3 +134,11 @@ Baris faktur sewa tanpa `rental_billed_from` dianggap menagih sejak awal sewa. D
 
 - Isian awal faktur sewa SHALL menghitung nilai baris sebagai jumlah (unit segmen x `calculateAmount(tarif, hari segmen)`); harga satuan = jumlah itu dibagi kuantitas baris SO. Alasan: jumlah hari semua segmen dikali seluruh kuantitas menagih berlebih pada pengiriman atau retur parsial. `rental_duration_days` tetap jumlah hari semua segmen. Pemeriksaan `rate_changed` dan hitung ulang di form saat cut-off diubah memakai cara hitung yang sama.
 - Isian awal SHALL menawarkan periode kosong paling awal (termasuk celah akibat faktur dibatalkan), dibatasi sampai sehari sebelum periode faktur berikutnya; tombol Buat Sales Invoice tampil selama masih ada periode kosong. Ini menggantikan aturan "hanya sisa sesudah tagihan terakhir".
+
+## Perbaikan temuan QA e2e, 31 Desember 2026
+
+Data lama tidak diperbaiki.
+
+- W5B-30: baris Sales Invoice dari Sales Order sewa tidak memposting pelepasan aset (juga lewat ulang posting).
+- W5B-32: total qty aset pada Sales Invoice jual yang disetujui (bukan sewa, bukan retur, bukan batal) tidak boleh melebihi `asset_quantity`. Retur tidak membuka kuota karena jurnal pelepasannya tidak dibalik.
+

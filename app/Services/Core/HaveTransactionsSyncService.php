@@ -3,6 +3,7 @@
 namespace App\Services\Core;
 
 use App\Jobs\Core\ReplayHaveTransactionsSyncJob;
+use Illuminate\Database\ConcurrencyErrorDetector;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -961,7 +962,13 @@ class HaveTransactionsSyncService {
 
         try {
             return Cache::remember($key, $ttl, $resolver);
-        } catch (\Throwable) {
+        } catch (\Throwable $exception) {
+            // Cache store `database` memakai koneksi yang sama: sesudah deadlock database sudah menggulung seluruh
+            // transaksi, sehingga melanjutkan berarti sisa dokumen tersimpan sendiri (QA PUR-24, W5B-38).
+            if ((new ConcurrencyErrorDetector)->causedByConcurrencyError($exception)) {
+                throw $exception;
+            }
+
             return $resolver();
         }
     }

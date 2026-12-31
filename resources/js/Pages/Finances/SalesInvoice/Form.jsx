@@ -756,6 +756,13 @@ export default function Form() {
                   "items.tax_rate",
                   "items.tax_amount",
                   "items.conversion_factor",
+                  "payment_schedules.due_date",
+                  "payment_schedules.payment_amount",
+                  "payment_schedules.invoice_portion",
+                  "payment_schedules.description",
+                  "payment_schedules.discount_type",
+                  "payment_schedules.discount",
+                  "payment_schedules.discount_date",
                 ]}
                 value={data.sales_order}
                 onValueChange={(val) => {
