@@ -83,6 +83,13 @@ kebutuhan yang belum terpenuhi lewat halaman detail Work Order.
 > alternatif penggantinya, kalau memang sudah didaftarkan sebagai
 > substitusi untuk barang tersebut.
 
+## Membatalkan Work Order
+
+Work Order yang belum selesai bisa dibatalkan setelah dokumen turunannya
+dibatalkan lebih dulu: pesanan, permintaan atau pesanan pembelian, faktur, dan
+**Stock Entry** yang dibuat dari Work Order itu (juga yang sudah selesai). Pesan
+penolakan menyebut nomor dokumennya.
+
 ## Apa yang Terjadi Setelah Work Order Selesai?
 
 Tergantung jenisnya:
