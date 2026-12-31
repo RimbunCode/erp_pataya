@@ -112,11 +112,11 @@ Keputusan arsitektur inti: format angka memiliki **satu sumber app-wide** yaitu 
 15. WHEN grouping diterapkan realtime saat mengetik, THE `NumberInput` SHALL mempertahankan posisi kursor relatif terhadap jumlah digit (kursor tidak melompat ke akhir).
 16. THE `NumberInput` SHALL menyediakan `placeholder` default berupa hasil format nilai saat ini (atau `0` bila kosong) sesuai konfigurasi format berlaku; prop `placeholder` eksplisit meng-override default ini.
 17. THE `NumberInput` SHALL membatasi jumlah DIGIT (integer + desimal, tidak termasuk separator/prefix/suffix/tanda) berdasarkan prop `maxLength` (default `12`) dan menolak input yang melebihi batas; `maxLength={null}` menonaktifkan pembatasan.
-18. WHEN teks yang ditempel memuat pemisah atau simbol, THE `NumberInput` SHALL menerjemahkannya (`parsePastedNumber`: dua jenis pemisah = yang terakhir desimal; satu jenis berulang = ribuan; `1.234`/`1,234` ambigu = format pengguna), DAN menolak teks yang bukan angka dengan pesan (31 Desember 2026, QA W5A-1).
-19. WHEN user mengetik pemisah ribuan di ujung angka dan hanya 1-2 digit sesudahnya, THE `NumberInput` SHALL membacanya sebagai desimal; tiga digit tetap ribuan (31 Desember 2026, QA W5A-1).
-20. WHEN `enableExchangeRate` dan `value` sudah terisi saat dipasang, THE `NumberInput` SHALL TIDAK mengambil kurs sampai mata uang atau tanggal dokumen diganti (31 Desember 2026, QA W7-3).
 18. THE `NumberInput` SHALL TIDAK mengembalikan `NaN` untuk nilai sangat besar (di luar `Number.MAX_SAFE_INTEGER`); nilai numerik mengikuti presisi IEEE-754 double — gunakan `maxLength` untuk membatasi pada rentang aman.
 19. WHEN input kehilangan fokus tanpa diketik DAN nilainya masih di dalam `min`/`max`, THE `NumberInput` SHALL TIDAK memanggil `onValueChange` dan SHALL mempertahankan nilai apa adanya (termasuk desimal yang tidak tampil). Diputuskan pemilik produk 26 Desember 2026: menekan Tab melewati "Jumlah Diskon" dulu mengubah diskon persen menjadi nominal tetap. Nilai di luar batas tetap di-clamp (kriteria 10 dan 11).
+20. WHEN teks yang ditempel memuat pemisah atau simbol, THE `NumberInput` SHALL menerjemahkannya (`parsePastedNumber`: dua jenis pemisah = yang terakhir desimal; satu jenis berulang = ribuan; `1.234`/`1,234` ambigu = format pengguna), DAN menolak teks yang bukan angka dengan pesan (31 Desember 2026, QA W5A-1).
+21. WHEN user mengetik pemisah ribuan di ujung angka dan hanya 1-2 digit sesudahnya, THE `NumberInput` SHALL membacanya sebagai desimal; tiga digit tetap ribuan (31 Desember 2026, QA W5A-1).
+22. WHEN `enableExchangeRate` dan `value` sudah terisi saat dipasang, THE `NumberInput` SHALL TIDAK mengambil kurs sampai mata uang atau tanggal dokumen diganti (31 Desember 2026, QA W7-3).
 
 ### Requirement 7: Komponen lama tidak terdampak
 
