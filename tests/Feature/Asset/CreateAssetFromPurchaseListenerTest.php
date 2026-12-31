@@ -674,8 +674,8 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
 
     #[Test]
     public function a_revision_of_the_only_rejected_asset_keeps_its_billed_value(): void {
-        [$item, $poItem]  = $this->receive(1, 1);
-        $rejected         = Asset::firstOrFail();
+        [$item, $poItem] = $this->receive(1, 1);
+        $rejected        = Asset::firstOrFail();
         $rejected->forceFill(['status' => [FormStatus::REJECTED]])->saveQuietly();
         $invoiceItem = $this->approveInvoice($poItem, 1, $item, 120);
 

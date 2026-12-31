@@ -35,6 +35,7 @@ use App\Events\Purchase\Request\PurchaseRequestReceiveStatusRecalculationRequest
 use App\Events\Sales\Invoice\SalesInvoiceReturnStatusChanged;
 use App\Events\Sales\Invoice\SalesOrderItemBillingChanged;
 use App\Events\Sales\Order\DocumentDeliveryStatusRecalculationRequested;
+use App\Jobs\Asset\RecalculateAssetPurchaseValuationJob;
 use App\Listeners\Asset\CreateAssetFromPurchase;
 use App\Listeners\Asset\Depreciation\PostDepreciationEntry;
 use App\Listeners\Asset\Depreciation\PostScrapWriteOff;
@@ -71,7 +72,6 @@ use App\Listeners\Sales\Invoice\UpdateSalesOrderItemBilling;
 use App\Listeners\Sales\Order\RecalculateDocumentDeliveryStatus;
 use App\Models\Asset\Asset;
 use App\Models\Finances\PurchaseInvoice;
-use App\Jobs\Asset\RecalculateAssetPurchaseValuationJob;
 use App\Services\Finances\Posting\PostingExecutionRouter;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Event;

@@ -68,7 +68,7 @@ class AssetPurchaseValuation {
 
     /** Penerimaan yang asetnya baru dibuat menerima sisa unit faktur yang sudah disetujui. */
     public function applyReceiptRow(PurchaseReceiptItem $receiptItem): void {
-        $rows       = $this->lockRows($receiptItem->purchase_order_item_id ?? $receiptItem->replaces_purchase_order_item_id, $receiptItem->id);
+        $rows        = $this->lockRows($receiptItem->purchase_order_item_id ?? $receiptItem->replaces_purchase_order_item_id, $receiptItem->id);
         $allocations = $this->allocate($rows, persist: true);
 
         foreach ($rows as $row) {
@@ -224,9 +224,9 @@ class AssetPurchaseValuation {
             return [];
         }
         // Semua baris dipakai untuk baris faktur yang menunjuknya; hanya yang eligible menerima unit lain dan nilai.
-        $all      = $rows->keyBy('id');
-        $eligible = $this->eligibleRows($rows)->values();
-        $rowIds   = $all->keys()->all();
+        $all        = $rows->keyBy('id');
+        $eligible   = $this->eligibleRows($rows)->values();
+        $rowIds     = $all->keys()->all();
         $orderItems = $all->values()->map(fn (PurchaseReceiptItem $row) => $row->purchase_order_item_id ?? $row->replaces_purchase_order_item_id)
             ->filter()->unique()->all();
 
@@ -334,8 +334,8 @@ class AssetPurchaseValuation {
             $line  = $lines->get($lineId);
             $total = $lineUnits[$lineId];
             $net   = $line->toBaseAmount($line->basic_amount, $line->purchaseInvoice);
-            $gross     = app(PurchaseItemAcquisitionCost::class)->of($line);
-            $done      = 0.0;
+            $gross = app(PurchaseItemAcquisitionCost::class)->of($line);
+            $done  = 0.0;
             // Pembulatan kumulatif: jumlah seluruh bagian sama persis dengan nilai barisnya.
             foreach ($perRow as $rowId => $units) {
                 $before = $done / $total;
