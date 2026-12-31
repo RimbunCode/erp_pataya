@@ -104,6 +104,7 @@ class AssetMovementService implements SubmitableService {
     public function submit(Model $model): mixed {
         return DB::transaction(function () use ($model) {
             $model->lockDraft();
+            Asset::assertNoneCanceled($model->items->pluck('asset_id'));
             $this->validateItems($model);
             $model->update(['code' => FormatingSeries::generate(AssetMovement::class, $model)]);
 

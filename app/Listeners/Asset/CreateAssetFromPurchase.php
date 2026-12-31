@@ -7,17 +7,16 @@ use App\Events\Asset\FixedAssetItemApproved;
 use App\Models\Asset\Asset;
 use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Inventory\Item;
+use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
+use App\Services\Asset\AssetPurchaseReturn;
 use App\Services\Asset\AssetPurchaseValuation;
-use App\Services\Asset\AssetService;
-use App\Services\Finances\Accounting\PurchaseItemAcquisitionCost;
+use App\Services\Core\SourceDocumentGuard;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\DB;
 
 class CreateAssetFromPurchase implements ShouldQueue {
-    public function __construct(private AssetService $assetService) {}
-
     public function handle(FixedAssetItemApproved $event): void {
         $isReceipt = $event->sourceDocument instanceof PurchaseReceipt;
 
@@ -31,10 +30,18 @@ class CreateAssetFromPurchase implements ShouldQueue {
         $valuation = app(AssetPurchaseValuation::class);
         // Dibaca sebelum transaksi: bacaan pertama di dalamnya harus kunci baris PO.
         $orderItemId = $valuation->orderItemId($event->sourceItem);
+        $orderId     = $orderItemId ? PurchaseOrderItem::whereKey($orderItemId)->value('purchase_order_id') : null;
 
-        DB::transaction(function () use ($event, $valuation, $orderItemId): void {
-            if (! $valuation->applyInvoiceLine($event->sourceItem, $orderItemId)) {
-                $this->createFromInvoice($event->sourceItem, $event->item);
+        DB::transaction(function () use ($event, $valuation, $orderItemId, $orderId): void {
+            // Header PO lebih dulu: job bergiliran dengan persetujuan faktur dan retur, yang urutan baris PO dan baris
+            // fakturnya berbeda. Lalu baris PO, baru baris faktur.
+            SourceDocumentGuard::lockOrders('purchase_orders', [$orderId]);
+            if ($orderItemId) {
+                PurchaseOrderItem::query()->whereKey($orderItemId)->lockForUpdate()->first(['id']);
+            }
+            $line = PurchaseInvoiceItem::query()->lockForUpdate()->findOrFail($event->sourceItem->id);
+            if (! $valuation->applyInvoiceLine($line, $orderItemId)) {
+                $this->createFromInvoice($line, $event->item);
             }
         }, attempts: 3);
     }
@@ -61,26 +68,11 @@ class CreateAssetFromPurchase implements ShouldQueue {
             return;
         }
 
-        $receipt = $receiptItem->purchaseReceipt;
-        $amount  = app(AssetPurchaseValuation::class)->estimate($receiptItem, (float) $receiptItem->quantity);
-
-        $this->assetService->create([
-            'asset_name'        => $item->name,
-            'asset_category_id' => $item->asset_category_id,
-            'asset_location_id' => null,
-            'item_id'           => $item->id,
-            'asset_quantity'    => max(1, (int) $receiptItem->quantity),
-            // Asset ala jalur otomatis merepresentasikan batch yang belum
-            // dipisah (bisa di-split manual belakangan via AssetService::split()) --
-            // selalu boleh multi-quantity, spec asset-category-simplification
-            // (Requirement 2) tidak bermaksud membatasi jalur ini.
-            'allow_bulk_quantity'      => true,
-            'purchase_date'            => $receipt?->received_date,
-            'net_purchase_amount'      => $amount,
-            'gross_purchase_amount'    => $amount,
-            'purchase_receipt_id'      => $receiptItem->purchase_receipt_id,
-            'purchase_receipt_item_id' => $receiptItem->id,
-        ]);
+        // Dibaca ulang di bawah kunci: retur bisa disetujui sebelum job ini berjalan.
+        $receiptItem = PurchaseReceiptItem::query()->lockForUpdate()->findOrFail($receiptItem->id);
+        $returns     = app(AssetPurchaseReturn::class);
+        // Unit bulat, nilainya menurut qty sebenarnya (bisa pecahan).
+        $returns->createDraft($receiptItem, $item, $returns->netUnits($receiptItem), $receiptItem->netQuantity());
     }
 
     private function createFromInvoice(PurchaseInvoiceItem $invoiceItem, Item $item): void {
@@ -88,20 +80,11 @@ class CreateAssetFromPurchase implements ShouldQueue {
             return;
         }
 
-        $invoice = $invoiceItem->purchaseInvoice;
-
-        $this->assetService->create([
-            'asset_name'               => $item->name,
-            'asset_category_id'        => $item->asset_category_id,
-            'asset_location_id'        => null,
-            'item_id'                  => $item->id,
-            'asset_quantity'           => max(1, (int) $invoiceItem->quantity),
-            'allow_bulk_quantity'      => true,
-            'purchase_date'            => $invoice?->posting_date,
-            'net_purchase_amount'      => $invoiceItem->toBaseAmount($invoiceItem->basic_amount, $invoice),
-            'gross_purchase_amount'    => app(PurchaseItemAcquisitionCost::class)->of($invoiceItem),
-            'purchase_invoice_id'      => $invoiceItem->purchase_invoice_id,
-            'purchase_invoice_item_id' => $invoiceItem->id,
-        ]);
+        $returns = app(AssetPurchaseReturn::class);
+        // Retur bisa disetujui sebelum job ini berjalan: 0 unit tidak membuat aset (batal retur yang membuatnya).
+        $returns->createInvoiceDraft($invoiceItem, $item, $returns->netUnits($invoiceItem));
+        if ((float) $invoiceItem->returned_quantity > 0) {
+            $returns->revalueInvoiceDrafts($invoiceItem);
+        }
     }
 }

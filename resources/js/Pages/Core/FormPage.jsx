@@ -1218,7 +1218,11 @@ const FormPage = memo(
                 )}
               {!isDirty && !isCreate
                 ? submitable &&
-                  defaultData?.created_by_id == user?.id &&
+                  // Dokumen buatan sistem (aset dari pembelian) tidak punya
+                  // pembuat: izin di bawah yang menentukan. `=== null`, supaya
+                  // kolom yang tidak dikirim tidak membuka tombol.
+                  (defaultData?.created_by_id === null ||
+                    defaultData?.created_by_id == user?.id) &&
                   (!defaultData?.submitted_at
                     ? can(
                         "submit",

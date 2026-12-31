@@ -43,8 +43,8 @@ class PostDepreciationEntry implements ShouldQueue {
             $schedule = $event->schedule->refresh();
             $asset    = $schedule->asset;
 
-            // Jaring pengaman: aset sudah terjual habis, jadwal yang telanjur antre tidak diposting.
-            if ($asset->isFullySold()) {
+            // Jaring pengaman: aset batal atau terjual habis, jadwal yang telanjur antre tidak diposting.
+            if ($schedule->trashed() || $asset->isCanceled() || $asset->isFullySold()) {
                 GlPostingStatus::where('referenceable_type', AssetDepreciationSchedule::class)
                     ->where('referenceable_id', $schedule->id)
                     ->where('status', '!=', FormStatus::POSTED->value) // baris yang sudah terposting tidak ditimpa
@@ -99,6 +99,7 @@ class PostDepreciationEntry implements ShouldQueue {
     public function failed(AssetDepreciationDue $event, Throwable $e): void {
         GlPostingStatus::where('referenceable_type', AssetDepreciationSchedule::class)
             ->where('referenceable_id', $event->schedule->id)
+            ->whereNotIn('status', [FormStatus::POSTED->value, FormStatus::SKIPPED->value])
             ->update([
                 'status'      => FormStatus::FAILED->value,
                 'retry_count' => DB::raw('retry_count + 1'),

@@ -13,6 +13,7 @@ use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
+use App\Services\Asset\AssetPurchaseReturn;
 use App\Services\Asset\AssetPurchaseValuation;
 use App\Services\Core\BranchAccess;
 use App\Services\Finances\Ledger\FiscalPeriodService;
@@ -190,7 +191,9 @@ class AssetRequest extends FormRequest {
             : null;
 
         if ($receiptItem && ! $this->sharesSplitPurchase('purchase_receipt_item_id', $receiptItem->id)
-            && $others(Asset::withoutGlobalScope('branch')->where('purchase_receipt_item_id', $receiptItem->id))->exists()) {
+            && $others(Asset::withoutGlobalScope('branch')->where('purchase_receipt_item_id', $receiptItem->id)
+                // Tautan yang tidak diganti: saudara batal (retur, dibatalkan pengguna) tidak memegang baris lagi.
+                ->when($receiptItem->id === $this->route('asset')?->purchase_receipt_item_id, fn ($query) => $query->alive()))->exists()) {
             $validator->errors()->add('purchase_receipt_item_id', __('asset/asset.purchase_item_already_converted'));
         }
         // Tautan faktur yang tidak diganti selalu sah: satu baris faktur boleh mencakup beberapa penerimaan.
@@ -198,6 +201,16 @@ class AssetRequest extends FormRequest {
             && ! $this->sharesSplitPurchase('purchase_invoice_item_id', $invoiceItem->id)
             && $others(Asset::withoutGlobalScope('branch')->where('purchase_invoice_item_id', $invoiceItem->id))->exists()) {
             $validator->errors()->add('purchase_invoice_item_id', __('asset/asset.purchase_item_already_converted'));
+        }
+
+        // Baris yang seluruhnya sudah diretur tidak bisa ditautkan baru: unit asetnya akan 0.
+        if ($receiptItem && $receiptItem->id !== $this->route('asset')?->purchase_receipt_item_id && app(AssetPurchaseReturn::class)->netUnits($receiptItem) < 1) {
+            $validator->errors()->add('purchase_receipt_item_id', __('asset/asset.purchase_item_fully_returned'));
+        }
+
+        if ($invoiceItem && ! $receiptItem && $invoiceItem->id !== $this->route('asset')?->purchase_invoice_item_id
+            && app(AssetPurchaseReturn::class)->isDirectInvoiceLine($invoiceItem) && app(AssetPurchaseReturn::class)->netUnits($invoiceItem) < 1) {
+            $validator->errors()->add('purchase_invoice_item_id', __('asset/asset.purchase_item_fully_returned'));
         }
 
         $itemId = $this->input('item_id');
@@ -240,7 +253,15 @@ class AssetRequest extends FormRequest {
         }
         $row = $column === 'purchase_receipt_item_id' ? PurchaseReceiptItem::find($rowId) : PurchaseInvoiceItem::find($rowId);
 
-        return $holders->sum('asset_quantity') + $asset->asset_quantity <= max(1, (int) $row?->quantity);
+        // Pecahan asal penerimaan tetap memakai qty faktur utuh (spec asset-cancel-and-purchase-return 2.6).
+        $quantity = match (true) {
+            $row instanceof PurchaseReceiptItem       => $row->netQuantity(),
+            $row === null                             => 0.0,
+            $asset->purchase_receipt_item_id !== null => (float) $row->quantity,
+            default                                   => app(AssetPurchaseReturn::class)->invoiceLineQuantity($row),
+        };
+
+        return $holders->sum('asset_quantity') + $asset->asset_quantity <= max(1, (int) $quantity);
     }
 
     private function validateOwnershipExclusivity(Validator $validator): void {
@@ -299,7 +320,7 @@ class AssetRequest extends FormRequest {
         $asset         = $this->route('asset');
         $receiptItemId = $this->input('purchase_receipt_item_id', $asset?->purchase_receipt_item_id);
         $quantity      = $receiptItemId
-            ? (int) (PurchaseReceiptItem::find($receiptItemId)?->quantity ?? $this->input('asset_quantity', 1))
+            ? (int) (PurchaseReceiptItem::find($receiptItemId)?->netQuantity() ?? $this->input('asset_quantity', 1))
             : (int) $this->input('asset_quantity', 1);
         // Tautan penerimaan yang tidak diganti: AssetService mempertahankan jumlah aset, bukan jumlah baris.
         if ($receiptItemId && $asset?->purchase_receipt_item_id === $receiptItemId) {

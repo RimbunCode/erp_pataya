@@ -9,6 +9,8 @@ use App\Events\Core\DocumentSubmitted;
 use App\Events\Purchase\Order\PurchaseOrderReceiveStatusRecalculationRequested;
 use App\Events\Purchase\PurchaseReceiptGeneralLedgerPostingRequested;
 use App\Events\Purchase\Request\PurchaseRequestReceiveStatusRecalculationRequested;
+use App\Jobs\Asset\RecalculateAssetPurchaseValuationJob;
+use App\Models\Asset\Asset;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\GlPostingStatus;
@@ -24,6 +26,7 @@ use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\PurchaseSetting;
+use App\Services\Asset\AssetPurchaseReturn;
 use App\Services\Core\DerivedQuantity;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Core\SourceDocumentGuard;
@@ -146,6 +149,20 @@ class PurchaseReceiptService implements SubmitableService {
         $periods = app(FiscalPeriodService::class);
         $periods->assertDocumentDateCanBeSubmitted($periods->bookingDate($purchaseReceipt->date ?? now()), Auth::user(), $purchaseReceipt);
 
+        if ($purchaseReceipt->return_against_id !== null) {
+            $returned = [];
+            foreach ($purchaseReceipt->items()->with('returnAgainstItem')->get() as $item) {
+                if ($item->returnAgainstItem) {
+                    $returned[$item->return_against_item_id] = ($returned[$item->return_against_item_id] ?? 0.0)
+                        + $this->quantityInOriginUnit($item, $item->returnAgainstItem);
+                }
+            }
+            $assetErrors = app(AssetPurchaseReturn::class)->returnErrors($returned);
+            if ($assetErrors !== []) {
+                throw ValidationException::withMessages(['items' => $assetErrors]);
+            }
+        }
+
         DB::beginTransaction();
 
         if ($purchaseReceipt->return_against_id === null && SourceDocumentGuard::hasCompletedOrder('purchase_orders', [$purchaseReceipt->purchase_order_id], lock: true)) {
@@ -190,6 +207,11 @@ class PurchaseReceiptService implements SubmitableService {
         // PO bisa dibatalkan selagi Purchase Receipt menunggu persetujuan.
         // Header dikunci juga untuk retur (urutan kunci: header, baris, stok); hanya penerimaan yang ditolak.
         $problem = SourceDocumentGuard::problem('purchase_orders', $purchaseReceipt->purchase_order_id, blocked: SourceDocumentGuard::VOIDED, lock: true);
+        // Retur: header penerimaan asal dikunci sebelum baris PO, sama dengan batal dan amend aset (header, baris pesanan,
+        // baris penerimaan, aset).
+        if ($returnAgainst) {
+            DB::table('purchase_receipts')->where('id', $returnAgainst->getKey())->lockForUpdate()->first(['id']);
+        }
         if (! $returnAgainst && $problem !== null) {
             DB::rollBack();
 
@@ -689,6 +711,10 @@ class PurchaseReceiptService implements SubmitableService {
             PurchaseReceiptItem::whereKey($lineId)->update(['gl_value' => $lineAmount]);
         }
 
+        if ($returnAgainst) {
+            $this->reduceReturnedAssets($purchaseReceipt, $items);
+        }
+
         // === GL Stock/SRNB: dipindah ke queued Job ===
         // Retur yang seluruh barisnya barang non-stok tidak punya nilai persediaan untuk dijurnal.
         if (($returnAgainst && $returnTotalForGL > 0) || $totalRatesForGL > 0) {
@@ -850,8 +876,30 @@ class PurchaseReceiptService implements SubmitableService {
                 $errors[] = __('finances/returnAgainst.quantity_exceeds_remaining', ['max' => max(0.0, $remaining)]);
             }
         }
+        // Unit aset yang sudah diajukan tidak boleh ikut diretur; diulang di bawah kunci aset.
+        array_push($errors, ...app(AssetPurchaseReturn::class)->returnErrors($requested, lock: true));
 
         return array_values(array_unique($errors));
+    }
+
+    /**
+     * Aset draft mengikuti unit bersih diterima (spec asset-cancel-and-purchase-return 2.2); jejaknya disimpan untuk
+     * pembatalan retur, lalu nilainya dihitung ulang sesudah commit.
+     *
+     * @param  Collection<int, PurchaseReceiptItem>  $items
+     */
+    private function reduceReturnedAssets(PurchaseReceipt $purchaseReceipt, Collection $items): void {
+        foreach ($items->sortBy('return_against_item_id')->unique('return_against_item_id') as $item) {
+            $origin = $item->return_against_item_id ? PurchaseReceiptItem::query()->lockForUpdate()->find($item->return_against_item_id) : null;
+            if ($origin === null || ! Asset::withoutGlobalScope('branch')->where('purchase_receipt_item_id', $origin->id)->lockForUpdate()->exists()) {
+                continue;
+            }
+            $reduced = app(AssetPurchaseReturn::class)->reduceDrafts($origin);
+            if ($reduced !== []) {
+                app(StockReturnApplications::class)->addEffects($purchaseReceipt, $item->id, ['assets' => $reduced]);
+            }
+            RecalculateAssetPurchaseValuationJob::dispatch(receiptItemId: $origin->id)->afterCommit();
+        }
     }
 
     /** Kuantitas baris retur dalam satuan baris asal (satuan `returned_quantity` dan `unreturned_quantity`). */

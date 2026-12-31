@@ -71,8 +71,10 @@ class GlPostingStatus extends Model {
             'order' => 2,
         ],
         'retry_count' => [
-            'show'  => true,
-            'order' => 3,
+            // Bilangan bulat: `decimalScale` ditimpa format angka perusahaan, `numberFormat` tidak.
+            'numberFormat' => '#,###',
+            'show'         => true,
+            'order'        => 3,
         ],
         'last_error' => [
             'show'  => true,

@@ -172,7 +172,8 @@ class PostAssetDisposalGainLossTest extends TestCase {
 
     #[Test]
     public function throws_when_asset_category_account_missing_for_branch(): void {
-        $asset = Asset::factory()->create(['status' => [FormStatus::ACTIVE]]);
+        // Harga perolehan 0 tidak berjurnal dan tidak butuh akun: penjaganya untuk aset bernilai.
+        $asset = Asset::factory()->create(['status' => [FormStatus::ACTIVE], 'gross_purchase_amount' => 1000]);
         $line  = $this->makeLine($asset, 1, 1500);
 
         $this->expectException(LogicException::class);

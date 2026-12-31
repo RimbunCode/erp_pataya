@@ -22,6 +22,8 @@ return [
     'document_submitted' => [
         'title'   => 'New Document',
         'message' => 'New :document from :creator needs your attention.',
+        // Dokumen buatan job (mis. aset dari pembelian) tidak punya pembuat.
+        'system' => 'the system',
     ],
     'mention' => [
         'title'   => 'You Were Mentioned',

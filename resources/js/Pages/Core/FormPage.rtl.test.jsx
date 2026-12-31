@@ -155,6 +155,97 @@ describe("FormPage", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ["kosong, izin biasa", null, false, true],
+    ["kosong, izin data sendiri", null, true, false],
+    ["pengguna lain", 2, false, false],
+    ["tidak dikirim", undefined, false, false],
+  ])(
+    "pembuat %s: tombol Ajukan sesuai (QA RT35A-5)",
+    (_label, createdById, onlyCreator, shown) => {
+      usePageMock.mockReturnValue({
+        props: basePageProps({
+          model: "Asset",
+          translateKey: "asset.asset",
+          asset: {
+            id: "a-1",
+            code: "AST-1",
+            status: ["draft"],
+            created_by_id: createdById,
+          },
+          permissions: {
+            Asset: {
+              0: {
+                r1: {
+                  only_creator: onlyCreator,
+                  permissions: { submit: true },
+                },
+              },
+            },
+          },
+        }),
+      });
+
+      render(
+        <FormPage name="asset" submitable>
+          <FormPageContent value="detail" title="Detail">
+            <p>x</p>
+          </FormPageContent>
+        </FormPage>,
+      );
+
+      expect(
+        screen.queryAllByRole("button", { name: "core.form.submit" }),
+      ).toHaveLength(shown ? 1 : 0);
+    },
+  );
+
+  it.each([
+    ["active", "core.form.cancel", "core.form.amend"],
+    ["canceled", "core.form.amend", "core.form.cancel"],
+  ])(
+    "halaman Aset berstatus %s menampilkan %s (asset-cancel-and-purchase-return 1)",
+    (status, shown, hidden) => {
+      usePageMock.mockReturnValue({
+        props: basePageProps({
+          model: "Asset",
+          translateKey: "asset.asset",
+          asset: {
+            id: "a-1",
+            code: "AST-1",
+            status: [status],
+            submitted_at: "2026-12-21",
+            canCancel: status === "active",
+            created_by_id: 1,
+          },
+          permissions: {
+            Asset: {
+              0: {
+                r1: {
+                  only_creator: false,
+                  permissions: { cancel: true, amend: true },
+                },
+              },
+            },
+          },
+        }),
+      });
+
+      render(
+        <FormPage name="asset" submitable>
+          <FormPageContent value="detail" title="Detail">
+            <p>x</p>
+          </FormPageContent>
+        </FormPage>,
+      );
+
+      expect(screen.getByRole("button", { name: shown })).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: hidden }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
   it("Batal pada dokumen completed yang boleh dibatalkan membuka konfirmasi (T-INV-8)", async () => {
     usePageMock.mockReturnValue({
       props: basePageProps({

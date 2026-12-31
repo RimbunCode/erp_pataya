@@ -365,6 +365,8 @@ W15-1 (✓), sudah diperbaiki. Heuristik H5, H1, Data. Di mesin Safari, jumlah `
 | Pengaturan keuangan tertimpa | W5C-1 | Menyimpan halaman lama mematikan penegakan periode tanpa pemberitahuan |
 | Keamanan | W7-A3, W5D-8 | Rincian disamarkan |
 
+W5B-31: diperbaiki 31 Desember 2026 untuk baris aset dari Sales Order: faktur boleh dibatalkan lebih dulu, lalu Delivery Note (spec `asset-cancel-and-purchase-return`, Requirement 3).
+
 ## 5. Standar komponen
 
 Heuristik H4, severity 2: tampilan, format angka dan tanggal, serta validasinya berbeda dari form lain. Pemeriksaan kode seluruh `resources/js` menemukan isian HTML bawaan di 13 berkas dan 23 `<button>` bawaan di 19 berkas. Semuanya **sudah diganti** (keputusan pemilik produk, 25 Desember 2026) dan aturannya dicatat di `docs/frontend.md`.
@@ -1405,3 +1407,14 @@ Kolom "Cek":
 - W15-8: Penolakan stok kurang di Sales Order dan Delivery Note selalu berbahasa Inggris
 - V-05: Kartu bawaan "Aktivitas Hari Ini" disetel menampilkan persentase, tetapi selalu kosong: filter "hari ini" digabung pembanding "sampai kemarin" selalu bernilai 0
 
+## Perbaikan temuan uji ulang 35a (31 Desember 2026)
+
+Belum diuji ulang di browser; test dijalankan GitHub Actions.
+
+| Temuan | Perbaikan |
+|---|---|
+| RT35A-1 batal Aset 500 | Controller tanpa service menjawab 422; `AssetController` mengisi service sehingga Batal Aset berjalan |
+| RT35A-2 faktur jual aset tanpa akun kategori 500 | 422 yang menyebut kategori dan cabang, saat ajukan dan setujui |
+| RT35A-3 pesan batal faktur ber-retur umum | Pesan menyebut nomor retur yang harus dibatalkan dulu |
+| RT35A-4 Status Posting memuat semua status | Hanya `pending` dan `failed`; Retry Count bilangan bulat |
+| RT35A-5 aset dari pembelian tanpa tombol Ajukan | Pembuat kosong: tombol mengikuti izin |

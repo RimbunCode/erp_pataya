@@ -5,6 +5,7 @@ namespace App\Listeners\Asset\Rental;
 use App\Enums\FormStatus;
 use App\Events\Asset\AssetSoldViaInvoice;
 use App\Models\Asset\Asset;
+use App\Models\Asset\AssetCategoryAccount;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\Journal;
 use App\Models\Finances\SalesInvoiceItem;
@@ -125,7 +126,9 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
                 ->where('branch_id', $branchId)
                 ->first();
 
-            if (! $accounts) {
+            // Penjaga terakhir (pemeriksaan utama di Sales Invoice). Tanpa jurnal (harga perolehan 0, atau hanya melepas
+            // kuantitas) akun tidak diperlukan.
+            if (! $accounts && ! $releaseOnly && $cost > 0) {
                 throw new LogicException("AssetCategoryAccount tidak ditemukan untuk Asset {$asset->id} (branch {$branchId}).");
             }
 
@@ -133,7 +136,7 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
             // cancel adalah Sales Invoice sumber baris (Q-P2-13), bukan aset. Kunci idempotensi per baris invoice
             // (`disposal:{sales_invoice_item_id}`, Q-P1-6) dipegang rule engine.
             $outcome = $releaseOnly ? null : app(PostingGateway::class)->post(
-                app(AssetPostingContextFactory::class)->disposal($line, $asset, $accounts, $proceeds, $cost, $accumulated, $disposalDate, $event->invoiceDate),
+                app(AssetPostingContextFactory::class)->disposal($line, $asset, $accounts ?? new AssetCategoryAccount, $proceeds, $cost, $accumulated, $disposalDate, $event->invoiceDate),
             );
 
             if ($outcome?->isSkipped()) {

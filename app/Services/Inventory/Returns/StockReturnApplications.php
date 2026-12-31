@@ -87,6 +87,24 @@ final class StockReturnApplications {
         return $used;
     }
 
+    /**
+     * @param  array<string, mixed>  $effects
+     */
+    public function addEffects(Model $return, string $returnItemId, array $effects): void {
+        $rows = DB::table('stock_return_applications')
+            ->where('return_type', $return::class)
+            ->where('return_id', $return->getKey())
+            ->where('return_item_id', $returnItemId)
+            ->whereNull('reversed_at')
+            ->orderBy('id')
+            ->get(['id', 'effects']);
+        if ($rows->isEmpty()) {
+            return;
+        }
+        DB::table('stock_return_applications')->where('id', $rows->first()->id)
+            ->update(['effects' => json_encode([...(array) json_decode((string) $rows->first()->effects, true), ...$effects]), 'updated_at' => now()]);
+    }
+
     public function markReversed(Model $return): void {
         DB::table('stock_return_applications')
             ->where('return_type', $return::class)

@@ -90,11 +90,11 @@ Spec ini murni backend + posting akuntansi — TIDAK termasuk halaman FE baru ke
 
 ### Requirement 6: Non-Scope — Amend Asset
 
-**User Story:** As a developer, I want kejelasan bahwa amend() Asset tidak perlu ditangani khusus di spec ini, so that tidak ada kerja sia-sia menangani skenario yang secara arsitektur tidak dapat terjadi.
+**User Story:** As a staf akuntansi, I want penyusutan aset batal dibalik, so that buku besar sesuai dengan daftar aset.
 
 #### Acceptance Criteria
 
-1. THE system SHALL TIDAK memerlukan penanganan khusus interaksi `AssetDepreciationSchedule`/GL dengan `Asset::amend()`, KARENA `Asset::canCancel()` selalu `false` DAN tombol Amend pada FE hanya muncul untuk status `canceled`/`rejected`, sehingga Asset secara praktis tidak pernah mencapai state yang memicu amend melalui alur UI normal.
+1. WHEN aset dibatalkan, THE system SHALL membalik penyusutan terposting dan menghentikan jadwalnya, dan revisi (amend) SHALL mulai tanpa jadwal lama (spec `asset-cancel-and-purchase-return`, Requirement 1; disetujui pemilik produk 31 Desember 2026).
 
 ### Requirement 7: Scope Frontend
 

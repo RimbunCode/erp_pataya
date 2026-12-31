@@ -127,6 +127,11 @@ class PurchaseReceiptItem extends Model {
         return $this->belongsTo(PurchaseOrderItem::class, 'replaces_purchase_order_item_id');
     }
 
+    /** Qty diterima dikurangi retur yang berlaku, satuan baris. */
+    public function netQuantity(): float {
+        return max(0.0, (float) $this->quantity - (float) $this->returned_quantity);
+    }
+
     public function item() {
         return $this->belongsTo(ItemVariant::class, 'item_id');
     }

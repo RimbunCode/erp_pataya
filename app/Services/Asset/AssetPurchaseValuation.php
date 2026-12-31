@@ -61,13 +61,18 @@ class AssetPurchaseValuation {
         return $this->eligibleRows($rows)->isNotEmpty();
     }
 
+    /** Adakah penerimaan berlaku yang bisa ditagih (faktur yang punya tidak membuat aset sendiri). */
+    public function hasBillableRows(?string $orderItemId, ?string $receiptItemId): bool {
+        return $this->eligibleRows($this->rowsFor($orderItemId, $receiptItemId))->isNotEmpty();
+    }
+
     /** Job penerimaan mengambil kunci yang sama dengan job faktur sebelum menyentuh aset, supaya tidak deadlock. */
     public function lockForReceipt(PurchaseReceiptItem $receiptItem): void {
         $this->lockRows($receiptItem->purchase_order_item_id ?? $receiptItem->replaces_purchase_order_item_id, $receiptItem->id);
     }
 
     /** Penerimaan yang asetnya baru dibuat menerima sisa unit faktur yang sudah disetujui. */
-    public function applyReceiptRow(PurchaseReceiptItem $receiptItem): void {
+    public function applyReceiptRow(PurchaseReceiptItem $receiptItem, bool $revalue = false): void {
         $rows        = $this->lockRows($receiptItem->purchase_order_item_id ?? $receiptItem->replaces_purchase_order_item_id, $receiptItem->id);
         $allocations = $this->allocate($rows, persist: true);
 
@@ -75,7 +80,7 @@ class AssetPurchaseValuation {
             $allocation = $allocations[$row->id] ?? [];
             // Aset yang membawa tautan faktur (salinan revisi) juga dinilai ulang walau alokasinya kosong.
             if ($allocation !== [] || ($row->id === $receiptItem->id
-                && $this->assetsOfRow($row)->alive()->whereNotNull('purchase_invoice_id')->exists())) {
+                && ($revalue || $this->assetsOfRow($row)->alive()->whereNotNull('purchase_invoice_id')->exists()))) {
                 $this->applyToRow($row, $allocation);
             }
         }
@@ -122,7 +127,8 @@ class AssetPurchaseValuation {
         }
 
         DB::transaction(function () use ($receiptItem): void {
-            $this->applyReceiptRow($receiptItem);
+            // Sesudah retur penerimaan atau revisi aset: baris ini dinilai ulang walau tanpa alokasi.
+            $this->applyReceiptRow($receiptItem, revalue: true);
         }, attempts: 3);
     }
 
@@ -136,7 +142,7 @@ class AssetPurchaseValuation {
             ->keyBy('id')->put($row->id, $row)->values();
         $allocation    = $this->allocate($rows, $invoiceItem, $row->id)[$row->id] ?? [];
         [$net, $gross] = $this->rowValue($row, $allocation);
-        $ratio         = min(1, $quantity / max(1, (int) $row->quantity));
+        $ratio         = min(1, $quantity / max(1, (int) $row->netQuantity()));
 
         return [round($net * $ratio, 2), round($gross * $ratio, 2)];
     }
@@ -269,8 +275,12 @@ class AssetPurchaseValuation {
 
             return $own > 0 ? $units * $this->capacity($row) / $own : $units;
         })->all();
-        $capacity = $all->map(fn (PurchaseReceiptItem $row) => $this->capacity($row))->all();
-        $open     = $lineUnits;
+        // Unit yang diretur (penerimaan atau faktur) tidak lagi menampung atau ditagih. Harga per unit tetap dari qty asli.
+        $capacity = $all->map(fn (PurchaseReceiptItem $row) => (float) $row->quantity > 0 ? $this->capacity($row) * $row->netQuantity() / (float) $row->quantity : 0.0)->all();
+        $open     = $lines->map(fn (PurchaseInvoiceItem $line): float => (float) $line->quantity > 0
+            ? $lineUnits[$line->id] * max(0.0, (float) $line->quantity - (float) $line->returned_quantity) / (float) $line->quantity
+            : 0.0)->all();
+        $records = $this->trimRecords($records, $all->keys()->all(), $open, $capacity, $persist);
         /** @var array<string, array<string, float>> $taken unit stok per baris faktur per baris penerimaan */
         $taken = [];
         foreach ($records as $record) {
@@ -363,11 +373,57 @@ class AssetPurchaseValuation {
     }
 
     /**
+     * Pangkas catatan alokasi yang melebihi unit tertagih baris faktur atau unit bersih penerimaan, mulai dari penerimaan
+     * terakhir.
+     *
+     * @param  Collection<int, object>  $records
+     * @param  list<string>  $rowIds  urut FIFO
+     * @param  array<string, float>  $lineRoom
+     * @param  array<string, float>  $rowRoom
+     * @return Collection<int, object>
+     */
+    private function trimRecords(Collection $records, array $rowIds, array $lineRoom, array $rowRoom, bool $persist): Collection {
+        $position = array_flip($rowIds);
+
+        return $records->sortBy(fn (object $record): int => $position[$record->purchase_receipt_item_id] ?? -1)
+            ->map(function (object $record) use (&$lineRoom, &$rowRoom, $persist): ?object {
+                $recorded = (float) $record->units;
+                $units    = max(0.0, min(
+                    $recorded,
+                    $lineRoom[$record->purchase_invoice_item_id] ?? 0.0,
+                    $rowRoom[$record->purchase_receipt_item_id] ?? $recorded,
+                ));
+                $lineRoom[$record->purchase_invoice_item_id] = ($lineRoom[$record->purchase_invoice_item_id] ?? 0.0) - $units;
+                if (isset($rowRoom[$record->purchase_receipt_item_id])) {
+                    $rowRoom[$record->purchase_receipt_item_id] -= $units;
+                }
+
+                if ($units <= 0.000001) {
+                    if ($persist) {
+                        DB::table('asset_purchase_allocations')->where('id', $record->id)->delete();
+                    }
+
+                    return null;
+                }
+                if ($recorded - $units > 0.000001) {
+                    $record->units = $units;
+                    if ($persist) {
+                        DB::table('asset_purchase_allocations')->where('id', $record->id)->update(['units' => $units, 'updated_at' => now()]);
+                    }
+                }
+
+                return $record;
+            })
+            ->filter()
+            ->values();
+    }
+
+    /**
      * @param  list<Allocation>  $allocation
      * @return array{0: float, 1: float} net, gross seluruh baris penerimaan
      */
     private function rowValue(PurchaseReceiptItem $row, array $allocation): array {
-        $unbilled = max(0.0, (float) $row->quantity - array_sum(array_column($allocation, 'units')));
+        $unbilled = max(0.0, $row->netQuantity() - array_sum(array_column($allocation, 'units')));
         $estimate = $unbilled > 0.000001 ? round($this->estimate($row, $unbilled), 2) : 0.0;
 
         return [
@@ -388,12 +444,12 @@ class AssetPurchaseValuation {
             ->unique(fn (Asset $piece) => $piece->amended_from_id ?? $piece->id)
             ->values();
         // Tanpa aset aktif sama sekali: aset batal/ditolak yang belum tertaut tetap diisi.
-        if ($pieces->isEmpty() && ! $this->assetsOfRow($row)->alive()->exists()) {
+        if ($pieces->isEmpty() && $row->netQuantity() > 0 && ! $this->assetsOfRow($row)->alive()->exists()) {
             $pieces = $this->assetsOfRow($row)->whereNull('purchase_invoice_id')->latest()->orderByDesc('id')->limit(1)->get();
         }
 
         [$net, $gross]  = $this->rowValue($row, $allocation);
-        $received       = max(1, (int) $row->quantity);
+        $received       = max(1, (int) $row->netQuantity());
         $coversRow      = $pieces->sum('asset_quantity') >= $received;
         $remainingNet   = $net;
         $remainingGross = $gross;

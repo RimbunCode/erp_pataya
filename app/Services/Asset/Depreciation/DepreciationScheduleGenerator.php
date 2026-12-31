@@ -30,7 +30,7 @@ class DepreciationScheduleGenerator {
      * kunci aset. Aset tanpa baris belum terposting tidak diubah.
      */
     public function recalculate(Asset $asset): void {
-        if (! $asset->calculate_depreciation || \in_array(FormStatus::SCRAPPED, $asset->status ?? [], true) || $asset->isFullySold()) {
+        if (! $asset->calculate_depreciation || \in_array(FormStatus::SCRAPPED, $asset->status ?? [], true) || $asset->isCanceled() || $asset->isFullySold()) {
             return;
         }
 

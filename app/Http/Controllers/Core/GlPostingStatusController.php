@@ -50,7 +50,9 @@ class GlPostingStatusController extends Controller {
         $listed = [FormStatus::PENDING->value, FormStatus::FAILED->value];
         GlPostingStatus::query()
             ->tap(fn ($query) => app(FinanceBranchAccess::class)->scopeSources($query, typeFilter: ['status' => $listed]))
-            ->dataTable($request->merge(['status' => $listed]));
+            // Di query, bukan lewat parameter permintaan yang bisa diubah klien (QA RT35A-4).
+            ->whereIn('gl_posting_statuses.status', $listed)
+            ->dataTable($request);
 
         return Inertia::render('Core/GlPostingStatuses/Index');
     }

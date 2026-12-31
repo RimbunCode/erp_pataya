@@ -98,8 +98,9 @@ final class SourceDocumentGuard {
         foreach ([FormStatus::DRAFT, FormStatus::REJECTED, FormStatus::CANCELED] as $inactive) {
             $query->whereJsonDoesntContain('status', $inactive->value);
         }
-        if ($query->sharedLock()->first(['id']) !== null) {
-            throw ValidationException::withMessages(['status' => __('finances/returnAgainst.cancel_blocked_by_return')]);
+        $returns = $query->sharedLock()->orderBy('code')->pluck('code', 'id');
+        if ($returns->isNotEmpty()) {
+            throw ValidationException::withMessages(['status' => __('finances/returnAgainst.cancel_blocked_by_return', ['returns' => $returns->implode(', ')])]);
         }
     }
 

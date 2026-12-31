@@ -11,6 +11,7 @@ use App\Models\Asset\Asset;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Purchase\PurchaseOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\Settlement\AllocationPanel;
 use App\Services\Finances\Settlement\DerivedDocumentBranch;
@@ -238,5 +239,15 @@ class PurchaseInvoiceController extends Controller {
         $this->service->submit($purchaseInvoice);
 
         return redirect()->back();
+    }
+
+    /**
+     * Faktur yang sudah dibayar lewat nota kredit ditolak `canCancel` dengan pesan umum; retur aktifnya disebut lebih dulu
+     * (QA RT35A-3).
+     */
+    public function cancel(string $id) {
+        SourceDocumentGuard::assertNoActiveReturn('purchase_invoices', $this->model::findOrFail($id)->getKey());
+
+        return parent::cancel($id);
     }
 }

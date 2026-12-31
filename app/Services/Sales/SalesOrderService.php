@@ -6,6 +6,7 @@ use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
 use App\Events\Core\DocumentSubmitted;
 use App\Events\Inventory\StockReservationChanged;
+use App\Models\Asset\Asset;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\Branch;
 use App\Models\Core\CoreSetting;
@@ -356,12 +357,17 @@ class SalesOrderService implements SubmitableService {
         if ($errors !== []) {
             throw ValidationException::withMessages(['items' => $errors]);
         }
-        $salesOrder->update([
-            'status' => [
-                FormStatus::TO_DELIVER,
-                FormStatus::TO_BILL,
-            ],
-        ]);
+        // Urutan kunci: header SO, baris SO, baru aset (spec asset-cancel-and-purchase-return 4.1). Aset batal menggulung status.
+        DB::transaction(function () use ($salesOrder): void {
+            SalesOrder::query()->whereKey($salesOrder->getKey())->lockForUpdate()->first(['id']);
+            Asset::assertNoneCanceled($salesOrder->items()->lockForUpdate()->pluck('asset_id'));
+            $salesOrder->update([
+                'status' => [
+                    FormStatus::TO_DELIVER,
+                    FormStatus::TO_BILL,
+                ],
+            ]);
+        });
 
         return $salesOrder;
     }
