@@ -126,6 +126,26 @@ class GlPostingStatusControllerTest extends TestCase {
         $response->assertForbidden();
     }
 
+    /** QA RT35A-4: hanya `pending` dan `failed`, apa pun parameter permintaannya. */
+    public function test_index_lists_only_pending_and_failed_rows(): void {
+        foreach ([FormStatus::PENDING, FormStatus::FAILED, FormStatus::POSTED, FormStatus::SKIPPED] as $status) {
+            GlPostingStatus::create(['referenceable_type' => PurchaseReceipt::class, 'referenceable_id' => $this->makePurchaseReceiptId(), 'status' => $status, 'last_error' => $status->value]);
+        }
+
+        $response = $this
+            ->withSession($this->sessionWithPermission(['select' => true, 'read' => true]))
+            ->withCookie('lang', 'en')
+            ->actingAs($this->user)
+            ->get(route('gl-posting-statuses.index', ['status' => [FormStatus::POSTED->value]]))
+            ->assertOk();
+
+        $listed = array_column($response->viewData('page')['props']['data']['data'] ?? [], 'last_error');
+        sort($listed);
+        $this->assertSame([FormStatus::FAILED->value, FormStatus::PENDING->value], $listed);
+        // Retry Count tampil bilangan bulat: kunci ini diteruskan ke sel tabel.
+        $this->assertSame('#,###', collect(GlPostingStatus::getColumns())->firstWhere('name', 'retry_count')['numberFormat'] ?? null);
+    }
+
     public function test_retry_resets_failed_status_and_redispatches_event(): void {
         Event::fake([PurchaseReceiptGeneralLedgerPostingRequested::class]);
 

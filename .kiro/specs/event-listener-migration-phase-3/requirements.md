@@ -119,3 +119,5 @@ Ringkasan temuan audit menyeluruh 2026-08-08 (detail lengkap ada di histori brai
 - **`PurchaseReceiptService::onApproved()`** (`app/Services/Purchase/PurchaseReceiptService.php:121-412`): method terbesar — stock lookup+lock L139-172, loop item L177-371 (return branch vs ALUR-1/ALUR-2), event status-sync L374, GL posting L377-407 (2 entry, kondisi `$returnAgainst || $totalRatesForGL > 0`).
 - **`PurchaseInvoiceService::onApproved()`** (`app/Services/Finances/PurchaseInvoiceService.php:246-384`): loop item L267-292 (event `PurchaseOrderItemBillingChanged` per item + `updatePendingSLEs()` kondisional ALUR-1/ALUR-2), GL Stock/SRNB L300-327 (kondisi `$totalStockGL > 0`), GL Expense/Credit L330-344 (selalu jalan), event status-sync L347 & L374.
 - Baris di atas adalah snapshot 2026-08-08 — **verifikasi ulang sebelum implementasi**, kode bisa bergeser.
+
+Catatan penerapan Requirement 4.1 (31 Desember 2026, temuan uji browser RT35A-4): penyaringan `pending`/`failed` dilakukan di query, sehingga parameter permintaan tidak bisa menampilkan status lain. `retry_count` tampil sebagai bilangan bulat.
