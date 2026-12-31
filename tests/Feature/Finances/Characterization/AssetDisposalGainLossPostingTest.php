@@ -13,6 +13,7 @@ use App\Listeners\Asset\Rental\PostAssetDisposalGainLoss;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetCategoryAccount;
 use App\Models\Asset\AssetDepreciationSchedule;
+use App\Models\Core\Branch;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\Account;
 use App\Models\Finances\FinanceSetting;
@@ -959,6 +960,47 @@ class AssetDisposalGainLossPostingTest extends TestCase {
         $this->assertSame(0.0, (float) $asset->sold_quantity);
         $this->assertNull($asset->disposal_date);
         $this->assertNotSoftDeleted($schedule);
+    }
+
+    /** Satu unit kirimannya dibatalkan, faktur atas dua unit dibatalkan: unit yang masih terkirim tetap terjual. */
+    public function test_canceling_the_invoice_keeps_a_partially_delivered_asset_partially_sold(): void {
+        ['asset' => $asset] = $this->bookedAsset(['allow_bulk_quantity' => true, 'asset_quantity' => 2]);
+        $schedule           = $this->unpostedSchedule($asset);
+        $invoice            = $this->makeSalesInvoice($this->receivable, $this->revenue, [], ['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 2]);
+        app(SalesInvoiceService::class)->onApproved($invoice);
+        $asset->refresh()->addSoldQuantity(1);
+        $asset->refresh()->addSoldQuantity(1);
+        $asset->refresh()->reduceSoldQuantity(1);
+        // Cabang lokasi aset pindah; pengguna dibatasi ke cabang faktur, jadi scope cabang berlaku.
+        $asset->fresh()->forceFill(['branch_id' => Branch::factory()->create()->id])->saveQuietly();
+        $invoice->forceFill(['branch_id' => $this->branch->id])->saveQuietly();
+        $this->useUnaffiliatedUser();
+        $this->user->branches()->attach($this->branch->id);
+        session(['currentBranch' => $this->branch->id]);
+        $this->assertNull(Asset::find($asset->id));
+
+        app(SalesInvoiceService::class)->cancel($invoice->fresh());
+
+        $asset = Asset::withoutGlobalScope('branch')->findOrFail($asset->id);
+        $this->assertContains(FormStatus::PARTIALLY_SOLD, $asset->status);
+        $this->assertNotContains(FormStatus::SOLD, $asset->status);
+        $this->assertSame(1.0, (float) $asset->sold_quantity);
+        $this->assertNotSoftDeleted($schedule);
+    }
+
+    /** Sisa unit disewa: status `sold` dan tanggal pelepasannya sah, tidak diubah batal faktur. */
+    public function test_canceling_the_invoice_leaves_a_sold_asset_whose_other_unit_is_rented(): void {
+        ['asset' => $asset] = $this->bookedAsset(['allow_bulk_quantity' => true, 'asset_quantity' => 2]);
+        $invoice            = $this->makeSalesInvoice($this->receivable, $this->revenue, [], ['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1]);
+        app(SalesInvoiceService::class)->onApproved($invoice);
+        $asset->refresh()->addRentedQuantity(1);
+        $asset->refresh()->addSoldQuantity(1);
+        $disposedAt = $asset->fresh()->disposal_date;
+
+        app(SalesInvoiceService::class)->cancel($invoice->fresh());
+
+        $this->assertContains(FormStatus::SOLD, $asset->fresh()->status);
+        $this->assertEquals($disposedAt, $asset->fresh()->disposal_date);
     }
 
     public function test_a_return_restores_depreciation_and_canceling_it_reverses_the_caught_up_months(): void {

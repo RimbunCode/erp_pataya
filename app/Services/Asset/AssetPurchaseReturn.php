@@ -24,10 +24,17 @@ class AssetPurchaseReturn {
 
     /** Unit aset (bilangan bulat) yang boleh ada untuk baris ini. */
     public function netUnits(PurchaseReceiptItem|PurchaseInvoiceItem $row): int {
-        $net = $row->netQuantity();
+        return $this->unitsOf($row->netQuantity());
+    }
 
-        // Pecahan di bawah 1 tetap satu aset, sama dengan pembuatan dan penilaiannya.
-        return $net > self::EPSILON ? max(1, (int) floor($net + self::EPSILON)) : 0;
+    /** Pecahan di bawah 1 tetap satu aset, sama dengan pembuatan dan penilaiannya. */
+    private function unitsOf(float $quantity): int {
+        return $quantity > self::EPSILON ? max(1, (int) floor($quantity + self::EPSILON)) : 0;
+    }
+
+    /** Qty baris faktur yang membatasi pecahan aset: bersih hanya untuk baris tanpa penerimaan (Requirement 2.6). */
+    public function invoiceLineQuantity(PurchaseInvoiceItem $line): float {
+        return $this->isDirectInvoiceLine($line) ? $line->netQuantity() : (float) $line->quantity;
     }
 
     /** Baris faktur tanpa penerimaan: hanya baris seperti ini yang returnya mengurangi unit aset (Requirement 2.6). */
@@ -76,7 +83,7 @@ class AssetPurchaseReturn {
             }
             $assets = $this->aliveAssets($row)->whereJsonDoesntContain('status', FormStatus::DRAFT->value)
                 ->orderBy('id')->when($lock, fn (Builder $query) => $query->lockForUpdate())->get();
-            if ($assets->isNotEmpty() && $assets->sum('asset_quantity') > $row->netQuantity() - $quantity + self::EPSILON) {
+            if ($assets->isNotEmpty() && $assets->sum('asset_quantity') > $this->unitsOf($row->netQuantity() - $quantity)) {
                 $errors[] = __('purchase/purchaseReceipt.validation.return_assets_in_use', ['assets' => $assets->pluck('code')->implode(', ')]);
             }
         }
@@ -138,15 +145,21 @@ class AssetPurchaseReturn {
             // tanpa aset langsung tidak punya apa pun untuk dipulihkan (ditagih lewat penerimaan, atau job belum jalan).
             if ($row instanceof PurchaseReceiptItem) {
                 $this->createDraft($row, $item, $this->netUnits($row), $row->netQuantity());
+            } elseif ($this->isDirectInvoiceLine($row) && ! $this->hasBillableReceipt($row)) {
+                // Job melewatinya karena sudah diretur habis.
+                $this->createInvoiceDraft($row, $item, $this->netUnits($row));
+                $this->revalueInvoiceDrafts($row);
             }
 
             return;
         }
 
+        // Retur pecahan tidak selalu mengurangi unit: pemulihan tidak boleh melewati unit bersih.
         $left = (int) ceil($quantity - self::EPSILON);
+        $room = $this->netUnits($row) - (int) $this->aliveAssets($row)->lockForUpdate()->get()->sum('asset_quantity');
         foreach ($reduced as $assetId => $taken) {
             $asset = Asset::withoutGlobalScope('branch')->lockForUpdate()->find($assetId);
-            $taken = min((int) $taken, $left);
+            $taken = min((int) $taken, $left, $room);
             if ($asset === null || $taken <= 0) {
                 continue;
             }
@@ -161,10 +174,10 @@ class AssetPurchaseReturn {
                 continue;
             }
             $left -= $taken;
+            $room -= $taken;
         }
 
-        $held      = (int) $this->aliveAssets($row)->lockForUpdate()->get()->sum('asset_quantity');
-        $shortfall = min($left, $this->netUnits($row) - $held);
+        $shortfall = min($left, $room);
         if ($shortfall > 0) {
             if ($row instanceof PurchaseReceiptItem) {
                 $this->createDraft($row, $item, $shortfall);
@@ -175,6 +188,12 @@ class AssetPurchaseReturn {
         if ($row instanceof PurchaseInvoiceItem) {
             $this->revalueInvoiceDrafts($row);
         }
+    }
+
+    private function hasBillableReceipt(PurchaseInvoiceItem $line): bool {
+        $valuation = app(AssetPurchaseValuation::class);
+
+        return $valuation->hasBillableRows($valuation->orderItemId($line), $line->purchase_receipt_item_id);
     }
 
     /**
@@ -227,11 +246,20 @@ class AssetPurchaseReturn {
         $net     = $line->toBaseAmount($line->basic_amount, $invoice) * $share;
         $gross   = app(PurchaseItemAcquisitionCost::class)->of($line) * $share;
 
-        foreach ($this->aliveAssets($line)->lockForUpdate()->get()->filter(fn (Asset $asset) => $this->isDraft($asset)) as $asset) {
-            $asset->update([
-                'net_purchase_amount'   => $net * (int) $asset->asset_quantity,
-                'gross_purchase_amount' => $gross * (int) $asset->asset_quantity,
-            ]);
+        // Pembulatan sama dengan `AssetPurchaseValuation::applyToRow`: sisanya ke aset terakhir bila draft memegang semua unit.
+        $drafts = $this->aliveAssets($line)->latest()->orderByDesc('id')->lockForUpdate()->get()
+            ->filter(fn (Asset $asset) => $this->isDraft($asset))->values();
+        $coversLine     = $drafts->sum('asset_quantity') >= $units;
+        $remainingNet   = $net * $units;
+        $remainingGross = $gross * $units;
+
+        foreach ($drafts as $index => $asset) {
+            $takesRemainder = $coversLine && $index === $drafts->count() - 1;
+            $assetNet       = round($takesRemainder ? $remainingNet : $net * (int) $asset->asset_quantity, 2);
+            $assetGross     = round($takesRemainder ? $remainingGross : $gross * (int) $asset->asset_quantity, 2);
+            $remainingNet -= $assetNet;
+            $remainingGross -= $assetGross;
+            $asset->update(['net_purchase_amount' => $assetNet, 'gross_purchase_amount' => $assetGross]);
         }
     }
 

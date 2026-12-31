@@ -45,7 +45,7 @@ final class AssetSaleReturnService {
     public function assertCanRevert(Collection $returnLines): void {
         foreach ($returnLines->groupBy('asset_id') as $assetId => $lines) {
             // Juga tanpa Delivery Note: aset yang sesudahnya disewakan, dikirim, atau dihapus tidak boleh dilepas lagi.
-            $asset = Asset::query()->lockForUpdate()->find($assetId);
+            $asset = Asset::withoutGlobalScope('branch')->lockForUpdate()->find($assetId);
             if ($asset === null || \in_array(FormStatus::SCRAPPED, (array) $asset->status, true) || (float) $lines->sum('quantity') > $asset->available_quantity + 0.000001) {
                 throw ValidationException::withMessages(['asset' => __('finances/salesInvoice.validation.asset_return_not_revertible')]);
             }
