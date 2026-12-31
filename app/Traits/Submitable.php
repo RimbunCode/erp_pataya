@@ -2,6 +2,7 @@
 
 namespace App\Traits;
 
+use App\Models\Purchase\PurchaseRequestItem;
 use App\Casts\FormStatusesCast;
 use App\Casts\Json;
 use App\Contracts\SubmitableService;
@@ -399,7 +400,8 @@ trait Submitable {
                                 'stock_gl_value',
                                 // Turunan proses dokumen asal (terkirim, diterima, tertagih, diretur, penanda posting aset): revisi mulai dari nol.
                                 'delivered_quantity',
-                                'ordered_quantity',
+                                // Hanya Purchase Request: PO lama tidak pindah ke revisi Work Order, jadi angkanya tetap disalin di sana.
+                                ...($item instanceof PurchaseRequestItem ? ['ordered_quantity'] : []),
                                 'received_quantity',
                                 'billed_quantity',
                                 'returned_quantity',
