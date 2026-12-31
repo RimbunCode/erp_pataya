@@ -613,9 +613,7 @@ return [
             ],
         ],
         'export' => [
-            'table_filter'         => 'Table Filter',
-            'table_filter_applied' => 'applied',
-            'pdf_too_large'        => 'The General Ledger PDF is limited to :limit rows. Narrow the range or account, or download CSV.',
+            'pdf_too_large' => 'The General Ledger PDF is limited to :limit rows. Narrow the range or account, or download CSV.',
         ],
         'page' => [
             'aging' => [
@@ -672,8 +670,10 @@ return [
     'group' => 'Reports',
 
     'export' => [
-        'generated_at' => 'Generated at',
-        'filter'       => 'Filter',
+        'table_filter'         => 'Table Filter',
+        'table_filter_applied' => 'applied',
+        'generated_at'         => 'Generated at',
+        'filter'               => 'Filter',
     ],
 
     'columns' => [

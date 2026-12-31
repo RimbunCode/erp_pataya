@@ -80,19 +80,20 @@ class InvoicePaidTotalFromAllocationsTest extends TestCase {
     }
 
     #[Test]
-    public function a_foreign_currency_invoice_shows_the_allocated_amount_in_the_document_currency(): void {
+    public function a_foreign_currency_invoice_shows_the_allocated_amount_in_the_base_currency(): void {
         $invoice = $this->bookedSalesInvoice(1000, '15500', 'USD');
         $this->approve($this->receipt($invoice, 400, '15800'));
 
-        $this->assertSame(400.0, (float) $this->salesRow($invoice->id)->paid_total);
+        // Laporan memakai mata uang dasar pada kurs faktur: 400 x 15.500.
+        $this->assertSame(6_200_000.0, (float) $this->salesRow($invoice->id)->paid_total);
     }
 
     #[Test]
     public function a_foreign_invoice_paid_in_base_currency_shows_the_invoice_part_not_the_payment_amount(): void {
         $invoice = $this->bookedSalesInvoice(1000, '15500', 'USD');
-        $this->approveWithAllocations($this->unlinkedReceipt(1_550_000), [[$invoice, '100', '1550000']]);
+        $this->approveWithAllocations($this->unlinkedReceipt(1_580_000), [[$invoice, '100', '1580000']]);
 
-        $this->assertSame(100.0, (float) $this->salesRow($invoice->id)->paid_total);
+        $this->assertSame(1_550_000.0, (float) $this->salesRow($invoice->id)->paid_total);
     }
 
     #[Test]
