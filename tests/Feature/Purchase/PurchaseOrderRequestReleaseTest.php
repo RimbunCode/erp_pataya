@@ -24,7 +24,6 @@ class PurchaseOrderRequestReleaseTest extends TestCase {
     use RefreshDatabase;
 
     private PurchaseRequest $request;
-
     private PurchaseRequestItem $requestItem;
 
     protected function setUp(): void {
