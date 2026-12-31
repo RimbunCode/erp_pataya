@@ -19,18 +19,8 @@ use LogicException;
 
 class AssetService implements SubmitableService {
     public function create(array $data): Model {
-        DB::beginTransaction();
-
-        try {
-            $asset = $this->createInTransaction($data);
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-
-            throw $e;
-        }
-
-        return $asset;
+        // DB::transaction, bukan begin/commit manual: deadlock di dalam job harus sampai ke transaksi luar untuk diulang.
+        return DB::transaction(fn (): Model => $this->createInTransaction($data));
     }
 
     private function createInTransaction(array $data): Model {
@@ -67,7 +57,7 @@ class AssetService implements SubmitableService {
         DB::beginTransaction();
 
         try {
-            $data = $this->applyPurchaseLinkOverrides($this->flattenRelationFields($data));
+            $data = $this->applyPurchaseLinkOverrides($this->flattenRelationFields($data), $model);
             $model->fill(Arr::only($data, [
                 'asset_name', 'asset_category_id', 'asset_location_id',
                 'item_id', 'asset_quantity',
@@ -123,26 +113,67 @@ class AssetService implements SubmitableService {
      * dikirim FE (kolom rate/amount PurchaseInvoiceItem bisa ter-gate
      * `visibleFor` untuk user tanpa akses Purchase, target utama fitur ini).
      *
+     * Selama tautan penerimaan tidak diganti, `asset_quantity` dari input diabaikan; selama tautan faktur tidak diganti,
+     * nilainya dipertahankan. Aset dari penerimaan yang baru ditautkan ke faktur
+     * dinilai oleh AssetPurchaseValuation (bagian sebanding unitnya).
+     *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private function applyPurchaseLinkOverrides(array $data): array {
+    private function applyPurchaseLinkOverrides(array $data, ?Asset $current = null): array {
+        $keepsReceipt = $current?->purchase_receipt_item_id !== null
+            && (! \array_key_exists('purchase_receipt_item_id', $data) || $data['purchase_receipt_item_id'] === $current->purchase_receipt_item_id);
+        if ($keepsReceipt) {
+            $data['asset_quantity'] = $current->asset_quantity;
+        }
+
+        // Induk dokumen selalu milik barisnya; tanpa baris, header dikosongkan (spec v2 Requirement 4.8). Aset lama yang punya
+        // header tanpa baris tidak diubah bila header tidak dikirim.
+        foreach (['purchase_receipt' => PurchaseReceiptItem::class, 'purchase_invoice' => PurchaseInvoiceItem::class] as $link => $rowClass) {
+            $storedRowId = $current?->{"{$link}_item_id"};
+            $rowId       = \array_key_exists("{$link}_item_id", $data) ? $data["{$link}_item_id"] : $storedRowId;
+            $sendsHeader = \array_key_exists("{$link}_id", $data);
+            if (empty($rowId)) {
+                if ($sendsHeader || $storedRowId) {
+                    $data["{$link}_id"] = null;
+                }
+            } elseif ($sendsHeader) {
+                $data["{$link}_id"] = $rowClass::find($rowId)?->{"{$link}_id"} ?? $data["{$link}_id"];
+            }
+        }
+
         if (! empty($data['purchase_receipt_item_id'])) {
-            $receiptItem = PurchaseReceiptItem::with('purchaseReceipt')->find($data['purchase_receipt_item_id']);
+            $receiptItem = PurchaseReceiptItem::with(['purchaseReceipt' => fn ($q) => $q->withoutGlobalScope('branch')])->find($data['purchase_receipt_item_id']);
             if ($receiptItem) {
-                $data['asset_quantity'] = $receiptItem->quantity;
-                $data['purchase_date']  = $receiptItem->purchaseReceipt?->date ?? ($data['purchase_date'] ?? null);
+                $data['purchase_receipt_id'] = $receiptItem->purchase_receipt_id;
+                if (! $keepsReceipt) {
+                    $data['asset_quantity'] = $receiptItem->quantity;
+                }
+                $data['purchase_date'] = $receiptItem->purchaseReceipt?->date ?? ($data['purchase_date'] ?? null);
             }
         }
 
         if (! empty($data['purchase_invoice_item_id'])) {
-            $invoiceItem = PurchaseInvoiceItem::with('purchaseInvoice')->find($data['purchase_invoice_item_id']);
+            $invoiceItem = PurchaseInvoiceItem::with(['purchaseInvoice' => fn ($q) => $q->withoutGlobalScope('branch')])->find($data['purchase_invoice_item_id']);
             if ($invoiceItem) {
+                $data['purchase_invoice_id'] = $invoiceItem->purchase_invoice_id;
                 // Nilai perolehan aset selalu dalam mata uang DASAR (keputusan pemilik produk 13 Desember 2026): jumlah
                 // baris faktur valas dikalikan kurs faktur, sama dengan nilai yang diposting jurnal faktur. PPN yang
                 // dibukukan ke PPN Masukan tidak ikut (keputusan 26 Desember 2026, no. 2).
-                $data['net_purchase_amount']   = $invoiceItem->toBaseAmount($invoiceItem->basic_amount, $invoiceItem->purchaseInvoice);
-                $data['gross_purchase_amount'] = app(PurchaseItemAcquisitionCost::class)->of($invoiceItem);
+                $net   = $invoiceItem->toBaseAmount($invoiceItem->basic_amount, $invoiceItem->purchaseInvoice);
+                $gross = app(PurchaseItemAcquisitionCost::class)->of($invoiceItem);
+                $rowId = \array_key_exists('purchase_receipt_item_id', $data) ? $data['purchase_receipt_item_id'] : $current?->purchase_receipt_item_id;
+                $row   = $rowId ? PurchaseReceiptItem::with(['purchaseReceipt' => fn ($q) => $q->withoutGlobalScope('branch')])->find($rowId) : null;
+                if ($current?->purchase_invoice_item_id === $invoiceItem->id) {
+                    $net   = $current->net_purchase_amount;
+                    $gross = $current->gross_purchase_amount;
+                } elseif ($row) {
+                    // Aset dari penerimaan: bagian unit yang belum ditagih memakai taksiran pesanan.
+                    [$net, $gross] = app(AssetPurchaseValuation::class)
+                        ->shareFor($row, $invoiceItem, (float) ($data['asset_quantity'] ?? $current?->asset_quantity ?? 1));
+                }
+                $data['net_purchase_amount']   = $net;
+                $data['gross_purchase_amount'] = $gross;
                 // Tanggal Receipt lebih relevan (barang benar-benar diterima)
                 // -- hanya pakai tanggal invoice kalau belum di-set dari Receipt.
                 $data['purchase_date'] ??= $invoiceItem->purchaseInvoice?->date;
@@ -179,7 +210,15 @@ class AssetService implements SubmitableService {
     }
 
     public function submit(Model $model): mixed {
-        return DB::transaction(function () use ($model) {
+        // Dibaca sebelum transaksi: bacaan pertama di dalamnya harus kunci baris PO.
+        $receiptItem = $model->purchase_receipt_item_id ? PurchaseReceiptItem::find($model->purchase_receipt_item_id) : null;
+
+        return DB::transaction(function () use ($model, $receiptItem) {
+            // Job hitung ulang (faktur batal, revisi) bisa belum jalan: nilai lama tidak boleh ikut diajukan. Mengunci
+            // baris PO, baris penerimaan, lalu aset.
+            if ($receiptItem) {
+                app(AssetPurchaseValuation::class)->applyReceiptRow($receiptItem);
+            }
             $model->lockDraft();
             $missingFields = [];
             if (! $model->asset_category_id) {
@@ -278,9 +317,20 @@ class AssetService implements SubmitableService {
         $results = collect();
 
         DB::transaction(function () use ($asset, $rows, &$results) {
-            foreach ($rows as $row) {
+            $amounts = ['net_purchase_amount', 'gross_purchase_amount', 'additional_asset_cost', 'expected_value_after_useful_life', 'insurance_insured_value'];
+            $used    = array_fill_keys($amounts, 0.0);
+            $lastKey = array_key_last($rows);
+
+            foreach ($rows as $key => $row) {
                 $partQty = (float) $row['quantity'];
                 $ratio   = $asset->asset_quantity > 0 ? $partQty / $asset->asset_quantity : 0;
+                $share   = [];
+                foreach ($amounts as $column) {
+                    $share[$column] = round($key === $lastKey
+                        ? ($asset->{$column} ?? 0) - $used[$column]
+                        : ($asset->{$column} ?? 0) * $ratio, 2);
+                    $used[$column] += $share[$column];
+                }
 
                 $newAsset = Asset::create([
                     'code'                             => FormatingSeries::generate(Asset::class, $asset->attributesToArray(), true),
@@ -298,9 +348,9 @@ class AssetService implements SubmitableService {
                     'custodian_id'                     => $asset->custodian_id,
                     'purchase_date'                    => $asset->purchase_date,
                     'available_for_use_date'           => $asset->available_for_use_date,
-                    'net_purchase_amount'              => round(($asset->net_purchase_amount ?? 0) * $ratio, 2),
-                    'gross_purchase_amount'            => round(($asset->gross_purchase_amount ?? 0) * $ratio, 2),
-                    'additional_asset_cost'            => round(($asset->additional_asset_cost ?? 0) * $ratio, 2),
+                    'net_purchase_amount'              => $share['net_purchase_amount'],
+                    'gross_purchase_amount'            => $share['gross_purchase_amount'],
+                    'additional_asset_cost'            => $share['additional_asset_cost'],
                     'purchase_receipt_id'              => $asset->purchase_receipt_id,
                     'purchase_invoice_id'              => $asset->purchase_invoice_id,
                     'purchase_receipt_item_id'         => $asset->purchase_receipt_item_id,
@@ -310,14 +360,14 @@ class AssetService implements SubmitableService {
                     'depreciation_method'              => $asset->depreciation_method,
                     'frequency_of_depreciation'        => $asset->frequency_of_depreciation,
                     'total_number_of_depreciations'    => $asset->total_number_of_depreciations,
-                    'expected_value_after_useful_life' => round(($asset->expected_value_after_useful_life ?? 0) * $ratio, 2),
+                    'expected_value_after_useful_life' => $share['expected_value_after_useful_life'],
                     'salvage_value_percentage'         => $asset->salvage_value_percentage,
                     'rate_of_depreciation'             => $asset->rate_of_depreciation,
                     'daily_prorata_based'              => $asset->daily_prorata_based,
                     'maintenance_required'             => $asset->maintenance_required,
                     'insurance_policy_number'          => $asset->insurance_policy_number,
                     'insurance_insurer'                => $asset->insurance_insurer,
-                    'insurance_insured_value'          => $asset->insurance_insured_value !== null ? round($asset->insurance_insured_value * $ratio, 2) : null,
+                    'insurance_insured_value'          => $asset->insurance_insured_value !== null ? $share['insurance_insured_value'] : null,
                     'insurance_start_date'             => $asset->insurance_start_date,
                     'insurance_end_date'               => $asset->insurance_end_date,
                     'insurance_comprehensive'          => $asset->insurance_comprehensive,

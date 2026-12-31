@@ -297,3 +297,18 @@ describe("helper: approvalSignature", () => {
     expect(html).not.toContain("Januari");
   });
 });
+
+describe("helper: formatNumber/formatCurrency mengikuti bahasa template", () => {
+  // W5D-1: nilai sudah diformat formatData() menurut bahasa template; "22,200" (en) bukan 22,2.
+  it("membaca ribuan gaya Inggris pada template en", () => {
+    const data = { lang: "en", total: "22,200", qty: "1.125" };
+    expect(render('{{formatCurrency total "IDR"}}', data)).toBe("Rp 22.200,00");
+    expect(render("{{formatNumber qty 3}}", data)).toBe("1,125");
+  });
+
+  it("tetap membaca koma sebagai desimal pada template id", () => {
+    const data = { lang: "id", qty: "1,125", total: "22.200" };
+    expect(render("{{formatNumber qty 3}}", data)).toBe("1,125");
+    expect(render("{{formatNumber total 0}}", data)).toBe("22.200");
+  });
+});

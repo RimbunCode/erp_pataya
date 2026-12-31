@@ -45,7 +45,7 @@ const ID_MONTH_MAP = {
   Des: "Dec",
 };
 
-function normalizeNumericInput(value) {
+function normalizeNumericInput(value, lang) {
   if (typeof value === "number") {
     return Number.isNaN(value) ? NaN : value;
   }
@@ -57,6 +57,15 @@ function normalizeNumericInput(value) {
     return NaN;
   }
   cleaned = cleaned.replace(/^[A-Za-z$€£¥]+\s+/u, "");
+  // Template berbahasa selain "id": formatData() memakai "," untuk ribuan dan "." untuk desimal, jadi "22,200"
+  // tidak boleh dibaca sebagai desimal gaya Indonesia.
+  if (
+    typeof lang === "string" &&
+    !lang.toLowerCase().startsWith("id") &&
+    /^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(cleaned)
+  ) {
+    return Number(cleaned.replace(/,/g, ""));
+  }
   if (
     /^-?\d{1,3}(?:\.\d{3})*,\d+$/.test(cleaned) ||
     /^-?\d+,\d+$/.test(cleaned)
@@ -274,66 +283,78 @@ export function initHandlebar(trans) {
    * Memakai `formatNumber` (helper internal) dengan format Indonesia. Symbol
    * di-resolve dari kode currency via tabel CURRENCY_SYMBOLS (fallback kode).
    */
-  Handlebars.registerHelper("formatCurrency", function (value, currency) {
-    if (value == null || value === "") {
-      return "";
-    }
-    if (typeof value !== "number" && typeof value !== "string") {
-      return "[formatCurrency: value must be a number or numeric string]";
-    }
-    if (typeof currency !== "string" || currency.trim() === "") {
-      return '[formatCurrency: currency parameter must be a non-empty string (e.g. "IDR", "USD")]';
-    }
-
-    try {
-      const numericValue = normalizeNumericInput(value);
-      if (Number.isNaN(numericValue)) {
+  Handlebars.registerHelper(
+    "formatCurrency",
+    function (value, currency, options) {
+      if (value == null || value === "") {
+        return "";
+      }
+      if (typeof value !== "number" && typeof value !== "string") {
         return "[formatCurrency: value must be a number or numeric string]";
       }
-      const code = currency.trim().toUpperCase();
-      const symbol = CURRENCY_SYMBOLS[code] ?? code;
-      return formatNumberValue(numericValue, {
-        groupSeparator: ID_GROUP_SEPARATOR,
-        decimalSeparator: ID_DECIMAL_SEPARATOR,
-        decimalScale: 2,
-        prefix: `${symbol} `,
-      });
-    } catch (e) {
-      return `[formatCurrency error: ${e.message}]`;
-    }
-  });
+      if (typeof currency !== "string" || currency.trim() === "") {
+        return '[formatCurrency: currency parameter must be a non-empty string (e.g. "IDR", "USD")]';
+      }
+
+      try {
+        const numericValue = normalizeNumericInput(
+          value,
+          options?.data?.root?.lang,
+        );
+        if (Number.isNaN(numericValue)) {
+          return "[formatCurrency: value must be a number or numeric string]";
+        }
+        const code = currency.trim().toUpperCase();
+        const symbol = CURRENCY_SYMBOLS[code] ?? code;
+        return formatNumberValue(numericValue, {
+          groupSeparator: ID_GROUP_SEPARATOR,
+          decimalSeparator: ID_DECIMAL_SEPARATOR,
+          decimalScale: 2,
+          prefix: `${symbol} `,
+        });
+      } catch (e) {
+        return `[formatCurrency error: ${e.message}]`;
+      }
+    },
+  );
 
   /**
    * Format a numeric value with a specified number of decimal places.
    * Usage: {{formatNumber value 2}}
    */
-  Handlebars.registerHelper("formatNumber", function (value, decimals) {
-    if (value == null || value === "") {
-      return "";
-    }
-    if (typeof value !== "number" && typeof value !== "string") {
-      return "[formatNumber: value must be a number or numeric string]";
-    }
-    if (typeof decimals !== "number" || !Number.isInteger(decimals)) {
-      return "[formatNumber: decimals parameter must be an integer]";
-    }
-
-    try {
-      const numericValue = normalizeNumericInput(value);
-
-      if (isNaN(numericValue)) {
-        return "[formatNumber: value is not a valid number]";
+  Handlebars.registerHelper(
+    "formatNumber",
+    function (value, decimals, options) {
+      if (value == null || value === "") {
+        return "";
+      }
+      if (typeof value !== "number" && typeof value !== "string") {
+        return "[formatNumber: value must be a number or numeric string]";
+      }
+      if (typeof decimals !== "number" || !Number.isInteger(decimals)) {
+        return "[formatNumber: decimals parameter must be an integer]";
       }
 
-      return formatNumberValue(numericValue, {
-        groupSeparator: ID_GROUP_SEPARATOR,
-        decimalSeparator: ID_DECIMAL_SEPARATOR,
-        decimalScale: decimals,
-      });
-    } catch (e) {
-      return `[formatNumber error: ${e.message}]`;
-    }
-  });
+      try {
+        const numericValue = normalizeNumericInput(
+          value,
+          options?.data?.root?.lang,
+        );
+
+        if (isNaN(numericValue)) {
+          return "[formatNumber: value is not a valid number]";
+        }
+
+        return formatNumberValue(numericValue, {
+          groupSeparator: ID_GROUP_SEPARATOR,
+          decimalSeparator: ID_DECIMAL_SEPARATOR,
+          decimalScale: decimals,
+        });
+      } catch (e) {
+        return `[formatNumber error: ${e.message}]`;
+      }
+    },
+  );
 
   /**
    * Convert text to uppercase.

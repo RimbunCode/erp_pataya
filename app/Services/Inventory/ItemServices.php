@@ -243,17 +243,7 @@ class ItemServices {
                     $attribute->delete();
                 }
             }
-            $dataVariants = ItemVariant::selectRaw("
-        item_variants.id,
-        CONCAT('[', GROUP_CONCAT(DISTINCT CONCAT('\"', item_variant_attributes.value, '\"') SEPARATOR ', '), ']') AS `values`
-      ")
-                ->leftJoin('item_variant_attributes', 'item_variants.id', '=', 'item_variant_attributes.item_variant_id')
-                ->where('item_id', $item->id)
-                ->groupBy('item_variants.id')
-                ->withCasts([
-                    'values' => 'array',
-                ])
-                ->get();
+            $dataVariants = ItemVariant::with('values')->where('item_id', $item->id)->get();
             $this->generateVariants($dataVariants, $item, $attributes);
         } else {
             $item->attributes()->delete();
@@ -277,18 +267,21 @@ class ItemServices {
 
     private function generateVariants($variants, Item $item, array $attributes, array $prefix = []) {
         if (! $attributes) {
-            $variant = $variants->where(function ($variant) use ($prefix) {
-                if (\count($variant->values ?? []) != \count($prefix)) {
-                    return false;
-                }
-                foreach ($prefix as $attribute) {
-                    if (! \in_array($attribute['value'], $variant->values ?? [])) {
-                        return false;
-                    }
-                }
+            // Cocokkan pasangan atribut => nilai, bukan nilainya saja: dua atribut boleh punya nilai yang sama.
+            $wanted  = array_column($prefix, 'value', 'attribute_id');
+            $variant = $variants->first(fn ($variant) => $variant->values->count() === \count($prefix)
+                && $variant->values->pluck('value', 'attribute_id')->all() == $wanted);
 
-                return true;
-            })->first() ?? null;
+            if (! $variant) {
+                // Varian rusak dari simpan ulang lama (INV-1): baris nilainya memuat atribut ganda, kodenya masih benar.
+                // Pakai ulang dan ganti barisnya, supaya tidak lahir varian berkode sama.
+                $variant = $variants->first(fn ($variant) => $variant->values->count() > $variant->values->unique('attribute_id')->count()
+                    && $variant->values->every(fn ($row) => ($wanted[$row->attribute_id] ?? null) == $row->value)
+                    && $variant->code === static::getSku($item, $prefix));
+                $variant?->values()->delete();
+                // Koleksi di memori ikut dikosongkan, supaya varian yang sama tidak dipulihkan dua kali.
+                $variant?->setRelation('values', $variant->values()->getModel()->newCollection());
+            }
             if (! $variant) {
                 $variant = ItemVariant::create([
                     'item_id'           => $item->id,
@@ -322,7 +315,7 @@ class ItemServices {
                 ]);
             }
             foreach ($prefix as $attribute) {
-                $variant->values()->updateOrCreate([], [
+                $variant->values()->updateOrCreate(['attribute_id' => $attribute['attribute_id']], [
                     ...$attribute,
                 ]);
             }

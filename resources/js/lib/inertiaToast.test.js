@@ -228,19 +228,16 @@ describe("setupInertiaToast", () => {
       expect(toastMock.error).toHaveBeenCalledTimes(2);
     });
 
-    it("toast loading milik reload GET async yang lambat ditutup saat galat lama datang lagi", () => {
-      const start = (visit) => getHandler("start")({ detail: { visit } });
-      const fail = () =>
-        getHandler("error")({ detail: { errors: { status: "Ditolak" } } });
-
-      start({ url: "/a", method: "post" });
-      fail();
-      start({ url: "/a", method: "get", async: true });
+    it("RT30D-3: reload GET async yang lambat tidak memunculkan toast loading maupun sukses", () => {
+      getHandler("start")({
+        detail: { visit: { url: "/a", method: "get", async: true } },
+      });
       vi.advanceTimersByTime(350);
-      fail();
+      getHandler("success")({ detail: { page: { props: {} } } });
 
-      expect(toastMock.dismiss).toHaveBeenCalledWith("default-id");
-      expect(toastMock.error).toHaveBeenCalledTimes(1);
+      expect(toastMock).not.toHaveBeenCalled();
+      expect(toastMock.success).not.toHaveBeenCalled();
+      expect(toastMock.update).not.toHaveBeenCalled();
     });
 
     it("reload deferred-props setelah visit utama tidak memunculkan toast sukses kedua", () => {
