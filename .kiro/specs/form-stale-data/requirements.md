@@ -13,7 +13,7 @@ Disetujui pemilik produk (31 Desember 2026; alasan: perubahan orang lain tidak b
 1. WHEN form menyimpan data yang barisnya sudah berubah di server sejak dimuat (`updated_at` berbeda), THE sistem SHALL menolak dengan 409 dan pesan jelas, untuk semua form.
 2. THE pemeriksaan SHALL berjalan sesudah pemeriksaan izin: pengguna tanpa hak mendapat 403, bukan 409.
 3. WHEN klien tidak mengirim `updated_at`, THE sistem SHALL menerima simpan seperti sebelumnya.
-4. WHEN simpan berhasil, THE form SHALL langsung memakai `updated_at` baru, dan isian yang diketik selagi simpan berjalan SHALL TIDAK hilang.
+4. WHEN simpan berhasil, THE form SHALL langsung memakai `updated_at` baru, dan isian yang diketik selagi simpan berjalan SHALL TIDAK hilang. Kecuali form buat baru: halaman langsung pindah ke dokumen yang baru dibuat, dan ketikan selama simpan berjalan tidak dibawa (disengaja; disetujui pemilik produk 31 Desember 2026, alasan: jedanya sekitar satu detik dan membawanya menambah kerumitan).
 5. Batasan: perubahan yang hanya menyentuh baris anak (tanpa mengubah `updated_at` induk) tidak terdeteksi.
 
 ### Requirement 2: Draf tersimpan
