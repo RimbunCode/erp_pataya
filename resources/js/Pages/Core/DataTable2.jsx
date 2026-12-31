@@ -1385,7 +1385,14 @@ export default memo(
             open={builderOpen}
             onOpenChange={setBuilderOpen}
           />
-          <div className="flex flex-col flex-1 min-h-0 max-w-full mt-3 border rounded-lg border-muted-foreground/25 overflow-hidden">
+          {/* Dengan ringkasan/grafik di atasnya, kartu tabel tidak boleh menyusut habis di layar pendek (W9C-1). */}
+          <div
+            data-testid="table-card"
+            className={cn(
+              "flex flex-col flex-1 min-h-0 max-w-full mt-3 border rounded-lg border-muted-foreground/25 overflow-hidden",
+              beforeTable && "min-h-96",
+            )}
+          >
             {isMobile ? (
               <div
                 className={cn(

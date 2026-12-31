@@ -495,6 +495,15 @@ describe("DataTable2", () => {
     vi.useRealTimers();
   });
 
+  it("memberi tinggi minimum pada kartu tabel hanya bila ada beforeTable (W9C-1)", async () => {
+    const { unmount } = await renderDataTable2(<DataTable2 />);
+    expect(screen.getByTestId("table-card")).toHaveClass("min-h-0");
+    unmount();
+
+    await renderDataTable2(<DataTable2 beforeTable={<p>ringkasan</p>} />);
+    expect(screen.getByTestId("table-card")).toHaveClass("min-h-96");
+  });
+
   it("merender judul halaman dari translateKey", async () => {
     await renderDataTable2(<DataTable2 />);
     expect(screen.getByText("TR:supplier.title")).toBeInTheDocument();
