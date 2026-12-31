@@ -9,7 +9,7 @@ return [
     'quantity_exceeds_remaining'             => 'Return quantity exceeds the remaining returnable quantity (:max).',
     'cancel_exceeds_billing_tolerance'       => 'The return cannot be canceled because restoring its billed quantity would push the order or receipt row past the over-billing tolerance (:tolerance%). Check the invoices that already billed these items again.',
     'cancel_exceeds_billing_value_tolerance' => 'The return cannot be canceled because restoring its billed value would push the order past the over-billing tolerance (:tolerance%). Check the invoices that already billed these items again.',
-    'cancel_blocked_by_return'               => 'An invoice with an active return cannot be canceled. Cancel or reject the return first.',
+    'cancel_blocked_by_return'               => 'An invoice with an active return cannot be canceled. Cancel or reject return :returns first.',
     'party_mismatch'                         => 'The customer or supplier of a return must match the original invoice.',
     'currency_mismatch'                      => 'The currency of a return must match the original invoice.',
     'price_exceeds_source'                   => 'The price exceeds the price on the original invoice (:max).',

@@ -11,6 +11,7 @@ use App\Http\Requests\Finances\SalesTaxInvoiceRequest;
 use App\Http\Requests\Finances\TaxInvoiceCancelRequest;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Sales\SalesOrder;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Settlement\AllocationPanel;
@@ -290,5 +291,15 @@ class SalesInvoiceController extends Controller {
         $salesInvoice = $this->service->submit($salesInvoice);
 
         return redirect()->back();
+    }
+
+    /**
+     * Faktur yang sudah dibayar lewat nota kredit ditolak `canCancel` dengan pesan umum; retur aktifnya disebut lebih dulu
+     * (QA RT35A-3).
+     */
+    public function cancel(string $id) {
+        SourceDocumentGuard::assertNoActiveReturn('sales_invoices', $this->model::findOrFail($id)->getKey());
+
+        return parent::cancel($id);
     }
 }
