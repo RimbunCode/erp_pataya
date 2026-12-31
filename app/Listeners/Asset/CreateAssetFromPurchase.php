@@ -112,25 +112,31 @@ class CreateAssetFromPurchase implements ShouldQueue {
     private function findAssetFromRelatedReceipt(PurchaseInvoiceItem $invoiceItem): ?Asset {
         // Baris invoice yang menagih baris receipt tertentu: pakai Asset baris itu lebih dulu.
         if ($invoiceItem->purchase_receipt_item_id) {
-            return Asset::withoutGlobalScope('branch')->whereNull('purchase_invoice_id')
-                ->where('purchase_receipt_item_id', $invoiceItem->purchase_receipt_item_id)
-                // Yang terbaru: revisi (amend) mendahului dokumen asalnya yang ditolak.
-                ->latest()->orderByDesc('id')
-                ->first();
+            $query = Asset::withoutGlobalScope('branch')
+                ->where('purchase_receipt_item_id', $invoiceItem->purchase_receipt_item_id);
+        } else {
+            $poItem = $invoiceItem->purchaseOrderItem;
+            if (! $poItem) {
+                return null;
+            }
+
+            $query = Asset::withoutGlobalScope('branch')
+                ->whereHas('purchaseReceiptItem', fn ($q) => $q->where(function ($match) use ($poItem) {
+                    // baris normal ATAU baris pengganti di luar PO (purchase-receipt-off-po-items)
+                    $match->where('purchase_order_item_id', $poItem->id)
+                        ->orWhere('replaces_purchase_order_item_id', $poItem->id);
+                }));
         }
 
-        $poItem = $invoiceItem->purchaseOrderItem;
-        if (! $poItem) {
-            return null;
-        }
+        // Pembacaan mengunci: job lain untuk penerimaan yang sama menunggu, lalu membaca tautan terbaru.
+        // Yang terbaru dulu: revisi (amend) mendahului dokumen asalnya yang ditolak.
+        $assets = $query->latest()->orderByDesc('id')->lockForUpdate()->get();
+        $alive  = $assets->reject(fn (Asset $asset) => \in_array(FormStatus::CANCELED, (array) $asset->status, true)
+            || \in_array(FormStatus::REJECTED, (array) $asset->status, true));
 
-        return Asset::withoutGlobalScope('branch')->whereNull('purchase_invoice_id')
-            ->whereHas('purchaseReceiptItem', fn ($q) => $q->where(function ($match) use ($poItem) {
-                // baris normal ATAU baris pengganti di luar PO (purchase-receipt-off-po-items)
-                $match->where('purchase_order_item_id', $poItem->id)
-                    ->orWhere('replaces_purchase_order_item_id', $poItem->id);
-            }))
-            ->first();
+        // Aset batal/ditolak hanya dipakai bila tidak ada satu pun yang aktif. Bila yang aktif sudah difakturkan semua,
+        // faktur ini membuat asetnya sendiri.
+        return ($alive->isEmpty() ? $assets : $alive)->firstWhere('purchase_invoice_id', null);
     }
 
     /**
@@ -138,22 +144,11 @@ class CreateAssetFromPurchase implements ShouldQueue {
      * menurut jumlah unitnya, pecahan terakhir menampung sisa pembulatan.
      */
     private function syncFromInvoice(Asset $asset, PurchaseInvoiceItem $invoiceItem): void {
-        $pieces = $this->splitPieces($asset);
+        $pieces = $this->splitPieces($asset, $invoiceItem);
         $net    = $invoiceItem->toBaseAmount($invoiceItem->basic_amount);
         $gross  = app(PurchaseItemAcquisitionCost::class)->of($invoiceItem);
 
-        if ($pieces->count() === 1) {
-            $this->assetService->update($pieces->first(), [
-                'purchase_invoice_id'      => $invoiceItem->purchase_invoice_id,
-                'purchase_invoice_item_id' => $invoiceItem->id,
-                'net_purchase_amount'      => $net,
-                'gross_purchase_amount'    => $gross,
-            ]);
-
-            return;
-        }
-
-        // Ditulis langsung ke model: AssetService::update() menimpa nilai dengan nilai PENUH baris faktur.
+        // Ditulis langsung ke model: AssetService::update() menghitung sendiri bagian nilai untuk aset pecahan.
         $totalQuantity  = (float) $pieces->sum('asset_quantity');
         $remainingNet   = $net;
         $remainingGross = $gross;
@@ -171,29 +166,35 @@ class CreateAssetFromPurchase implements ShouldQueue {
                 'purchase_invoice_item_id' => $invoiceItem->id,
                 'net_purchase_amount'      => $pieceNet,
                 'gross_purchase_amount'    => $pieceGross,
-                'purchase_date'            => $piece->purchase_date ?? $invoiceItem->purchaseInvoice?->date,
+                'purchase_date'            => ($pieces->count() > 1 ? $piece->purchase_date : null) ?? $invoiceItem->purchaseInvoice?->date,
             ])->save();
         }
     }
 
     /**
-     * Pecahan aset dari baris penerimaan yang sama dan belum difakturkan. Satu keluarga revisi (amend) dihitung sekali:
-     * yang terbaru.
+     * Pecahan aktif dari baris penerimaan yang sama: belum difakturkan, atau sudah ditautkan manual ke baris faktur ini.
+     * Pecahan batal/ditolak tidak ikut; satu keluarga revisi (amend) dihitung sekali (yang terbaru). Tanpa pecahan
+     * aktif: aset yang ditemukan dipakai apa adanya.
      *
      * @return Collection<int, Asset>
      */
-    private function splitPieces(Asset $asset): Collection {
+    private function splitPieces(Asset $asset, PurchaseInvoiceItem $invoiceItem): Collection {
         if (! $asset->purchase_receipt_item_id) {
             return collect([$asset]);
         }
 
-        return Asset::withoutGlobalScope('branch')->whereNull('purchase_invoice_id')
+        $pieces = Asset::withoutGlobalScope('branch')
+            ->where(fn ($q) => $q->whereNull('purchase_invoice_id')->orWhere('purchase_invoice_item_id', $invoiceItem->id))
             ->where('purchase_receipt_item_id', $asset->purchase_receipt_item_id)
+            ->whereJsonDoesntContain('status', FormStatus::CANCELED->value)
+            ->whereJsonDoesntContain('status', FormStatus::REJECTED->value)
             ->latest()->orderByDesc('id')
             ->lockForUpdate()
             ->get()
             ->unique(fn (Asset $piece) => $piece->amended_from_id ?? $piece->id)
             ->values()
             ->toBase();
+
+        return $pieces->isEmpty() ? collect([$asset]) : $pieces;
     }
 }

@@ -529,6 +529,88 @@ class AssetControllerTest extends TestCase {
         $save()->assertUnprocessable()->assertJsonValidationErrors(['status' => __('core/errors.update_not_draft')]);
     }
 
+    public function test_a_split_piece_can_be_edited_while_sharing_its_receipt_row(): void {
+        $user             = User::factory()->create();
+        [$item, $variant] = $this->makeFixedAssetItem();
+        $receiptItem      = $this->makeReceiptItem($variant, quantity: 3);
+        $make             = fn (int $quantity) => Asset::factory()->create([
+            'item_id'                  => $item->id,
+            'purchase_receipt_item_id' => $receiptItem->id,
+            'asset_quantity'           => $quantity,
+            'allow_bulk_quantity'      => true,
+        ]);
+        $piece = $make(1);
+        $make(2);
+
+        $this->actingAs($user)
+            ->withSession($this->permissions())
+            ->putJson(route('assets.update', $piece), [
+                'asset_name'               => 'Pecahan',
+                'asset_category'           => ['id' => $piece->asset_category_id],
+                'asset_location'           => ['id' => $piece->asset_location_id],
+                'item_id'                  => $item->id,
+                'purchase_receipt_item_id' => $receiptItem->id,
+                'asset_quantity'           => 1,
+            ])
+            ->assertRedirect();
+
+        $this->assertEquals(1, $piece->fresh()->asset_quantity);
+    }
+
+    public function test_a_split_piece_keeps_its_values_when_saved_with_both_links(): void {
+        $user             = User::factory()->create();
+        [$item, $variant] = $this->makeFixedAssetItem();
+        $poItem           = $this->makePurchaseOrderItem($variant, quantity: 3);
+        $receiptItem      = $this->makeReceiptItem($variant, $poItem, quantity: 3);
+        $invoiceItem      = $this->makeInvoiceItem($variant, $poItem, quantity: 3);
+        $make             = fn (int $quantity) => Asset::factory()->create([
+            'item_id'                  => $item->id,
+            'purchase_receipt_item_id' => $receiptItem->id,
+            'purchase_invoice_item_id' => $invoiceItem->id,
+            'asset_quantity'           => $quantity,
+            'allow_bulk_quantity'      => true,
+            'net_purchase_amount'      => $quantity * 1000,
+            'gross_purchase_amount'    => $quantity * 1000,
+        ]);
+        $piece = $make(1);
+        $make(2);
+
+        $this->actingAs($user)
+            ->withSession($this->permissions())
+            ->putJson(route('assets.update', $piece), [
+                'asset_name'               => 'Pecahan',
+                'asset_category'           => ['id' => $piece->asset_category_id],
+                'asset_location'           => ['id' => $piece->asset_location_id],
+                'item_id'                  => $item->id,
+                'purchase_receipt_item_id' => $receiptItem->id,
+                'purchase_invoice_item_id' => $invoiceItem->id,
+                'asset_quantity'           => 1,
+            ])
+            ->assertRedirect();
+
+        $piece->refresh();
+        $this->assertEquals([1, 1000, 1000], [(int) $piece->asset_quantity, (int) $piece->net_purchase_amount, (int) $piece->gross_purchase_amount]);
+    }
+
+    public function test_a_single_unit_asset_cannot_be_relinked_to_a_bulk_receipt_row(): void {
+        $user             = User::factory()->create();
+        [$item, $variant] = $this->makeFixedAssetItem();
+        $asset            = Asset::factory()->create(['item_id' => $item->id, 'purchase_receipt_item_id' => $this->makeReceiptItem($variant)->id]);
+
+        $this->actingAs($user)
+            ->withSession($this->permissions())
+            ->putJson(route('assets.update', $asset), [
+                'asset_name'               => 'Pindah baris',
+                'asset_category'           => ['id' => $asset->asset_category_id],
+                'asset_location'           => ['id' => $asset->asset_location_id],
+                'item_id'                  => $item->id,
+                'purchase_receipt_item_id' => $this->makeReceiptItem($variant, quantity: 5)->id,
+                'asset_quantity'           => 1,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['asset_quantity']);
+    }
+
     public function test_purchase_receipt_item_mismatched_item_rejected(): void {
         $user         = User::factory()->create();
         $category     = AssetCategory::factory()->create();

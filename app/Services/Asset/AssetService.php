@@ -67,7 +67,7 @@ class AssetService implements SubmitableService {
         DB::beginTransaction();
 
         try {
-            $data = $this->applyPurchaseLinkOverrides($this->flattenRelationFields($data));
+            $data = $this->applyPurchaseLinkOverrides($this->flattenRelationFields($data), $model);
             $model->fill(Arr::only($data, [
                 'asset_name', 'asset_category_id', 'asset_location_id',
                 'item_id', 'asset_quantity',
@@ -123,14 +123,28 @@ class AssetService implements SubmitableService {
      * dikirim FE (kolom rate/amount PurchaseInvoiceItem bisa ter-gate
      * `visibleFor` untuk user tanpa akses Purchase, target utama fitur ini).
      *
+     * Pecahan hasil split (ada aset lain dari baris penerimaan yang sama, atau baris faktur bila tanpa penerimaan) mempertahankan jumlah unitnya, dan nilai
+     * fakturnya sebanding dengan jumlah itu -- bukan nilai penuh baris.
+     *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private function applyPurchaseLinkOverrides(array $data): array {
+    private function applyPurchaseLinkOverrides(array $data, ?Asset $current = null): array {
+        $origin  = $current?->purchase_receipt_item_id ? 'purchase_receipt_item_id' : 'purchase_invoice_item_id';
+        // Hanya selama tautan asalnya tidak diganti: dipindah ke baris lain, aset bukan lagi pecahan baris itu.
+        $isPiece = $current?->{$origin}
+            && (! \array_key_exists($origin, $data) || $data[$origin] === $current->{$origin})
+            && Asset::withoutGlobalScope('branch')
+            ->where($origin, $current->{$origin})
+            ->whereKeyNot($current->id)
+            ->exists();
+
         if (! empty($data['purchase_receipt_item_id'])) {
             $receiptItem = PurchaseReceiptItem::with('purchaseReceipt')->find($data['purchase_receipt_item_id']);
             if ($receiptItem) {
-                $data['asset_quantity'] = $receiptItem->quantity;
+                $data['asset_quantity'] = $isPiece && $current->purchase_receipt_item_id === $receiptItem->id
+                    ? $current->asset_quantity
+                    : $receiptItem->quantity;
                 $data['purchase_date']  = $receiptItem->purchaseReceipt?->date ?? ($data['purchase_date'] ?? null);
             }
         }
@@ -141,8 +155,22 @@ class AssetService implements SubmitableService {
                 // Nilai perolehan aset selalu dalam mata uang DASAR (keputusan pemilik produk 13 Desember 2026): jumlah
                 // baris faktur valas dikalikan kurs faktur, sama dengan nilai yang diposting jurnal faktur. PPN yang
                 // dibukukan ke PPN Masukan tidak ikut (keputusan 26 Desember 2026, no. 2).
-                $data['net_purchase_amount']   = $invoiceItem->toBaseAmount($invoiceItem->basic_amount, $invoiceItem->purchaseInvoice);
-                $data['gross_purchase_amount'] = app(PurchaseItemAcquisitionCost::class)->of($invoiceItem);
+                $net   = $invoiceItem->toBaseAmount($invoiceItem->basic_amount, $invoiceItem->purchaseInvoice);
+                $gross = app(PurchaseItemAcquisitionCost::class)->of($invoiceItem);
+                if ($isPiece && $current->purchase_invoice_item_id === $invoiceItem->id) {
+                    // Sudah dibagi saat ditautkan; dihitung ulang akan menggeser sisa pembulatan.
+                    $net   = $current->net_purchase_amount;
+                    $gross = $current->gross_purchase_amount;
+                } elseif ($isPiece) {
+                    $row = $current->purchase_receipt_item_id
+                        ? PurchaseReceiptItem::find($current->purchase_receipt_item_id)
+                        : PurchaseInvoiceItem::find($current->purchase_invoice_item_id);
+                    $ratio = min(1, (float) $current->asset_quantity / max(1, (int) $row?->quantity));
+                    $net   = round($net * $ratio, 2);
+                    $gross = round($gross * $ratio, 2);
+                }
+                $data['net_purchase_amount']   = $net;
+                $data['gross_purchase_amount'] = $gross;
                 // Tanggal Receipt lebih relevan (barang benar-benar diterima)
                 // -- hanya pakai tanggal invoice kalau belum di-set dari Receipt.
                 $data['purchase_date'] ??= $invoiceItem->purchaseInvoice?->date;

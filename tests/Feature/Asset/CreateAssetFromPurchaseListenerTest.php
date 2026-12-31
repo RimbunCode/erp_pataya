@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Asset;
 
+use App\Enums\FormStatus;
 use App\Events\Asset\FixedAssetItemApproved;
 use App\Listeners\Asset\CreateAssetFromPurchase;
 use App\Models\Asset\Asset;
@@ -300,8 +301,11 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
         $this->splitReceiptAsset($receiptItem, [1, 1, 1]);
 
         // 1000 tidak habis dibagi 3: sisa pembulatan masuk ke pecahan terakhir.
-        $invoiceItem = $this->makeInvoiceItem($poItem, quantity: 3, rate: 1000 / 3);
-        $invoiceItem->forceFill(['basic_amount' => 1000, 'amount' => 1000])->save();
+        // basic_amount adalah kolom generated: USD 1,50 x 666,667 = 1.000,00.
+        $this->useForeignBaseCurrency();
+        $invoiceItem = $this->makeInvoiceItem($poItem, quantity: 3, rate: 0.5);
+        $invoiceItem->purchaseInvoice->forceFill(['currency_code' => 'USD', 'base_currency_code' => 'IDR', 'exchange_rate' => 666.667])->save();
+        $invoiceItem->refresh();
         $event       = new FixedAssetItemApproved($invoiceItem->purchaseInvoice, $invoiceItem, $item);
         $this->listener->handle($event);
         $this->listener->handle($event);
@@ -309,8 +313,8 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
         $pieces = Asset::where('purchase_receipt_item_id', $receiptItem->id)->get();
         $this->assertCount(3, $pieces);
         $this->assertSame(3, $pieces->where('purchase_invoice_item_id', $invoiceItem->id)->count());
-        $this->assertEqualsWithDelta((float) $invoiceItem->basic_amount, $pieces->sum('net_purchase_amount'), 0.001);
-        $this->assertEqualsWithDelta((float) $invoiceItem->amount, $pieces->sum('gross_purchase_amount'), 0.001);
+        $this->assertEqualsWithDelta(1000.0, $pieces->sum('net_purchase_amount'), 0.001);
+        $this->assertEqualsWithDelta(1000.0, $pieces->sum('gross_purchase_amount'), 0.001);
     }
 
     #[Test]
@@ -331,6 +335,113 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
         $pieces = Asset::where('purchase_receipt_item_id', $first->id)->orderBy('asset_quantity')->get();
         $this->assertEquals([1000, 2000], $pieces->pluck('net_purchase_amount')->map(fn ($value) => (int) $value)->all());
         $this->assertNull(Asset::where('purchase_receipt_item_id', $second->id)->firstOrFail()->purchase_invoice_id);
+    }
+
+    #[Test]
+    public function dead_split_pieces_get_no_invoice_value(): void {
+        $item        = $this->makeFixedAssetItem();
+        $poItem      = $this->makePurchaseOrderItem($item, rate: 1000, quantity: 3);
+        $receiptItem = $this->makeReceiptItem($poItem, quantity: 3);
+        $this->listener->handle(new FixedAssetItemApproved($receiptItem->purchaseReceipt, $receiptItem, $item));
+        $this->splitReceiptAsset($receiptItem, [1, 1, 1]);
+
+        [$canceled, $rejected, $alive] = Asset::where('purchase_receipt_item_id', $receiptItem->id)->orderBy('id')->get()->all();
+        $canceled->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
+        $rejected->forceFill(['status' => [FormStatus::REJECTED]])->saveQuietly();
+
+        $invoiceItem = $this->makeInvoiceItem($poItem, quantity: 3, rate: 1000);
+        $this->listener->handle(new FixedAssetItemApproved($invoiceItem->purchaseInvoice, $invoiceItem, $item));
+
+        $this->assertEquals((float) $invoiceItem->basic_amount, (float) $alive->refresh()->net_purchase_amount);
+        $this->assertNull($canceled->refresh()->purchase_invoice_item_id);
+        $this->assertNull($rejected->refresh()->purchase_invoice_item_id);
+    }
+
+    #[Test]
+    public function a_second_invoice_leaves_dead_pieces_alone_and_creates_its_own_asset(): void {
+        $item        = $this->makeFixedAssetItem();
+        $poItem      = $this->makePurchaseOrderItem($item, rate: 1000, quantity: 3);
+        $receiptItem = $this->makeReceiptItem($poItem, quantity: 3);
+        $this->listener->handle(new FixedAssetItemApproved($receiptItem->purchaseReceipt, $receiptItem, $item));
+        $this->splitReceiptAsset($receiptItem, [2, 1]);
+        $dead = Asset::where('purchase_receipt_item_id', $receiptItem->id)->where('asset_quantity', 2)->firstOrFail();
+        $dead->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
+
+        foreach ([1, 2] as $quantity) {
+            $invoiceItem = $this->makeInvoiceItem($poItem, quantity: $quantity, rate: 1000);
+            $this->listener->handle(new FixedAssetItemApproved($invoiceItem->purchaseInvoice, $invoiceItem, $item));
+        }
+
+        $this->assertNull($dead->refresh()->purchase_invoice_item_id);
+        $this->assertEquals(2000.0, (float) Asset::where('purchase_invoice_item_id', $invoiceItem->id)->firstOrFail()->net_purchase_amount);
+        $this->assertSame(3, Asset::count());
+    }
+
+    #[Test]
+    public function invoice_goes_to_the_live_receipt_when_another_receipt_is_dead(): void {
+        $item   = $this->makeFixedAssetItem();
+        $poItem = $this->makePurchaseOrderItem($item, rate: 1000, quantity: 2);
+        $live   = $this->makeReceiptItem($poItem, quantity: 1);
+        $dead   = $this->makeReceiptItem($poItem, quantity: 1);
+        foreach ([$live, $dead] as $receiptItem) {
+            $this->listener->handle(new FixedAssetItemApproved($receiptItem->purchaseReceipt, $receiptItem, $item));
+        }
+        Asset::where('purchase_receipt_item_id', $dead->id)->firstOrFail()->forceFill(['status' => [FormStatus::REJECTED]])->saveQuietly();
+
+        $invoiceItem = $this->makeInvoiceItem($poItem, quantity: 1, rate: 1000);
+        $this->listener->handle(new FixedAssetItemApproved($invoiceItem->purchaseInvoice, $invoiceItem, $item));
+
+        $this->assertSame($invoiceItem->id, Asset::where('purchase_receipt_item_id', $live->id)->firstOrFail()->purchase_invoice_item_id);
+        $this->assertNull(Asset::where('purchase_receipt_item_id', $dead->id)->firstOrFail()->purchase_invoice_item_id);
+    }
+
+    #[Test]
+    public function editing_a_split_piece_keeps_its_quantity_and_share_of_the_invoice(): void {
+        $item        = $this->makeFixedAssetItem();
+        $poItem      = $this->makePurchaseOrderItem($item, rate: 1000, quantity: 3);
+        $receiptItem = $this->makeReceiptItem($poItem, quantity: 3);
+        $this->listener->handle(new FixedAssetItemApproved($receiptItem->purchaseReceipt, $receiptItem, $item));
+        $this->splitReceiptAsset($receiptItem, [2, 1]);
+
+        $invoiceItem = $this->makeInvoiceItem($poItem, quantity: 3, rate: 1000);
+        [$two, $one] = Asset::where('purchase_receipt_item_id', $receiptItem->id)->orderByDesc('asset_quantity')->get()->all();
+        $links       = [
+            'purchase_receipt_item_id' => $receiptItem->id,
+            'purchase_invoice_id'      => $invoiceItem->purchase_invoice_id,
+            'purchase_invoice_item_id' => $invoiceItem->id,
+        ];
+
+        // Tautan manual satu pecahan sebelum faktur disetujui: hanya bagiannya, bukan nilai penuh baris.
+        (new AssetService)->update($one, $links);
+        $this->assertEquals(1, $one->refresh()->asset_quantity);
+        $this->assertEquals(1000.0, (float) $one->net_purchase_amount);
+
+        $this->listener->handle(new FixedAssetItemApproved($invoiceItem->purchaseInvoice, $invoiceItem, $item));
+        $this->assertEquals(2000.0, (float) $two->refresh()->net_purchase_amount);
+        $this->assertEquals(1000.0, (float) $one->refresh()->net_purchase_amount);
+
+        // Simpan ulang dengan tautan yang sama tidak mengubah apa pun.
+        (new AssetService)->update($two, $links);
+        $this->assertEquals(2, $two->refresh()->asset_quantity);
+        $this->assertEquals(2000.0, (float) $two->net_purchase_amount);
+    }
+
+    #[Test]
+    public function editing_a_piece_split_from_an_invoice_only_asset_keeps_its_share(): void {
+        $item        = $this->makeFixedAssetItem();
+        $poItem      = $this->makePurchaseOrderItem($item, rate: 1000, quantity: 2);
+        $invoiceItem = $this->makeInvoiceItem($poItem, quantity: 2, rate: 1000);
+        $this->listener->handle(new FixedAssetItemApproved($invoiceItem->purchaseInvoice, $invoiceItem, $item));
+
+        $asset    = Asset::where('purchase_invoice_item_id', $invoiceItem->id)->firstOrFail();
+        $category = AssetCategory::factory()->create();
+        $piece    = (new AssetService)->split($asset, array_fill(0, 2, [
+            'quantity' => 1, 'asset_category_id' => $category->id, 'asset_location_id' => null,
+        ]))->first()->refresh();
+
+        (new AssetService)->update($piece, ['purchase_invoice_item_id' => $invoiceItem->id]);
+
+        $this->assertEquals(1000.0, (float) $piece->refresh()->net_purchase_amount);
     }
 
     private function useForeignBaseCurrency(): void {
