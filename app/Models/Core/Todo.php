@@ -18,7 +18,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 class Todo extends Model {
     use DataTable, HasFactory, HasUlids, SoftDeletes;
@@ -111,6 +113,48 @@ class Todo extends Model {
 
     protected static function loadRelationsOnShow(): array {
         return ['reference', 'allocatedTo', 'assignedBy'];
+    }
+
+    /**
+     * Dokumen rujukan hanya keluar sebagai identitas (spec `todo-feature` 4.8): di rincian, daftar, lookup, dan log.
+     * Isi dokumennya mengikuti izin dokumen itu sendiri.
+     */
+    public function relationsToArray(): array {
+        $data      = parent::relationsToArray();
+        $reference = $this->relationLoaded('reference') ? $this->getRelation('reference') : null;
+
+        if ($reference !== null && \array_key_exists('reference', $data)) {
+            $data['reference'] = self::referenceIdentity($data['reference'], $reference->getKeyName());
+        }
+
+        return $data;
+    }
+
+    /**
+     * Hanya yang dipakai sel tautan frontend: kunci, `route`, `thisModel`, `created_by_id` (izin "hanya milik sendiri"),
+     * `templateLink`, dan nilai yang disebut `templateLink`.
+     *
+     * @param  array<string, mixed>  $full  dokumen rujukan yang sudah diserialisasi
+     * @return array<string, mixed>
+     */
+    private static function referenceIdentity(array $full, string $keyName): array {
+        $identity = Arr::only($full, [$keyName, 'route', 'thisModel', 'created_by_id', 'templateLink']);
+        \preg_match_all('/:(\w+(?:\.\w+)*)/', (string) ($full['templateLink'] ?? ''), $tokens);
+
+        foreach ($tokens[1] as $token) {
+            $value = $full;
+            $path  = [];
+            // `templateLink` menulis nama relasi (`assetService`), JSON-nya snake_case (sama dengan `getValueObject`).
+            foreach (\explode('.', $token) as $segment) {
+                $path[] = $key = isset($value[$segment]) ? $segment : Str::snake($segment);
+                $value  = $value[$key] ?? null;
+            }
+            if (\is_scalar($value)) {
+                data_set($identity, \implode('.', $path), $value);
+            }
+        }
+
+        return $identity;
     }
 
     public function reference(): MorphTo {

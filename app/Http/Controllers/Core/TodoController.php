@@ -9,6 +9,7 @@ use App\Http\Requests\Core\TodoRequest;
 use App\Models\Core\Todo;
 use App\Services\Core\BranchAccess;
 use App\Services\Core\CommandBranchScope;
+use App\Services\Core\FileAccess;
 use App\Services\Core\PermissionChecker;
 use App\Services\Core\TodoService;
 use App\Traits\GuardsRecordChanges;
@@ -65,6 +66,13 @@ class TodoController extends Controller {
         }
     }
 
+    /** Menautkan ToDo ke dokumen mensyaratkan izin `read` atas dokumennya (spec `todo-feature` 6.2). */
+    private function assertReferenceReadable(?string $class, ?string $id): void {
+        if ($class !== null && $id !== null) {
+            abort_unless(FileAccess::canReadDocument(request()->user(), $class, $id, session('currentBranch')), 403);
+        }
+    }
+
     protected function authorizeRecordChange(Model $record): void {
         \assert($record instanceof Todo);
         $this->authorizeOwnTodoOrPermission($record, Permission::Write);
@@ -102,6 +110,7 @@ class TodoController extends Controller {
 
     public function store(TodoRequest $request) {
         $this->assertReferenceAccessible($request->validated('reference_type'), $request->validated('reference_id'));
+        $this->assertReferenceReadable($request->validated('reference_type'), $request->validated('reference_id'));
         DB::beginTransaction();
         $todo = $this->service->create($request->validated());
         DB::commit();
@@ -128,7 +137,13 @@ class TodoController extends Controller {
 
     public function update(TodoRequest $request, Todo $todo) {
         $this->authorizeRecordChange($todo);
-        $this->assertReferenceAccessible($request->validated('reference_type'), $request->validated('reference_id'));
+        $type = $request->validated('reference_type');
+        $id   = $request->validated('reference_id');
+        $this->assertReferenceAccessible($type, $id);
+        // Rujukan yang tidak berubah tidak dinilai ulang: penerima tugas tetap bisa menutup ToDo-nya.
+        if ($type !== $todo->reference_type || $id !== $todo->reference_id) {
+            $this->assertReferenceReadable($type, $id);
+        }
 
         DB::beginTransaction();
         try {

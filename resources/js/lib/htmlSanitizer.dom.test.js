@@ -86,3 +86,38 @@ describe("sanitizeHTML", () => {
     expect(result.removedTags).toEqual(["script"]);
   });
 });
+
+describe("sanitizeHTML: keluaran", () => {
+  it("teks ber-entitas tetap teks", () => {
+    expect(sanitizeHTML("&lt;b&gt;x&lt;/b&gt;").sanitizedHTML).toBe(
+      "&lt;b&gt;x&lt;/b&gt;",
+    );
+  });
+
+  it("alamat diperiksa tanpa spasi dan karakter kontrol", () => {
+    const result = sanitizeHTML('<a href="ft&#9;p://contoh.test">x</a>');
+    expect(result.removedAttributes).toContain("href");
+  });
+});
+
+describe("sanitizeHTML: skema alamat", () => {
+  it.each([
+    "data:image/png;base64,AAAA",
+    "web+contoh://x",
+    "a-b.c:x",
+    "file:///x",
+  ])("membuang href berskema %s", (url) => {
+    expect(sanitizeHTML(`<a href="${url}">x</a>`).removedAttributes).toContain(
+      "href",
+    );
+  });
+
+  it.each(["HTTPS://contoh.test", "tel:123", "halaman?a=b:c", "#bagian"])(
+    "mempertahankan href %s",
+    (url) => {
+      expect(sanitizeHTML(`<a href="${url}">x</a>`).removedAttributes).toEqual(
+        [],
+      );
+    },
+  );
+});

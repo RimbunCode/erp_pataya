@@ -71,7 +71,7 @@ class PurchaseOrderFromRequestsStoreTest extends TestCase {
         $country               = CountryFactory::new()->createQuietly();
         $this->supplierId      = $this->makeSupplier($country->code);
         $this->otherSupplierId = $this->makeSupplier($country->code);
-        $this->warehouseId     = WarehouseFactory::new()->createQuietly()->id;
+        $this->warehouseId     = WarehouseFactory::new()->createQuietly(['branch_id' => $this->branchId])->id;
         $this->taxId           = TaxFactory::new()->create()->id;
     }
 

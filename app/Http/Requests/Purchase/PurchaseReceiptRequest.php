@@ -13,6 +13,7 @@ use App\Models\Inventory\ItemVariant;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseSetting;
 use App\Rules\ExistsExcludingTrashed;
+use App\Rules\UsableWarehouse;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Purchase\PurchaseReceiptToleranceGuard;
@@ -58,7 +59,7 @@ class PurchaseReceiptRequest extends BaseFormRequest {
             'items.*.quantity'                        => ['required', 'numeric', 'min:0', InputBounds::QUANTITY],
             'items.*.unit.id'                         => ['required', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'                          => ['nullable'],
-            'items.*.target_warehouse.id'             => ['nullable', 'required_without:items.*.purchase_order_item_id', new ExistsExcludingTrashed('warehouses')],
+            'items.*.target_warehouse.id'             => ['nullable', 'required_without:items.*.purchase_order_item_id', new UsableWarehouse],
             'items.*.description'                     => ['nullable', 'string'],
         ];
     }

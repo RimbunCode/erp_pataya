@@ -7,6 +7,7 @@ use App\Http\Requests\Inventory\StockEntryRequest;
 use App\Models\Inventory\StockEntry;
 use App\Models\Inventory\StockEntryItem;
 use App\Models\Service\WorkOrder;
+use App\Rules\UsableWarehouse;
 use App\Services\Core\PermissionChecker;
 use App\Services\Inventory\StockEntryService;
 use App\Utils;
@@ -78,10 +79,13 @@ class StockEntryController extends Controller {
      * Store a newly created resource in storage.
      */
     public function store(StockEntryRequest $request) {
-        $data = $request->validated();
-        DB::beginTransaction();
-        $stockEntry = $this->service->create($data);
-        DB::commit();
+        $data       = $request->validated();
+        $stockEntry = DB::transaction(function () use ($data) {
+            $stockEntry = $this->service->create($data);
+            UsableWarehouse::assertDocument($stockEntry);
+
+            return $stockEntry;
+        });
 
         return redirect()->route('stockEntries.show', $stockEntry)->with('id', $stockEntry->id);
     }
@@ -97,6 +101,7 @@ class StockEntryController extends Controller {
             'canSeeRates' => PermissionChecker::forUser(request())->satisfies(StockEntryItem::RATE_VISIBILITY),
             'stockEntry'  => function () use ($stockEntry) {
                 $stockEntry->loadRelations();
+                $stockEntry->reloadTargetWarehouses();
                 $this->hideRestrictedColumns($stockEntry);
 
                 return $stockEntry;
@@ -116,9 +121,14 @@ class StockEntryController extends Controller {
      */
     public function update(StockEntryRequest $request, StockEntry $stockEntry) {
         $data = $request->validated();
-        DB::beginTransaction();
-        $stockEntry = $this->service->update($stockEntry, $data);
-        DB::commit();
+        // Cabang dokumen tidak berubah saat diubah; nilai sisipan dari cabang sesi dibuang.
+        unset($data['branch_id'], $data['branch']);
+        $stockEntry = DB::transaction(function () use ($stockEntry, $data) {
+            $updated = $this->service->update($stockEntry, $data);
+            UsableWarehouse::assertDocument($updated);
+
+            return $updated;
+        });
 
         return redirect()->route('stockEntries.show', $stockEntry);
     }

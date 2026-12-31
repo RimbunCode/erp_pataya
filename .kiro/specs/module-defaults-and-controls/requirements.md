@@ -65,6 +65,7 @@ Spec kedua program **Konfigurasi Modul** (lihat `docs/prd/module-settings-prd.md
 2. IF setting modul kosong, THEN THE form SHALL memakai `inventory_settings.default_warehouse_id`; bila kosong juga, field dibiarkan kosong.
 3. THE item non-stok SHALL tidak diberi gudang oleh default.
 4. THE default SHALL tidak menimpa gudang pada baris yang berasal dari dokumen sumber, dan SHALL tetap dapat diubah user.
+   Pada Sales Order dan Delivery Note, gudang default milik cabang lain dari cabang dokumen tidak diisikan (keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk; lihat "Cabang gudang pada dokumen" butir 3).
 5. IF gudang default nonaktif atau terhapus, THEN THE default SHALL tidak mengisi apa pun dan halaman setting SHALL menampilkan peringatan.
 6. THE form Stock Entry dan dokumen inventori lain SHALL memakai `inventory_settings.default_warehouse_id` hanya bila hasil verifikasi Task 1 menunjukkan field gudangnya wajib diisi manual saat ini; bila tidak, di luar scope.
 
@@ -147,3 +148,14 @@ Spec kedua program **Konfigurasi Modul** (lihat `docs/prd/module-settings-prd.md
 |---|---|---|
 | Q-S7 | ~~Perlukah default bersyarat?~~ Dijawab 2026-10-18: dibutuhkan; ditangani spec `module-conditional-defaults` | — |
 | Q-D2 | ~~Apakah stok negatif sudah dikontrol di kode saat ini?~~ Dijawab 2026-10-20: Delivery Note menolak kuantitas melebihi `actual_quantity`; valuasi mengambil batch dari `stock_queue`, sehingga izin stok negatif tidak aman tanpa desain valuasi tersendiri. Task opsional 7.3 dievaluasi dan tidak diaktifkan. | — |
+
+## Cabang gudang pada dokumen
+
+Keputusan pemilik produk 31 Desember 2026 (disetujui pemilik produk).
+
+1. Gudang pada Stock Entry, Sales Order, Internal Order, Delivery Note, Purchase Order, dan Purchase Receipt SHALL berada di cabang yang boleh dipakai pengguna; pengguna cabang utama tidak dibatasi. Diperiksa saat simpan dan ajukan.
+2. Gudang sumber pada Stock Entry, Sales Order, Internal Order, dan Delivery Note SHALL sama dengan cabang dokumen, untuk semua pengguna termasuk cabang utama. Cabang dokumen: Stock Entry, Sales Order, dan Internal Order = cabang aktif saat dibuat dan tidak berubah saat diubah; Delivery Note = cabang dokumen asalnya, tanpa itu cabang aktif. Penerimaan (`item_receipt`) tidak punya gudang sumber. Alasan: barang hanya keluar dari gudang cabang yang mencatatnya, dan Delivery Note dari Internal Order memakai cabang pesanannya.
+3. Pilihan gudang sumber pada form SHALL hanya menampilkan gudang cabang dokumen. Gudang bawaan (setting atau aturan default) milik cabang lain SHALL NOT diisikan pada Sales Order dan Delivery Note; isiannya dibiarkan kosong tanpa beralih ke default lain. Alasan: nilai itu pasti ditolak saat simpan.
+4. Dokumen yang sudah menunggu persetujuan tidak diperiksa ulang.
+5. Pada Stock Entry jenis `item_transfer`, pilihan gudang tujuan SHALL juga menampilkan gudang cabang lain yang boleh dipakai pengguna, tidak lebih dari yang diterima saat simpan; pilihan gudang lain tidak berubah.
+6. Rincian dan cetakan Stock Entry (pratinjau, PDF, surel) SHALL menampilkan gudang tujuan cabang lain, sebatas identitas gudang (kode, nama, cabang) tanpa data cabang lainnya (keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk; alasan: dokumen transfer harus menyebut tujuannya).

@@ -3,6 +3,8 @@
 namespace Tests\Feature\Core;
 
 use App\Http\Middleware\LanguageMiddleware;
+use App\Models\Asset\AssetService;
+use App\Models\Asset\AssetServiceActivity;
 use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\Tag;
@@ -78,9 +80,49 @@ class TodoBranchTest extends TestCase {
         $this->asLimited()->get(route('todos.show', $todo))->assertOk();
         $this->asLimited()->put(route('todos.update', $todo), $this->payload($ref))->assertRedirect();
         $this->assertSame('high', $todo->refresh()->priority);
-        $this->asLimited()->post(route('todos.store'), $this->payload($ref))->assertRedirect();
+        $this->asLimited()->withSession(['permissions' => $this->canReadOrders()])
+            ->post(route('todos.store'), $this->payload($ref))->assertRedirect();
         $this->asLimited()->delete(route('todos.destroy', $todo))->assertRedirect();
         $this->assertSoftDeleted('todos', ['id' => $todo->id]);
+    }
+
+    /** @return array<string, mixed> */
+    private function canReadOrders(): array {
+        return [SalesOrder::class => [0 => [['model' => SalesOrder::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['read' => true]]]]];
+    }
+
+    public function test_linking_a_todo_to_a_document_needs_read_permission(): void {
+        $reference = $this->todoOn($this->branchA)->reference_id;
+        $ref       = ['reference_type' => SalesOrder::class, 'reference_id' => $reference];
+        $free      = Todo::factory()->create(['allocated_to_id' => $this->limited->id, 'allocated_to_type' => 'user', 'reference_type' => null, 'reference_id' => null]);
+
+        $this->asLimited()->post(route('todos.store'), $this->payload($ref))->assertForbidden();
+        $this->asLimited()->put(route('todos.update', $free), $this->payload($ref))->assertForbidden();
+        $this->asLimited()->put(route('todos.update', $free), $this->payload(['reference_id' => $reference]))->assertSessionHasErrors('reference_type');
+        $this->asLimited()->post(route('todos.store'), $this->payload(['reference_type' => 'BukanModel', 'reference_id' => $reference]))->assertForbidden();
+    }
+
+    public function test_reference_is_shown_as_identity_only(): void {
+        $todo = $this->todoOn($this->branchA);
+
+        $props = $this->asLimited()->get(route('todos.show', $todo))->assertOk()->inertiaProps('todo.reference');
+
+        foreach (['id', 'code', 'route', 'thisModel', 'templateLink'] as $key) {
+            $this->assertArrayHasKey($key, $props);
+        }
+        $this->assertArrayNotHasKey('branch_id', $props);
+        $this->assertArrayNotHasKey('customer_id', $props);
+    }
+
+    public function test_reference_keeps_the_nested_values_its_label_names(): void {
+        $activity = (new AssetServiceActivity)->forceFill(['id' => 'a1', 'action_date' => '2026-01-02', 'description' => 'rahasia']);
+        $activity->setRelation('assetService', (new AssetService)->forceFill(['id' => 's1', 'code' => 'AS-1', 'notes' => 'rahasia']));
+        $todo = (new Todo)->setRelation('reference', $activity);
+
+        $reference = $todo->relationsToArray()['reference'];
+
+        $this->assertSame(['code' => 'AS-1'], $reference['asset_service']);
+        $this->assertArrayNotHasKey('description', $reference);
     }
 
     public function test_todo_on_a_document_of_an_unreachable_branch_is_not_found(): void {

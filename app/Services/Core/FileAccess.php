@@ -101,6 +101,15 @@ final class FileAccess {
             ->orWhere(fn (Builder $file) => self::constrain($file, $user, $branchId, $candidates)));
     }
 
+    /** Izin `read`, hanya-pembuat, dan cabang atas satu dokumen; kelas yang bukan model dijawab tidak boleh. */
+    public static function canReadDocument(User $user, string $class, string $id, ?string $branchId): bool {
+        $permissions = $user->is(request()->user())
+            ? PermissionChecker::forUser(request())
+            : new PermissionChecker(AppMiddleware::resolvePermissionsFor($user->id));
+
+        return self::documents($class, $user, $branchId, $permissions, viaLink: false)?->whereKey($id)->exists() ?? false;
+    }
+
     public static function isSignature(File $file): bool {
         return User::query()->where('signature_file_id', $file->id)->exists();
     }

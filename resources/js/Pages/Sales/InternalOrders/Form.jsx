@@ -14,6 +14,7 @@ import { Textarea } from "@/Components/ui/textarea";
 import WarehouseLinkModel from "@/Pages/Inventory/Warehouses/WarehouseLinkModel";
 import { generateRandom } from "@/lib/utils";
 import { useLaravelReactI18n } from "laravel-react-i18n";
+import { usePage } from "@inertiajs/react";
 
 const ASSET_SERVICE_CLASS = "App\\Models\\Asset\\AssetService";
 const ASSET_SERVICE_CONSUMED_ITEM_CLASS =
@@ -25,6 +26,10 @@ export default function Form() {
     { date: new Date() },
     { trackDefaultValue: false },
   );
+  const { branchSettings } = usePage().props;
+  // Gudang sumber harus dari cabang dokumen: baru = cabang aktif, ubah = cabang tersimpan.
+  const sourceBranchId =
+    (data.id ? data.branch_id : null) ?? branchSettings?.currentBranch?.id;
   const sourceWarehouseRef = useRef(data.source_warehouse);
   sourceWarehouseRef.current = data.source_warehouse;
   const handleBarcodeSelect = useCallback(
@@ -168,6 +173,7 @@ export default function Form() {
         cell({ dataRow, data, setData, attributes }) {
           return (
             <WarehouseLinkModel
+              filters={{ branch_id: sourceBranchId }}
               disabled={!dataRow?.item || !dataRow?.item?.is_stock_item}
               placeholder={t(
                 "sales.internalOrder.columns.source_warehouse.placeholder",
@@ -226,7 +232,12 @@ export default function Form() {
         },
       },
     ];
-  }, [data.referenceable_type, data.referenceable_id, data.referenceable]);
+  }, [
+    data.referenceable_type,
+    data.referenceable_id,
+    data.referenceable,
+    sourceBranchId,
+  ]);
 
   return (
     <>
@@ -272,6 +283,7 @@ export default function Form() {
             name="source_warehouse"
           >
             <WarehouseLinkModel
+              filters={{ branch_id: sourceBranchId }}
               placeholder={t(
                 "sales.internalOrder.columns.source_warehouse.placeholder",
               )}
