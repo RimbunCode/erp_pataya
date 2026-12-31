@@ -10,7 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 class NotifyApprovalDecision implements ShouldQueue {
     public function handle(ApprovalDecided $event): void {
         // Belum keputusan akhir (QA W11C-3). Dinilai dari event, bukan status saat antrean jalan.
-        if (! $event->isFinal || $event->automatic) {
+        if (! $event->isFinalDecision() || $event->automatic) {
             return;
         }
 
