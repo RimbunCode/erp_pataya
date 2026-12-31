@@ -172,6 +172,10 @@ final class PurchaseReceiptCancellation {
             }
         }
 
+        if (! $isReturn) {
+            DB::table('asset_purchase_allocations')->whereIn('purchase_receipt_item_id', $items->pluck('id'))->delete();
+        }
+
         $isReturn ? $this->reverseReturn($receipt, $items, $purchaseOrder) : $this->reverseReceipt($receipt, $items, $purchaseOrder, $stocks);
 
         if ($purchaseOrder !== null) {

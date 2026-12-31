@@ -620,6 +620,63 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
     }
 
     #[Test]
+    public function units_billed_to_a_receipt_whose_asset_was_canceled_are_not_billed_again(): void {
+        [$item, $poItem, [$first, $second]] = $this->receive(2, 1, 1);
+        $this->approveInvoice($poItem, 1, $item, 120);
+        Asset::where('purchase_receipt_item_id', $first->id)->firstOrFail()->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
+
+        $later = $this->approveInvoice($poItem, 1, $item, 150);
+
+        $this->assertSame($later->id, Asset::where('purchase_receipt_item_id', $second->id)->firstOrFail()->purchase_invoice_item_id);
+        $this->assertSame(150.0, $this->netPerReceipt([$second])[0]);
+        $this->assertSame(2, Asset::count());
+    }
+
+    #[Test]
+    public function units_billed_beyond_the_receipts_wait_for_the_next_receipt(): void {
+        [$item, $poItem, [$first]] = $this->receive(2, 1);
+        $this->approveInvoice($poItem, 1, $item, 120);
+
+        $excess = $this->approveInvoice($poItem, 1, $item, 150);
+        $this->assertSame(1, Asset::count());
+
+        $second = $this->makeReceiptItem($poItem, quantity: 1);
+        $this->listener->handle(new FixedAssetItemApproved($second->purchaseReceipt, $second, $item));
+
+        $this->assertSame([120.0, 150.0], $this->netPerReceipt([$first, $second]));
+        $this->assertSame($excess->id, Asset::where('purchase_receipt_item_id', $second->id)->firstOrFail()->purchase_invoice_item_id);
+        $this->assertSame(2, Asset::count());
+    }
+
+    #[Test]
+    public function the_estimate_converts_the_order_unit_to_the_receipt_unit(): void {
+        $item   = $this->makeFixedAssetItem();
+        $poItem = $this->makePurchaseOrderItem($item, rate: 1200, quantity: 1);
+        $poItem->forceFill(['conversion_factor' => 12])->save();
+        $receiptItem = $this->makeReceiptItem($poItem, quantity: 12);
+        $receiptItem->forceFill(['conversion_factor' => 1])->save();
+
+        $this->listener->handle(new FixedAssetItemApproved($receiptItem->purchaseReceipt, $receiptItem->fresh(), $item));
+
+        $this->assertSame([1200.0], $this->netPerReceipt([$receiptItem]));
+    }
+
+    #[Test]
+    public function a_replacement_row_uses_the_replaced_order_price_until_it_is_billed(): void {
+        $item        = $this->makeFixedAssetItem();
+        $poItem      = $this->makePurchaseOrderItem($item, rate: 100, quantity: 2);
+        // Satu barang pengganti memenuhi dua unit pesanan.
+        $receiptItem = $this->makeReceiptItem($poItem, quantity: 1);
+        $receiptItem->forceFill(['purchase_order_item_id' => null, 'replaces_purchase_order_item_id' => $poItem->id, 'replaced_quantity' => 2])->save();
+
+        $this->listener->handle(new FixedAssetItemApproved($receiptItem->purchaseReceipt, $receiptItem->fresh(), $item));
+        $this->assertSame([200.0], $this->netPerReceipt([$receiptItem]));
+
+        $this->approveInvoice($poItem, 2, $item, 120);
+        $this->assertSame([240.0], $this->netPerReceipt([$receiptItem]));
+    }
+
+    #[Test]
     public function a_linked_piece_that_left_draft_is_not_changed(): void {
         $item        = $this->makeFixedAssetItem();
         $poItem      = $this->makePurchaseOrderItem($item, rate: 1000, quantity: 3);

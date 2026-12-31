@@ -22,6 +22,7 @@ use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\Supplier;
 use App\Models\User\User;
+use App\Services\Core\BranchScopeCache;
 use Database\Factories\Inventory\ItemFactory;
 use Database\Factories\Inventory\ItemVariantFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -419,6 +420,7 @@ class AssetControllerTest extends TestCase {
             'code'          => 'PR-' . fake()->unique()->randomNumber(8),
             'date'          => now(),
             'created_by_id' => $user->id,
+            'status'        => [FormStatus::SUBMITTED],
         ]));
 
         return PurchaseReceiptItem::create([
@@ -435,6 +437,7 @@ class AssetControllerTest extends TestCase {
             'code'          => 'PI-' . fake()->unique()->randomNumber(8),
             'date'          => now(),
             'created_by_id' => $user->id,
+            'status'        => [FormStatus::SUBMITTED],
         ]));
 
         $invoiceItem = PurchaseInvoiceItem::create([
@@ -663,6 +666,94 @@ class AssetControllerTest extends TestCase {
                 'purchase_receipt_item_id' => $receiptItem->id,
             ])
             ->assertRedirect();
+    }
+
+    public function test_assets_from_two_receipts_billed_by_one_invoice_row_stay_editable(): void {
+        $user             = User::factory()->create();
+        [$item, $variant] = $this->makeFixedAssetItem();
+        $poItem           = $this->makePurchaseOrderItem($variant, quantity: 2);
+        $invoiceItem      = $this->makeInvoiceItem($variant, $poItem, quantity: 2);
+        $make             = fn (PurchaseReceiptItem $row) => Asset::factory()->create([
+            'item_id'                  => $item->id,
+            'purchase_receipt_item_id' => $row->id,
+            'purchase_invoice_item_id' => $invoiceItem->id,
+            'asset_quantity'           => 1,
+        ]);
+        $first = $make($this->makeReceiptItem($variant, $poItem));
+        $make($this->makeReceiptItem($variant, $poItem));
+
+        $this->actingAs($user)
+            ->withSession($this->permissions())
+            ->putJson(route('assets.update', $first), [
+                'asset_name'               => 'Penerimaan pertama',
+                'asset_category'           => ['id' => $first->asset_category_id],
+                'asset_location'           => ['id' => $first->asset_location_id],
+                'item_id'                  => $item->id,
+                'purchase_receipt_item_id' => $first->purchase_receipt_item_id,
+                'purchase_invoice_item_id' => $invoiceItem->id,
+            ])
+            ->assertRedirect();
+    }
+
+    public function test_a_new_link_must_point_to_an_effective_document(): void {
+        $user             = User::factory()->create();
+        [$item, $variant] = $this->makeFixedAssetItem();
+        $asset            = Asset::factory()->create(['item_id' => $item->id]);
+        $row              = $this->makeReceiptItem($variant);
+        $save             = fn () => $this->actingAs($user)->withSession($this->permissions())->putJson(route('assets.update', $asset), [
+            'asset_name'               => 'Tautan',
+            'asset_category'           => ['id' => $asset->asset_category_id],
+            'asset_location'           => ['id' => $asset->asset_location_id],
+            'item_id'                  => $item->id,
+            'purchase_receipt_item_id' => $row->id,
+        ]);
+
+        foreach ([FormStatus::DRAFT, FormStatus::CANCELED] as $status) {
+            $row->purchaseReceipt->forceFill(['status' => [$status]])->saveQuietly();
+            $save()->assertUnprocessable()->assertJsonValidationErrors(['purchase_receipt_item_id']);
+        }
+        $row->purchaseReceipt->forceFill(['status' => [FormStatus::SUBMITTED], 'return_against_id' => $this->makeReceiptItem($variant)->purchase_receipt_id])->saveQuietly();
+        $save()->assertUnprocessable()->assertJsonValidationErrors(['purchase_receipt_item_id']);
+
+        // Tautan yang sudah tersimpan tidak dinilai ulang.
+        $asset->forceFill(['purchase_receipt_item_id' => $row->id])->saveQuietly();
+        $save()->assertRedirect();
+    }
+
+    public function test_a_new_link_to_another_branch_is_reported_as_missing(): void {
+        $own              = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
+        $other            = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
+        [$item, $variant] = $this->makeFixedAssetItem();
+        $row              = $this->makeReceiptItem($variant);
+        $row->purchaseReceipt->forceFill(['branch_id' => $other->id])->saveQuietly();
+        $user = User::factory()->create();
+        $user->branches()->sync([$own->id]);
+        $category = AssetCategory::factory()->create();
+        $location = AssetLocation::factory()->create(['branch_id' => $own->id]);
+        $store    = fn (string $rowId, string $name = 'Cabang lain') => $this->actingAs($user)
+            ->withSession([...$this->permissions(), 'currentBranch' => $own->id])
+            ->postJson(route('assets.store'), [
+                'asset_name'               => $name,
+                'asset_category'           => ['id' => $category->id],
+                'asset_location'           => ['id' => $location->id],
+                'item_id'                  => $item->id,
+                'purchase_receipt_item_id' => $rowId,
+            ]);
+
+        foreach ([$row->id, (string) Str::ulid()] as $rowId) {
+            foreach (['Cabang lain', ''] as $name) {
+                $this->assertSame(
+                    [__('validation.exists', ['attribute' => 'purchase_receipt_item_id'])],
+                    $store($rowId, $name)->assertUnprocessable()->json('errors.purchase_receipt_item_id'),
+                );
+            }
+        }
+
+        // Cabang lain yang boleh dipakai pengguna diterima, dengan tanggal dari dokumennya.
+        $user->branches()->sync([$own->id, $other->id]);
+        BranchScopeCache::forget();
+        $store($row->id)->assertRedirect();
+        $this->assertNotNull(Asset::withoutGlobalScope('branch')->where('purchase_receipt_item_id', $row->id)->firstOrFail()->purchase_date);
     }
 
     public function test_purchase_receipt_item_mismatched_item_rejected(): void {

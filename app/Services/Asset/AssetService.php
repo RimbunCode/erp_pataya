@@ -138,7 +138,7 @@ class AssetService implements SubmitableService {
         }
 
         if (! empty($data['purchase_receipt_item_id'])) {
-            $receiptItem = PurchaseReceiptItem::with('purchaseReceipt')->find($data['purchase_receipt_item_id']);
+            $receiptItem = PurchaseReceiptItem::with(['purchaseReceipt' => fn ($q) => $q->withoutGlobalScope('branch')])->find($data['purchase_receipt_item_id']);
             if ($receiptItem) {
                 if (! $keepsReceipt) {
                     $data['asset_quantity'] = $receiptItem->quantity;
@@ -148,7 +148,7 @@ class AssetService implements SubmitableService {
         }
 
         if (! empty($data['purchase_invoice_item_id'])) {
-            $invoiceItem = PurchaseInvoiceItem::with('purchaseInvoice')->find($data['purchase_invoice_item_id']);
+            $invoiceItem = PurchaseInvoiceItem::with(['purchaseInvoice' => fn ($q) => $q->withoutGlobalScope('branch')])->find($data['purchase_invoice_item_id']);
             if ($invoiceItem) {
                 // Nilai perolehan aset selalu dalam mata uang DASAR (keputusan pemilik produk 13 Desember 2026): jumlah
                 // baris faktur valas dikalikan kurs faktur, sama dengan nilai yang diposting jurnal faktur. PPN yang
@@ -156,7 +156,7 @@ class AssetService implements SubmitableService {
                 $net   = $invoiceItem->toBaseAmount($invoiceItem->basic_amount, $invoiceItem->purchaseInvoice);
                 $gross = app(PurchaseItemAcquisitionCost::class)->of($invoiceItem);
                 $rowId = \array_key_exists('purchase_receipt_item_id', $data) ? $data['purchase_receipt_item_id'] : $current?->purchase_receipt_item_id;
-                $row   = $rowId ? PurchaseReceiptItem::with('purchaseReceipt')->find($rowId) : null;
+                $row   = $rowId ? PurchaseReceiptItem::with(['purchaseReceipt' => fn ($q) => $q->withoutGlobalScope('branch')])->find($rowId) : null;
                 if ($current?->purchase_invoice_item_id === $invoiceItem->id) {
                     $net   = $current->net_purchase_amount;
                     $gross = $current->gross_purchase_amount;

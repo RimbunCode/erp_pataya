@@ -37,13 +37,14 @@ class CreateAssetFromPurchase implements ShouldQueue {
 
     private function createFromReceipt(PurchaseReceiptItem $receiptItem, Item $item): void {
         DB::transaction(function () use ($receiptItem, $item): void {
-            // Baris receipt dikunci: pembatalan receipt mengunci baris yang sama, jadi receipt yang dibatalkan sebelum job
-            // berjalan tidak menghasilkan aset hantu.
+            // Header receipt dikunci: pembatalan receipt mengunci baris yang sama, jadi receipt yang dibatalkan sebelum job
+            // berjalan tidak menghasilkan aset hantu. Urutan kunci: header receipt, baris PO, baris receipt, aset.
             $status = DB::table('purchase_receipts')->where('id', $receiptItem->purchase_receipt_id)->lockForUpdate()->value('status');
             if (\is_string($status) && \in_array(FormStatus::CANCELED->value, (array) json_decode($status, true), true)) {
                 return;
             }
 
+            app(AssetPurchaseValuation::class)->lockForReceipt($receiptItem);
             $this->createAssetFromReceipt($receiptItem, $item);
             // Faktur yang disetujui lebih dulu dan masih punya unit belum beralokasi mengisi aset ini.
             app(AssetPurchaseValuation::class)->applyReceiptRow($receiptItem);
