@@ -2,15 +2,13 @@
 
 namespace Tests\Feature\Asset;
 
-use Illuminate\Support\Facades\Queue;
-use Illuminate\Validation\ValidationException;
-use App\Models\Asset\AssetLocation;
-use App\Jobs\Asset\RecalculateAssetPurchaseValuationJob;
 use App\Enums\FormStatus;
 use App\Events\Asset\FixedAssetItemApproved;
+use App\Jobs\Asset\RecalculateAssetPurchaseValuationJob;
 use App\Listeners\Asset\CreateAssetFromPurchase;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetCategory;
+use App\Models\Asset\AssetLocation;
 use App\Models\Core\CoreSetting;
 use App\Models\Core\Currency;
 use App\Models\Core\FormatingSeries;
@@ -32,7 +30,9 @@ use Database\Factories\Purchase\PurchaseOrderFactory;
 use Database\Factories\Purchase\SupplierFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
