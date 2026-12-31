@@ -20,6 +20,7 @@ Header sumber, baris pesanan, baris penerimaan, aset. Sesudah mengunci, baca den
 - Unit bersih = `quantity - returned_quantity` baris penerimaan. Dipakai untuk kapasitas alokasi, nilai, pembuatan aset, amend, dan `isSplitPiece`. Faktor konversi tetap dari `quantity`.
 - `AssetPurchaseReturn` (service kecil): cek unit non-draft (submit dan approve), kurangi aset draft (approve), pulihkan (batal retur). Jejak `{asset_id: unit}` di `stock_return_applications.effects`.
 - Aset tanpa penerimaan: `AssetPurchaseReturn` menerima baris penerimaan atau baris faktur. Jejak retur faktur disimpan di `return_billing_applications` dengan `target_type = asset` (bukan `stock_return_applications`, yang dibaca penilaian stok faktur). Nilai draft dihitung dari baris faktur. Urutan kunci retur faktur: header PO, baris faktur asal, baris PO, aset (urutan `ReturnedQuantityRestorer`).
+- Job aset dari faktur mengunci header PO, baris PO, baris faktur, supaya bergiliran dengan persetujuan yang memegang header PO.
 - Batal aset mengunci header PO, header penerimaan, baris PO, baris penerimaan, lalu aset.
 - Retur faktur: `allocate` memakai unit baris faktur dikurangi `returned_quantity`; record berlebih dipangkas dari penerimaan terakhir. Harga per unit tetap dari unit asli. Hitung ulang lewat `RecalculateAssetPurchaseValuationJob` sesudah commit.
 - Pembatalan Purchase Receipt: aset draft ikut batal; aset hidup non-draft menolak.

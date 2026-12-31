@@ -32,6 +32,7 @@ return [
     'cannot_complete_after_submit'           => 'Data aset tidak dapat dilengkapi setelah aset diajukan.',
     'source_document_mismatch'               => 'Aset ini bukan berasal dari dokumen yang sedang dibuka.',
     'item_must_be_fixed_asset'               => 'Item yang dipilih bukan aset tetap (is_fixed_asset).',
+    'quantity_exceeds_invoice_units'         => 'Jumlah melebihi sisa unit baris faktur sesudah retur (maksimal :max).',
     'purchase_item_fully_returned'           => 'Unit pada baris penerimaan ini sudah diretur seluruhnya.',
     'purchase_item_already_converted'        => 'Baris pembelian ini sudah dikonversi menjadi aset lain.',
     'purchase_item_mismatch'                 => 'Item pada baris pembelian ini tidak sama dengan Item yang dipilih.',
