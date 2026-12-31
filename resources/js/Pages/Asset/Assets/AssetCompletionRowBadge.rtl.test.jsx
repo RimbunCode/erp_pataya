@@ -30,6 +30,10 @@ vi.mock("./CompleteDataDialog", () => ({
   },
 }));
 
+vi.mock("@/Hooks/usePermission", () => ({
+  default: () => ({ can: () => true }),
+}));
+
 import AssetCompletionRowBadge from "./AssetCompletionRowBadge";
 
 const render = async (ui) => {

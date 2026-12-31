@@ -48,7 +48,7 @@ class CompleteAssetDataRequest extends BaseFormRequest {
             'rows'                     => [$isSplit ? 'required' : 'nullable', 'array', 'min:1'],
             'rows.*.asset_category_id' => ['required_with:rows', 'string', 'exists:asset_categories,id'],
             'rows.*.asset_location_id' => ['required_with:rows', 'string', 'exists:asset_locations,id', AssetLocation::inUserBranch()],
-            'rows.*.quantity'          => ['required_with:rows', 'numeric', 'gt:0'],
+            'rows.*.quantity'          => ['required_with:rows', 'integer', 'min:1'],
         ];
     }
 
@@ -95,9 +95,9 @@ class CompleteAssetDataRequest extends BaseFormRequest {
 
     private function validateSplitQuantity(Validator $validator, Asset $asset): void {
         $rows  = $this->input('rows', []);
-        $total = array_sum(array_column($rows, 'quantity'));
+        $total = array_sum(array_map(intval(...), array_column($rows, 'quantity')));
 
-        if (abs($total - (float) $asset->asset_quantity) > 0.0001) {
+        if ((float) $total !== (float) $asset->asset_quantity) {
             $validator->errors()->add(
                 'rows',
                 __('asset/asset.split_quantity_mismatch', [

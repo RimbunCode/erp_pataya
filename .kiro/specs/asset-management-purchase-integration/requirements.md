@@ -118,3 +118,7 @@ Spec ini adalah **Fase 2 dari 4 fase modul Asset Management**. Fase ini menghubu
 3. THE spec ini SHALL TIDAK mengimplementasikan: depresiasi otomatis (Fase 3), Asset Movement/Maintenance/Repair (Fase 4), maupun Asset Capitalization (Fase 5) — field-field terkait yang sudah disiapkan skemanya di Spec 1 tetap tidak memiliki logic aktif tambahan di sini.
 4. THE spec ini SHALL TIDAK mengubah perilaku Item/PurchaseReceipt/PurchaseInvoice untuk item yang BUKAN fixed-asset (`is_fixed_asset = false`) — seluruh alur existing (StockLedgerEntry, GeneralLedger, dll) tetap berjalan tanpa perubahan. Pengecualian sejak 24 Desember 2026: barang jasa (non-stok) juga tidak lagi masuk stok, lihat butir 5.
 5. Barang aset tetap (non-stok) SHALL tidak masuk stok, kartu stok, dan jurnal Persediaan saat Purchase Receipt disetujui; biayanya dicatat Purchase Invoice ke akun aset tetap (keputusan pemilik produk 24 Desember 2026, spec `finance-default-seeders`). Dokumen retur tidak membuat aset baru; aset draft mengikuti retur (spec `asset-cancel-and-purchase-return`, Requirement 2).
+
+## Aturan tambahan, 31 Desember 2026
+
+- Melengkapi data aset (`completeData`) mewajibkan izin write Asset dan mengikuti Aturan Cabang; tanpa izin tombol "Lengkapi" tidak ditampilkan. Pada mode pecah, kuantitas tiap baris bilangan bulat minimal 1 dan jumlahnya sama persis dengan kuantitas aset.
