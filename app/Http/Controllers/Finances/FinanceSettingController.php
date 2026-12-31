@@ -24,7 +24,7 @@ class FinanceSettingController extends ModuleSettingController {
      * Mengubah `close_sequential` (penutupan periode berurutan, D-23), `enforce_fiscal_period` (penegakan periode), atau
      * `pending_doc_check_types` (jenis dokumen yang diperiksa penjaga tutup periode; 18 Desember 2026) memerlukan izin
      * `close_period` selain izin `write` pada setting (keputusan pemilik produk 6 Desember 2026 dan 18 Desember 2026).
-     * Halaman setting mengirim kembali setiap kunci aturan, jadi pemeriksaan hanya berlaku bila nilainya benar-benar
+     * Klien boleh mengirim kunci yang tidak berubah, jadi pemeriksaan hanya berlaku bila nilainya benar-benar
      * berbeda dari yang tersimpan. Izin dibaca dari peran pengguna di database dan harus bukan izin hanya-pembuat.
      *
      * @throws AuthorizationException

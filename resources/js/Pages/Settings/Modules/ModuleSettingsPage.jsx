@@ -128,7 +128,18 @@ export default function ModuleSettingsPage({
         ? window.route(routeName)
         : `/settings/modules/${name}`;
 
-      form.transform((values) => ({ ...values, ...additionalPayload }));
+      // Hanya isian yang diubah yang dikirim: mengirim balik semuanya mengembalikan
+      // nilai lama yang sudah diubah di tempat lain.
+      const baseline = JSON.parse(lastServerValues.current);
+      form.transform((values) => ({
+        ...Object.fromEntries(
+          Object.entries(values).filter(
+            ([field, value]) =>
+              JSON.stringify(value) !== JSON.stringify(baseline[field]),
+          ),
+        ),
+        ...additionalPayload,
+      }));
       callbacks.onStart?.();
       put(targetUrl, {
         preserveScroll: true,

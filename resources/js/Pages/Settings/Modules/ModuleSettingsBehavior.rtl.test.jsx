@@ -112,6 +112,14 @@ describe("module settings behavior with real Inertia useForm", () => {
     expect(gooeyToast.success).toHaveBeenCalledOnce();
   });
 
+  it("sends only changed fields, not values the page merely holds", async () => {
+    const user = userEvent.setup();
+    render(<Page setting={{ field: "initial", hidden_flag: false }} />);
+    await user.type(screen.getByRole("textbox"), " edited");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(router.put.mock.calls[0][1]).toEqual({ field: "initial edited" });
+  });
+
   it("shows validation errors and retains edits when the server rejects the update", async () => {
     const user = userEvent.setup();
     render(<Page />);
@@ -204,10 +212,8 @@ describe("module settings behavior with real Inertia useForm", () => {
       </TooltipProvider>,
     );
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(router.put.mock.calls[0][1]).toEqual({
-      tax_invoice_serial_range_start: 10,
-      tax_invoice_serial_range_end: 50,
-    });
+    // Tidak ada isian yang diubah: metadata, counter, dan nilai lama tidak dikirim balik.
+    expect(router.put.mock.calls[0][1]).toEqual({});
   });
 
   it("displays the saved sales tax and submits the selected tax ID rather than the LinkModel object", async () => {
