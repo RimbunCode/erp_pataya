@@ -10,7 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 
 class NotifyRoleOnStatusChange implements ShouldQueue {
     public function handle(DocumentStatusChanged $event): void {
-        $candidates = User::whereHas('roles', fn ($q) => $q->whereIn('name', $event->roles))->get();
+        $candidates = User::whereHas('activeRoles', fn ($q) => $q->whereIn('name', $event->roles))->get();
         if ($candidates->isEmpty()) {
             return;
         }

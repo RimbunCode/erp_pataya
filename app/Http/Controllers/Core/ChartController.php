@@ -147,7 +147,7 @@ class ChartController extends Controller {
     /** Sama pola NumberCardController::scopeVisible() (SEC-18). */
     private function scopeVisible(Builder $query, Request $request): Builder {
         $user    = $request->user();
-        $roleIds = $user->roles()->pluck('id')->all();
+        $roleIds = $user->activeRoles()->pluck('roles.id')->all();
 
         $permittedClasses = [];
         $deniedClasses    = [];
@@ -183,7 +183,7 @@ class ChartController extends Controller {
             return $class;
         }
 
-        abort_unless($chart->isSharedWith($request->user(), $request->user()->roles()->pluck('id')->all()), 403);
+        abort_unless($chart->isSharedWith($request->user(), $request->user()->activeRoles()->pluck('roles.id')->all()), 403);
 
         return null;
     }

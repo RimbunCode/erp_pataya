@@ -136,10 +136,10 @@ class TodoReminderService {
         // lalu di-map per role id — bukan satu query per role-todo.
         $roleIds     = $roleTodos->pluck('allocated_to_id')->unique();
         $usersByRole = User::query()
-            ->whereHas('roles', fn ($q) => $q->whereIn('roles.id', $roleIds))
-            ->with(['roles' => fn ($q) => $q->whereIn('roles.id', $roleIds)])
+            ->whereHas('activeRoles', fn ($q) => $q->whereIn('roles.id', $roleIds))
+            ->with(['activeRoles' => fn ($q) => $q->whereIn('roles.id', $roleIds)])
             ->get()
-            ->flatMap(fn (User $user) => $user->roles->map(fn ($role) => [$role->id, $user]))
+            ->flatMap(fn (User $user) => $user->activeRoles->map(fn ($role) => [$role->id, $user]))
             ->groupBy(fn ($pair) => $pair[0])
             ->map(fn ($pairs) => $pairs->map(fn ($pair) => $pair[1]));
 

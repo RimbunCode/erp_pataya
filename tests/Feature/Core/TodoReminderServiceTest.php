@@ -433,4 +433,22 @@ class TodoReminderServiceTest extends TestCase {
         // (yang akan menghasilkan ~30 query data, jauh di atas ambang ini).
         $this->assertLessThan(15, $queryCount, "resolveRecipients() memakai {$queryCount} query untuk 30 ToDo — indikasi N+1");
     }
+
+    public function test_members_of_a_disabled_role_are_not_reminded(): void {
+        Notification::fake();
+        $member = User::factory()->create();
+        $role   = Role::create(['name' => 'Peran Nonaktif']);
+        $member->roles()->attach($role->id);
+        $role->forceFill(['is_disabled' => true])->save();
+        $todo = Todo::factory()->dueIn(7)->create([
+            'reminder_lead_days' => [7],
+            'allocated_to_type'  => 'role',
+            'allocated_to_id'    => $role->id,
+        ]);
+
+        $this->service->sweep();
+
+        Notification::assertNotSentTo($member, TodoReminderNotification::class);
+        Notification::assertSentTo($todo->assignedBy, TodoReminderNotification::class);
+    }
 }

@@ -128,7 +128,7 @@ class NumberCardController extends Controller {
      */
     private function scopeVisible(Builder $query, Request $request): Builder {
         $user    = $request->user();
-        $roleIds = $user->roles()->pluck('id')->all();
+        $roleIds = $user->activeRoles()->pluck('roles.id')->all();
 
         $permittedClasses = [];
         $deniedClasses    = [];
@@ -167,7 +167,7 @@ class NumberCardController extends Controller {
             return $class;
         }
 
-        abort_unless($card->isSharedWith($request->user(), $request->user()->roles()->pluck('id')->all()), 403);
+        abort_unless($card->isSharedWith($request->user(), $request->user()->activeRoles()->pluck('roles.id')->all()), 403);
 
         return null;
     }

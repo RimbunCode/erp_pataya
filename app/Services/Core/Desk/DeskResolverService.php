@@ -107,7 +107,7 @@ class DeskResolverService {
     private function resolveRoleIds(User $user, ?Request $request): array {
         $cached = $request?->hasSession() ? $request->session()->get(self::SESSION_USER_ROLE_IDS_KEY) : null;
 
-        return \is_array($cached) ? $cached : $user->roles()->pluck('roles.id')->all();
+        return \is_array($cached) ? $cached : $user->activeRoles()->pluck('roles.id')->all();
     }
 
     private function accessibleModels(PermissionChecker $checker): array {
