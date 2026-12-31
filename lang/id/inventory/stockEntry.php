@@ -65,4 +65,5 @@ return [
     'cancel_stock_reserved' => 'Stock Entry tidak bisa dibatalkan: stoknya sudah dicadangkan atau disewakan.',
     'fifo_shortage'         => 'Antrean FIFO item :item di gudang asal kurang :quantity :unit. Periksa stok sebelum menyetujui.',
     'same_warehouse'        => 'Gudang asal dan gudang tujuan pada transfer harus berbeda.',
+    'not_stock_item'        => 'Stock Entry hanya untuk barang stok.',
 ];

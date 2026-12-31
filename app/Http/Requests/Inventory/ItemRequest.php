@@ -26,6 +26,11 @@ class ItemRequest extends BaseFormRequest {
      * diganti saat membuat SKU (V-25).
      */
     protected function prepareForValidation(): void {
+        // Foto punya endpoint sendiri; form ubah mengirim balik id-nya sebagai string.
+        if (\is_string($this->input('image'))) {
+            $this->replace($this->except('image'));
+        }
+
         $format = $this->input('format_variant');
         if (! \is_string($format)) {
             return;

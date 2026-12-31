@@ -110,6 +110,8 @@ class QaValidationTest extends TestCase {
         $this->post(route('categories.store'), $payload)->assertSessionHasNoErrors()->assertRedirect();
         $this->post(route('categories.store'), $payload)->assertSessionHasErrors('name');
         $this->put(route('categories.update', Category::sole()), $payload)->assertSessionHasNoErrors();
+        $this->put(route('categories.update', Category::sole()), ['name' => 'Suku Cadang', 'type' => 'item'])->assertSessionHasNoErrors();
+        $this->assertSame('Suku Cadang', Category::sole()->name);
     }
 
     public function test_company_phone_and_sender_address_are_validated(): void {

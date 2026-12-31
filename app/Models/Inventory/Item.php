@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Validation\ValidationException;
 
 class Item extends Model {
     use DataTable, HasFactory, HasUlids, SoftDeletes;
@@ -216,6 +217,15 @@ class Item extends Model {
 
     public function category() {
         return $this->belongsTo(Category::class);
+    }
+
+    /** Varian yang sudah dipakai menahan penghapusan barangnya (rujukan anak sendiri tidak menandai barang). */
+    protected static function booted(): void {
+        static::deleting(function (self $item): void {
+            if ($item->variants()->where('have_transactions', true)->exists()) {
+                throw ValidationException::withMessages(['delete' => __('inventory/item.variant_has_transactions')]);
+            }
+        });
     }
 
     public function variants() {
