@@ -4,6 +4,7 @@ namespace Tests\Feature\Core\Notification;
 
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
+use App\Events\Core\ApprovalDecided;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\AppMiddleware;
 use App\Http\Middleware\EnsureUserIsOnboarded;
@@ -227,6 +228,14 @@ class ApprovalNotificationTest extends TestCase {
         $this->submitThroughApproval($this->makeDocument($creator), 0);
 
         Bus::assertNotDispatched(AttachGeneratedPdfJob::class);
+    }
+
+    /** Event tingkat awal yang antre sebelum `isFinal` ada: nilainya terbaca `true`. */
+    public function test_queued_intermediate_event_without_final_flag_is_not_a_final_decision(): void {
+        $event = new ApprovalDecided(new ApprovalInstance, 'approved', new ApprovalInstanceStep, isFinal: true);
+
+        $this->assertFalse($event->isFinalDecision());
+        $this->assertTrue((new ApprovalDecided(new ApprovalInstance, 'approved'))->isFinalDecision());
     }
 
     public function test_final_approval_notifies_creator(): void {
