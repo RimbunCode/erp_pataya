@@ -148,7 +148,7 @@ class ApprovalInstanceStep extends Model {
 
     /** @param Collection<int, object> $candidates */
     private function matchesUser(Collection $candidates, User $user): bool {
-        $roleIds = $user->roles->pluck('id');
+        $roleIds = $user->activeRoles->pluck('id');
 
         return $candidates->contains(fn ($c) => ($c->approver_type === 'user' && $c->approverable_id === $user->id)
             || ($c->approver_type === 'role' && $roleIds->contains($c->approverable_id)));
@@ -174,7 +174,7 @@ class ApprovalInstanceStep extends Model {
         }
 
         $directUsers = $userIds->isEmpty() ? collect() : User::whereIn('id', $userIds)->get();
-        $roleUsers   = $roleIds->isEmpty() ? collect() : User::whereHas('roles', fn ($q) => $q->whereIn('roles.id', $roleIds))->get();
+        $roleUsers   = $roleIds->isEmpty() ? collect() : User::whereHas('activeRoles', fn ($q) => $q->whereIn('roles.id', $roleIds))->get();
 
         return $directUsers->merge($roleUsers)->unique('id')->values();
     }
