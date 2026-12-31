@@ -13,6 +13,7 @@ use App\Services\Asset\AssetService;
 use App\Services\Finances\Accounting\DocumentFxScaler;
 use App\Services\Finances\Accounting\PurchaseItemAcquisitionCost;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class CreateAssetFromPurchase implements ShouldQueue {
@@ -27,14 +28,17 @@ class CreateAssetFromPurchase implements ShouldQueue {
             return;
         }
 
-        $existing = $this->findAssetFromRelatedReceipt($event->sourceItem);
-        if ($existing) {
-            $this->syncFromInvoice($existing, $event->sourceItem);
+        // Satu transaksi: gagal di tengah tidak boleh meninggalkan sebagian pecahan bernilai, lalu retry memberi sisanya nilai penuh.
+        DB::transaction(function () use ($event): void {
+            $existing = $this->findAssetFromRelatedReceipt($event->sourceItem);
+            if ($existing) {
+                $this->syncFromInvoice($existing, $event->sourceItem);
 
-            return;
-        }
+                return;
+            }
 
-        $this->createFromInvoice($event->sourceItem, $event->item);
+            $this->createFromInvoice($event->sourceItem, $event->item);
+        });
     }
 
     private function createFromReceipt(PurchaseReceiptItem $receiptItem, Item $item): void {
@@ -129,12 +133,67 @@ class CreateAssetFromPurchase implements ShouldQueue {
             ->first();
     }
 
+    /**
+     * Aset penerimaan bisa sudah dipecah sebelum faktur datang (GAPC-A1): nilai baris faktur dibagi ke semua pecahan
+     * menurut jumlah unitnya, pecahan terakhir menampung sisa pembulatan.
+     */
     private function syncFromInvoice(Asset $asset, PurchaseInvoiceItem $invoiceItem): void {
-        $this->assetService->update($asset, [
-            'purchase_invoice_id'      => $invoiceItem->purchase_invoice_id,
-            'purchase_invoice_item_id' => $invoiceItem->id,
-            'net_purchase_amount'      => $invoiceItem->toBaseAmount($invoiceItem->basic_amount),
-            'gross_purchase_amount'    => app(PurchaseItemAcquisitionCost::class)->of($invoiceItem),
-        ]);
+        $pieces = $this->splitPieces($asset);
+        $net    = $invoiceItem->toBaseAmount($invoiceItem->basic_amount);
+        $gross  = app(PurchaseItemAcquisitionCost::class)->of($invoiceItem);
+
+        if ($pieces->count() === 1) {
+            $this->assetService->update($pieces->first(), [
+                'purchase_invoice_id'      => $invoiceItem->purchase_invoice_id,
+                'purchase_invoice_item_id' => $invoiceItem->id,
+                'net_purchase_amount'      => $net,
+                'gross_purchase_amount'    => $gross,
+            ]);
+
+            return;
+        }
+
+        // Ditulis langsung ke model: AssetService::update() menimpa nilai dengan nilai PENUH baris faktur.
+        $totalQuantity  = (float) $pieces->sum('asset_quantity');
+        $remainingNet   = $net;
+        $remainingGross = $gross;
+
+        foreach ($pieces as $index => $piece) {
+            $isLast     = $index === $pieces->count() - 1;
+            $ratio      = (float) $piece->asset_quantity / $totalQuantity;
+            $pieceNet   = round($isLast ? $remainingNet : $net * $ratio, 2);
+            $pieceGross = round($isLast ? $remainingGross : $gross * $ratio, 2);
+            $remainingNet -= $pieceNet;
+            $remainingGross -= $pieceGross;
+
+            $piece->fill([
+                'purchase_invoice_id'      => $invoiceItem->purchase_invoice_id,
+                'purchase_invoice_item_id' => $invoiceItem->id,
+                'net_purchase_amount'      => $pieceNet,
+                'gross_purchase_amount'    => $pieceGross,
+                'purchase_date'            => $piece->purchase_date ?? $invoiceItem->purchaseInvoice?->date,
+            ])->save();
+        }
+    }
+
+    /**
+     * Pecahan aset dari baris penerimaan yang sama dan belum difakturkan. Satu keluarga revisi (amend) dihitung sekali:
+     * yang terbaru.
+     *
+     * @return Collection<int, Asset>
+     */
+    private function splitPieces(Asset $asset): Collection {
+        if (! $asset->purchase_receipt_item_id) {
+            return collect([$asset]);
+        }
+
+        return Asset::withoutGlobalScope('branch')->whereNull('purchase_invoice_id')
+            ->where('purchase_receipt_item_id', $asset->purchase_receipt_item_id)
+            ->latest()->orderByDesc('id')
+            ->lockForUpdate()
+            ->get()
+            ->unique(fn (Asset $piece) => $piece->amended_from_id ?? $piece->id)
+            ->values()
+            ->toBase();
     }
 }

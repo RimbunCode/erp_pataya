@@ -277,6 +277,62 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
         );
     }
 
+    /**
+     * @param  list<float>  $quantities
+     */
+    private function splitReceiptAsset(PurchaseReceiptItem $receiptItem, array $quantities): void {
+        $asset    = Asset::where('purchase_receipt_item_id', $receiptItem->id)->firstOrFail();
+        $category = AssetCategory::factory()->create();
+
+        (new AssetService)->split($asset, array_map(fn (float $quantity): array => [
+            'quantity'          => $quantity,
+            'asset_category_id' => $category->id,
+            'asset_location_id' => null,
+        ], $quantities));
+    }
+
+    #[Test]
+    public function invoice_value_is_apportioned_across_split_pieces(): void {
+        $item        = $this->makeFixedAssetItem();
+        $poItem      = $this->makePurchaseOrderItem($item, rate: 1000, quantity: 3);
+        $receiptItem = $this->makeReceiptItem($poItem, quantity: 3);
+        $this->listener->handle(new FixedAssetItemApproved($receiptItem->purchaseReceipt, $receiptItem, $item));
+        $this->splitReceiptAsset($receiptItem, [1, 1, 1]);
+
+        // 1000 tidak habis dibagi 3: sisa pembulatan masuk ke pecahan terakhir.
+        $invoiceItem = $this->makeInvoiceItem($poItem, quantity: 3, rate: 1000 / 3);
+        $invoiceItem->forceFill(['basic_amount' => 1000, 'amount' => 1000])->save();
+        $event       = new FixedAssetItemApproved($invoiceItem->purchaseInvoice, $invoiceItem, $item);
+        $this->listener->handle($event);
+        $this->listener->handle($event);
+
+        $pieces = Asset::where('purchase_receipt_item_id', $receiptItem->id)->get();
+        $this->assertCount(3, $pieces);
+        $this->assertSame(3, $pieces->where('purchase_invoice_item_id', $invoiceItem->id)->count());
+        $this->assertEqualsWithDelta((float) $invoiceItem->basic_amount, $pieces->sum('net_purchase_amount'), 0.001);
+        $this->assertEqualsWithDelta((float) $invoiceItem->amount, $pieces->sum('gross_purchase_amount'), 0.001);
+    }
+
+    #[Test]
+    public function uneven_split_takes_value_by_quantity_and_ignores_other_receipts(): void {
+        $item   = $this->makeFixedAssetItem();
+        $poItem = $this->makePurchaseOrderItem($item, rate: 1000, quantity: 5);
+        $first  = $this->makeReceiptItem($poItem, quantity: 3);
+        $second = $this->makeReceiptItem($poItem, quantity: 2);
+        foreach ([$first, $second] as $receiptItem) {
+            $this->listener->handle(new FixedAssetItemApproved($receiptItem->purchaseReceipt, $receiptItem, $item));
+        }
+        $this->splitReceiptAsset($first, [2, 1]);
+
+        $invoiceItem = $this->makeInvoiceItem($poItem, quantity: 3, rate: 1000);
+        $invoiceItem->forceFill(['purchase_receipt_item_id' => $first->id])->save();
+        $this->listener->handle(new FixedAssetItemApproved($invoiceItem->purchaseInvoice, $invoiceItem, $item));
+
+        $pieces = Asset::where('purchase_receipt_item_id', $first->id)->orderBy('asset_quantity')->get();
+        $this->assertEquals([1000, 2000], $pieces->pluck('net_purchase_amount')->map(fn ($value) => (int) $value)->all());
+        $this->assertNull(Asset::where('purchase_receipt_item_id', $second->id)->firstOrFail()->purchase_invoice_id);
+    }
+
     private function useForeignBaseCurrency(): void {
         foreach (['IDR' => 2, 'USD' => 2] as $code => $minorUnit) {
             Currency::query()->withoutGlobalScopes()->updateOrCreate(['code' => $code], ['name' => $code, 'symbol' => $code, 'minor_unit' => $minorUnit]);

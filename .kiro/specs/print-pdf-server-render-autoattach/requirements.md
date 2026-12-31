@@ -168,3 +168,7 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
 | 27 | PDF lampiran dibuat server, bukan dari HTML browser (Requirement 2.1 diubah). | Isi PDF resmi dokumen bisa diganti lewat request buatan | W5D-4 | Selesai 26 Desember 2026 |
+
+## Pembacaan angka terformat oleh helper (31 Desember 2026, W5D-1)
+
+Helper `formatCurrency` dan `formatNumber` di browser SHALL membaca nilai yang sudah diformat menurut bahasa template (`@root.lang`): pada template selain `id`, "," adalah pemisah ribuan dan "." desimal (`22,200` = dua puluh dua ribu dua ratus). Format keluaran helper tidak berubah. Render server tidak diubah: `formatData()` PHP selalu memakai pemisah gaya `id`, jadi helper PHP sudah membacanya dengan benar.
