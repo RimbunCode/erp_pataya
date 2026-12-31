@@ -88,7 +88,7 @@ class PurchaseOrderWorkOrderProgressTest extends TestCase {
         $part->assetService->update(['status' => [FormStatus::NEED_CONFIRMATION]]);
         $unit = $part->itemUnit;
 
-        app(PurchaseRequestService::class)->create([
+        $request = app(PurchaseRequestService::class)->create([
             'date'  => now(),
             'items' => [[
                 'id'                 => 'row-1',
@@ -97,6 +97,20 @@ class PurchaseOrderWorkOrderProgressTest extends TestCase {
                 'quantity'           => 1,
                 'referenceable_type' => AssetServiceConsumedItem::class,
                 'referenceable_id'   => $part->id,
+            ]],
+        ]);
+        $this->assertContains(FormStatus::WAITING_PARTS, $part->assetService->fresh()->status);
+
+        // Ubah dokumen juga menandainya.
+        $part->assetService->fresh()->update(['status' => [FormStatus::NEED_CONFIRMATION]]);
+        $this->assertSame([FormStatus::NEED_CONFIRMATION], $part->assetService->fresh()->status);
+        app(PurchaseRequestService::class)->update($request, [
+            'date'  => now(),
+            'items' => [[
+                'id'       => $request->items()->value('id'),
+                'item'     => ['id' => $part->item_id, 'code' => 'PART'],
+                'unit'     => ['id' => $unit->id, 'name' => 'Pieces'],
+                'quantity' => 1,
             ]],
         ]);
         $this->assertContains(FormStatus::WAITING_PARTS, $part->assetService->fresh()->status);

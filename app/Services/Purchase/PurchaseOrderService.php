@@ -310,6 +310,10 @@ class PurchaseOrderService implements SubmitableService {
             }
         }
 
+        app(AssetServiceService::class)->markWaitingPartsForConsumedItems(
+            $purchaseOrder->items()->where('referenceable_type', AssetServiceConsumedItem::class)->pluck('referenceable_id')->all(),
+        );
+
         return $purchaseOrder;
     }
 

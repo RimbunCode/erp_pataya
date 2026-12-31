@@ -114,6 +114,10 @@ class PurchaseRequestService implements SubmitableService {
             $purchaseRequest->items()->create($item);
         }
 
+        app(AssetServiceService::class)->markWaitingPartsForConsumedItems(
+            $purchaseRequest->items()->where('referenceable_type', AssetServiceConsumedItem::class)->pluck('referenceable_id')->all(),
+        );
+
         return $purchaseRequest;
     }
 
