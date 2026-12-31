@@ -50,7 +50,6 @@ use App\Services\Purchase\PurchaseReceiptService;
 use Database\Factories\Inventory\ItemFactory;
 use Database\Factories\Inventory\ItemVariantFactory;
 use Database\Factories\Inventory\WarehouseFactory;
-use Database\Factories\Purchase\SupplierFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -1013,7 +1012,7 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
 
         $this->assertSame($message, $refusal(fn () => $this->returnInvoice($invoice, 1)));
         // Pengajuan menuntut supplier, sama di faktur asal dan returnya.
-        $supplierId = SupplierFactory::new()->create()->id;
+        $supplierId = $this->makeSupplierId();
         $invoice->forceFill(['supplier_id' => $supplierId])->saveQuietly();
         $return = PurchaseInvoice::query()->whereNotNull('return_against_id')->sole();
         $return->forceFill(['status' => [FormStatus::DRAFT], 'supplier_id' => $supplierId])->saveQuietly();

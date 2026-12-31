@@ -937,7 +937,8 @@ class AssetDisposalGainLossPostingTest extends TestCase {
         $this->assertSame(1.0, (float) DeliveryNoteItem::query()->where('asset_id', $asset->id)->sum('returned_quantity'));
         $this->assertSame(0.0, $line->resold_quantity);
         $this->assertSame(0.0, $asset->fresh()->postedDisposalQuantity());
-        $this->assertPostingStatus($line, 'skipped');
+        // Bukan `assertPostingStatus`: pelepasannya pernah diposting, jadi `posted_at` tetap terisi.
+        $this->assertSame('skipped', GlPostingStatus::where('referenceable_type', $line::class)->where('referenceable_id', $line->id)->sole()->status->value);
         $journals = Journal::query()->withoutGlobalScopes()->where('posting_key', "{$asset->getMorphClass()}:{$asset->id}:disposal:{$line->id}")->get();
         $this->assertSame([JournalStatus::Voided->value], $journals->pluck('status')->map(fn ($status) => $status instanceof JournalStatus ? $status->value : $status)->all());
     }
