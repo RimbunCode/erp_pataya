@@ -23,7 +23,6 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\DeliveryNoteItem;
-use App\Models\Inventory\ItemVariant;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\User\User;
@@ -85,13 +84,13 @@ class AssetCancelTest extends TestCase {
      */
     public static function blockedStates(): array {
         return [
-            'disewakan sebagian'  => [['asset_quantity' => 2, 'allow_bulk_quantity' => true, 'rental_quantity' => 1, 'status' => [FormStatus::ACTIVE, FormStatus::PARTIALLY_RENTED]], 'rented'],
-            'terjual sebagian'    => [['asset_quantity' => 2, 'allow_bulk_quantity' => true, 'sold_quantity' => 1, 'status' => [FormStatus::ACTIVE, FormStatus::PARTIALLY_SOLD]], 'sold'],
-            'terjual seluruhnya'  => [['sold_quantity' => 1, 'status' => [FormStatus::SOLD]], 'sold'],
-            'scrapped'            => [['status' => [FormStatus::SCRAPPED]], 'scrapped'],
-            'issued'              => [['status' => [FormStatus::ISSUED]], 'issued'],
-            'dalam perawatan'     => [['status' => [FormStatus::IN_MAINTENANCE]], 'in_maintenance'],
-            'rusak'               => [['status' => [FormStatus::OUT_OF_ORDER]], 'out_of_order'],
+            'disewakan sebagian' => [['asset_quantity' => 2, 'allow_bulk_quantity' => true, 'rental_quantity' => 1, 'status' => [FormStatus::ACTIVE, FormStatus::PARTIALLY_RENTED]], 'rented'],
+            'terjual sebagian'   => [['asset_quantity' => 2, 'allow_bulk_quantity' => true, 'sold_quantity' => 1, 'status' => [FormStatus::ACTIVE, FormStatus::PARTIALLY_SOLD]], 'sold'],
+            'terjual seluruhnya' => [['sold_quantity' => 1, 'status' => [FormStatus::SOLD]], 'sold'],
+            'scrapped'           => [['status' => [FormStatus::SCRAPPED]], 'scrapped'],
+            'issued'             => [['status' => [FormStatus::ISSUED]], 'issued'],
+            'dalam perawatan'    => [['status' => [FormStatus::IN_MAINTENANCE]], 'in_maintenance'],
+            'rusak'              => [['status' => [FormStatus::OUT_OF_ORDER]], 'out_of_order'],
         ];
     }
 

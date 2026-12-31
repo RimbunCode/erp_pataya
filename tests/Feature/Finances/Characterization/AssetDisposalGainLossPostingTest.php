@@ -2,20 +2,16 @@
 
 namespace Tests\Feature\Finances\Characterization;
 
-use PHPUnit\Framework\Attributes\DataProvider;
-use ReflectionClass;
-use App\Models\Sales\Customer;
-use App\Models\Finances\PostingProfileAccount;
-use App\Models\Asset\AssetCategoryAccount;
-use App\Http\Controllers\Finances\SalesInvoiceController;
 use App\Enums\AccountRole;
 use App\Enums\FormStatus;
 use App\Enums\JournalStatus;
 use App\Enums\PostingDocumentType;
 use App\Events\Asset\AssetSoldViaInvoice;
 use App\Http\Controllers\Core\GlPostingStatusController;
+use App\Http\Controllers\Finances\SalesInvoiceController;
 use App\Listeners\Asset\Rental\PostAssetDisposalGainLoss;
 use App\Models\Asset\Asset;
+use App\Models\Asset\AssetCategoryAccount;
 use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\Account;
@@ -25,11 +21,13 @@ use App\Models\Finances\FiscalYear;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\Journal;
 use App\Models\Finances\PostingProfile;
+use App\Models\Finances\PostingProfileAccount;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\DeliveryNoteItem;
 use App\Models\Inventory\ItemVariant;
+use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrderItem;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Ledger\FiscalPeriodService;
@@ -43,6 +41,8 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionClass;
 use Tests\Support\AssertsAccountBalances;
 use Tests\Support\AssertsPostingParity;
 use Tests\Support\BuildsAssetFixtures;
@@ -1138,7 +1138,7 @@ class AssetDisposalGainLossPostingTest extends TestCase {
         $this->assertTrue($status->canRetry);
 
         $execute('inline');
-        (new \ReflectionClass(GlPostingStatusController::class))->newInstanceWithoutConstructor()->retry($status);
+        (new ReflectionClass(GlPostingStatusController::class))->newInstanceWithoutConstructor()->retry($status);
 
         $this->assertSame(FormStatus::POSTED, $status->fresh()->status);
         $this->assertSame(0.0, $asset->fresh()->postedDisposalQuantity());

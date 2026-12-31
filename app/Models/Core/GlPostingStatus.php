@@ -74,7 +74,7 @@ class GlPostingStatus extends Model {
             // Bilangan bulat: `decimalScale` ditimpa format angka perusahaan, `numberFormat` tidak.
             'numberFormat' => '#,###',
             'show'         => true,
-            'order' => 3,
+            'order'        => 3,
         ],
         'last_error' => [
             'show'  => true,

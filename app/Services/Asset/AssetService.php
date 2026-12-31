@@ -4,14 +4,15 @@ namespace App\Services\Asset;
 
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
+use App\Exceptions\Finances\ClosedPeriodException;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetMovement;
 use App\Models\Asset\AssetMovementItem;
 use App\Models\Asset\AssetService as AssetServiceDocument;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\FormatingSeries;
-use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
+use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\DeliveryNoteItem;
@@ -21,7 +22,7 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Services\Asset\Depreciation\DepreciationScheduleGenerator;
 use App\Services\Finances\Accounting\PurchaseItemAcquisitionCost;
-use App\Exceptions\Finances\ClosedPeriodException;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -261,7 +262,7 @@ class AssetService implements SubmitableService {
     /**
      * Baris pesanan lalu baris penerimaan dikunci `Controller::cancel` sebelum baris aset (urutan yang sama dengan penilaian).
      *
-     * @return list<\Illuminate\Database\Query\Builder>
+     * @return list<Builder>
      */
     public function cancelLockQuery(Asset $asset): array {
         $row = $asset->purchase_receipt_item_id
@@ -301,12 +302,12 @@ class AssetService implements SubmitableService {
         $statuses = (array) $asset->status;
         $state    = match (true) {
             (float) $asset->rental_quantity > 0 || array_intersect(array_column($statuses, 'value'), [FormStatus::IN_RENT->value, FormStatus::PARTIALLY_RENTED->value]) !== [] => 'rented',
-            (float) $asset->sold_quantity > 0 || array_intersect(array_column($statuses, 'value'), [FormStatus::SOLD->value, FormStatus::PARTIALLY_SOLD->value]) !== [] => 'sold',
-            \in_array(FormStatus::SCRAPPED, $statuses, true)       => 'scrapped',
-            \in_array(FormStatus::ISSUED, $statuses, true)         => 'issued',
-            \in_array(FormStatus::IN_MAINTENANCE, $statuses, true) => 'in_maintenance',
-            \in_array(FormStatus::OUT_OF_ORDER, $statuses, true)   => 'out_of_order',
-            default                                                => null,
+            (float) $asset->sold_quantity > 0 || array_intersect(array_column($statuses, 'value'), [FormStatus::SOLD->value, FormStatus::PARTIALLY_SOLD->value]) !== []        => 'sold',
+            \in_array(FormStatus::SCRAPPED, $statuses, true)                                                                                                                   => 'scrapped',
+            \in_array(FormStatus::ISSUED, $statuses, true)                                                                                                                     => 'issued',
+            \in_array(FormStatus::IN_MAINTENANCE, $statuses, true)                                                                                                             => 'in_maintenance',
+            \in_array(FormStatus::OUT_OF_ORDER, $statuses, true)                                                                                                               => 'out_of_order',
+            default                                                                                                                                                            => null,
         };
         if ($state !== null) {
             throw ValidationException::withMessages(['status' => __('asset/asset.cancel_blocked_state', [
