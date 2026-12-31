@@ -2,7 +2,6 @@
 
 namespace App\Traits;
 
-use App\Models\Purchase\PurchaseRequestItem;
 use App\Casts\FormStatusesCast;
 use App\Casts\Json;
 use App\Contracts\SubmitableService;
@@ -19,6 +18,7 @@ use App\Models\Finances\GeneralLedger;
 use App\Models\Finances\Journal;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Model;
+use App\Models\Purchase\PurchaseRequestItem;
 use App\Models\User\User;
 use App\Services\Core\Approval\ApprovalService;
 use App\Services\Finances\Ledger\AccountBalanceProjector;
