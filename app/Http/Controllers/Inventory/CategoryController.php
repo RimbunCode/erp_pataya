@@ -77,13 +77,11 @@ class CategoryController extends Controller {
      */
     public function update(CategoryRequest $request, Category $category) {
         $data = $request->validated();
-        DB::beginTransaction();
-        $category->fill([
+        $category->fillForUpdate([
             'name'            => $data['name'],
             'type'            => $data['type'],
             'default_unit_id' => $data['default_unit']['id'] ?? null,
         ]);
-        DB::commit();
 
         return back();
     }

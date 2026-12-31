@@ -33,6 +33,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Finances\Currency\CreatesExchangeRates;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\EnablesEnginePosting;
+use Tests\Support\InitsDependentTables;
 use Tests\TestCase;
 
 /**
@@ -42,6 +43,7 @@ use Tests\TestCase;
  */
 class FinanceBranchLimitsTest extends TestCase {
     use BuildsFinanceFixtures, BuildsSettlementScenarios, CreatesExchangeRates, EnablesEnginePosting, RefreshDatabase;
+    use InitsDependentTables;
 
     private const FULL = ['select' => true, 'read' => true, 'create' => true, 'write' => true, 'submit' => true, 'cancel' => true, 'delete' => true, 'amend' => true, 'print' => true, 'export' => true];
 
@@ -57,6 +59,7 @@ class FinanceBranchLimitsTest extends TestCase {
 
     protected function setUp(): void {
         parent::setUp();
+        $this->initDependentTables();
 
         $this->setUpSettlement();
         Asset::initPermissions();

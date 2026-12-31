@@ -195,4 +195,18 @@ class DocumentDiscountCalculatorTest extends TestCase {
         $this->assertEqualsWithDelta(2000000, $this->sumDpp($result), 0.01, 'discount_on null berarti tidak ada diskon diterapkan sama sekali');
         $this->assertEqualsWithDelta(210000, $this->sumTax($result), 0.01);
     }
+
+    public function test_no_discount_keeps_sub_cent_line_values(): void {
+        $lines = [
+            ['basic_amount' => 25000.825, 'tax_rate' => 12, 'dpp_factor' => 11 / 12],
+            ['basic_amount' => 150000.0, 'tax_rate' => 12, 'dpp_factor' => 11 / 12],
+        ];
+
+        foreach ([null, DocumentDiscountCalculator::BASIS_NET_TOTAL] as $basis) {
+            $result = DocumentDiscountCalculator::allocate($lines, $basis, 0, 0);
+
+            $this->assertSame([25000.825, 150000.0], array_column($result, 'basic_amount'));
+            $this->assertEqualsWithDelta(27750.915, $result[0]['amount'], 0.0001);
+        }
+    }
 }

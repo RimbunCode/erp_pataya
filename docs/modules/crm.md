@@ -94,7 +94,7 @@ Lead adalah calon pelanggan yang belum tentu jadi transaksi — data kontak awal
 | `unqualified` | Tidak Qualified |
 | `converted` | Terkonversi |
 
-> Status ini murni pipeline manual — user yang mengatur perpindahannya sendiri, tidak ada alur persetujuan otomatis.
+> Status ini murni pipeline manual — user yang mengatur perpindahannya sendiri, tidak ada alur persetujuan otomatis. Kecuali `converted`: hanya tombol "Konversi ke Customer" yang mengisinya, dan setelah itu status tidak bisa diubah lagi.
 
 ### Cara Konversi ke Customer
 

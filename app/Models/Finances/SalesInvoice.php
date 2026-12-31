@@ -8,6 +8,7 @@ use App\Models\Core\Currency;
 use App\Models\Model;
 use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\SalesInvoiceService;
 use App\Traits\DataTable;
 use App\Traits\ExposesInvoicePrintTax;
@@ -354,7 +355,12 @@ class SalesInvoice extends Model {
             }
         }
 
-        return true;
+        // Kueri turunan hanya di halaman rincian; jalur batal memeriksanya sendiri.
+        return ! $this->isShowContext || ! $this->hasActiveDownstream();
+    }
+
+    public function hasActiveDownstream(): bool {
+        return SourceDocumentGuard::activeDependents($this)->isNotEmpty();
     }
 
     /**

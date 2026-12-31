@@ -291,7 +291,7 @@ class HaveTransactionsSyncService {
                 continue;
             }
 
-            if (! $this->isTrackedTargetTable($parentTable, $targetTables)) {
+            if (! $this->isTrackedTargetTable($parentTable, $targetTables) || $this->isOwnChild($childTable, $parentTable)) {
                 continue;
             }
 
@@ -525,6 +525,10 @@ class HaveTransactionsSyncService {
         }
 
         return ! $this->isExcludedTargetTable($table);
+    }
+
+    protected function isOwnChild(string $childTable, string $parentTable): bool {
+        return \in_array($childTable, (array) config("have_transactions.excluded_child_relations.{$parentTable}", []), true);
     }
 
     protected function isExcludedSourceTable(string $table): bool {
@@ -824,7 +828,7 @@ class HaveTransactionsSyncService {
                 continue;
             }
 
-            if (! $this->isTrackedTargetTable($parentTable, $trackedTables)) {
+            if (! $this->isTrackedTargetTable($parentTable, $trackedTables) || $this->isOwnChild($childTable, $parentTable)) {
                 continue;
             }
 

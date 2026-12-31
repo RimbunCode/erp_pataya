@@ -225,6 +225,27 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
         }
     }
 
+    /** Jasa tidak pernah punya Delivery Note; barang stok tetap harus dikirim sebanyak yang ditagih. */
+    public function test_mark_done_accepts_a_billed_service_row_but_not_an_undelivered_stock_row(): void {
+        Auth::login($this->makeUser());
+        $order = function (bool $stock): SalesOrder {
+            $variant = ItemVariantFactory::new()->create(['is_stock_item' => $stock]);
+            $order   = SalesOrder::create(['code' => 'SO-MD-SVC-' . (int) $stock, 'date' => now()]);
+            $row     = $order->items()->create(['item_id' => $variant->id, 'quantity' => 5, 'price' => 0]);
+            $this->connectInvoice($order, $row, FormStatus::UNPAID);
+            $order->forceFill(['status' => [FormStatus::TO_BILL]])->saveQuietly();
+
+            return $order;
+        };
+
+        $service = $order(false);
+        app(SalesOrderService::class)->markDone($service->fresh());
+        $this->assertContains(FormStatus::COMPLETED, $service->fresh()->status);
+
+        $this->expectException(ValidationException::class);
+        app(SalesOrderService::class)->markDone($order(true)->fresh());
+    }
+
     /** Barang di luar SO: aturan yang sama dengan PO (keputusan pemilik produk 31 Desember 2026). */
     public function test_mark_done_counts_goods_outside_the_order(): void {
         Auth::login($this->makeUser());

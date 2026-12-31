@@ -147,7 +147,9 @@ dibayar.
 Sebelum transaksi keuangan bisa dicatat, pastikan daftar akun perusahaan
 sudah disiapkan. Buka menu **Finances → Accounts**, klik **Tambah Akun** —
 akun bisa disusun bertingkat (akun induk dengan sub-akun di dalamnya)
-untuk struktur pembukuan yang lebih rapi.
+untuk struktur pembukuan yang lebih rapi. Akun (atau grup yang sub-akunnya)
+sudah punya jurnal tidak bisa dipindah ke induk dengan jenis akar lain,
+misalnya dari Aset ke Pendapatan.
 
 ![Bagan Akun dengan struktur bertingkat](/manual-book-images/keuangan/chart-of-accounts.png)
 

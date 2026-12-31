@@ -117,6 +117,7 @@ return [
         'tax_invoice_ppnbm_amount'     => 'PPnBM Faktur Pajak',
     ],
     'validation' => [
+        'line_of_other_order'       => 'Baris ini milik Purchase Order lain.',
         'rate_changed'              => 'Tarif Purchase Order :source berbeda dengan tarif invoice ini :document.',
         'purchase_order_required'   => 'Purchase Order wajib untuk menagih item di luar PO.',
         'item_already_in_po'        => 'Item ini sudah ada di Purchase Order; pilih dari daftar item PO.',

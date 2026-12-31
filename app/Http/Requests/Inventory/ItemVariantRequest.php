@@ -21,12 +21,12 @@ class ItemVariantRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'is_disabled'            => ['nullable', 'boolean'],
-            'allow_alternative_item' => ['nullable', 'boolean'],
-            'description'            => ['nullable', 'string'],
-            'barcodes'               => ['nullable', 'array'],
-            'barcodes.*.barcode'     => ['required', 'string', 'min:3', 'max:255'],
-            'barcodes.*.unit.id'     => ['required', 'string', new ExistsExcludingTrashed('units')],
+            'is_disabled'              => ['nullable', 'boolean'],
+            'allow_alternative_item'   => ['nullable', 'boolean'],
+            'description'              => ['nullable', 'string'],
+            'barcodes'                 => ['nullable', 'array'],
+            'barcodes.*.barcode'       => ['required', 'string', 'min:3', 'max:255'],
+            'barcodes.*.basic_unit.id' => ['required', 'string', new ExistsExcludingTrashed('units')],
         ];
     }
 }

@@ -28,6 +28,7 @@ return [
         'too_few'    => 'At least 2 lines are required',
     ],
     'errors' => [
+        'too_many_digits'  => 'This amount has too many digits to be stored exactly. Use at most 14 significant digits.',
         'update_not_draft' => 'A Journal Voucher that has been submitted cannot be changed.',
         'submit_not_draft' => 'A Journal Voucher that has been submitted cannot be submitted again.',
     ],

@@ -25,6 +25,7 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Models\User\User;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\DeliveryNoteService;
 use App\Services\Sales\InternalOrderService;
@@ -38,6 +39,7 @@ use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\GrantsFiscalPeriodPermissions;
+use Tests\Support\InitsDependentTables;
 use Tests\Support\RecordsRowLocks;
 use Tests\TestCase;
 
@@ -48,11 +50,13 @@ use Tests\TestCase;
  */
 class DeliveryNoteCancelAndReturnTest extends TestCase {
     use BuildsFinanceFixtures, GrantsFiscalPeriodPermissions, RecordsRowLocks, RefreshDatabase;
+    use InitsDependentTables;
 
     private DeliveryNoteService $service;
 
     protected function setUp(): void {
         parent::setUp();
+        $this->initDependentTables();
 
         $this->setUpFinanceFixtures([DeliveryNote::class, InternalOrder::class, SalesOrder::class, SalesInvoice::class, StockLedgerEntry::class, Unit::class, Warehouse::class, Item::class, ItemVariant::class, FiscalYear::class, FiscalPeriod::class]);
         Event::fake([DeliveryNoteGeneralLedgerPostingRequested::class]);
@@ -204,6 +208,17 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
+    public function a_draft_note_of_a_canceled_order_cannot_be_submitted(): void {
+        [$note, $order] = $this->draftNoteForSubmit();
+        DB::table('internal_orders')->where('id', $order->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
+        $code = $note->fresh()->code;
+
+        $this->actingAs($this->user);
+        $this->assertMessage('status', fn () => $this->service->submit($note->fresh()));
+        $this->assertSame($code, $note->fresh()->code);
+    }
+
+    #[Test]
     public function submitting_the_same_delivery_note_twice_moves_stock_once(): void {
         [$note, , $fixture] = $this->draftNoteForSubmit();
 
@@ -347,6 +362,24 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
 
         $this->service->cancel($note->fresh());
         $this->assertEqualsWithDelta(10.0, (float) $this->stockOf($fixture)->quantity, 0.0001);
+    }
+
+    #[Test]
+    public function return_prefill_carries_the_item_of_the_source_line(): void {
+        $fixture = $this->stocked([['rate' => 10, 'quantity' => 10]]);
+        $order   = SalesOrder::create(['code' => 'SO-' . Str::random(5), 'date' => now(), 'created_by_id' => $this->user->id]);
+        $source  = SalesOrderItem::create(['sales_order_id' => $order->id, 'item_id' => $fixture['variant']->id, 'quantity' => 1, 'price' => 0]);
+        $note    = $this->note($order);
+        $this->line($note, $fixture, 1, $source);
+        DB::table('delivery_notes')->where('id', $note->id)->update(['branch_id' => $this->branch->id]);
+        $permissions = [DeliveryNote::class => [0 => [['model' => DeliveryNote::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'create' => true]]]]];
+        // SQLite tidak punya `json_overlaps` yang dipakai halaman ini.
+        DB::connection()->getPdo()->sqliteCreateFunction('json_overlaps', fn (?string $a, ?string $b): int => array_intersect((array) json_decode($a ?? '[]', true), (array) json_decode($b ?? '[]', true)) !== [] ? 1 : 0, 2);
+
+        $this->actingAs($this->user)
+            ->withSession(['permissions' => $permissions, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branch->id])
+            ->get(route('deliveryNotes.create', ['ref' => "deliveryNote/{$note->id}"]))
+            ->assertInertia(fn ($page) => $page->where('defaultData.items.0.referenceable.item.id', $fixture['variant']->id));
     }
 
     #[Test]
@@ -714,7 +747,7 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
         DB::table('internal_orders')->where('id', $order->id)->update(['branch_id' => $this->branch->id]);
         DB::table('delivery_notes')->where('id', $note->id)->update(['status' => json_encode([FormStatus::DELIVERED->value])]);
 
-        $this->cancelInternalOrderOverHttp($order)->assertStatus(422)->assertJsonPath('message', __('core/errors.cancel_downstream_first'));
+        $this->cancelInternalOrderOverHttp($order)->assertStatus(422)->assertJsonPath('message', SourceDocumentGuard::dependentsMessage($order->fresh()));
         $this->assertContains(FormStatus::TO_DELIVER, (array) $order->fresh()->status);
 
         DB::table('delivery_notes')->where('id', $note->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
@@ -775,5 +808,18 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
 
         $this->assertLessThan($this->firstTouch($log, 'internal_order_items', $order->id), $this->firstTouch($log, 'internal_orders', $order->id));
         $this->assertContains(FormStatus::CLOSED, $order->fresh()->status);
+    }
+
+    #[Test]
+    public function a_return_pointing_at_another_order_line_than_the_delivery_is_rejected(): void {
+        $order         = $this->internalOrder();
+        $fixture       = $this->stocked([['rate' => 10, 'quantity' => 10]]);
+        $source        = $this->orderItem($order, $fixture, 5);
+        $other         = $this->orderItem($order, $fixture, 5);
+        [$note, $line] = $this->deliver($order, $fixture, $source, 4);
+
+        $this->assertMessage('items', fn () => $this->giveBack($order, $note, $fixture, $other, $line, 1));
+
+        $this->assertEqualsWithDelta(0.0, (float) $other->fresh()->delivered_quantity, 0.0001);
     }
 }

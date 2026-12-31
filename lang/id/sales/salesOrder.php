@@ -23,6 +23,7 @@ return [
     'currency'                        => 'Mata Uang',
     'currency.placeholder'            => 'Pilih Mata Uang',
     'rent'                            => 'Sewa',
+    'work_order_line_invalid'         => 'Baris Work Order tidak tersedia atau barangnya berbeda.',
     'referenceable_not_approved'      => 'Baris ini merujuk ke AssetService/AssetServiceConsumedItem yang belum disetujui.',
     'referenceable_already_used'      => 'Consumed item ini sudah dirujuk oleh baris Sales Order lain.',
     'source_quotation_not_active'     => 'Quotation sumber masih draft, sudah batal, atau tidak berlaku lagi.',

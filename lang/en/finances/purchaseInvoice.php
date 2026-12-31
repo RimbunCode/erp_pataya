@@ -117,6 +117,7 @@ return [
         'tax_invoice_ppnbm_amount'     => 'Tax Invoice PPnBM',
     ],
     'validation' => [
+        'line_of_other_order'       => 'This line belongs to another Purchase Order.',
         'rate_changed'              => 'Purchase Order rate :source differs from this invoice rate :document.',
         'purchase_order_required'   => 'A Purchase Order is required to bill an item outside the PO.',
         'item_already_in_po'        => 'This item is already in the Purchase Order; choose it from the PO items instead.',

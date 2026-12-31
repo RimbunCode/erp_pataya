@@ -177,6 +177,18 @@ class DeliveryNoteService implements SubmitableService {
 
         DB::beginTransaction();
 
+        // Pesanan bisa dibatalkan selagi Delivery Note masih draft: ditolak di bawah kunci barisnya. Retur tidak diperiksa.
+        if ($deliveryNote->return_against_id === null) {
+            $orderTable = $deliveryNote->referenceable_type === SalesOrder::class ? 'sales_orders' : 'internal_orders';
+            try {
+                SourceDocumentGuard::assertLineSourcesNotVoided(DeliveryNote::class, $deliveryNote->id, [$orderTable => [$deliveryNote->referenceable_id]]);
+            } catch (ValidationException) {
+                DB::rollBack();
+
+                throw ValidationException::withMessages(['status' => __('inventory/deliveryNote.source_order_not_active')]);
+            }
+        }
+
         if ($deliveryNote->return_against_id === null && $deliveryNote->referenceable_type === SalesOrder::class
             && SourceDocumentGuard::hasCompletedOrder('sales_orders', [$deliveryNote->referenceable_id], lock: true)) {
             DB::rollBack();
@@ -462,8 +474,9 @@ class DeliveryNoteService implements SubmitableService {
                         }, $layers),
                     ],
                 ]);
-                if ($isFree) {
-                    // updateDetails() juga menyimpan fill() di atas; baris bebas tidak punya reservasi SO.
+                if ($isFree || \in_array(FormStatus::COMPLETED, (array) $toReference->status, true)) {
+                    // updateDetails() juga menyimpan fill() di atas; baris bebas tidak punya reservasi SO, dan pesanan
+                    // Selesai tidak mencadangkan lagi.
                     $stock->save();
                 } else {
                     $stock->updateDetails('increment', 'reservations', $toReference->code, $quantity);
@@ -637,7 +650,8 @@ class DeliveryNoteService implements SubmitableService {
 
                 continue;
             }
-            if (! $source || $source->delivery_note_id !== $returnAgainst->getKey() || $source->item_id !== $item->item_id || $source->asset_id !== $item->asset_id) {
+            if (! $source || $source->delivery_note_id !== $returnAgainst->getKey() || $source->item_id !== $item->item_id || $source->asset_id !== $item->asset_id
+                || strcasecmp((string) $source->referenceable_id, (string) $item->referenceable_id) !== 0) {
                 $errors[] = __('inventory/deliveryNote.return_source_invalid');
 
                 continue;

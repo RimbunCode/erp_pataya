@@ -349,7 +349,10 @@ final class DeliveryNoteCancellation {
 
     /** Reservasi stok dipulihkan hanya bila pesanannya masih berlaku: pembatalan pesanan sudah melepas reservasinya. */
     private function shouldRestoreReservation(?Model $header): bool {
-        return $header !== null && ! \in_array(FormStatus::CANCELED, (array) ($header->status ?? []), true);
+        // Pesanan batal atau Selesai sudah melepas reservasinya.
+        $status = (array) ($header?->status ?? []);
+
+        return $header !== null && ! \in_array(FormStatus::CANCELED, $status, true) && ! \in_array(FormStatus::COMPLETED, $status, true);
     }
 
     private function movesStock(DeliveryNoteItem $item): bool {

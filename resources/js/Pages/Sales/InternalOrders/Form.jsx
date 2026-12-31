@@ -290,7 +290,7 @@ export default function Form() {
               value={data.source_warehouse}
               onValueChange={(val) => {
                 setData((prev) => {
-                  const newItems = prev.items.map((item) => {
+                  const newItems = (prev.items ?? []).map((item) => {
                     return {
                       ...item,
                       source_warehouse: val,

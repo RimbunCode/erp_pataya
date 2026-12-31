@@ -1127,10 +1127,13 @@ final class PaymentAllocationService {
 
             $date = CarbonImmutable::instance($effectiveDate ?? CarbonImmutable::now());
             if ($locked->journal_id !== null) {
-                $journal = Journal::query()->withoutGlobalScopes()->findOrFail($locked->journal_id);
+                $journal = Journal::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($locked->journal_id);
                 // Pembalik tidak boleh mendahului jurnal yang dibaliknya.
                 $date = $this->latestDate($date, $journal->transaction_date);
-                app(JournalReversalService::class)->reverse($journal, $date);
+                // Data lama: jurnalnya sudah dibalik dari halaman Jurnal; buku besar sudah nol, cukup lepas alokasinya.
+                if (! \in_array($journal->status, [JournalStatus::Reversed->value, JournalStatus::Voided->value], true)) {
+                    app(JournalReversalService::class)->reverse($journal, $date);
+                }
             }
 
             $amount = $this->decimal($locked->allocated_amount);

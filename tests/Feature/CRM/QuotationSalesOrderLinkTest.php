@@ -19,6 +19,7 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Service\WorkOrder;
 use App\Models\Service\WorkOrderItem;
 use App\Models\User\User;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Sales\SalesOrderService;
 use Database\Factories\Core\BranchFactory;
 use Database\Factories\Sales\CustomerFactory;
@@ -111,7 +112,7 @@ class QuotationSalesOrderLinkTest extends QuotationTestCase {
         $this->actingAs($this->user)->withSession($this->bothPermissions())
             ->putJson(route('quotations.cancel', $quotation))
             ->assertStatus(422)
-            ->assertJsonPath('message', __('core/errors.cancel_downstream_first'));
+            ->assertJsonPath('message', SourceDocumentGuard::dependentsMessage($quotation->fresh()));
 
         $this->setStatus('sales_orders', $salesOrder->id, FormStatus::CANCELED);
 
@@ -387,7 +388,7 @@ class QuotationSalesOrderLinkTest extends QuotationTestCase {
         $this->actingAs($this->user)->withSession($session)
             ->putJson(route($route, $source->id))
             ->assertStatus(422)
-            ->assertJsonPath('message', __('core/errors.cancel_downstream_first'));
+            ->assertJsonPath('message', SourceDocumentGuard::dependentsMessage($source->fresh()));
 
         $this->setStatus('sales_orders', $salesOrderId, FormStatus::CANCELED);
         $this->assertFalse($source->hasActiveDownstream());

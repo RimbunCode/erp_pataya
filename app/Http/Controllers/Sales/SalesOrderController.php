@@ -263,6 +263,12 @@ class SalesOrderController extends Controller {
         if ($errors !== []) {
             throw ValidationException::withMessages(['items' => $errors]);
         }
+        // Sesudah penjaga jumlah, yang mengunci semua sumber dalam urutan tetap.
+        $problem = SourceDocumentGuard::workOrderLineProblem($salesOrder->id);
+        if ($problem !== null) {
+            throw ValidationException::withMessages(['items' => $problem]);
+        }
+        SourceDocumentGuard::assertLineSourcesNotVoided(SalesOrder::class, $salesOrder->id);
         $so = $this->service->submit($salesOrder);
 
         return redirect()->back();

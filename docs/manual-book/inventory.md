@@ -138,7 +138,8 @@ Buka menu **Inventory → Stock Entries**, klik **Tambah Entri Stok**,
 pilih tipe yang sesuai kebutuhan (**Transfer Item**, **Penerimaan Item**,
 atau **Pengeluaran Item**), isi barang dan jumlahnya, lalu **Ajukan**.
 Kalau ini transfer antar gudang, isi **Gudang Asal** dan **Gudang
-Tujuan** per baris.
+Tujuan** per baris. Stock Entry hanya untuk barang stok: jasa dan aset
+ditolak, dan satuan tiap baris harus satuan milik barang itu.
 
 Setelah diajukan, dokumen masuk ke **langkah persetujuan** dengan status
 **Butuh Persetujuan** — stok belum bergerak. Begitu approver

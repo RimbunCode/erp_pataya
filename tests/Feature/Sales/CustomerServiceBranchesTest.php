@@ -2,12 +2,20 @@
 
 namespace Tests\Feature\Sales;
 
+use App\Http\Middleware\AppMiddleware;
+use App\Http\Middleware\EnsureUserIsOnboarded;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\LanguageMiddleware;
 use App\Models\Core\Branch;
 use App\Models\Core\Country;
 use App\Models\Sales\Customer;
+use App\Models\User\User;
 use App\Services\Sales\CustomerService;
 use Database\Factories\Sales\CustomerFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 /**
@@ -28,6 +36,8 @@ class CustomerServiceBranchesTest extends TestCase {
     private function customer(): Customer {
         Country::query()->firstOrCreate(['code' => 'IDN'], ['name' => 'Indonesia']);
         $customer = CustomerFactory::new()->create();
+        // Factory menambah 0-2 cabang acak yang namanya bisa kembar; tes memakai cabang buatannya sendiri saja.
+        $customer->branches()->where('is_main_branch', false)->forceDelete();
         app(CustomerService::class)->storeBranches($customer, []);
 
         return $customer;
@@ -71,5 +81,51 @@ class CustomerServiceBranchesTest extends TestCase {
 
         $this->assertSame('OWN2', $own->fresh()->code);
         $this->assertSame(1, $customer->branches()->where('code', 'NEW')->count());
+    }
+
+    public function test_branch_not_sent_is_soft_deleted_and_main_branch_stays(): void {
+        $customer = $this->customer();
+        $keep     = $customer->branches()->create($this->row(null, 'KEEP', ['is_main_branch' => false]));
+        $drop     = $customer->branches()->create($this->row(null, 'DROP', ['is_main_branch' => false]));
+
+        app(CustomerService::class)->removeMissingBranches($customer, [$this->row($keep->id, 'KEEP')]);
+
+        $this->assertSoftDeleted($drop);
+        $this->assertNotSoftDeleted($keep);
+        $this->assertSame(1, $customer->branches()->where('is_main_branch', true)->count());
+    }
+
+    public function test_used_branch_cannot_be_removed(): void {
+        $customer = $this->customer();
+        $used     = $customer->branches()->create($this->row(null, 'USED', ['is_main_branch' => false]));
+        DB::table('assets')->insert([
+            'id'                           => (string) Str::ulid(),
+            'code'                         => 'AST-1',
+            'asset_name'                   => 'Aset',
+            'ownership_customer_branch_id' => $used->id,
+        ]);
+
+        $this->expectException(ValidationException::class);
+        app(CustomerService::class)->removeMissingBranches($customer, []);
+    }
+
+    public function test_update_rejecting_a_used_branch_keeps_the_customer_unchanged(): void {
+        $customer = $this->customer();
+        $used     = $customer->branches()->create($this->row(null, 'USED', ['is_main_branch' => false]));
+        DB::table('assets')->insert(['id' => (string) Str::ulid(), 'code' => 'AST-2', 'asset_name' => 'Aset', 'ownership_customer_branch_id' => $used->id]);
+        $this->withoutMiddleware([AppMiddleware::class, EnsureUserIsOnboarded::class, HandleInertiaRequests::class, LanguageMiddleware::class]);
+        $permissions = [Customer::class => [0 => [['model' => Customer::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'write' => true]]]]];
+
+        $this->actingAs(User::factory()->create())
+            ->withSession(['permissions' => $permissions, 'permissions_version' => '0|0|0|0'])
+            ->put(route('customers.update', $customer), [
+                'name'     => 'Nama Baru', 'phone' => '081234567890', 'email' => 'a@example.com', 'vat' => '123',
+                'street'   => 'Jalan', 'city' => 'Kota', 'province' => 'Prov', 'zip_code' => '123', 'country' => ['code' => 'IDN'],
+                'branches' => [],
+            ])
+            ->assertSessionHasErrors('branches');
+
+        $this->assertSame($customer->name, $customer->fresh()->name);
+        $this->assertNotSoftDeleted($used);
     }
 }

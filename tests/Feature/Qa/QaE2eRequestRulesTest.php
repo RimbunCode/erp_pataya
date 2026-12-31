@@ -123,4 +123,20 @@ class QaE2eRequestRulesTest extends TestCase {
         $send('GET', 'name,logs', new Response);
         $this->assertTrue($session->has('errors'));
     }
+
+    public function test_journal_voucher_digit_check_ignores_server_precision(): void {
+        $rule    = ['debit' => (new JournalVoucherRequest)->rules()['items.*.debit']];
+        $message = __('finances/journalVoucher.errors.too_many_digits');
+        $old     = ini_get('precision');
+
+        try {
+            foreach (['6' => [1234567.5, false], '17' => [12345678901.2345, true]] as $precision => [$value, $rejected]) {
+                ini_set('precision', (string) $precision);
+                $errors = Validator::make(['debit' => $value], $rule)->errors()->get('debit');
+                $this->assertSame($rejected, \in_array($message, $errors, true), "precision {$precision}");
+            }
+        } finally {
+            ini_set('precision', $old);
+        }
+    }
 }

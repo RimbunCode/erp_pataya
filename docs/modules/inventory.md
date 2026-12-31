@@ -123,6 +123,8 @@ Item dan ItemVariant bisa diberi foto produk — pola upload/preview/hapus gamba
 
 ---
 
+Barang tanpa transaksi bisa dihapus; varian, satuan, atribut, dan pajak bawaannya sendiri tidak dihitung sebagai transaksi. Barang ditolak dihapus bila salah satu variannya sudah dipakai. Atribut angka menyimpan nilai 0.
+
 ## Warehouse
 
 Gudang tempat penyimpanan stok.
@@ -185,6 +187,8 @@ flowchart TD
 ```
 
 > Harga pokok barang dihitung menggunakan metode **FIFO** (First In First Out) — barang yang masuk lebih dulu dianggap keluar lebih dulu.
+
+Stock Entry hanya menerima barang stok (jasa dan aset ditolak), dan satuan baris harus satuan milik barang itu; keduanya diperiksa saat simpan, ajukan, dan setujui. Saat disetujui, Total Nilai Keluar dan Total Nilai Masuk diisi dari nilai FIFO (Nilai Masuk termasuk biaya tambahan).
 
 ### Alur Status
 

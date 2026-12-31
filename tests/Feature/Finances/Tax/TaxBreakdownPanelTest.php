@@ -26,6 +26,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\BuildsFinanceFixtures;
+use Tests\Support\InitsDependentTables;
 use Tests\TestCase;
 
 /**
@@ -35,6 +36,7 @@ use Tests\TestCase;
  */
 class TaxBreakdownPanelTest extends TestCase {
     use BuildsFinanceFixtures, RefreshDatabase;
+    use InitsDependentTables;
 
     private Account $receivable;
     private Account $income;
@@ -43,6 +45,7 @@ class TaxBreakdownPanelTest extends TestCase {
 
     protected function setUp(): void {
         parent::setUp();
+        $this->initDependentTables();
 
         $this->setUpFinanceFixtures([PostingProfile::class, SalesInvoice::class, SalesOrder::class, PurchaseInvoice::class, Tax::class, TaxRuleVersion::class]);
 

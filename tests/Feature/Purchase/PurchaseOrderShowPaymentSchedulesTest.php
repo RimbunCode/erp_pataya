@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\Support\AffiliatesWithMainBranch;
+use Tests\Support\InitsDependentTables;
 use Tests\TestCase;
 
 /**
@@ -28,6 +29,7 @@ use Tests\TestCase;
  */
 class PurchaseOrderShowPaymentSchedulesTest extends TestCase {
     use AffiliatesWithMainBranch, RefreshDatabase;
+    use InitsDependentTables;
 
     private User $user;
 
@@ -36,6 +38,7 @@ class PurchaseOrderShowPaymentSchedulesTest extends TestCase {
 
     protected function setUp(): void {
         parent::setUp();
+        $this->initDependentTables();
 
         foreach (Schema::getTables() as $tableInfo) {
             $table = $tableInfo['name'];

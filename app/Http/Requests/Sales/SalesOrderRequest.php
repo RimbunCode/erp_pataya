@@ -16,6 +16,7 @@ use App\Models\CRM\Quotation;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Service\WorkOrder;
+use App\Models\Service\WorkOrderItem;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\UsableWarehouse;
 use App\Services\Core\SourceDocumentGuard;
@@ -80,7 +81,7 @@ class SalesOrderRequest extends BaseFormRequest {
             'items.*.taxes.*.*'           => ['nullable'],
             'items.*.price'               => ['nullable', 'numeric', 'min:0', InputBounds::MONEY],
             'items.*.source_warehouse.id' => ['nullable', new UsableWarehouse],
-            'items.*.referenceable.type'  => ['nullable', 'string', Rule::in([AssetService::class, AssetServiceConsumedItem::class])],
+            'items.*.referenceable.type'  => ['nullable', 'string', Rule::in([AssetService::class, AssetServiceConsumedItem::class, WorkOrderItem::class])],
             'items.*.referenceable.id'    => ['nullable', 'string', 'required_with:items.*.referenceable.type'],
             'currency.code'               => ['nullable', 'exists:currencies,code'],
             'exchange_rate'               => ExchangeRateInputRules::make(),
@@ -96,6 +97,48 @@ class SalesOrderRequest extends BaseFormRequest {
     protected function prepareForValidation(): void {
         parent::prepareForValidation();
         $this->normalizeRowTaxes();
+        $this->nestWorkOrderReferences();
+    }
+
+    /** Impor baris Work Order mengirim rujukan datar (`referenceable_type`/`referenceable_id`). */
+    private function nestWorkOrderReferences(): void {
+        $items = $this->input('items');
+        if (! \is_array($items)) {
+            return;
+        }
+        foreach ($items as $index => $row) {
+            if (\is_array($row) && ($row['referenceable_type'] ?? null) === WorkOrderItem::class) {
+                $items[$index]['referenceable'] = ['type' => WorkOrderItem::class, 'id' => $row['referenceable_id'] ?? null];
+            }
+        }
+        $this->merge(['items' => $items]);
+    }
+
+    /**
+     * Baris rujukan Work Order: barangnya sama dan Work Order-nya masih berlaku. Rujukan baru juga harus terlihat pengguna
+     * (scope cabang), seperti sumber header; yang sudah tersimpan di pesanan ini dipercaya.
+     */
+    private function validateWorkOrderLines(Validator $validator): void {
+        $stored = $this->route('salesOrder')?->items()->where('referenceable_type', WorkOrderItem::class)->pluck('referenceable_id')->all() ?? [];
+        foreach ((array) $this->input('items', []) as $index => $row) {
+            if (($row['referenceable']['type'] ?? null) !== WorkOrderItem::class) {
+                continue;
+            }
+            $id   = $row['referenceable']['id'] ?? null;
+            $line = \is_string($id) ? WorkOrderItem::query()->find($id) : null;
+            if ($line !== null && ! \in_array($line->id, $stored, true) && ! WorkOrder::query()->whereKey($line->work_order_id)->exists()) {
+                $line = null;
+            }
+            if ($line === null || strcasecmp((string) $line->item_variant_id, (string) ($row['item']['id'] ?? '')) !== 0) {
+                $validator->errors()->add("items.{$index}.item.id", __('sales/salesOrder.work_order_line_invalid'));
+
+                continue;
+            }
+            $problem = SourceDocumentGuard::headerProblem(WorkOrder::class, $line->work_order_id);
+            if ($problem !== null) {
+                $validator->errors()->add("items.{$index}.item.id", $problem);
+            }
+        }
     }
 
     public function withValidator(Validator $validator): void {
@@ -107,6 +150,7 @@ class SalesOrderRequest extends BaseFormRequest {
             $this->validateHeaderSource($validator);
             $this->validateItemOrAsset($validator);
             $this->validateAssetServiceReferenceables($validator);
+            $this->validateWorkOrderLines($validator);
             $this->validateSourceWarehouseRequired($validator);
             $rows = (array) $this->input('items', []);
             $this->validateRowTaxRequired($validator, DefaultsDocumentType::SalesOrder, $rows, $this->itemIdsOfRows($rows), multiTax: true);

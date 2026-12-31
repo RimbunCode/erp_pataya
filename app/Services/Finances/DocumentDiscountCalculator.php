@@ -200,7 +200,7 @@ class DocumentDiscountCalculator {
         $preTax = array_map(fn (array $line) => $taxOf($line['basic_amount'], $line), $lines);
 
         if ($discountOn !== self::BASIS_NET_TOTAL && $discountOn !== self::BASIS_GRAND_TOTAL) {
-            return self::toResult($lines, array_map(fn ($i) => $lines[$i]['basic_amount'], array_keys($lines)), $preTax);
+            return self::undiscounted($lines, $preTax);
         }
 
         $sumBasic = array_sum(array_column($lines, 'basic_amount'));
@@ -217,6 +217,9 @@ class DocumentDiscountCalculator {
             ]);
         }
         $discountValue = $basis > 0 ? min($discountValue, $basis) : 0.0;
+        if ($discountValue <= 0) {
+            return self::undiscounted($lines, $preTax);
+        }
 
         $newBasicAmounts = [];
 
@@ -243,6 +246,29 @@ class DocumentDiscountCalculator {
         }
 
         return self::toResult($lines, $newBasicAmounts, $newTaxAmounts);
+    }
+
+    /**
+     * Tanpa diskon, nilai dasar baris dikembalikan apa adanya: pembulatan tidak boleh muncul sebagai diskon. Pajak tetap
+     * dibulatkan seperti biasa.
+     *
+     * @param  array<int, array{basic_amount: float}>  $lines
+     * @param  array<int, float>  $taxAmounts
+     * @return array<int, array{basic_amount: float, tax_amount: float, amount: float}>
+     */
+    private static function undiscounted(array $lines, array $taxAmounts): array {
+        $roundedTax = self::roundWithResidual($taxAmounts);
+
+        $result = [];
+        foreach (array_keys($lines) as $i) {
+            $result[$i] = [
+                'basic_amount' => $lines[$i]['basic_amount'],
+                'tax_amount'   => $roundedTax[$i],
+                'amount'       => round($lines[$i]['basic_amount'] + $roundedTax[$i], 4),
+            ];
+        }
+
+        return $result;
     }
 
     /**

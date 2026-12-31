@@ -94,7 +94,6 @@ class StockEntry extends Model {
             'items.unit',
             'items.sourceWarehouse',
             'items.targetWarehouse',
-            'referenceable',
             'additionalCosts',
             'differenceAccount',
         ];

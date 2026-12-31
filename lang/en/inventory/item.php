@@ -57,6 +57,7 @@ return [
         'is_fixed_asset'         => 'Is Fixed Asset',
         'is_fixed_asset.tooltip' => 'A service category item cannot be marked as a fixed asset.',
     ],
-    'variant_of' => 'Variant of',
-    'variants'   => [],
+    'variant_has_transactions' => 'This item cannot be deleted because one of its variants already has transactions.',
+    'variant_of'               => 'Variant of',
+    'variants'                 => [],
 ];

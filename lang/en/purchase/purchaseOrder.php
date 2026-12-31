@@ -161,6 +161,8 @@ return [
         'total_amount_base_currency' => 'Total Amount Base Currency',
     ],
     'saved_from_other_branch_request' => 'The source Purchase Request belongs to another branch. This Purchase Order was saved in your active branch (:branch).',
+    'source_line_invalid'             => 'The source line was not found or cannot be used.',
+    'source_line_other_item'          => 'The item differs from the source line.',
     'source_request_canceled'         => 'The source Purchase Request has been canceled.',
     'source_request_not_in_effect'    => 'The source Purchase Request is no longer in effect.',
 ];

@@ -8,6 +8,7 @@ use App\Models\Purchase\ItemRequestCoverage;
 use App\Models\Purchase\PurchaseRequest;
 use App\Models\Purchase\PurchaseRequestItem;
 use App\Models\User\User;
+use App\Services\Purchase\ItemRequestService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -59,6 +60,18 @@ class ItemRequestCoverageTest extends TestCase {
 
         $this->assertTrue($coverage->covering->is($coveringItem));
         $this->assertSame(PurchaseRequestItem::class, $coverage->covering_type);
+    }
+
+    #[Test]
+    public function recording_the_same_covering_row_again_keeps_one_record(): void {
+        $source   = AssetServiceConsumedItem::factory()->create();
+        $covering = AssetServiceConsumedItem::factory()->create();
+        $service  = app(ItemRequestService::class);
+
+        $service->recordCoverage($covering, $source::class, $source->id, 2);
+        $service->recordCoverage($covering, $source::class, $source->id, 3);
+
+        $this->assertSame(3.0, ItemRequestCoverage::where('covering_id', $covering->id)->sole()->quantity_covered);
     }
 
     #[Test]

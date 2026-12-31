@@ -19,7 +19,7 @@ export default function Form() {
   const { t } = useLaravelReactI18n();
   const { data, setData } = useFormPage();
 
-  const isConverted = data?.status === "converted";
+  const isConverted = Boolean(data?.converted_customer_id);
 
   return (
     <>
@@ -73,7 +73,8 @@ export default function Form() {
                 "contacted",
                 "qualified",
                 "unqualified",
-                "converted",
+                // Hanya untuk menampilkan status; diisi oleh tombol Convert.
+                ...(isConverted ? ["converted"] : []),
               ]}
               disabled={isConverted}
             />

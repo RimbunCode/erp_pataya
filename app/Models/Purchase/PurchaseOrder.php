@@ -7,6 +7,7 @@ use App\Models\Core\Currency;
 use App\Models\Finances\PaymentSchedule;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Model;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Purchase\PurchaseOrderService;
 use App\Traits\DataTable;
 use App\Traits\Submitable;
@@ -242,6 +243,11 @@ class PurchaseOrder extends Model {
             }
         }
 
-        return true;
+        // Kueri turunan hanya di halaman rincian; jalur batal memeriksanya sendiri.
+        return ! $this->isShowContext || ! $this->hasActiveDownstream();
+    }
+
+    public function hasActiveDownstream(): bool {
+        return SourceDocumentGuard::activeDependents($this)->isNotEmpty();
     }
 }

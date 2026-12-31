@@ -120,18 +120,18 @@ class PurchaseInvoiceServiceFixedAssetDispatchTest extends TestCase {
         return BaseModel::withoutEvents($callback);
     }
 
-    private function makePoItem(Item $item, float $quantity, string $warehouseId): PurchaseOrderItem {
-        $variant  = ItemVariantFactory::new()->create(['item_id' => $item->id]);
-        $supplier = SupplierFactory::new()->create();
+    /** Tanpa `$purchaseOrderId`, baris dibuat di PO baru. */
+    private function makePoItem(Item $item, float $quantity, string $warehouseId, ?string $purchaseOrderId = null): PurchaseOrderItem {
+        $variant = ItemVariantFactory::new()->create(['item_id' => $item->id]);
 
         $this->actingAs($this->testUser);
-        $po = $this->withoutModelEvents(fn () => PurchaseOrderFactory::new()->create([
-            'supplier_id' => $supplier->id,
+        $purchaseOrderId ??= $this->withoutModelEvents(fn () => PurchaseOrderFactory::new()->create([
+            'supplier_id' => SupplierFactory::new()->create()->id,
             'status'      => [FormStatus::SUBMITTED],
-        ]));
+        ]))->id;
 
         return PurchaseOrderItem::create([
-            'purchase_order_id'   => $po->id,
+            'purchase_order_id'   => $purchaseOrderId,
             'item_id'             => $variant->id,
             'quantity'            => $quantity,
             'rate'                => 1000,
@@ -161,8 +161,8 @@ class PurchaseInvoiceServiceFixedAssetDispatchTest extends TestCase {
         $regularItem     = ItemFactory::new()->create(['is_fixed_asset' => false]);
 
         $poItemA = $this->makePoItem($fixedAssetItemA, 1, $warehouse->id);
-        $poItemB = $this->makePoItem($fixedAssetItemB, 1, $warehouse->id);
-        $poItemC = $this->makePoItem($regularItem, 5, $warehouse->id);
+        $poItemB = $this->makePoItem($fixedAssetItemB, 1, $warehouse->id, $poItemA->purchase_order_id);
+        $poItemC = $this->makePoItem($regularItem, 5, $warehouse->id, $poItemA->purchase_order_id);
 
         $invoice = $this->makeInvoice($poItemA->purchase_order_id);
 

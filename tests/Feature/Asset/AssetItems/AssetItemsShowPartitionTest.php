@@ -24,6 +24,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Support\InitsDependentTables;
 use Tests\TestCase;
 
 /**
@@ -32,6 +33,7 @@ use Tests\TestCase;
  * sehingga SQLite mendapat fungsi shim lokal dalam test ini.
  */
 class AssetItemsShowPartitionTest extends TestCase {
+    use InitsDependentTables;
     use RefreshDatabase;
 
     private User $user;
@@ -41,6 +43,7 @@ class AssetItemsShowPartitionTest extends TestCase {
 
     protected function setUp(): void {
         parent::setUp();
+        $this->initDependentTables();
 
         $this->withoutMiddleware([
             AppMiddleware::class,

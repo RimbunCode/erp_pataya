@@ -9,6 +9,7 @@ use App\Models\Finances\PaymentSchedule;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Model;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Sales\RentalDurationService;
 use App\Services\Sales\SalesOrderService;
 use App\Traits\DataTable;
@@ -326,6 +327,11 @@ class SalesOrder extends Model {
             }
         }
 
-        return true;
+        // Kueri turunan hanya di halaman rincian; jalur batal memeriksanya sendiri.
+        return ! $this->isShowContext || ! $this->hasActiveDownstream();
+    }
+
+    public function hasActiveDownstream(): bool {
+        return SourceDocumentGuard::activeDependents($this)->isNotEmpty();
     }
 }

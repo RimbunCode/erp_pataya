@@ -163,8 +163,7 @@ class WorkOrder extends Model {
     }
 
     public function hasActiveDownstream(): bool {
-        return SourceDocumentGuard::hasActiveDependent('sales_orders', self::class, $this->id)
-            || SourceDocumentGuard::hasActiveDependent('internal_orders', self::class, $this->id);
+        return SourceDocumentGuard::activeDependents($this)->isNotEmpty();
     }
 
     /**

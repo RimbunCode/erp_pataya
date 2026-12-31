@@ -123,9 +123,27 @@ class AccountController extends Controller {
             $data['root_type']     = $parent_account->root_type;
             $data['report_type']   = $parent_account->report_type;
             $account->fillForUpdate($data);
+            $this->followRoot($account);
         });
 
         return redirect()->back();
+    }
+
+    /** Akar dan jenis laporan semua turunan mengikuti akun yang dipindah. */
+    private function followRoot(Account $account): void {
+        $seen    = [$account->getKey() => true];
+        $parents = [$account->getKey()];
+        while ($parents !== []) {
+            $children = Account::query()->withoutGlobalScopes()->whereIn('parent_id', $parents)->pluck('id')->all();
+            $parents  = array_values(array_filter($children, fn (string $id): bool => ! isset($seen[$id])));
+            foreach ($parents as $id) {
+                $seen[$id] = true;
+            }
+            Account::query()->withoutGlobalScopes()->whereKey($parents)->update([
+                'root_type'   => $account->root_type,
+                'report_type' => $account->report_type,
+            ]);
+        }
     }
 
     /**

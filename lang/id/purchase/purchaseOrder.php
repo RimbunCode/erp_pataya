@@ -160,6 +160,8 @@ return [
         'total_amount_base_currency' => 'Total Pembayaran Mata Uang Dasar',
     ],
     'saved_from_other_branch_request' => 'Purchase Request asal ada di cabang lain. Purchase Order ini disimpan di cabang aktif Anda (:branch).',
+    'source_line_invalid'             => 'Baris sumber tidak ditemukan atau tidak bisa dipakai.',
+    'source_line_other_item'          => 'Barang berbeda dari baris sumbernya.',
     'source_request_canceled'         => 'Purchase Request sumber sudah dibatalkan.',
     'source_request_not_in_effect'    => 'Purchase Request sumber tidak berlaku lagi.',
 ];

@@ -8,6 +8,7 @@ use App\Models\Core\Currency;
 use App\Models\Model;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\Supplier;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Traits\DataTable;
 use App\Traits\ExposesInvoicePrintTax;
@@ -314,7 +315,12 @@ class PurchaseInvoice extends Model {
             }
         }
 
-        return true;
+        // Kueri turunan hanya di halaman rincian; jalur batal memeriksanya sendiri.
+        return ! $this->isShowContext || ! $this->hasActiveDownstream();
+    }
+
+    public function hasActiveDownstream(): bool {
+        return SourceDocumentGuard::activeDependents($this)->isNotEmpty();
     }
 
     /**

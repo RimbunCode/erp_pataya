@@ -41,6 +41,7 @@ use App\Services\Core\PrintTemplate\PdfAttachmentService;
 use App\Services\Core\PrintTemplate\PdfExportService;
 use App\Services\Core\PrintTemplate\PrintTemplateRenderService;
 use App\Services\Core\PrintTemplate\RelationTrackerService;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Core\TodoService;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Traits\Submitable;
@@ -285,12 +286,21 @@ abstract class Controller {
             return $this->{$method}(...array_values($parameters));
         };
         $document = $this->guardsDocumentStatus($method) ? request()->route(Str::camel(class_basename($this->model))) : null;
+        $level    = DB::transactionLevel();
         if ($document === null) {
-            return $run();
+            try {
+                return $run();
+            } catch (\Throwable $e) {
+                // Transaksi yang dibuka aksi tetapi belum ditutup: tanpa ini catatan galat dan sesi di database ikut hilang.
+                if (DB::transactionLevel() > $level) {
+                    DB::rollBack($level);
+                }
+
+                throw $e;
+            }
         }
 
-        $id    = $document instanceof Model ? $document->getKey() : $document;
-        $level = DB::transactionLevel();
+        $id = $document instanceof Model ? $document->getKey() : $document;
         DB::beginTransaction();
         try {
             $locked = $this->model::query()->withoutGlobalScopes()->setEagerLoads([])->whereKey($id)->lockForUpdate()->first();
@@ -840,8 +850,10 @@ abstract class Controller {
                 $query->lockForUpdate()->get();
             }
             $data = $this->model::query()->lockForUpdate()->findOrFail($id);
+            // Sebelum `canCancel`: pesannya menyebut dokumen yang harus dibatalkan lebih dulu.
+            $blocked = SourceDocumentGuard::dependentsMessage($data);
+            abort_if($blocked !== null, 422, $blocked ?? '');
             abort_unless($data->canCancel ?? false, 422, __('core/errors.cancel_not_allowed'));
-            abort_if(method_exists($data, 'hasActiveDownstream') && $data->hasActiveDownstream(), 422, __('core/errors.cancel_downstream_first'));
 
             $this->service->cancel($data);
             event(new AuditableModelSaved($data, 'cancelled'));

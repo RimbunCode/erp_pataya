@@ -7,16 +7,19 @@ use App\Models\Core\File;
 use App\Models\Finances\Tax;
 use App\Models\Model;
 use App\Traits\DataTable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Validation\ValidationException;
 
 class Item extends Model {
     use DataTable, HasFactory, HasUlids, SoftDeletes;
 
     protected $guarded = ['id'];
+    protected $hidden  = ['usedVariants'];
     protected $casts   = [
         'is_disabled'            => 'boolean',
         'allow_alternative_item' => 'boolean',
@@ -43,7 +46,7 @@ class Item extends Model {
 
     /** `uoms` dan `barcodes` (koleksi terhitung untuk halaman detail) bukan relasi: tidak boleh diminta dari request. */
     public static function developerRelationPaths(): array {
-        return array_values(array_diff(parent::developerRelationPaths(), ['uoms', 'barcodes']));
+        return array_values(array_diff(parent::developerRelationPaths(), ['uoms', 'barcodes', 'usedVariants']));
     }
 
     public string $formComponent = 'Inventory/Items/Form';
@@ -216,6 +219,50 @@ class Item extends Model {
 
     public function category() {
         return $this->belongsTo(Category::class);
+    }
+
+    public function variantsHaveTransactions(): bool {
+        return $this->variants()->where('have_transactions', true)->exists();
+    }
+
+    public function usedVariants() {
+        return $this->variants()->select(['id', 'item_id'])->where('have_transactions', true);
+    }
+
+    /** Dipakai tombol hapus; lihat `newCollection` untuk pemuatannya di daftar. */
+    public function canDelete(): bool {
+        return $this->usedVariants->isEmpty();
+    }
+
+    /** `canDelete` ikut di tiap baris daftar: `usedVariants` dimuat sekali untuk seluruh koleksi, bukan per barang. */
+    public function newCollection(array $models = []): Collection {
+        $collection = parent::newCollection($models);
+        $load       = function (array $tuples) use ($collection): void {
+            if (\count($tuples) === 1 && $tuples[0][0] === 'usedVariants') {
+                $collection->loadMissing('usedVariants');
+            }
+        };
+        foreach ($collection as $item) {
+            // `loadMissing` per barang membuat koleksi satu isi; callback koleksi daftarnya tidak boleh tertimpa.
+            if (! $item->hasRelationAutoloadCallback()) {
+                $item->autoloadRelationsUsing($load, $collection);
+            }
+        }
+
+        return $collection;
+    }
+
+    /**
+     * Varian yang sudah dipakai menahan penghapusan barangnya (rujukan anak sendiri tidak menandai barang). Didaftarkan
+     * sebelum trait, supaya pesan dwibahasa ini keluar lebih dulu daripada penolakan umum `canDelete`.
+     */
+    protected static function boot(): void {
+        static::deleting(function (self $item): void {
+            if ($item->variantsHaveTransactions()) {
+                throw ValidationException::withMessages(['delete' => __('inventory/item.variant_has_transactions')]);
+            }
+        });
+        parent::boot();
     }
 
     public function variants() {

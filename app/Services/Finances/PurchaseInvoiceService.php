@@ -387,6 +387,31 @@ class PurchaseInvoiceService implements SubmitableService {
         return $purchaseInvoice;
     }
 
+    /** Draf lama tidak melewati aturan request: baris PO harus milik PO faktur (bila ada) dan pemasok faktur. */
+    private function assertLinesOfOrder(Model $purchaseInvoice): void {
+        $orderId    = $purchaseInvoice->purchase_order_id;
+        $supplierId = $purchaseInvoice->supplier_id;
+        // Faktur tanpa pemasok sudah ditolak saat ajukan.
+        if ($purchaseInvoice->return_against_id || (blank($orderId) && blank($supplierId))) {
+            return;
+        }
+        $foreign = DB::table('purchase_order_items')
+            ->join('purchase_orders', 'purchase_orders.id', '=', 'purchase_order_items.purchase_order_id')
+            ->whereIn('purchase_order_items.id', $purchaseInvoice->items()->whereNotNull('purchase_order_item_id')->pluck('purchase_order_item_id'))
+            ->where(function ($query) use ($orderId, $supplierId): void {
+                if (filled($orderId)) {
+                    $query->orWhere('purchase_order_items.purchase_order_id', '<>', $orderId);
+                }
+                if (filled($supplierId)) {
+                    $query->orWhere('purchase_orders.supplier_id', '<>', $supplierId);
+                }
+            })
+            ->exists();
+        if ($foreign) {
+            throw ValidationException::withMessages(['items' => __('finances/purchaseInvoice.validation.line_of_other_order')]);
+        }
+    }
+
     public function submit(Model $purchaseInvoice): mixed {
         $this->assertBranch($purchaseInvoice);
         app(InvoiceRateOverride::class)->assertRecorded($purchaseInvoice);
@@ -403,16 +428,24 @@ class PurchaseInvoiceService implements SubmitableService {
             // Urutan kunci sama dengan persetujuan dan pembatalan: header pesanan (juga untuk retur), dokumen, lalu nomor
             // seri. Semuanya sebelum pembacaan biasa, supaya snapshot MariaDB tidak terbentuk sebelum antre.
             SourceDocumentGuard::lockOrders('purchase_orders', $sourceOrderIds);
+            // Pesanan yang batal selagi faktur masih draft tidak boleh menerima faktur (pasangan penahan batal).
+            if (! $purchaseInvoice->return_against_id) {
+                SourceDocumentGuard::assertNotVoided('purchase_orders', $sourceOrderIds);
+            }
             if (! $purchaseInvoice->return_against_id && SourceDocumentGuard::hasCompletedOrder('purchase_orders', $sourceOrderIds, lock: true)) {
                 throw SourceDocumentGuard::completedOrderError();
             }
             $this->assertDraft($purchaseInvoice, 'submit_not_draft');
+            if (! $purchaseInvoice->return_against_id) {
+                SourceDocumentGuard::assertLineSourcesNotVoided(PurchaseInvoice::class, $purchaseInvoice->id);
+            }
             // Pemeriksaan di bawah yang gagal menggulung nomor ini juga.
             $purchaseInvoice->update([
                 'code' => FormatingSeries::generate(PurchaseInvoice::class, $purchaseInvoice),
             ]);
             SourceDocumentGuard::assertOriginNotCanceled('purchase_invoices', $purchaseInvoice->return_against_id);
             ReturnAgainstItemRules::assertBoundToOrigin($purchaseInvoice, 'supplier_id');
+            $this->assertLinesOfOrder($purchaseInvoice);
             $this->assertReturnedAssetsFree($purchaseInvoice);
             // Draft lama tidak melewati aturan request lagi.
             if (! $purchaseInvoice->return_against_id && SourceDocumentGuard::hasOtherCurrencyOrder('purchase_orders', $sourceOrderIds, $purchaseInvoice->currency_code)) {
@@ -526,6 +559,10 @@ class PurchaseInvoiceService implements SubmitableService {
         try {
             SourceDocumentGuard::lockOrders('purchase_orders', $orderIds);
             $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
+            // Pesanan yang batal selagi faktur masih draft tidak boleh menerima faktur (pasangan penahan batal).
+            if (! $purchaseInvoice->return_against_id) {
+                SourceDocumentGuard::assertNotVoided('purchase_orders', $orderIds);
+            }
             if (! $purchaseInvoice->return_against_id && SourceDocumentGuard::hasCompletedOrder('purchase_orders', $orderIds, lock: true)) {
                 throw SourceDocumentGuard::completedOrderError();
             }
@@ -558,6 +595,7 @@ class PurchaseInvoiceService implements SubmitableService {
             app(PaymentAllocationService::class)->assertReturnCreditNotRefused($purchaseInvoice);
             SourceDocumentGuard::assertOriginNotCanceled('purchase_invoices', $purchaseInvoice->return_against_id);
             ReturnAgainstItemRules::assertBoundToOrigin($purchaseInvoice, 'supplier_id');
+            $this->assertLinesOfOrder($purchaseInvoice);
 
             // Retur: kunci item faktur asal, lalu item PO dan baris receipt (urut id) sebelum loop baris, sama dengan pembatalan retur.
             app(ReturnedQuantityRestorer::class)->lockBillingTargets($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id', 'purchase_order_items', 'purchase_order_item_id', reverseReceiptRows: true);

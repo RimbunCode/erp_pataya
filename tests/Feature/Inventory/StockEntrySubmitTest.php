@@ -19,6 +19,7 @@ use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
 use App\Models\User\User;
 use App\Services\Inventory\StockEntryService;
+use Database\Factories\Inventory\ItemVariantFactory;
 use Illuminate\Database\Eloquent\RelationNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -244,6 +245,8 @@ class StockEntrySubmitTest extends TestCase {
         ]);
 
         (new StockEntryService)->onApproved($stockEntry->fresh());
+        $this->assertGreaterThan(0, $stockEntry->fresh()->total_incoming_value);
+        $this->assertEquals(0.0, (float) $stockEntry->fresh()->total_outgoing_value);
 
         $entries = GeneralLedger::where('referenceable_type', StockEntry::class)
             ->where('referenceable_id', $stockEntry->id)
@@ -440,5 +443,19 @@ class StockEntrySubmitTest extends TestCase {
         }
 
         $this->assertEquals(5.0, $stock->fresh()->quantity);
+    }
+
+    public function test_submit_rejects_a_non_stock_item(): void {
+        $variant = ItemVariantFactory::new()->create(['is_stock_item' => false]);
+        Auth::login($this->makeUser());
+        $stockEntry = StockEntry::create(['code' => 'SE-JASA', 'date' => now(), 'type' => 'item_receipt', 'status' => [FormStatus::DRAFT]]);
+        $stockEntry->items()->create(['item_id' => $variant->id, 'quantity' => 1, 'basic_rate' => 100, 'conversion_factor' => 1]);
+
+        try {
+            app(StockEntryService::class)->submit($stockEntry->fresh());
+            $this->fail('Diharapkan ValidationException.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('items', $exception->errors());
+        }
     }
 }

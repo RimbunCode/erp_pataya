@@ -9,11 +9,13 @@ use App\Models\Inventory\StockEntryItem;
 use App\Models\Service\WorkOrder;
 use App\Rules\UsableWarehouse;
 use App\Services\Core\PermissionChecker;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Inventory\StockEntryService;
 use App\Utils;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class StockEntryController extends Controller {
@@ -79,7 +81,14 @@ class StockEntryController extends Controller {
      * Store a newly created resource in storage.
      */
     public function store(StockEntryRequest $request) {
-        $data       = $request->validated();
+        $data = $request->validated();
+        // Sumber header hanya Work Order yang terlihat oleh pengguna (scope cabang) dan belum batal atau ditolak.
+        $sourceType = $data['referenceable_type'] ?? null;
+        if (filled($sourceType) && ($sourceType !== WorkOrder::class
+            || ! WorkOrder::query()->whereKey($data['referenceable_id'])->exists()
+            || SourceDocumentGuard::problem('work_orders', $data['referenceable_id'], blocked: SourceDocumentGuard::VOIDED) !== null)) {
+            throw ValidationException::withMessages(['referenceable_id' => __('core/errors.source_not_available')]);
+        }
         $stockEntry = DB::transaction(function () use ($data) {
             $stockEntry = $this->service->create($data);
             UsableWarehouse::assertDocument($stockEntry);
@@ -123,6 +132,8 @@ class StockEntryController extends Controller {
         $data = $request->validated();
         // Cabang dokumen tidak berubah saat diubah; nilai sisipan dari cabang sesi dibuang.
         unset($data['branch_id'], $data['branch']);
+        // Tautan sumber tidak diganti saat ubah dokumen.
+        unset($data['referenceable_type'], $data['referenceable_id']);
         $stockEntry = DB::transaction(function () use ($stockEntry, $data) {
             $updated = $this->service->update($stockEntry, $data);
             UsableWarehouse::assertDocument($updated);
