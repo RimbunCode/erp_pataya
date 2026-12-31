@@ -103,9 +103,12 @@ class PurchaseOrderService implements SubmitableService {
     /**
      * Kunci PR sumber dengan urutan yang sama dengan pembatalannya, supaya PO tidak lahir dari PR yang sedang dibatalkan.
      *
+     * Simpan form menolak PR yang sudah batal; pengajuan dan persetujuan (`$mustBeInEffect`) juga menolak PR yang
+     * tidak berlaku lagi.
+     *
      * @param  array<int, array<string, mixed>>  $items
      */
-    private function lockSourceRequests(array $items): void {
+    private function lockSourceRequests(array $items, bool $mustBeInEffect = false): void {
         $itemIds = collect($items)->where('referenceable_type', PurchaseRequestItem::class)->pluck('referenceable_id')->filter();
         if ($itemIds->isEmpty()) {
             return;
@@ -119,6 +122,16 @@ class PurchaseOrderService implements SubmitableService {
         if ($requests->contains(fn (PurchaseRequest $request) => \in_array(FormStatus::CANCELED, (array) $request->status, true))) {
             throw ValidationException::withMessages(['items' => __('purchase/purchaseOrder.source_request_canceled')]);
         }
+        $inactive = [FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::REJECTED, FormStatus::CLOSED, FormStatus::INACTIVE];
+        if ($mustBeInEffect && $requests->contains(fn (PurchaseRequest $request) => $request->trashed()
+            || array_filter($inactive, fn (FormStatus $status) => \in_array($status, (array) $request->status, true)) !== [])) {
+            throw ValidationException::withMessages(['items' => __('purchase/purchaseOrder.source_request_not_in_effect')]);
+        }
+    }
+
+    /** Baris PO tersimpan sebagai masukan `lockSourceRequests()`. */
+    private function sourceRows(PurchaseOrder $purchaseOrder): array {
+        return $purchaseOrder->items()->get()->map(fn (PurchaseOrderItem $item) => $item->only(['referenceable_type', 'referenceable_id']))->all();
     }
 
     private function batchLoadUnits(array $data): array {
@@ -288,6 +301,15 @@ class PurchaseOrderService implements SubmitableService {
     public function submit(Model $purchaseOrder): mixed {
         DB::beginTransaction();
 
+        // Lebih dulu dari tulisan apa pun: urutan kunci PR lalu barisnya sama dengan pembatalan PR.
+        try {
+            $this->lockSourceRequests($this->sourceRows($purchaseOrder), true);
+        } catch (ValidationException $exception) {
+            DB::rollBack();
+
+            throw $exception;
+        }
+
         // ensure payment schedule portions valid when provided
         if ($purchaseOrder->paymentSchedules()->exists()) {
             $totalInvoicePortion = $purchaseOrder->paymentSchedules()->sum('invoice_portion');
@@ -347,6 +369,8 @@ class PurchaseOrderService implements SubmitableService {
 
     public function onApproved(Model $purchaseOrder): mixed {
         return DB::transaction(function () use ($purchaseOrder): Model {
+            $this->lockSourceRequests($this->sourceRows($purchaseOrder), true);
+
             $purchaseOrder->update([
                 'status' => [FormStatus::TO_RECEIVE, FormStatus::TO_BILL],
             ]);

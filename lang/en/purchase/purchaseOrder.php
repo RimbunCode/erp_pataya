@@ -162,4 +162,5 @@ return [
     ],
     'saved_from_other_branch_request' => 'The source Purchase Request belongs to another branch. This Purchase Order was saved in your active branch (:branch).',
     'source_request_canceled'         => 'The source Purchase Request has been canceled.',
+    'source_request_not_in_effect'    => 'The source Purchase Request is no longer in effect.',
 ];

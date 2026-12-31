@@ -17,6 +17,7 @@ use Database\Factories\Purchase\PurchaseOrderFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 /** Keputusan 31 Desember 2026: PO batal atau ditolak melepas `ordered_quantity` baris PR. */
@@ -93,6 +94,31 @@ class PurchaseOrderRequestReleaseTest extends TestCase {
         app(PurchaseOrderService::class)->onApproved($revision);
 
         $this->assertOrdered(2);
+    }
+
+    public function test_an_order_from_a_request_no_longer_in_effect_cannot_be_submitted_or_approved(): void {
+        $order = $this->approveOrder(2);
+        app(PurchaseOrderService::class)->cancel($order->fresh());
+        $revision = $order->fresh()->amend();
+
+        foreach ([
+            'source_request_canceled'      => FormStatus::CANCELED,
+            'source_request_not_in_effect' => FormStatus::REJECTED,
+        ] as $message => $status) {
+            $this->request->forceFill(['status' => [$status]])->saveQuietly();
+
+            foreach (['submit', 'onApproved'] as $action) {
+                try {
+                    app(PurchaseOrderService::class)->{$action}($revision->fresh());
+                    $this->fail("{$action} harus ditolak.");
+                } catch (ValidationException $exception) {
+                    $this->assertSame(__("purchase/purchaseOrder.{$message}"), $exception->errors()['items'][0]);
+                }
+            }
+        }
+
+        $this->assertContains(FormStatus::DRAFT, $revision->fresh()->status);
+        $this->assertOrdered(0);
     }
 
     public function test_an_amended_request_starts_with_nothing_ordered(): void {

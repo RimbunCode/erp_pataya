@@ -161,4 +161,5 @@ return [
     ],
     'saved_from_other_branch_request' => 'Purchase Request asal ada di cabang lain. Purchase Order ini disimpan di cabang aktif Anda (:branch).',
     'source_request_canceled'         => 'Purchase Request sumber sudah dibatalkan.',
+    'source_request_not_in_effect'    => 'Purchase Request sumber tidak berlaku lagi.',
 ];
