@@ -56,7 +56,7 @@ class PrintTemplateRenderServiceFormatDataTest extends TestCase {
         $result = $this->formatData(
             ['due_date' => '2026-01-15T00:00:00Z'],
             ['SalesOrder' => ['due_date' => ['type' => 'date']]],
-            ['model' => 'SalesOrder', 'lang' => 'en'],
+            ['model'      => 'SalesOrder', 'lang' => 'en'],
         );
 
         $this->assertSame('15 January 2026', $result['due_date']);
@@ -66,7 +66,7 @@ class PrintTemplateRenderServiceFormatDataTest extends TestCase {
         $result = $this->formatData(
             ['is_paid' => true],
             ['SalesOrder' => ['is_paid' => ['type' => 'boolean']]],
-            ['model' => 'SalesOrder'],
+            ['model'      => 'SalesOrder'],
         );
 
         $this->assertSame("<input type='checkbox' checked>", $result['is_paid']);
@@ -103,17 +103,31 @@ class PrintTemplateRenderServiceFormatDataTest extends TestCase {
         $result = $this->formatData(
             ['quantity' => 1234.5],
             ['SalesOrder' => ['quantity' => ['type' => 'number', 'decimalScale' => 1]]],
-            ['model' => 'SalesOrder'],
+            ['model'      => 'SalesOrder'],
         );
 
         $this->assertSame('1.234,5', $result['quantity']);
+    }
+
+    public function test_keeps_the_value_decimals_when_the_column_sets_none(): void {
+        $result = $this->formatData(
+            ['quantity' => '2.500000', 'price' => '10000.33', 'total' => 1000],
+            ['SalesOrder' => [
+                'quantity' => ['type' => 'number'],
+                'price'    => ['type' => 'currency'],
+                'total'    => ['type' => 'currency'],
+            ]],
+            ['model' => 'SalesOrder', 'defaultCurrencyCode' => 'IDR', 'currencySymbols' => ['IDR' => 'Rp']],
+        );
+
+        $this->assertSame(['quantity' => '2,5', 'price' => 'Rp 10.000,33', 'total' => 'Rp 1.000'], $result);
     }
 
     public function test_applies_absolute_number_when_requested(): void {
         $result = $this->formatData(
             ['amount' => -500],
             ['SalesOrder' => ['amount' => ['type' => 'number', 'decimalScale' => 0]]],
-            ['model' => 'SalesOrder', 'absoluteNumber' => true],
+            ['model'      => 'SalesOrder', 'absoluteNumber' => true],
         );
 
         $this->assertSame('500', $result['amount']);
@@ -123,7 +137,7 @@ class PrintTemplateRenderServiceFormatDataTest extends TestCase {
         $result = $this->formatData(
             ['status' => 'a'],
             ['SalesOrder' => ['status' => ['type' => 'string', 'parse' => ['a' => 'Active', 'b' => 'Blocked']]]],
-            ['model' => 'SalesOrder'],
+            ['model'      => 'SalesOrder'],
         );
 
         $this->assertSame('Active', $result['status']);

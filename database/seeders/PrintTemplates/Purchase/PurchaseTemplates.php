@@ -87,7 +87,7 @@ final class PurchaseTemplates {
                 P::tableWithSummary('doc.items', [
                     ['label' => 'Part No', 'value' => '{{this.item.item_code}}'],
                     ['label' => 'Description', 'value' => '{{this.item.item_name}}{{#if this.description}}<div class="pre-line">{{this.description}}</div>{{/if}}'],
-                    ['label' => 'Qty', 'value' => '{{formatNumber this.quantity 0}}', 'class' => 'col-qty'],
+                    ['label' => 'Qty', 'value' => '{{this.quantity}}', 'class' => 'col-qty'],
                     ['label' => 'Unit', 'value' => '{{this.unit.code}}'],
                     ['label' => 'Harga Barang', 'value' => '{{formatCurrency this.rate @root.doc.currency_code}}', 'class' => 'col-number'],
                     ['label' => 'Discount', 'value' => '{{formatCurrency this.discount_amount @root.doc.currency_code}}', 'class' => 'col-number'],
@@ -138,7 +138,7 @@ final class PurchaseTemplates {
                 P::tableWithSummary('doc.items', [
                     ['label' => 'Part No', 'value' => '{{this.item.item_code}}'],
                     ['label' => 'Description', 'value' => '{{this.item.item_name}}{{#if this.description}}<div class="pre-line">{{this.description}}</div>{{/if}}'],
-                    ['label' => 'Qty', 'value' => '{{formatNumber this.quantity 0}}', 'class' => 'col-qty'],
+                    ['label' => 'Qty', 'value' => '{{this.quantity}}', 'class' => 'col-qty'],
                     ['label' => 'Unit', 'value' => '{{this.unit.code}}'],
                 ]),
                 P::noteInline('Note', 'doc.external_note'),

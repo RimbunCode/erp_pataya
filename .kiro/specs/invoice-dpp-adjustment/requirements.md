@@ -51,7 +51,7 @@ Spec ini menambahkan kolom/derivasi DPP pada invoice (Sales & Purchase), dan men
 
 #### Acceptance Criteria
 
-1. THE print template Sales Invoice dan Purchase Invoice SHALL menampilkan baris DPP mengikuti urutan Subtotal → DPP → PPN → Total.
+1. THE print template Sales Invoice dan Purchase Invoice SHALL menampilkan baris DPP mengikuti urutan Subtotal → DPP → PPN → Total. Bila ada baris Potongan, nilainya potongan sebelum pajak yang dibukukan (jumlah `discount_amount` baris), sehingga Subtotal - Potongan + PPN - Pajak Dipotong = Total (31 Desember 2026, mengikuti pola ERP lazim).
 2. THE system SHALL memastikan variabel/placeholder DPP tersedia di modul PrintTemplate sehingga template existing dapat di-update tanpa migrasi struktural pada engine print.
 
 ### Requirement 4: Migrasi data invoice existing

@@ -448,11 +448,11 @@ class PrintTemplateRenderService {
                     array_keys((array) $value),
                 )),
                 'date', 'time', 'datetime' => $this->formatDateTimeValue($value, $col['type'], $opts['lang'] ?? 'en'),
-                'boolean'                  => "<input type='checkbox' " . ($value ? 'checked' : '') . '>',
-                'formStatus'               => __("status.{$value}"),
-                'string'                   => $this->formatStringValue($value, $col),
-                'currency', 'number'       => $this->formatNumericValue($value, $col, $data, $opts),
-                default                    => $value,
+                'boolean'    => "<input type='checkbox' " . ($value ? 'checked' : '') . '>',
+                'formStatus' => __("status.{$value}"),
+                'string'     => $this->formatStringValue($value, $col),
+                'currency', 'number' => $this->formatNumericValue($value, $col, $data, $opts),
+                default => $value,
             };
         }
 
@@ -509,9 +509,19 @@ class PrintTemplateRenderService {
             $prefix = $symbol !== '' ? "{$symbol} " : '';
         }
 
-        return $this->formatHelper->formatNumber($number, (int) ($col['decimalScale'] ?? 0)) === ''
-            ? $number
-            : $prefix . $this->formatHelper->formatNumber($number, (int) ($col['decimalScale'] ?? 0));
+        $scale = (int) ($col['decimalScale'] ?? $this->naturalScale($number, ($col['type'] ?? null) === 'currency'));
+
+        return $prefix . $this->formatHelper->formatNumber($number, $scale);
+    }
+
+    /**
+     * Desimal bila kolom tidak menetapkannya: sesuai nilainya (maks. 6), uang berpecahan selalu 2. Membulatkan ke 0
+     * mencetak jumlah barang dan harga yang salah. Kembaran JS: `naturalScale` di printTemplateRender.js.
+     */
+    private function naturalScale(float $number, bool $money): int {
+        $fraction = explode('.', rtrim(rtrim(number_format(abs($number), 6, '.', ''), '0'), '.'))[1] ?? '';
+
+        return $money && $fraction !== '' ? 2 : strlen($fraction);
     }
 
     /**

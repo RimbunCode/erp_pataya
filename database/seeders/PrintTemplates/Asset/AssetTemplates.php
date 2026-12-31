@@ -138,7 +138,7 @@ final class AssetTemplates {
                 P::tableWithSummary('doc.consumed_items', [
                     ['label' => 'Part No', 'value' => '{{this.item.item_code}}'],
                     ['label' => 'Description', 'value' => '{{this.item.item_name}}'],
-                    ['label' => 'Qty', 'value' => '{{formatNumber this.quantity 0}}', 'class' => 'col-qty'],
+                    ['label' => 'Qty', 'value' => '{{this.quantity}}', 'class' => 'col-qty'],
                     ['label' => 'Unit', 'value' => '{{this.item_unit.code}}'],
                     ['label' => 'Note', 'value' => ''],
                 ]),

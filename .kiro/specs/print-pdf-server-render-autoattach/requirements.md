@@ -172,3 +172,10 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 ## Pembacaan angka terformat oleh helper (31 Desember 2026, W5D-1)
 
 Helper `formatCurrency` dan `formatNumber` di browser SHALL membaca nilai yang sudah diformat menurut bahasa template (`@root.lang`): pada template selain `id`, "," adalah pemisah ribuan dan "." desimal (`22,200` = dua puluh dua ribu dua ratus). Format keluaran helper tidak berubah. Render server tidak diubah: `formatData()` PHP selalu memakai pemisah gaya `id`, jadi helper PHP sudah membacanya dengan benar.
+
+## Ketepatan angka dan tanggal cetakan (31 Desember 2026, perbaikan bug)
+
+1. Kolom angka tanpa `decimalScale` SHALL dicetak sesuai nilainya (maksimal 6 desimal); uang berpecahan 2 desimal, uang bulat tanpa desimal. Cetakan tidak boleh membulatkan qty atau harga ke bilangan bulat.
+2. Templat bawaan mencetak qty dengan `{{this.quantity}}`; harga dan total Quotation Spare Part memakai 2 desimal. Templat tersimpan diperbarui migrasi `2026_12_31_200005` (hanya potongan bawaan yang persis).
+3. Templat Sales Invoice dan Purchase Invoice menampilkan Subtotal, Potongan, DPP, dan PPN (spec `invoice-dpp-adjustment` 3.1). Potongan adalah jumlah `discount_amount` baris (potongan sebelum pajak yang dibukukan), bukan angka diskon yang diketik, supaya Subtotal - Potongan + PPN - Pajak Dipotong = Grand Total (31 Desember 2026, mengikuti pola ERP lazim). Pada templat tersimpan, baris ini hanya ditambahkan bila templat belum pernah disunting.
+4. Pratinjau browser dan PDF SHALL memakai bentuk tanggal yang sama (`dd MMMM yyyy`, `dd MMMM yyyy HH:mm`). Bila pengguna tidak dapat membaca lookup Currency, pratinjau memakai simbol bawaan untuk mata uang umum.

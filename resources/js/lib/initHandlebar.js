@@ -10,22 +10,11 @@ import {
   EXAMPLE_CREATOR_SIGNATURE,
   EXAMPLE_SIGNATURE,
 } from "./signatureSlot";
+import { CURRENCY_SYMBOLS } from "./currencySymbols";
 
 // Format angka gaya Indonesia (locale "id"): pemisah ribuan "." dan desimal ",".
 const ID_GROUP_SEPARATOR = ".";
 const ID_DECIMAL_SEPARATOR = ",";
-
-// Fallback symbol per currency code untuk helper Handlebars `formatCurrency`
-// (helper hanya menerima kode currency string, bukan symbol).
-const CURRENCY_SYMBOLS = {
-  IDR: "Rp",
-  USD: "$",
-  EUR: "€",
-  GBP: "£",
-  JPY: "¥",
-  SGD: "S$",
-  MYR: "RM",
-};
 
 const ID_MONTH_MAP = {
   Januari: "January",

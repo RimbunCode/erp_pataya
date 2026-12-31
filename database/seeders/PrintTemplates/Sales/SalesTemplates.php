@@ -139,7 +139,7 @@ final class SalesTemplates {
       <tr>
         <td>{{this.item.item_code}}</td>
         <td>{{this.item.item_name}}{{#if this.description}}<div class="pre-line">{{this.description}}</div>{{/if}}</td>
-        <td class="so-num">{{formatNumber this.quantity 0}}</td>
+        <td class="so-num">{{this.quantity}}</td>
         <td>{{this.unit.code}}</td>
         <td class="so-num">{{formatCurrency this.price @root.doc.currency_code}}</td>
         <td class="so-num">{{formatCurrency this.discount_amount @root.doc.currency_code}}</td>
@@ -403,7 +403,7 @@ CSS;
                 P::tableWithSummary('doc.items', [
                     ['label' => 'Part No', 'value' => '{{this.item.item_code}}'],
                     ['label' => 'Description', 'value' => '{{this.item.item_name}}'],
-                    ['label' => 'Qty', 'value' => '{{formatNumber this.quantity 0}}', 'class' => 'col-qty'],
+                    ['label' => 'Qty', 'value' => '{{this.quantity}}', 'class' => 'col-qty'],
                     ['label' => 'Unit', 'value' => '{{this.unit.code}}'],
                     ['label' => 'Note', 'value' => '{{this.description}}'],
                 ]),

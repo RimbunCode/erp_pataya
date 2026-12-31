@@ -62,8 +62,10 @@ final class FinancesTemplates {
                     ['label' => 'Total Harga', 'value' => '{{this.basic_amount}}', 'class' => 'col-number'],
                     ['label' => 'Jenis Pajak', 'value' => '{{this.tax_names}}'],
                 ], [
-                    ['Potongan', '{{doc.discount_amount}}'],
+                    ['Subtotal', '{{doc.printed_subtotal_amount}}'],
+                    ['Potongan', '{{doc.printed_discount_amount}}'],
                     ['DPP', '{{doc.printed_dpp_amount}}', 'doc.printed_dpp_amount'],
+                    ['PPN', '{{doc.printed_tax_amount}}'],
                     ['Pajak Dipotong', '{{doc.withholding_amount}}', 'doc.withholding_amount'],
                     ['Grand Total', '{{doc.amount}}'],
                     ['Terbayar', '{{doc.paid_amount}}'],
@@ -120,7 +122,7 @@ final class FinancesTemplates {
                 P::tableWithSummary('doc.items', [
                     ['label' => 'Part No', 'value' => '{{this.item.item_code}}'],
                     ['label' => 'Description', 'value' => '{{this.item.item_name}}{{#if this.description}}<div class="pre-line">{{this.description}}</div>{{/if}}'],
-                    ['label' => 'Qty', 'value' => '{{formatNumber this.quantity 0}}', 'class' => 'col-qty'],
+                    ['label' => 'Qty', 'value' => '{{this.quantity}}', 'class' => 'col-qty'],
                     ['label' => 'Unit', 'value' => '{{this.unit.name}}'],
                     ['label' => 'Harga Barang', 'value' => '{{formatCurrency this.rate @root.doc.currency.code}}', 'class' => 'col-number'],
                     ['label' => 'Discount', 'value' => '{{formatCurrency this.discount_amount @root.doc.currency.code}}', 'class' => 'col-number'],
@@ -128,7 +130,10 @@ final class FinancesTemplates {
                     ['label' => 'Pajak', 'value' => '{{formatCurrency this.tax_amount @root.doc.currency.code}}', 'class' => 'col-number'],
                     ['label' => 'Jumlah', 'value' => '{{formatCurrency this.amount @root.doc.currency.code}}', 'class' => 'col-number'],
                 ], [
-                    ['Potongan', '{{formatCurrency doc.discount_amount doc.currency.code}}'],
+                    ['Subtotal', '{{formatCurrency doc.printed_subtotal_amount doc.currency.code}}'],
+                    ['Potongan', '{{formatCurrency doc.printed_discount_amount doc.currency.code}}'],
+                    ['DPP', '{{formatCurrency doc.printed_dpp_amount doc.currency.code}}', 'doc.printed_dpp_amount'],
+                    ['PPN', '{{formatCurrency doc.printed_tax_amount doc.currency.code}}'],
                     ['Pajak Dipotong', '{{formatCurrency doc.withholding_amount doc.currency.code}}', 'doc.withholding_amount'],
                     ['Grand Total', '{{formatCurrency doc.amount doc.currency.code}}'],
                     ['Terbayar', '{{formatCurrency doc.paid_amount doc.currency.code}}'],

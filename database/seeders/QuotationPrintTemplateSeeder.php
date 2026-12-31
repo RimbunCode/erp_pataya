@@ -394,10 +394,10 @@ HTML;
         <td class="col-no">{{this.idx}}</td>
         <td>{{this.item.item_code}}</td>
         <td>{{this.item.item_name}}<div class="pre-line">{{this.description}}</div></td>
-        <td class="col-qty">{{formatNumber this.quantity 0}}</td>
+        <td class="col-qty">{{this.quantity}}</td>
         <td>{{this.item_unit.code}}</td>
-        <td class="col-number">{{formatNumber this.price 0}}</td>
-        <td class="col-number">{{formatNumber this.basic_amount 0}}</td>
+        <td class="col-number">{{formatNumber this.price 2}}</td>
+        <td class="col-number">{{formatNumber this.basic_amount 2}}</td>
         <td>{{this.remark}}</td>
       </tr>
       {{/each}}
@@ -408,15 +408,15 @@ HTML;
     <table class="totals-table">
       <tr>
         <td class="totals-label">Sub Total</td>
-        <td class="totals-value">{{formatNumber doc.basic_amount 0}}</td>
+        <td class="totals-value">{{formatNumber doc.basic_amount 2}}</td>
       </tr>
       <tr>
         <td class="totals-label">{{#each doc.items}}{{#if @first}}{{#if this.tax.name}}{{this.tax.name}}{{else}}PPN{{/if}}{{/if}}{{/each}}</td>
-        <td class="totals-value">{{formatNumber doc.tax_amount 0}}</td>
+        <td class="totals-value">{{formatNumber doc.tax_amount 2}}</td>
       </tr>
       <tr class="grand-total">
         <td class="totals-label">Total</td>
-        <td class="totals-value">{{formatNumber doc.amount 0}}</td>
+        <td class="totals-value">{{formatNumber doc.amount 2}}</td>
       </tr>
     </table>
   </div>
@@ -461,7 +461,7 @@ HTML;
       <tr>
         <td>{{this.item.item_name}}</td>
         <td class="pre-line">{{this.description}}</td>
-        <td class="col-qty">{{formatNumber this.quantity 0}}</td>
+        <td class="col-qty">{{this.quantity}}</td>
         <td class="col-number">{{formatCurrency this.price "IDR"}}</td>
         <td>{{this.remark}}</td>
       </tr>
@@ -498,7 +498,7 @@ HTML;
   <div class="item-block">
     <div class="kv"><span>Name of product</span><span>:</span><span class="kv-value">{{this.item.item_name}}</span></div>
     <div class="kv"><span>Description</span><span>:</span><span class="kv-value pre-line">{{this.description}}</span></div>
-    <div class="kv"><span>Quantity</span><span>:</span><span class="kv-value">{{formatNumber this.quantity 0}} {{this.item_unit.code}}</span></div>
+    <div class="kv"><span>Quantity</span><span>:</span><span class="kv-value">{{this.quantity}} {{this.item_unit.code}}</span></div>
     <div class="kv"><span>Rent price</span><span>:</span><span class="kv-value">{{formatCurrency this.price "IDR"}} / month / unit</span></div>
   </div>
   {{/each}}

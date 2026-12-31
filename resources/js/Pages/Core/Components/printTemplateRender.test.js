@@ -111,3 +111,37 @@ describe("formatData: nilai pilihan kosong", () => {
     ).toEqual({ party_type: value });
   });
 });
+
+describe("formatData: angka dan tanggal tanpa konfigurasi desimal", () => {
+  const columns = {
+    M: {
+      quantity: { type: "number" },
+      price: { type: "currency" },
+      at: { type: "datetime" },
+    },
+  };
+  const format = (data) =>
+    formatData(data, columns, {
+      model: "M",
+      lang: "id",
+      currencySymbols: { IDR: "Rp" },
+      defaultCurrencyCode: "IDR",
+    });
+
+  it("tidak membulatkan qty pecahan dan harga bersen", () => {
+    expect(format({ quantity: "2.500000", price: "10000.33" })).toEqual({
+      quantity: "2,5",
+      price: "Rp 10.000,33",
+    });
+  });
+
+  it("nominal bulat tetap tanpa desimal", () => {
+    expect(format({ price: 1000 }).price).toBe("Rp 1.000");
+  });
+
+  it("memakai bentuk tanggal yang sama dengan PDF", () => {
+    expect(format({ at: "2026-12-31T08:00:00Z" }).at).toBe(
+      "31 Desember 2026 08:00",
+    );
+  });
+});
