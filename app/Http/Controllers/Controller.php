@@ -273,6 +273,12 @@ abstract class Controller {
         $run = function () use ($method, $parameters): mixed {
             // Di dalam `run` supaya dokumen submitable diperiksa di bawah kunci barisnya.
             if ($method === 'update') {
+                // Controller berizin sendiri (GuardsRecordChanges) baru memeriksanya di dalam `update`: periksa dulu, supaya
+                // pengguna tanpa hak mendapat 403, bukan 409.
+                $record = isset($this->model) ? request()->route(Str::camel(class_basename($this->model))) : null;
+                if ($record instanceof Model && method_exists($this, 'authorizeRecordChange')) {
+                    $this->authorizeRecordChange($record);
+                }
                 $this->assertRecordNotStale();
             }
 

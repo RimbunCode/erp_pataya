@@ -972,6 +972,8 @@ class AssetDisposalGainLossPostingTest extends TestCase {
         $asset->refresh()->addSoldQuantity(1);
         $asset->refresh()->addSoldQuantity(1);
         $asset->refresh()->reduceSoldQuantity(1);
+        // Kolom cabang DN dibuat saat runtime; pembatalan menyaringnya bagi pengguna terbatas.
+        DeliveryNote::initPermissions();
         // Cabang lokasi aset pindah; pengguna dibatasi ke cabang faktur, jadi scope cabang berlaku.
         $asset->fresh()->forceFill(['branch_id' => Branch::factory()->create()->id])->saveQuietly();
         $invoice->forceFill(['branch_id' => $this->branch->id])->saveQuietly();

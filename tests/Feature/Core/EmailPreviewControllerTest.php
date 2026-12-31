@@ -317,10 +317,10 @@ class EmailPreviewControllerTest extends TestCase {
         // Template pertama otomatis menjadi bawaan; sesudah dihapus tidak ada bawaan lagi.
         [$default, $second] = [$template('Satu'), $template('Dua')];
         $template('Tiga');
-        $default->delete();
+        $default->deleteQuietly();
         $preview()->assertJson(['subject' => '']);
 
-        $second->delete();
+        $second->deleteQuietly();
         $preview()->assertJson(['subject' => 'Tiga']);
     }
 

@@ -574,7 +574,7 @@ class TemplateColumnQueryTest extends TestCase {
         $select = collect($log)->pluck('query')->first(fn ($q) => str_starts_with($q, 'select') && str_contains($q, 'from "tqt_plains"'));
 
         $this->assertSame(
-            'select "tqt_plains"."id", "tqt_plains"."name" from "tqt_plains" where "tqt_plains"."is_example" = ? order by "tqt_plains"."name" asc limit 25 offset 0',
+            'select "tqt_plains"."id", "tqt_plains"."name" from "tqt_plains" where "tqt_plains"."is_example" = ? order by "tqt_plains"."name" asc, "tqt_plains"."id" asc limit 25 offset 0',
             $select,
         );
     }

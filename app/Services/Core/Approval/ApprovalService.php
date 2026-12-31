@@ -4,8 +4,10 @@ namespace App\Services\Core\Approval;
 
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
+use App\Events\Core\ApprovalDecided;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Model;
+use Illuminate\Support\Facades\DB;
 
 class ApprovalService {
     /**
@@ -26,7 +28,14 @@ class ApprovalService {
         ], $triggerOn);
 
         if (! $instance || $instance->status === FormStatus::APPROVED) {
-            return $service->onApproved($document);
+            $result = $service->onApproved($document);
+            // Persetujuan otomatis penuh: PDF sama seperti keputusan akhir biasa, sekali saja (instance baru), sesudah commit.
+            if ($instance?->wasRecentlyCreated) {
+                $event = new ApprovalDecided($instance, 'approved', automatic: true);
+                DB::afterCommit(fn () => event($event));
+            }
+
+            return $result;
         }
 
         if ($instance->status === FormStatus::REJECTED) {

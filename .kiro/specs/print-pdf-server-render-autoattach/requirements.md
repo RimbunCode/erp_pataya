@@ -69,6 +69,11 @@ mengunduh PDF secara manual setiap kali dokumen disetujui.
    adalah efek samping, bukan bagian dari transaksi approval.
 6. THE proses attach otomatis SHALL terjadi setelah status approval
    di-commit ke database, bukan di dalam transaksi database yang sama.
+7. WHEN instance disetujui otomatis penuh saat pengajuan, THE sistem SHALL
+   melampirkan PDF dengan jalur yang sama, sekali per instance, sesudah
+   transaksi pengajuan commit. Surel "disetujui" ke pembuat TIDAK dikirim
+   karena penyetujunya pembuat sendiri. Auto-approve sebagian belum
+   melampirkan PDF. (31 Desember 2026, klarifikasi butir 1.)
 
 ### Requirement 2: Auto-attach PDF saat unduh manual
 
