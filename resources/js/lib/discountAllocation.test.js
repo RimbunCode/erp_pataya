@@ -46,6 +46,20 @@ describe("allocateDiscount - Case A: no discount", () => {
   });
 });
 
+describe("allocateDiscount - tanpa diskon", () => {
+  const lines = [{ basic_amount: 0.3333, tax_rate: 0 }];
+
+  it.each([
+    [null, 0],
+    [BASIS_NET_TOTAL, 0],
+  ])("nilai baris apa adanya (basis %s, diskon %s%%)", (basis, rate) => {
+    const [line] = allocateDiscount(lines, basis, rate, 0);
+
+    expect(line.basic_amount).toBe(0.3333);
+    expect(line.amount).toBe(0.3333);
+  });
+});
+
 describe("allocateDiscount - Case B: 10% on net_total", () => {
   it("DPP dan pajak turun sesuai proporsi", () => {
     const result = allocateDiscount(
