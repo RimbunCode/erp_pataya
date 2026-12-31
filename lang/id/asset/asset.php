@@ -18,7 +18,7 @@ return [
     'cancel_blocked_document'     => 'Aset :code tidak dapat dibatalkan karena masih dipakai dokumen :document. Batalkan dokumen itu dulu.',
     'cancel_period_closed'        => 'Aset tidak dapat dibatalkan: jurnal pembalik penyusutan tidak bisa diposting hari ini. :reason',
     'is_canceled'                 => 'Aset :code sudah dibatalkan.',
-    'amend_no_units'              => 'Aset tidak dapat direvisi: tidak ada unit penerimaan yang tersisa untuk aset ini.',
+    'amend_no_units'              => 'Aset tidak dapat direvisi: tidak ada unit pembelian yang tersisa untuk aset ini.',
     'cancel_states'               => [
         'rented'         => 'sedang disewakan',
         'sold'           => 'sudah terjual',
@@ -32,6 +32,7 @@ return [
     'cannot_complete_after_submit'           => 'Data aset tidak dapat dilengkapi setelah aset diajukan.',
     'source_document_mismatch'               => 'Aset ini bukan berasal dari dokumen yang sedang dibuka.',
     'item_must_be_fixed_asset'               => 'Item yang dipilih bukan aset tetap (is_fixed_asset).',
+    'purchase_item_fully_returned'           => 'Unit pada baris penerimaan ini sudah diretur seluruhnya.',
     'purchase_item_already_converted'        => 'Baris pembelian ini sudah dikonversi menjadi aset lain.',
     'purchase_item_mismatch'                 => 'Item pada baris pembelian ini tidak sama dengan Item yang dipilih.',
     'derived_field_mismatch'                 => 'Nilai yang dikirim tidak sesuai dengan data baris pembelian terkait.',

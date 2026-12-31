@@ -21,6 +21,7 @@ use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Services\Asset\Depreciation\DepreciationScheduleGenerator;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Accounting\PurchaseItemAcquisitionCost;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Arr;
@@ -159,7 +160,7 @@ class AssetService implements SubmitableService {
             if ($receiptItem) {
                 $data['purchase_receipt_id'] = $receiptItem->purchase_receipt_id;
                 if (! $keepsReceipt) {
-                    $data['asset_quantity'] = $receiptItem->netQuantity();
+                    $data['asset_quantity'] = app(AssetPurchaseReturn::class)->netUnits($receiptItem);
                 }
                 $data['purchase_date'] = $receiptItem->purchaseReceipt?->date ?? ($data['purchase_date'] ?? null);
             }
@@ -266,14 +267,18 @@ class AssetService implements SubmitableService {
      */
     public function cancelLockQuery(Asset $asset): array {
         $row = $asset->purchase_receipt_item_id
-            ? DB::table('purchase_receipt_items')->where('id', $asset->purchase_receipt_item_id)->first(['id', 'purchase_order_item_id', 'replaces_purchase_order_item_id'])
+            ? DB::table('purchase_receipt_items')->where('id', $asset->purchase_receipt_item_id)->first(['id', 'purchase_receipt_id', 'purchase_order_item_id', 'replaces_purchase_order_item_id'])
             : null;
         if ($row === null) {
             return [];
         }
         $orderItemId = $row->purchase_order_item_id ?? $row->replaces_purchase_order_item_id;
+        // Header pesanan lebih dulu, lalu header penerimaan: urutan yang sama dengan persetujuan retur penerimaan.
+        $orderId = DB::table('purchase_receipts')->where('id', $row->purchase_receipt_id)->value('purchase_order_id');
 
         return [
+            SourceDocumentGuard::orderLockQuery('purchase_orders', [$orderId]),
+            DB::table('purchase_receipts')->where('id', $row->purchase_receipt_id)->select('id'),
             ...($orderItemId ? [DB::table('purchase_order_items')->where('id', $orderItemId)->select('id')] : []),
             DB::table('purchase_receipt_items')->where('id', $row->id)->select('id'),
         ];

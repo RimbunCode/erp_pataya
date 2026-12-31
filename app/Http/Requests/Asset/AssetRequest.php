@@ -13,6 +13,7 @@ use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
+use App\Services\Asset\AssetPurchaseReturn;
 use App\Services\Asset\AssetPurchaseValuation;
 use App\Services\Core\BranchAccess;
 use App\Services\Finances\Ledger\FiscalPeriodService;
@@ -202,6 +203,11 @@ class AssetRequest extends FormRequest {
             $validator->errors()->add('purchase_invoice_item_id', __('asset/asset.purchase_item_already_converted'));
         }
 
+        // Baris yang seluruhnya sudah diretur tidak bisa ditautkan baru: unit asetnya akan 0.
+        if ($receiptItem && $receiptItem->id !== $this->route('asset')?->purchase_receipt_item_id && app(AssetPurchaseReturn::class)->netUnits($receiptItem) < 1) {
+            $validator->errors()->add('purchase_receipt_item_id', __('asset/asset.purchase_item_fully_returned'));
+        }
+
         $itemId = $this->input('item_id');
         foreach (['purchase_receipt_item_id' => $receiptItem, 'purchase_invoice_item_id' => $invoiceItem] as $field => $row) {
             if ($row && $itemId && $row->item?->item?->id !== $itemId) {
@@ -242,7 +248,7 @@ class AssetRequest extends FormRequest {
         }
         $row = $column === 'purchase_receipt_item_id' ? PurchaseReceiptItem::find($rowId) : PurchaseInvoiceItem::find($rowId);
 
-        return $holders->sum('asset_quantity') + $asset->asset_quantity <= max(1, (int) ($row instanceof PurchaseReceiptItem ? $row->netQuantity() : $row?->quantity));
+        return $holders->sum('asset_quantity') + $asset->asset_quantity <= max(1, (int) $row?->netQuantity());
     }
 
     private function validateOwnershipExclusivity(Validator $validator): void {

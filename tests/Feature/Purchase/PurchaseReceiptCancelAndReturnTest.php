@@ -6,6 +6,7 @@ use App\Enums\FormStatus;
 use App\Events\Asset\FixedAssetItemApproved;
 use App\Http\Controllers\Finances\PurchaseInvoiceController;
 use App\Http\Requests\Purchase\PurchaseReceiptRequest;
+use App\Jobs\Asset\RecalculateAssetPurchaseValuationJob;
 use App\Listeners\Asset\CreateAssetFromPurchase;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetCategory;
@@ -37,6 +38,7 @@ use App\Models\Purchase\PurchaseSetting;
 use App\Models\Sales\InternalOrder;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\User\User;
+use App\Services\Asset\AssetService;
 use App\Services\Finances\Posting\PostingProfileService;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Inventory\DeliveryNoteService;
@@ -47,9 +49,11 @@ use App\Services\Purchase\PurchaseReceiptService;
 use Database\Factories\Inventory\ItemFactory;
 use Database\Factories\Inventory\ItemVariantFactory;
 use Database\Factories\Inventory\WarehouseFactory;
+use Database\Factories\Purchase\SupplierFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -830,7 +834,7 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         $asset->update(['asset_quantity' => 2]);
         Asset::factory()->create([
             'purchase_receipt_item_id' => $this->rowOf($receipt)->id, 'purchase_receipt_id' => $receipt->id,
-            'status'                   => [FormStatus::CANCELED], 'asset_quantity' => 2,
+            'status'                   => [FormStatus::CANCELED], 'asset_quantity' => 2, 'allow_bulk_quantity' => true,
         ]);
         $this->returnOf($receipt, 2);
 
@@ -941,7 +945,8 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
     #[Test]
     public function canceling_a_purchase_invoice_with_an_active_return_names_the_return(): void {
         $this->approveReceipt(4);
-        $invoice = $this->approveInvoice(4);
+        // Sama dengan rate baris retur di `returnInvoice`.
+        $invoice = $this->approveInvoice(4, rate: 1500);
         $this->returnInvoice($invoice, 1)->forceFill(['code' => 'DN-AKTIF'])->saveQuietly();
         $reflection = new ReflectionClass(PurchaseInvoiceController::class);
         $controller = $reflection->newInstanceWithoutConstructor();
@@ -953,6 +958,207 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         } catch (ValidationException $e) {
             $this->assertSame(__('finances/returnAgainst.cancel_blocked_by_return', ['returns' => 'DN-AKTIF']), $e->errors()['status'][0]);
         }
+    }
+
+    // ---- Retur faktur atas aset tanpa penerimaan (spec asset-cancel-and-purchase-return 2.5) --------------------
+
+    /** Faktur 4 unit aset tanpa penerimaan; asetnya dibuat listener. Rate sama dengan baris retur `returnInvoice`. */
+    private function directAssetInvoice(): PurchaseInvoice {
+        Asset::initPermissions();
+        $this->variant->item->update(['is_fixed_asset' => true]);
+        $this->variant->update(['is_stock_item' => false]);
+
+        return $this->approveInvoice(4, rate: 1500);
+    }
+
+    /** @return list<array{0: int, 1: string, 2: float}> */
+    private function directAssetsOf(PurchaseInvoice $invoice): array {
+        return Asset::withoutGlobalScope('branch')->where('purchase_invoice_item_id', $invoice->items()->sole()->id)->orderBy('id')->get()
+            ->map(fn (Asset $asset): array => [(int) $asset->asset_quantity, $asset->status[0]->value, (float) $asset->net_purchase_amount])
+            ->all();
+    }
+
+    #[Test]
+    public function an_invoice_return_reduces_draft_assets_without_a_receipt_and_canceling_it_restores_them(): void {
+        $invoice = $this->directAssetInvoice();
+        $this->assertSame([[4, 'draft', 6000.0]], $this->directAssetsOf($invoice));
+
+        $partial = $this->returnInvoice($invoice, 3);
+        $this->assertSame([[1, 'draft', 1500.0]], $this->directAssetsOf($invoice));
+        app(PurchaseInvoiceService::class)->cancel($partial);
+        $this->assertSame([[4, 'draft', 6000.0]], $this->directAssetsOf($invoice));
+
+        $full = $this->returnInvoice($invoice, 4);
+        $this->assertSame('canceled', $this->directAssetsOf($invoice)[0][1]);
+        app(PurchaseInvoiceService::class)->cancel($full);
+        $this->assertSame([[4, 'draft', 6000.0]], $this->directAssetsOf($invoice));
+    }
+
+    #[Test]
+    public function an_invoice_return_is_refused_while_a_submitted_asset_without_a_receipt_holds_the_units(): void {
+        $invoice = $this->directAssetInvoice();
+        $asset   = Asset::query()->where('purchase_invoice_id', $invoice->id)->sole();
+        $asset->forceFill(['status' => [FormStatus::ACTIVE]])->saveQuietly();
+        $message = __('purchase/purchaseReceipt.validation.return_assets_in_use', ['assets' => $asset->code]);
+        $refusal = function (callable $action): ?string {
+            try {
+                $action();
+            } catch (ValidationException $e) {
+                return $e->errors()['items'][0] ?? null;
+            }
+
+            return null;
+        };
+
+        $this->assertSame($message, $refusal(fn () => $this->returnInvoice($invoice, 1)));
+        // Pengajuan menuntut supplier, sama di faktur asal dan returnya.
+        $supplierId = SupplierFactory::new()->create()->id;
+        $invoice->forceFill(['supplier_id' => $supplierId])->saveQuietly();
+        $return = PurchaseInvoice::query()->whereNotNull('return_against_id')->sole();
+        $return->forceFill(['status' => [FormStatus::DRAFT], 'supplier_id' => $supplierId])->saveQuietly();
+        $this->assertSame($message, $refusal(fn () => app(PurchaseInvoiceService::class)->submit($return->fresh())));
+
+        $this->assertSame(0.0, (float) $invoice->items()->sole()->returned_quantity);
+        $this->assertSame([[4, 'active', 6000.0]], $this->directAssetsOf($invoice));
+    }
+
+    #[Test]
+    public function an_amended_asset_without_a_receipt_holds_only_the_units_left_on_its_invoice_line(): void {
+        $invoice = $this->directAssetInvoice();
+        $asset   = Asset::query()->where('purchase_invoice_id', $invoice->id)->sole();
+        $asset->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
+        $this->returnInvoice($invoice, 3);
+
+        $revision = $asset->fresh()->amend()->fresh();
+
+        $this->assertSame(1, (int) $revision->asset_quantity);
+        $this->assertSame(1500.0, (float) $revision->net_purchase_amount);
+    }
+
+    #[Test]
+    public function an_asset_job_running_after_an_invoice_return_holds_only_the_units_left(): void {
+        Event::fake([FixedAssetItemApproved::class]);
+        $invoice = $this->directAssetInvoice();
+        $this->returnInvoice($invoice, 3);
+
+        app(CreateAssetFromPurchase::class)->handle(new FixedAssetItemApproved($invoice->fresh(), $invoice->items()->sole(), $this->variant->item));
+
+        $this->assertSame([[1, 'draft', 1500.0]], $this->directAssetsOf($invoice));
+    }
+
+    #[Test]
+    public function an_invoice_return_and_its_cancel_leave_the_units_of_a_received_asset(): void {
+        $receipt = $this->assetReceipt(4);
+        $invoice = $this->approveInvoice(4, rate: 1500);
+        $units   = fn (): array => Asset::withoutGlobalScope('branch')->orderBy('id')->pluck('asset_quantity')->map(fn ($quantity) => (int) $quantity)->all();
+
+        $return = $this->returnInvoice($invoice, 1);
+        $this->assertSame([4], $units());
+
+        app(PurchaseInvoiceService::class)->cancel($return);
+        $this->assertSame([4], $units());
+        $this->assertSame(4, (int) $this->onlyAsset($receipt)->asset_quantity);
+    }
+
+    #[Test]
+    public function a_receipt_return_reduces_an_asset_moved_to_another_branch(): void {
+        $receipt = $this->assetReceipt(4);
+        $this->onlyAsset($receipt)->forceFill(['branch_id' => Branch::factory()->create()->id])->saveQuietly();
+        $units = fn (): int => (int) Asset::withoutGlobalScope('branch')->where('purchase_receipt_item_id', $this->rowOf($receipt)->id)->sole()->asset_quantity;
+
+        $return = $this->returnOf($receipt, 2);
+        $this->assertSame(2, $units());
+
+        $this->service->cancel($return);
+        $this->assertSame(4, $units());
+    }
+
+    /** Spec asset-cancel-and-purchase-return 4.1: header sumber, baris pesanan, baris penerimaan, lalu aset. */
+    #[Test]
+    public function canceling_an_asset_and_approving_a_return_lock_in_the_same_order(): void {
+        $receipt = $this->assetReceipt(4);
+        $row     = $this->rowOf($receipt);
+        $tables  = array_map(fn ($query) => $query->from, app(AssetService::class)->cancelLockQuery($this->onlyAsset($receipt)));
+        $this->assertSame(['purchase_orders', 'purchase_receipts', 'purchase_order_items', 'purchase_receipt_items'], $tables);
+
+        $log = $this->recordRowLocks(fn () => $this->returnOf($receipt, 1));
+
+        $this->assertLessThan($this->firstTouch($log, 'purchase_order_items', $this->poItem->id), $this->firstTouch($log, 'purchase_orders', $this->po->id));
+        $this->assertLessThan($this->firstTouch($log, 'purchase_order_items', $this->poItem->id), $this->firstTouch($log, 'purchase_receipts', $receipt->id));
+        $this->assertLessThan($this->firstTouch($log, 'purchase_receipt_items', $row->id), $this->firstTouch($log, 'purchase_order_items', $this->poItem->id));
+    }
+
+    /** Status pembayaran retur yang berubah tidak menghitung ulang nilai aset; batal menghitung ulang. */
+    #[Test]
+    public function an_invoice_return_revalues_only_when_it_starts_or_stops_being_effective(): void {
+        $invoice = $this->directAssetInvoice();
+        Queue::fake();
+        $return = $this->returnInvoice($invoice, 1);
+        Queue::assertPushed(RecalculateAssetPurchaseValuationJob::class, 1);
+        Queue::fake();
+
+        $return->update(['status' => [FormStatus::RETURNED, FormStatus::PAID]]);
+        Queue::assertNotPushed(RecalculateAssetPurchaseValuationJob::class);
+
+        $return->update(['status' => [FormStatus::CANCELED]]);
+        Queue::assertPushed(RecalculateAssetPurchaseValuationJob::class);
+    }
+
+    #[Test]
+    public function a_fully_returned_receipt_line_cannot_be_linked_to_an_asset(): void {
+        $receipt = $this->assetReceipt(2);
+        $this->returnOf($receipt, 2);
+        $asset = Asset::factory()->create(['status' => [FormStatus::DRAFT], 'item_id' => $this->variant->item_id]);
+
+        $this->actingAs($this->user)
+            ->withSession(['permissions' => [Asset::class => [0 => [[
+                'model' => Asset::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'write' => true],
+            ]]]]])
+            ->putJson(route('assets.update', $asset), [
+                'asset_name'               => 'Tautan baris habis',
+                'asset_category'           => ['id' => $asset->asset_category_id],
+                'asset_location'           => ['id' => $asset->asset_location_id],
+                'item_id'                  => $asset->item_id,
+                'purchase_receipt_item_id' => $this->rowOf($receipt)->id,
+            ])
+            ->assertJsonValidationErrors(['purchase_receipt_item_id' => __('asset/asset.purchase_item_fully_returned')]);
+    }
+
+    #[Test]
+    public function canceling_a_receipt_cancels_a_draft_asset_moved_to_another_branch(): void {
+        $receipt = $this->assetReceipt(2);
+        $asset   = $this->onlyAsset($receipt);
+        $asset->forceFill(['branch_id' => Branch::factory()->create()->id])->saveQuietly();
+
+        $this->service->cancel($receipt->fresh());
+
+        $this->assertTrue(Asset::withoutGlobalScope('branch')->findOrFail($asset->id)->isCanceled());
+    }
+
+    /** Unit yang dipulihkan menjadi aset baru sebanyak kekurangannya saja, bukan seluruh unit bersih. */
+    #[Test]
+    public function canceling_a_return_adds_only_the_missing_units_beside_a_submitted_asset(): void {
+        $receipt = $this->assetReceipt(4);
+        $return  = $this->returnOf($receipt, 2);
+        $this->onlyAsset($receipt)->forceFill(['status' => [FormStatus::ACTIVE]])->saveQuietly();
+
+        $this->service->cancel($return);
+
+        $this->assertSame([[2, 'active'], [2, 'draft']], array_map(fn (array $row): array => \array_slice($row, 0, 2), $this->assetsOf($receipt)));
+    }
+
+    #[Test]
+    public function returns_canceled_oldest_first_give_back_every_unit(): void {
+        $receipt = $this->assetReceipt(4);
+        $first   = $this->returnOf($receipt, 1);
+        $second  = $this->returnOf($receipt, 3);
+        $assets  = fn (): array => array_map(fn (array $row): array => \array_slice($row, 0, 2), $this->assetsOf($receipt));
+
+        $this->service->cancel($first);
+        $this->assertSame([[3, 'canceled'], [1, 'draft']], $assets());
+
+        $this->service->cancel($second);
+        $this->assertSame([[3, 'draft'], [1, 'draft']], $assets());
     }
 
     #[Test]

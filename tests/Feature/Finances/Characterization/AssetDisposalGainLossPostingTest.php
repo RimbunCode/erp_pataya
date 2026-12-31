@@ -923,12 +923,42 @@ class AssetDisposalGainLossPostingTest extends TestCase {
         $asset->refresh()->addSoldQuantity(2);
         app(SalesInvoiceService::class)->onApproved($this->makeSalesInvoice($this->receivable, $this->revenue, ['return_against_id' => $first->id], [...$row, 'return_against_item_id' => $first->items()->sole()->id]));
 
-        try {
-            app(SalesInvoiceService::class)->cancel($second->fresh());
-            $this->fail('Faktur atas unit yang masih terkirim tidak boleh dibatalkan.');
-        } catch (ValidationException $e) {
-            $this->assertArrayHasKey('asset', $e->errors());
-        }
+        app(SalesInvoiceService::class)->cancel($second->fresh());
+
+        $this->assertDeliveredUnitUnbilled($asset, $second);
+    }
+
+    /** Batal faktur atas unit yang masih terkirim (spec asset-cancel-and-purchase-return 3.1): DN tetap memegang unitnya. */
+    private function assertDeliveredUnitUnbilled(Asset $asset, SalesInvoice $invoice): void {
+        $line = $invoice->items()->sole();
+        $this->assertContains(FormStatus::CANCELED, $invoice->fresh()->status);
+        $this->assertSame(1.0, (float) $asset->fresh()->sold_quantity);
+        $this->assertSame(1.0, (float) DeliveryNoteItem::query()->where('asset_id', $asset->id)->sum('returned_quantity'));
+        $this->assertSame(0.0, $line->resold_quantity);
+        $this->assertSame(0.0, $asset->fresh()->postedDisposalQuantity());
+        $this->assertPostingStatus($line, 'skipped');
+        $journals = Journal::query()->withoutGlobalScopes()->where('posting_key', "{$asset->getMorphClass()}:{$asset->id}:disposal:{$line->id}")->get();
+        $this->assertSame([JournalStatus::Voided->value], $journals->pluck('status')->map(fn ($status) => $status instanceof JournalStatus ? $status->value : $status)->all());
+    }
+
+    /** DN dibatalkan lebih dulu membiarkan status terjual selama jurnal pelepasan berlaku; batal faktur memulihkannya. */
+    public function test_canceling_the_delivery_first_and_then_the_invoice_restores_a_sold_asset(): void {
+        ['asset' => $asset] = $this->bookedAsset();
+        $schedule           = $this->unpostedSchedule($asset);
+        $invoice            = $this->makeSalesInvoice($this->receivable, $this->revenue, [], ['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1]);
+        app(SalesInvoiceService::class)->onApproved($invoice);
+        // Delivery Note menjual lalu dibatalkan.
+        $asset->refresh()->addSoldQuantity(1);
+        $asset->refresh()->reduceSoldQuantity(1);
+        $this->assertContains(FormStatus::SOLD, $asset->fresh()->status);
+
+        app(SalesInvoiceService::class)->cancel($invoice->fresh());
+
+        $asset = $asset->fresh();
+        $this->assertSame([FormStatus::ACTIVE], array_values($asset->status));
+        $this->assertSame(0.0, (float) $asset->sold_quantity);
+        $this->assertNull($asset->disposal_date);
+        $this->assertNotSoftDeleted($schedule);
     }
 
     public function test_a_return_restores_depreciation_and_canceling_it_reverses_the_caught_up_months(): void {
@@ -987,12 +1017,13 @@ class AssetDisposalGainLossPostingTest extends TestCase {
         app(SalesInvoiceService::class)->onApproved($second);
         $this->assertSame(0.0, $second->items()->sole()->resold_quantity);
         $this->assertSame([1.0, 1.0], $state());
-        try {
-            app(SalesInvoiceService::class)->cancel($second->fresh());
-            $this->fail('Faktur atas unit yang masih terkirim tidak boleh dibatalkan.');
-        } catch (ValidationException $e) {
-            $this->assertArrayHasKey('asset', $e->errors());
-        }
+        app(SalesInvoiceService::class)->cancel($second->fresh());
+        $this->assertDeliveredUnitUnbilled($asset, $second);
+        // Unit di pelanggan bisa ditagih lagi.
+        $replacement = $invoice();
+        app(SalesInvoiceService::class)->onApproved($replacement);
+        $this->assertSame(0.0, $replacement->items()->sole()->resold_quantity);
+        $this->assertSame([1.0, 1.0], $state());
 
         $third = $invoice();
         try {
@@ -1042,6 +1073,7 @@ class AssetDisposalGainLossPostingTest extends TestCase {
     }
 
     public function test_canceling_a_return_is_refused_with_a_message_when_the_period_is_closed(): void {
+        $this->travelTo(now()->setDate(now()->year + 1, 6, 15)->setTime(5, 0));
         ['asset' => $asset] = $this->bookedAsset();
         $this->unpostedSchedule($asset);
         $row      = ['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1, 'sales_order_item_id' => $this->salesOrderItemForBulkTest()->id];

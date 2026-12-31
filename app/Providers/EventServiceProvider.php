@@ -72,7 +72,6 @@ use App\Listeners\Sales\Invoice\UpdateSalesOrderItemBilling;
 use App\Listeners\Sales\Order\RecalculateDocumentDeliveryStatus;
 use App\Models\Asset\Asset;
 use App\Models\Finances\PurchaseInvoice;
-use App\Services\Asset\AssetPurchaseValuation;
 use App\Services\Finances\Posting\PostingExecutionRouter;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Event;
@@ -185,7 +184,9 @@ class EventServiceProvider extends ServiceProvider {
             }
             $canceled = \in_array(FormStatus::CANCELED, (array) $invoice->status, true);
             if ($invoice->return_against_id !== null) {
-                if ($canceled || app(AssetPurchaseValuation::class)->isEffective($invoice->status)) {
+                // Hanya saat retur mulai berlaku atau dibatalkan, bukan tiap perubahan status sesudahnya (mis. pembayaran).
+                if ($canceled || (\in_array(FormStatus::RETURNED, (array) $invoice->status, true)
+                    && ! \in_array(FormStatus::RETURNED, (array) $invoice->getOriginal('status'), true))) {
                     RecalculateAssetPurchaseValuationJob::dispatch(invoiceId: $invoice->return_against_id)->afterCommit();
                 }
             } elseif ($canceled) {
