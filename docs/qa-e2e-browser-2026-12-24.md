@@ -591,7 +591,7 @@ Test sudah ditulis, belum dijalankan; belum diulang di browser.
 | ID | Status | Keterangan |
 |---|---|---|
 | INV-1 | Diperbaiki | Varian dicocokkan per atribut dan nilai; simpan ulang tidak mengubah atau menambah varian. Varian yang rusak dipulihkan saat barang disimpan lagi. Barang yang sudah punya varian ganda tidak digabung otomatis. |
-| GAPC-A1 | Diperbaiki | Nilai baris faktur dibagi ke pecahan aktif menurut jumlah unit; pecahan batal/ditolak tidak diberi nilai. Pecahan bisa diedit tanpa nilainya kembali penuh. Data yang sudah dobel tidak diperbaiki otomatis. |
+| GAPC-A1 | Diperbaiki | Nilai faktur dibagi ke pecahan aktif menurut unit terhadap qty diterima; bagian pecahan batal/ditolak tidak dialihkan; faktur parsial berikutnya menambah nilai tanpa aset baru (batas: beberapa penerimaan per baris PO, aset sudah diajukan, batal faktur). Pecahan bisa diedit tanpa nilainya kembali penuh. Data yang sudah dobel tidak diperbaiki otomatis. |
 | W5C-A12 | Sudah beres | Model aset memakai `public static $service`; diuji `AssetApprovalDecisionTest`. |
 | W5D-1 | Diperbaiki (cetak di browser) | Helper browser membaca angka menurut bahasa template. Render server sudah membaca dengan benar, karena angkanya selalu diformat gaya `id` di semua bahasa. |
 | RT30D-3 | Diperbaiki | Lihat tabel di atas. |

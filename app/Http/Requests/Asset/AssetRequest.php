@@ -192,26 +192,28 @@ class AssetRequest extends FormRequest {
     }
 
     /**
-     * Pecahan hasil split sah berbagi satu baris pembelian: semua pemegang tautan itu berasal dari pembelian yang sama
-     * dengan aset ini, dan jumlah unit aset yang hidup tidak melebihi jumlah baris pembeliannya.
+     * Pecahan hasil split sah berbagi satu baris pembelian. Tautan faktur yang sudah dipegang selalu boleh; tautan baru
+     * dibatasi qty barisnya (penerimaan atau faktur) atas unit aset yang hidup.
      */
     private function sharesSplitPurchase(string $column, string $rowId): bool {
         $asset  = $this->route('asset');
         $origin = $asset?->purchase_receipt_item_id ? 'purchase_receipt_item_id' : 'purchase_invoice_item_id';
-        if (! $asset?->{$origin} || $this->input($origin, $asset->{$origin}) !== $asset->{$origin}) {
+        if (! $asset?->isSplitPiece() || $this->input($origin, $asset->{$origin}) !== $asset->{$origin}) {
             return false;
         }
 
-        $holders = Asset::withoutGlobalScope('branch')->where($column, $rowId)->whereKeyNot($asset->id)
-            ->whereJsonDoesntContain('status', FormStatus::CANCELED->value)
-            ->whereJsonDoesntContain('status', FormStatus::REJECTED->value)
-            ->get();
-        $row = $origin === 'purchase_receipt_item_id'
-            ? PurchaseReceiptItem::find($asset->{$origin})
-            : PurchaseInvoiceItem::find($asset->{$origin});
+        $others  = Asset::withoutGlobalScope('branch')->where($column, $rowId)->whereKeyNot($asset->id);
+        $holders = (clone $others)->alive()->get();
+        if (! $others->exists() || ! $holders->every(fn (Asset $holder) => $holder->{$origin} === $asset->{$origin})) {
+            return false;
+        }
+        if ($column === 'purchase_invoice_item_id' && $asset->purchase_invoice_item_id === $rowId) {
+            return true;
+        }
 
-        return $holders->every(fn (Asset $holder) => $holder->{$origin} === $asset->{$origin})
-            && $holders->sum('asset_quantity') + $asset->asset_quantity <= max(1, (int) $row?->quantity);
+        $row = $column === 'purchase_receipt_item_id' ? PurchaseReceiptItem::find($rowId) : PurchaseInvoiceItem::find($rowId);
+
+        return $holders->sum('asset_quantity') + $asset->asset_quantity <= max(1, (int) $row?->quantity);
     }
 
     private function validateOwnershipExclusivity(Validator $validator): void {
@@ -267,14 +269,13 @@ class AssetRequest extends FormRequest {
         // BUKAN nilai mentah yang dikirim FE -- FE tidak wajib bisa
         // menghitung nilai akurat sendiri (spec
         // asset-management-purchase-integration-v2, Requirement 3).
-        $receiptItemId = $this->input('purchase_receipt_item_id');
+        $asset         = $this->route('asset');
+        $receiptItemId = $this->input('purchase_receipt_item_id', $asset?->purchase_receipt_item_id);
         $quantity      = $receiptItemId
             ? (int) (PurchaseReceiptItem::find($receiptItemId)?->quantity ?? $this->input('asset_quantity', 1))
             : (int) $this->input('asset_quantity', 1);
-        // Pecahan hasil split memakai jumlahnya sendiri, bukan jumlah penuh baris penerimaan.
-        $asset = $this->route('asset');
-        if ($receiptItemId && $asset?->purchase_receipt_item_id === $receiptItemId
-            && Asset::withoutGlobalScope('branch')->where('purchase_receipt_item_id', $receiptItemId)->whereKeyNot($asset->id)->exists()) {
+        // Tautan penerimaan yang tidak diganti: AssetService mempertahankan jumlah aset, bukan jumlah baris.
+        if ($receiptItemId && $asset?->purchase_receipt_item_id === $receiptItemId) {
             $quantity = (int) $asset->asset_quantity;
         }
 

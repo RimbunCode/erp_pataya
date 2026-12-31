@@ -24,6 +24,7 @@ use App\Traits\DataTable;
 use App\Traits\Submitable;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -207,6 +208,24 @@ class Asset extends Model {
 
     public function ownershipCustomerBranch(): BelongsTo {
         return $this->belongsTo(Branch::class, 'ownership_customer_branch_id');
+    }
+
+    /** Aset yang tidak batal/ditolak. */
+    public function scopeAlive(Builder $query): Builder {
+        return $query->whereJsonDoesntContain('status', FormStatus::CANCELED->value)
+            ->whereJsonDoesntContain('status', FormStatus::REJECTED->value);
+    }
+
+    /**
+     * Pecahan hasil split: jumlah unitnya lebih kecil dari baris pembelian asalnya (baris penerimaan; bila tidak ada, baris
+     * faktur). Tidak bergantung pada saudaranya, jadi tetap berlaku walau pecahan lain sudah batal.
+     */
+    public function isSplitPiece(): bool {
+        $row = $this->purchase_receipt_item_id
+            ? PurchaseReceiptItem::find($this->purchase_receipt_item_id)
+            : ($this->purchase_invoice_item_id ? PurchaseInvoiceItem::find($this->purchase_invoice_item_id) : null);
+
+        return $row !== null && $this->asset_quantity < max(1, (int) $row->quantity);
     }
 
     public function purchaseReceiptItem(): BelongsTo {

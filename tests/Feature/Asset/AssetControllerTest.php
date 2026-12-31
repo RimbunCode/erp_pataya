@@ -611,6 +611,60 @@ class AssetControllerTest extends TestCase {
             ->assertJsonValidationErrors(['asset_quantity']);
     }
 
+    public function test_a_new_invoice_link_is_limited_by_the_invoice_row_quantity(): void {
+        $user             = User::factory()->create();
+        [$item, $variant] = $this->makeFixedAssetItem();
+        $poItem           = $this->makePurchaseOrderItem($variant, quantity: 3);
+        $receiptItem      = $this->makeReceiptItem($variant, $poItem, quantity: 3);
+        $invoiceItem      = $this->makeInvoiceItem($variant, $poItem, quantity: 1);
+        $make             = fn (?string $invoiceItemId) => Asset::factory()->create([
+            'item_id'                  => $item->id,
+            'purchase_receipt_item_id' => $receiptItem->id,
+            'purchase_invoice_item_id' => $invoiceItemId,
+            'asset_quantity'           => 1,
+        ]);
+        $make($invoiceItem->id);
+        $piece = $make(null);
+
+        $this->actingAs($user)
+            ->withSession($this->permissions())
+            ->putJson(route('assets.update', $piece), [
+                'asset_name'               => 'Pecahan',
+                'asset_category'           => ['id' => $piece->asset_category_id],
+                'asset_location'           => ['id' => $piece->asset_location_id],
+                'item_id'                  => $item->id,
+                'purchase_receipt_item_id' => $receiptItem->id,
+                'purchase_invoice_item_id' => $invoiceItem->id,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['purchase_invoice_item_id']);
+    }
+
+    public function test_the_last_live_piece_can_be_edited_when_its_siblings_are_canceled(): void {
+        $user             = User::factory()->create();
+        [$item, $variant] = $this->makeFixedAssetItem();
+        $receiptItem      = $this->makeReceiptItem($variant, quantity: 3);
+        $make             = fn (int $quantity, FormStatus $status) => Asset::factory()->create([
+            'item_id'                  => $item->id,
+            'purchase_receipt_item_id' => $receiptItem->id,
+            'asset_quantity'           => $quantity,
+            'status'                   => [$status],
+        ]);
+        $piece = $make(1, FormStatus::DRAFT);
+        $make(2, FormStatus::CANCELED);
+
+        $this->actingAs($user)
+            ->withSession($this->permissions())
+            ->putJson(route('assets.update', $piece), [
+                'asset_name'               => 'Pecahan terakhir',
+                'asset_category'           => ['id' => $piece->asset_category_id],
+                'asset_location'           => ['id' => $piece->asset_location_id],
+                'item_id'                  => $item->id,
+                'purchase_receipt_item_id' => $receiptItem->id,
+            ])
+            ->assertRedirect();
+    }
+
     public function test_purchase_receipt_item_mismatched_item_rejected(): void {
         $user         = User::factory()->create();
         $category     = AssetCategory::factory()->create();

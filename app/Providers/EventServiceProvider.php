@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Models\Finances\PurchaseInvoice;
+use App\Enums\FormStatus;
 use App\Enums\PostingDocumentType;
 use App\Events\Asset\AssetDepreciationDue;
 use App\Events\Asset\AssetMovementApproved;
@@ -171,6 +173,14 @@ class EventServiceProvider extends ServiceProvider {
         foreach ($routed as $event => [$listener, $type]) {
             Event::listen($event, fn (object $payload) => app(PostingExecutionRouter::class)->route($listener, $type, $payload));
         }
+
+        // Faktur pembelian batal: nilai aset draft dihitung ulang dari faktur tersisa, sinkron di transaksi pembatalan.
+        PurchaseInvoice::updated(function (PurchaseInvoice $invoice): void {
+            if ($invoice->wasChanged('status') && $invoice->return_against_id === null
+                && \in_array(FormStatus::CANCELED, (array) $invoice->status, true)) {
+                app(CreateAssetFromPurchase::class)->recalculateAfterCancel($invoice);
+            }
+        });
     }
 
     /**

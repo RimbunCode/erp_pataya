@@ -5,6 +5,7 @@ namespace App\Listeners\Asset;
 use App\Enums\FormStatus;
 use App\Events\Asset\FixedAssetItemApproved;
 use App\Models\Asset\Asset;
+use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Inventory\Item;
 use App\Models\Purchase\PurchaseReceipt;
@@ -13,6 +14,7 @@ use App\Services\Asset\AssetService;
 use App\Services\Finances\Accounting\DocumentFxScaler;
 use App\Services\Finances\Accounting\PurchaseItemAcquisitionCost;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -134,60 +136,152 @@ class CreateAssetFromPurchase implements ShouldQueue {
         $alive  = $assets->reject(fn (Asset $asset) => \in_array(FormStatus::CANCELED, (array) $asset->status, true)
             || \in_array(FormStatus::REJECTED, (array) $asset->status, true));
 
-        // Aset batal/ditolak hanya dipakai bila tidak ada satu pun yang aktif. Bila yang aktif sudah difakturkan semua,
-        // faktur ini membuat asetnya sendiri.
-        return ($alive->isEmpty() ? $assets : $alive)->firstWhere('purchase_invoice_id', null);
+        // Aset batal/ditolak hanya dipakai bila tidak ada satu pun yang aktif.
+        if ($alive->isEmpty()) {
+            return $assets->firstWhere('purchase_invoice_id', null);
+        }
+
+        // Pemegang baris faktur ini didahulukan (tautan manual, job diulang) supaya penerimaan lain tidak ikut mendapat
+        // nilainya. Lalu aset belum tertaut, lalu aset yang baris penerimaannya masih punya unit belum ditagih (faktur
+        // parsial berikutnya, tanpa aset baru). Selain itu faktur membuat asetnya sendiri.
+        return $alive->firstWhere('purchase_invoice_item_id', $invoiceItem->id)
+            ?? $alive->firstWhere('purchase_invoice_id', null)
+            ?? $alive->first(function (Asset $asset) use ($invoiceItem): bool {
+                $row = PurchaseReceiptItem::find($asset->purchase_receipt_item_id);
+
+                return $row !== null && ($this->billedLines($row, $invoiceItem)->count() > 1
+                    || $this->isCanceledInvoice($asset->purchase_invoice_id));
+            });
     }
 
     /**
-     * Aset penerimaan bisa sudah dipecah sebelum faktur datang (GAPC-A1): nilai baris faktur dibagi ke semua pecahan
-     * menurut jumlah unitnya, pecahan terakhir menampung sisa pembulatan.
+     * Nilai aset = jumlah baris faktur yang menagih baris penerimaannya, dibagi menurut unit: `asset_quantity` / qty baris
+     * penerimaan (GAPC-A1; bagian pecahan batal tidak dialihkan). Dihitung ulang dari faktur, jadi aman diulang.
      */
     private function syncFromInvoice(Asset $asset, PurchaseInvoiceItem $invoiceItem): void {
-        $pieces = $this->splitPieces($asset, $invoiceItem);
-        $net    = $invoiceItem->toBaseAmount($invoiceItem->basic_amount);
-        $gross  = app(PurchaseItemAcquisitionCost::class)->of($invoiceItem);
+        $row      = PurchaseReceiptItem::find($asset->purchase_receipt_item_id);
+        $received = max(1, (int) ($row?->quantity ?? $asset->asset_quantity));
+        $lines    = $row === null ? collect([$invoiceItem]) : $this->billedLines($row, $invoiceItem);
+        $net      = $lines->sum(fn (PurchaseInvoiceItem $line) => $line->toBaseAmount($line->basic_amount));
+        $gross    = $lines->sum(fn (PurchaseInvoiceItem $line) => app(PurchaseItemAcquisitionCost::class)->of($line));
+        $pieces   = $this->splitPieces($asset);
 
-        // Ditulis langsung ke model: AssetService::update() menghitung sendiri bagian nilai untuk aset pecahan.
-        $totalQuantity  = (float) $pieces->sum('asset_quantity');
+        // Ditulis langsung ke model: AssetService::update() mempertahankan nilai tautan yang tidak diganti.
+        $coversRow      = $pieces->sum('asset_quantity') >= $received;
         $remainingNet   = $net;
         $remainingGross = $gross;
 
         foreach ($pieces as $index => $piece) {
-            $isLast     = $index === $pieces->count() - 1;
-            $ratio      = (float) $piece->asset_quantity / $totalQuantity;
-            $pieceNet   = round($isLast ? $remainingNet : $net * $ratio, 2);
-            $pieceGross = round($isLast ? $remainingGross : $gross * $ratio, 2);
+            $takesRemainder = $coversRow && $index === $pieces->count() - 1;
+            $ratio          = min(1, (float) $piece->asset_quantity / $received);
+            $pieceNet       = round($takesRemainder ? $remainingNet : $net * $ratio, 2);
+            $pieceGross     = round($takesRemainder ? $remainingGross : $gross * $ratio, 2);
             $remainingNet -= $pieceNet;
             $remainingGross -= $pieceGross;
 
-            $piece->fill([
-                'purchase_invoice_id'      => $invoiceItem->purchase_invoice_id,
-                'purchase_invoice_item_id' => $invoiceItem->id,
-                'net_purchase_amount'      => $pieceNet,
-                'gross_purchase_amount'    => $pieceGross,
-                'purchase_date'            => ($pieces->count() > 1 ? $piece->purchase_date : null) ?? $invoiceItem->purchaseInvoice?->date,
-            ])->save();
+            $piece->fill(['net_purchase_amount' => $pieceNet, 'gross_purchase_amount' => $pieceGross]);
+
+            // Tautan hanya satu: faktur pertama dipertahankan, kecuali sudah dibatalkan.
+            if ($piece->purchase_invoice_item_id === null || $this->isCanceledInvoice($piece->purchase_invoice_id)) {
+                $piece->fill([
+                    'purchase_invoice_id'      => $invoiceItem->purchase_invoice_id,
+                    'purchase_invoice_item_id' => $invoiceItem->id,
+                    'purchase_date'            => ($pieces->count() > 1 ? $piece->purchase_date : null) ?? $invoiceItem->purchaseInvoice?->date,
+                ]);
+            }
+
+            $piece->save();
         }
     }
 
     /**
-     * Pecahan aktif dari baris penerimaan yang sama: belum difakturkan, atau sudah ditautkan manual ke baris faktur ini.
-     * Pecahan batal/ditolak tidak ikut; satu keluarga revisi (amend) dihitung sekali (yang terbaru). Tanpa pecahan
-     * aktif: aset yang ditemukan dipakai apa adanya.
+     * Faktur dibatalkan: nilai aset draft dihitung ulang dari baris faktur disetujui yang tersisa. Tanpa faktur tersisa,
+     * nilai dan tautan dibiarkan (belum ada keputusan).
+     */
+    public function recalculateAfterCancel(PurchaseInvoice $invoice): void {
+        foreach (PurchaseInvoiceItem::query()->where('purchase_invoice_id', $invoice->id)->get() as $line) {
+            $rows = $line->purchase_receipt_item_id
+                ? PurchaseReceiptItem::query()->whereKey($line->purchase_receipt_item_id)->get()
+                : ($line->purchase_order_item_id ? $this->receiptRowsOfOrderItem($line->purchase_order_item_id)->get() : collect());
+            if ($rows->count() !== 1) {
+                continue;
+            }
+
+            $remaining = $this->approvedLines($rows->first())->first();
+            $asset     = Asset::withoutGlobalScope('branch')->alive()->where('purchase_receipt_item_id', $rows->first()->id)->first();
+            if ($remaining && $asset) {
+                $this->syncFromInvoice($asset, $remaining);
+            }
+        }
+    }
+
+    /**
+     * Baris faktur ini ditambah baris faktur disetujui lain untuk baris penerimaan yang sama. Tagihan melebihi qty
+     * diterima: hanya baris ini (perilaku lama).
+     *
+     * @return Collection<int, PurchaseInvoiceItem>
+     */
+    private function billedLines(PurchaseReceiptItem $row, PurchaseInvoiceItem $current): Collection {
+        $lines  = $this->approvedLines($row)->reject(fn (PurchaseInvoiceItem $line) => $line->id === $current->id)->push($current);
+        $billed = $lines->sum(fn (PurchaseInvoiceItem $line) => (float) $line->quantity
+            * (float) ($line->conversion_factor ?: 1) / (float) ($row->conversion_factor ?: 1));
+
+        return $billed <= (float) $row->quantity + 0.0001 ? $lines : collect([$current]);
+    }
+
+    /** Baris penerimaan (bukan retur, tidak batal) atas satu baris PO, termasuk baris pengganti di luar PO. */
+    private function receiptRowsOfOrderItem(string $orderItemId): Builder {
+        return PurchaseReceiptItem::query()
+            ->where(fn ($q) => $q->where('purchase_order_item_id', $orderItemId)->orWhere('replaces_purchase_order_item_id', $orderItemId))
+            ->whereHas('purchaseReceipt', fn ($q) => $q->whereNull('return_against_id')
+                ->whereJsonDoesntContain('status', FormStatus::CANCELED->value));
+    }
+
+    /**
+     * Faktur jalur PO tidak mencatat baris penerimaan mana yang ditagih, jadi hanya dihitung bila baris PO punya satu
+     * baris penerimaan.
+     *
+     * @return Collection<int, PurchaseInvoiceItem>
+     */
+    private function approvedLines(PurchaseReceiptItem $row): Collection {
+        $orderItemId = $row->purchase_order_item_id ?? $row->replaces_purchase_order_item_id;
+        $onlyRow     = $orderItemId && $this->receiptRowsOfOrderItem($orderItemId)->count() === 1;
+
+        return PurchaseInvoiceItem::query()->with('purchaseInvoice')
+            ->where(fn ($q) => $q->where('purchase_receipt_item_id', $row->id)
+                ->when($onlyRow, fn ($q) => $q->orWhere(fn ($byOrder) => $byOrder
+                    ->whereNull('purchase_receipt_item_id')->where('purchase_order_item_id', $orderItemId))))
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (PurchaseInvoiceItem $line) => $line->purchaseInvoice !== null
+                && $line->purchaseInvoice->return_against_id === null
+                && array_filter((array) $line->purchaseInvoice->status, fn (FormStatus $status) => \in_array($status, [
+                    FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::REJECTED, FormStatus::CANCELED,
+                ], true)) === [])
+            ->values()
+            ->toBase();
+    }
+
+    private function isCanceledInvoice(?string $invoiceId): bool {
+        return $invoiceId !== null && PurchaseInvoice::query()->whereKey($invoiceId)
+            ->whereJsonContains('status', FormStatus::CANCELED->value)->exists();
+    }
+
+    /**
+     * Pecahan aktif dari baris penerimaan yang sama: belum difakturkan, atau sudah tertaut tetapi masih draft (aset yang
+     * sudah diajukan/diposting tidak diubah). Satu keluarga revisi (amend) dihitung sekali (yang terbaru). Tanpa pecahan
+     * aktif: aset yang ditemukan dipakai apa adanya bila belum tertaut.
      *
      * @return Collection<int, Asset>
      */
-    private function splitPieces(Asset $asset, PurchaseInvoiceItem $invoiceItem): Collection {
+    private function splitPieces(Asset $asset): Collection {
         if (! $asset->purchase_receipt_item_id) {
             return collect([$asset]);
         }
 
-        $pieces = Asset::withoutGlobalScope('branch')
-            ->where(fn ($q) => $q->whereNull('purchase_invoice_id')->orWhere('purchase_invoice_item_id', $invoiceItem->id))
+        $pieces = Asset::withoutGlobalScope('branch')->alive()
             ->where('purchase_receipt_item_id', $asset->purchase_receipt_item_id)
-            ->whereJsonDoesntContain('status', FormStatus::CANCELED->value)
-            ->whereJsonDoesntContain('status', FormStatus::REJECTED->value)
+            ->where(fn ($q) => $q->whereNull('purchase_invoice_id')->orWhereJsonContains('status', FormStatus::DRAFT->value))
             ->latest()->orderByDesc('id')
             ->lockForUpdate()
             ->get()
@@ -195,6 +289,6 @@ class CreateAssetFromPurchase implements ShouldQueue {
             ->values()
             ->toBase();
 
-        return $pieces->isEmpty() ? collect([$asset]) : $pieces;
+        return $pieces->isEmpty() && $asset->purchase_invoice_id === null ? collect([$asset]) : $pieces;
     }
 }
