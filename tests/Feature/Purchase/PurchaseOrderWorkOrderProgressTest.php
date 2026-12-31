@@ -4,6 +4,7 @@ namespace Tests\Feature\Purchase;
 
 use App\Enums\FormStatus;
 use App\Models\Asset\AssetServiceConsumedItem;
+use App\Models\Core\Branch;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseOrderItem;
@@ -88,9 +89,13 @@ class PurchaseOrderWorkOrderProgressTest extends TestCase {
         $part->assetService->update(['status' => [FormStatus::NEED_CONFIRMATION]]);
         $unit = $part->itemUnit;
 
+        // Nomor PR memakai kode cabang.
+        $branch  = Branch::create(['name' => 'Cabang Servis', 'code' => 'SVC']);
         $request = app(PurchaseRequestService::class)->create([
-            'date'  => now(),
-            'items' => [[
+            'branch'    => ['code' => $branch->code],
+            'branch_id' => $branch->id,
+            'date'      => now(),
+            'items'     => [[
                 'id'                 => 'row-1',
                 'item'               => ['id' => $part->item_id, 'code' => 'PART'],
                 'unit'               => ['id' => $unit->id, 'name' => 'Pieces'],

@@ -208,6 +208,17 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
+    public function a_draft_note_of_a_canceled_order_cannot_be_submitted(): void {
+        [$note, $order] = $this->draftNoteForSubmit();
+        DB::table('internal_orders')->where('id', $order->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
+        $code = $note->fresh()->code;
+
+        $this->actingAs($this->user);
+        $this->assertMessage('status', fn () => $this->service->submit($note->fresh()));
+        $this->assertSame($code, $note->fresh()->code);
+    }
+
+    #[Test]
     public function submitting_the_same_delivery_note_twice_moves_stock_once(): void {
         [$note, , $fixture] = $this->draftNoteForSubmit();
 

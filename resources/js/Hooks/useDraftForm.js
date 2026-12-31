@@ -441,6 +441,8 @@ export const useDraftForm = (
               fresh?.updated_at ?? initialDataRef.current?.updated_at;
             if (!isCreate && version) {
               serverVersionRef.current = version;
+              // Langsung, tanpa menunggu updater di bawah dijalankan: draf yang disimpan sesudah ini memakai versi baru.
+              latestDataRef.current = { ...latest, updated_at: version };
               setFormData((current) => {
                 const next = { ...current, updated_at: version };
                 ownVersionsRef.current.add(next);

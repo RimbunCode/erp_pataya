@@ -8,6 +8,7 @@ use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Inventory\DeliveryNote;
+use App\Models\Inventory\StockEntry;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseRequest;
@@ -25,6 +26,7 @@ trait InitsDependentTables {
             PurchaseInvoice::class,
             SalesInvoice::class,
             DeliveryNote::class,
+            StockEntry::class,
             PurchaseOrder::class,
             PurchaseReceipt::class,
             PurchaseRequest::class,

@@ -24,6 +24,13 @@ use Tests\TestCase;
 class MasterDataFixesTest extends TestCase {
     use RefreshDatabase;
 
+    protected function setUp(): void {
+        parent::setUp();
+        // `have_transactions` dibuat `initPermissions()`, bukan migrasi.
+        Item::initPermissions();
+        ItemVariant::initPermissions();
+    }
+
     public function test_a_numeric_attribute_keeps_the_value_zero(): void {
         $attribute         = new Attribute;
         $attribute->values = [['id' => 'a', 'value' => 0], ['id' => 'b', 'value' => 1], ['id' => 'c', 'value' => '']];

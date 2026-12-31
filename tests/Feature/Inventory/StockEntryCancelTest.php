@@ -16,6 +16,7 @@ use App\Models\Inventory\StockEntry;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
+use App\Models\Service\WorkOrder;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\StockEntryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -59,10 +60,34 @@ class StockEntryCancelTest extends TestCase {
         ]);
     }
 
-    private function approved(string $type, float $quantity = 7): StockEntry {
+    public function test_a_canceled_work_order_rejects_approval_but_not_the_cancel_of_an_entry(): void {
+        WorkOrder::initPermissions();
+        $workOrderId = (string) Str::ulid();
+        DB::table('work_orders')->insert([
+            'id'         => $workOrderId, 'code' => 'WO-SE', 'created_by_id' => $this->user->id,
+            'status'     => json_encode([FormStatus::COMPLETED->value]),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $link = ['referenceable_type' => WorkOrder::class, 'referenceable_id' => $workOrderId];
+        // Work Order yang sudah selesai tetap menerima Stock Entry.
+        $entry = $this->approved('item_issue', 1, $link);
+        DB::table('work_orders')->where('id', $workOrderId)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
+
+        try {
+            $this->approved('item_issue', 1, $link);
+            $this->fail('Work Order yang batal harus menolak Stock Entry.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('status', $exception->errors());
+        }
+
+        app(StockEntryService::class)->cancel($entry->fresh());
+        $this->assertContains(FormStatus::CANCELED, (array) $entry->fresh()->status);
+    }
+
+    private function approved(string $type, float $quantity = 7, array $attributes = []): StockEntry {
         $source = $type === 'item_receipt' ? null : $this->fixture['warehouse']->id;
         $target = \in_array($type, ['item_receipt', 'item_transfer'], true) ? $this->target->id : null;
-        $entry  = StockEntry::create(['code' => 'SE-' . Str::random(6), 'date' => now()->toDateString(), 'type' => $type, 'status' => [FormStatus::SUBMITTED], 'branch_id' => $this->branch->id, 'difference_account_id' => $this->difference->id]);
+        $entry  = StockEntry::create(['code' => 'SE-' . Str::random(6), 'date' => now()->toDateString(), 'type' => $type, 'status' => [FormStatus::SUBMITTED], 'branch_id' => $this->branch->id, 'difference_account_id' => $this->difference->id, ...$attributes]);
         $entry->items()->create([
             'item_id'             => $this->fixture['variant']->id,
             'item_unit_id'        => $this->fixture['itemUnit']->id,

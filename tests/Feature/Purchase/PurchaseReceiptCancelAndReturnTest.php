@@ -233,6 +233,18 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
+    public function a_draft_receipt_of_a_canceled_order_cannot_be_submitted(): void {
+        $receipt = BaseModel::withoutEvents(fn () => PurchaseReceipt::create([
+            'code'          => 'PR-DRAFT', 'date' => now(), 'purchase_order_id' => $this->po->id,
+            'created_by_id' => $this->user->id, 'status' => [FormStatus::DRAFT],
+        ]));
+        DB::table('purchase_orders')->where('id', $this->po->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
+
+        $this->assertRejected(fn () => $this->service->submit($receipt));
+        $this->assertSame('PR-DRAFT', $receipt->fresh()->code);
+    }
+
+    #[Test]
     public function cancel_reverses_stock_queue_incomings_and_received_quantity(): void {
         $receipt = $this->approveReceipt(4);
         $this->assertEqualsWithDelta(4.0, (float) $this->stock()->quantity, 0.0001);

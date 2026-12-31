@@ -10,6 +10,7 @@ use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Inventory\DeliveryNote;
+use App\Models\Inventory\StockEntry;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseRequest;
@@ -281,6 +282,7 @@ final class SourceDocumentGuard {
         PurchaseReceipt::class => ['purchase_receipts', 'purchase_receipt_items', 'purchase_receipt_id'],
         PurchaseInvoice::class => ['purchase_invoices', 'purchase_invoice_items', 'purchase_invoice_id'],
         PaymentEntry::class    => ['payment_entries', null, null],
+        StockEntry::class      => ['stock_entries', null, null],
     ];
 
     /** Jenis rujukan baris => [tabel header sumber, tabel baris sumber, kunci ke header]; baris null = merujuk header. */
@@ -301,7 +303,7 @@ final class SourceDocumentGuard {
      * Dipanggil jalur batal sesudah sumber terkunci, dengan bacaan biasa: ajukan mengunci turunan dulu baru sumbernya,
      * jadi mengunci turunan di sini bisa saling menunggu.
      *
-     * @return Collection<int, object{type: string, id: string, code: ?string}>
+     * @return Collection<int, object{type: string, id: string, code: ?string, returned: bool}>
      */
     public static function activeDependents(Model $source): Collection {
         $found = collect();
@@ -319,8 +321,12 @@ final class SourceDocumentGuard {
             if ($class === PaymentEntry::class) {
                 $query->whereJsonContains("{$table}.status", FormStatus::NEED_APPROVAL->value);
             }
-            foreach ($query->orderBy("{$table}.code")->get(["{$table}.id", "{$table}.code"]) as $row) {
-                $found->push((object) ['type' => Str::headline(class_basename($class)), 'id' => $row->id, 'code' => $row->code]);
+            $returnable = $class === DeliveryNote::class || $class === PurchaseReceipt::class;
+            $columns    = ["{$table}.id", "{$table}.code", ...($returnable ? ["{$table}.return_against_id", "{$table}.status"] : [])];
+            foreach ($query->orderBy("{$table}.code")->get($columns) as $row) {
+                $returned = $returnable && $row->return_against_id !== null
+                    && \in_array(FormStatus::RETURNED->value, (array) json_decode((string) $row->status, true), true);
+                $found->push((object) ['type' => Str::headline(class_basename($class)), 'id' => $row->id, 'code' => $row->code, 'returned' => $returned]);
             }
         }
 
@@ -334,10 +340,18 @@ final class SourceDocumentGuard {
      * @return ?string null bila tidak ada yang menahan
      */
     public static function dependentsMessage(Model $source): ?string {
-        $isOrder = $source instanceof SalesOrder || $source instanceof PurchaseOrder;
-        // Pesanan Selesai ditolak `canCancel`; jangan menyuruh membatalkan turunannya.
-        if ($isOrder && \in_array(FormStatus::COMPLETED, (array) $source->status, true)) {
-            return null;
+        // Status yang tetap ditolak `canCancel` sesudah turunannya batal: jangan menyuruh membatalkan turunannya. Status kirim,
+        // terima, dan tagih pesanan tidak termasuk karena ikut turun saat turunannya dibatalkan.
+        $final = match (true) {
+            $source instanceof InternalOrder, $source instanceof Quotation => [],
+            // Pembayaran yang sudah disetujui tidak ada di daftar penahan.
+            $source instanceof SalesInvoice, $source instanceof PurchaseInvoice => [FormStatus::PAID, FormStatus::PARTIALLY_PAID],
+            default => [FormStatus::COMPLETED],
+        };
+        foreach ($final as $status) {
+            if (\in_array($status, (array) $source->status, true)) {
+                return null;
+            }
         }
         $documents = self::activeDependents($source);
         if ($documents->isEmpty()) {
@@ -351,7 +365,8 @@ final class SourceDocumentGuard {
         }
         $message = __('core/errors.cancel_downstream_first', ['documents' => $list]);
 
-        return $isOrder
+        // Tandai Selesai hanya disarankan bila pesanan tertahan pengiriman atau penerimaan yang sudah diretur.
+        return ($source instanceof SalesOrder || $source instanceof PurchaseOrder) && $documents->contains('returned', true)
             ? $message . ' ' . __('core/errors.cancel_downstream_complete_hint')
             : $message;
     }
@@ -360,11 +375,16 @@ final class SourceDocumentGuard {
      * Sisi turunan dari penahan batal: sumber yang dirujuk baris dokumen dikunci (urut tabel lalu id) dan tidak boleh
      * sudah batal atau ditolak. Dipanggil di dalam transaksi ajukan dan setujui.
      *
+     * Kelonggaran (keputusan pemilik produk 31 Desember 2026): baris faktur yang punya pesanan pembelian tidak memeriksa
+     * rujukannya lagi (barang sudah diterima, pesanannya diperiksa sendiri). Purchase Order dan Purchase Request boleh
+     * merujuk Sales/Internal Order yang ditolak atau terhapus (alur Item Request mengambil pesanan draft); yang batal tidak.
+     *
      * @param  class-string  $class  salah satu kunci `DOCUMENTS`
      */
     public static function assertLineSourcesNotVoided(string $class, string $documentId): void {
         [, $lineTable, $foreignKey] = self::DOCUMENTS[$class];
         $lines                      = DB::table($lineTable)->where($foreignKey, $documentId)->whereNull('deleted_at')
+            ->when($class === PurchaseInvoice::class, fn (Builder $query) => $query->whereNull('purchase_order_item_id'))
             ->whereIn('referenceable_type', array_keys(self::LINE_SOURCES))
             ->get(['referenceable_type', 'referenceable_id']);
         $sources = [];
@@ -377,8 +397,26 @@ final class SourceDocumentGuard {
             $sources[$table] = [...$sources[$table] ?? [], ...$ids->filter()->all()];
         }
         ksort($sources);
+        $lenient = $class === PurchaseOrder::class || $class === PurchaseRequest::class;
         foreach ($sources as $table => $ids) {
-            self::assertNotVoided($table, $ids);
+            if ($lenient && ($table === 'sales_orders' || $table === 'internal_orders')) {
+                self::assertNotCanceled($table, $ids);
+            } else {
+                self::assertNotVoided($table, $ids);
+            }
+        }
+    }
+
+    /**
+     * Seperti `assertNotVoided`, tetapi hanya yang sudah dibatalkan yang ditolak.
+     *
+     * @param  iterable<?string>  $ids
+     */
+    private static function assertNotCanceled(string $table, iterable $ids): void {
+        $canceled = self::orderLockQuery($table, $ids)->addSelect('status')->lockForUpdate()->get()
+            ->contains(fn (object $row): bool => \in_array(FormStatus::CANCELED->value, (array) json_decode((string) $row->status, true), true));
+        if ($canceled) {
+            throw ValidationException::withMessages(['status' => __('core/errors.source_not_active')]);
         }
     }
 
@@ -417,9 +455,11 @@ final class SourceDocumentGuard {
             PurchaseInvoice::class => [null, $refs($sources)],
         ];
         // Payment Entry menunjuk faktur lewat `paymentable` atau baris alokasi draft (JSON).
+        // Baris alokasi draft hanya ada pada pembayaran tanpa `paymentable` (ditolak saat simpan), jadi `LIKE` tidak perlu
+        // menyapu pembayaran yang menunjuk dokumen lain.
         $payment = fn (): array => [PaymentEntry::class => [
             fn (Builder $query) => $query->where(fn (Builder $query) => $query->where('paymentable_type', $source::class)->where('paymentable_id', $id))
-                ->orWhere('allocation_lines', 'like', "%{$id}%"),
+                ->orWhere(fn (Builder $query) => $query->whereNull('paymentable_id')->where('allocation_lines', 'like', "%{$id}%")),
             null,
         ]];
 
@@ -445,6 +485,7 @@ final class SourceDocumentGuard {
                 SalesOrder::class    => [$refs([WorkOrder::class => [$id]]), $refs([WorkOrderItem::class => $items = $lineIds('work_order_items', 'work_order_id')])],
                 InternalOrder::class => [$refs([WorkOrder::class => [$id]]), $refs([WorkOrderItem::class => $items])],
                 ...$purchasing([WorkOrderItem::class => $items]),
+                StockEntry::class => [$refs([WorkOrder::class => [$id]]), null],
             ],
             $source instanceof AssetService => [
                 SalesOrder::class => [
