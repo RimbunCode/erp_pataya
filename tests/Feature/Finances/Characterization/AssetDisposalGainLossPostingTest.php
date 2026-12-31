@@ -6,6 +6,7 @@ use App\Enums\FormStatus;
 use App\Enums\JournalStatus;
 use App\Enums\PostingDocumentType;
 use App\Events\Asset\AssetSoldViaInvoice;
+use App\Http\Controllers\Core\GlPostingStatusController;
 use App\Listeners\Asset\Rental\PostAssetDisposalGainLoss;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetDepreciationSchedule;
@@ -26,10 +27,12 @@ use App\Models\Sales\SalesOrderItem;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalReversalService;
+use App\Services\Finances\Posting\PostingExecutionResolver;
 use App\Services\Finances\SalesInvoiceService;
 use Carbon\CarbonInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 use Tests\Support\AssertsAccountBalances;
@@ -983,7 +986,7 @@ class AssetDisposalGainLossPostingTest extends TestCase {
         };
 
         $refused(); // antre
-        GlPostingStatus::create(['referenceable_type' => SalesInvoiceItem::class, 'referenceable_id' => $returnLine->id, 'status' => FormStatus::FAILED->value]);
+        GlPostingStatus::where('referenceable_id', $returnLine->id)->sole()->update(['status' => FormStatus::FAILED]);
         $refused(); // gagal
 
         (new PostAssetDisposalGainLoss)->handle(new AssetSoldViaInvoice($returnLine->fresh()));
@@ -1008,5 +1011,51 @@ class AssetDisposalGainLossPostingTest extends TestCase {
         app(SalesInvoiceService::class)->onApproved($second);
 
         $this->assertSame(0.0, $second->items()->sole()->resold_quantity);
+    }
+
+    public function test_a_lost_queued_return_job_can_be_retried_from_posting_status(): void {
+        ['asset' => $asset] = $this->bookedAsset();
+        $row                = ['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1, 'sales_order_item_id' => $this->salesOrderItemForBulkTest()->id];
+        $original           = $this->makeSalesInvoice($this->receivable, $this->revenue, [], $row);
+        app(SalesInvoiceService::class)->onApproved($original);
+        $return = $this->makeSalesInvoice($this->receivable, $this->revenue, ['return_against_id' => $original->id], [...$row, 'return_against_item_id' => $original->items()->sole()->id]);
+        $execute = function (string $mode): void {
+            app(SettingsService::class)->updateInternal(FinanceSetting::class, ['posting_executions' => array_fill_keys(PostingDocumentType::values(), $mode)]);
+            PostingExecutionResolver::forget();
+        };
+        $execute('queue');
+        Queue::fake(); // job tidak pernah jalan
+        app(SalesInvoiceService::class)->onApproved($return);
+
+        $status = GlPostingStatus::where('referenceable_id', $return->items()->sole()->id)->sole();
+        $this->assertSame(FormStatus::PENDING, $status->status);
+        $this->assertTrue($status->canRetry);
+
+        $execute('inline');
+        (new \ReflectionClass(GlPostingStatusController::class))->newInstanceWithoutConstructor()->retry($status);
+
+        $this->assertSame(FormStatus::POSTED, $status->fresh()->status);
+        $this->assertSame(0.0, $asset->fresh()->postedDisposalQuantity());
+        // Tujuan temuannya: faktur berikutnya atas baris SO yang sama tidak lagi tertahan.
+        app(SalesInvoiceService::class)->onApproved($this->makeSalesInvoice($this->receivable, $this->revenue, [], $row));
+    }
+
+    public function test_a_skipped_return_does_not_block_the_next_invoice(): void {
+        ['asset' => $asset] = $this->bookedAsset(['allow_bulk_quantity' => true, 'asset_quantity' => 2]);
+        $orderItem          = $this->salesOrderItemForBulkTest();
+        $orderItem->update(['quantity' => 2]);
+        $row      = ['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1, 'sales_order_item_id' => $orderItem->id];
+        $original = $this->makeSalesInvoice($this->receivable, $this->revenue, [], $row);
+        app(SalesInvoiceService::class)->onApproved($original);
+        // Baris asal tanpa pelepasan: retur atasnya berakhir `skipped`, tidak batal, tanpa `processed_at`.
+        $originLine = $original->items()->sole();
+        GlPostingStatus::where('referenceable_id', $originLine->id)->sole()->update(['status' => FormStatus::SKIPPED]);
+        $return = $this->makeSalesInvoice($this->receivable, $this->revenue, ['return_against_id' => $original->id], [...$row, 'return_against_item_id' => $originLine->id]);
+        app(SalesInvoiceService::class)->onApproved($return);
+        $returnLine = $return->items()->sole();
+        $this->assertNull($returnLine->processed_at);
+        $this->assertPostingStatus($returnLine, 'skipped');
+
+        app(SalesInvoiceService::class)->onApproved($this->makeSalesInvoice($this->receivable, $this->revenue, [], $row));
     }
 }

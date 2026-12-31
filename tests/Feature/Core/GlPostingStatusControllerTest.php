@@ -257,6 +257,18 @@ class GlPostingStatusControllerTest extends TestCase {
         );
     }
 
+    public function test_retry_accepts_a_pending_asset_disposal_line(): void {
+        Event::fake([AssetSoldViaInvoice::class]);
+
+        $invoice = SalesInvoice::factory()->create(['date' => now()->subDay()]);
+        $line    = SalesInvoiceItem::factory()->create(['sales_invoice_id' => $invoice->id]);
+        $status  = GlPostingStatus::create(['referenceable_type' => SalesInvoiceItem::class, 'referenceable_id' => $line->id, 'status' => FormStatus::PENDING]);
+
+        $this->postRetry($status)->assertRedirect();
+
+        Event::assertDispatched(AssetSoldViaInvoice::class, fn ($e) => $e->line->is($line));
+    }
+
     public function test_retry_redispatches_a_sales_return_as_a_return_event(): void {
         Event::fake([SalesInvoiceGeneralLedgerPostingRequested::class]);
 

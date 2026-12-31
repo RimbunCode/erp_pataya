@@ -136,8 +136,8 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
             );
 
             if ($outcome?->isSkipped()) {
-                // Q-P2-13: Sales Invoice dibatalkan sebelum job berjalan. Baris status disposal dibuat di sini (tidak ada baris
-                // `pending` sebelumnya) dengan status `skipped` (tidak pernah `posted`; baris `failed` dari percobaan sebelumnya menjadi `skipped`).
+                // Q-P2-13: Sales Invoice dibatalkan sebelum job berjalan. Baris status disposal (`pending` sejak persetujuan, atau
+                // belum ada untuk dokumen lama) menjadi `skipped` (tidak pernah `posted`; baris `failed` dari percobaan sebelumnya menjadi `skipped`).
                 // `processed_at` sengaja tidak diisi: tidak ada posting yang diproses.
                 GlPostingStatus::updateOrCreate(
                     ['referenceable_type' => $line::class, 'referenceable_id' => $line->id],

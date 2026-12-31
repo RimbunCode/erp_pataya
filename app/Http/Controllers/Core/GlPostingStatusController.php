@@ -28,6 +28,7 @@ use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Inventory\Accounting\DeliveryNoteLineAmounts;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -62,7 +63,7 @@ class GlPostingStatusController extends Controller {
             $glPostingStatus->getRawOriginal('referenceable_type'),
             $glPostingStatus->getRawOriginal('referenceable_id'),
         ), 404);
-        abort_unless($glPostingStatus->status === FormStatus::FAILED, 422);
+        abort_unless($glPostingStatus->canRetry, 422);
 
         $event = $this->resolveRetryEvent($glPostingStatus);
 
@@ -77,11 +78,18 @@ class GlPostingStatusController extends Controller {
             ]);
         }
 
-        $glPostingStatus->update([
-            'status'      => FormStatus::PENDING,
-            'retry_count' => 0,
-            'last_error'  => null,
-        ]);
+        // Diperiksa ulang di bawah kunci: job asli baris `pending` bisa memposting di antara pembacaan dan penulisan, dan
+        // `posted` yang ditimpa `pending` tidak pernah berubah lagi. `event()` tetap di luar transaksi, agar kegagalan
+        // inline dicatat `failed` (`PostingExecutionRouter::runInline`).
+        DB::transaction(function () use ($glPostingStatus): void {
+            $locked = GlPostingStatus::query()->whereKey($glPostingStatus->getKey())->lockForUpdate()->firstOrFail();
+            abort_unless($locked->canRetry, 422);
+            $locked->update([
+                'status'      => FormStatus::PENDING,
+                'retry_count' => 0,
+                'last_error'  => null,
+            ]);
+        });
 
         event($event);
 

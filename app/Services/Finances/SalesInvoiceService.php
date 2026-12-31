@@ -587,6 +587,12 @@ class SalesInvoiceService implements SubmitableService {
                         if (! $returnAgainst && $item->sales_order_item_id) {
                             app(AssetSaleReturnService::class)->resellOnApproval($item, Asset::query()->lockForUpdate()->findOrFail($item->asset_id));
                         }
+                        // Baris status dibuat di sini agar job antrean yang hilang tetap terlihat dan bisa diulang.
+                        GlPostingStatus::create([
+                            'referenceable_type' => SalesInvoiceItem::class,
+                            'referenceable_id'   => $item->id,
+                            'status'             => FormStatus::PENDING,
+                        ]);
                         event(new AssetSoldViaInvoice($item, $bookingDate, Auth::id() === null ? null : (string) Auth::id()));
                     }
                 }
@@ -605,11 +611,10 @@ class SalesInvoiceService implements SubmitableService {
             $creditAccount = $salesInvoice->incomeAccount;
 
             // === GL posting dipindah ke queued Job (pola sama PurchaseInvoiceService) ===
-            GlPostingStatus::create([
-                'referenceable_type' => SalesInvoice::class,
-                'referenceable_id'   => $salesInvoice->id,
-                'status'             => FormStatus::PENDING,
-            ]);
+            GlPostingStatus::updateOrCreate(
+                ['referenceable_type' => SalesInvoice::class, 'referenceable_id' => $salesInvoice->id],
+                ['status' => FormStatus::PENDING],
+            );
             event(new SalesInvoiceGeneralLedgerPostingRequested(
                 $salesInvoice,
                 $totalAmount,

@@ -26,7 +26,7 @@ return [
     'validation.asset_not_available_for_resale'        => 'The returned asset is no longer available, so it cannot be billed again.',
     'validation.asset_return_not_revertible'           => 'The return cannot be canceled: the asset has since been sold, rented, or scrapped.',
     'validation.return_cancel_period_closed'           => 'The return cannot be canceled because the depreciation reversal journal cannot be posted: :reason',
-    'validation.asset_return_not_posted'               => 'The asset return on this order has not been posted yet. Wait until it is posted, or retry it from the Posting Status page if it failed, then approve this invoice again.',
+    'validation.asset_return_not_posted'               => 'The asset return on this order has not been posted yet. Wait until it is posted, retry it from the Posting Status page, or cancel the return, then approve this invoice again.',
     'validation.asset_already_invoiced'                => 'This asset has already been billed by another sales invoice.',
     'validation.asset_already_delivered'               => 'The asset was already delivered through an active Delivery Note. Cancel that Delivery Note first before canceling this invoice.',
     'validation.branch_forbidden'                      => 'You do not have access to the branch of this sales invoice. Switch to a branch you can access.',
