@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\CRM;
 
+use App\Models\Core\Country;
 use App\Models\CRM\Lead;
 use App\Models\CRM\LeadActivity;
 use App\Models\User\User;
+use Database\Factories\Sales\CustomerFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -20,7 +22,7 @@ class LeadRequestValidationTest extends TestCase {
         // roles/users/branches ikut kena karena AppMiddleware & _checkPermission() query relasi ini.
         // lead_activities ikut kena karena Lead::loadRelationsOnShow() eager-load relasi activities.
         // opportunities ikut kena karena Lead::loadRelationsOnShow() eager-load relasi opportunities.
-        foreach (['leads', 'lead_activities', 'roles', 'users', 'branches', 'opportunities'] as $tbl) {
+        foreach (['leads', 'lead_activities', 'roles', 'users', 'branches', 'opportunities', 'customers', 'countries'] as $tbl) {
             if (Schema::hasTable($tbl) && ! Schema::hasColumn($tbl, 'is_example')) {
                 Schema::table($tbl, fn ($t) => $t->boolean('is_example')->default(false));
             }
@@ -106,5 +108,25 @@ class LeadRequestValidationTest extends TestCase {
         $this->assertSame('Besok ke Club bareng calon Customer', $activity->subject);
         $this->assertNotNull($activity->scheduled_at);
         $this->assertSame('2026-07-15 14:54:23', $activity->scheduled_at->format('Y-m-d H:i:s'));
+    }
+
+    public function test_converted_status_is_only_set_by_convert_and_cannot_be_reverted(): void {
+        $user    = User::factory()->create();
+        $request = $this
+            ->actingAs($user)
+            ->withCookie('lang', 'en')
+            ->withSession($this->sessionWithLeadPermissions());
+
+        $request->post('/leads', ['company_name' => 'PT Pintas', 'status' => 'converted'])->assertSessionHasErrors('status');
+        $this->assertSame(0, Lead::count());
+
+        Country::query()->firstOrCreate(['code' => 'IDN'], ['name' => 'Indonesia']);
+        $customer = CustomerFactory::new()->create();
+        $lead     = Lead::create(['company_name' => 'PT Jadi', 'status' => 'converted', 'converted_customer_id' => $customer->id]);
+
+        $request->put("/leads/{$lead->id}", ['company_name' => 'PT Jadi', 'status' => 'new'])->assertSessionHasErrors('status');
+        $this->assertSame('converted', $lead->fresh()->status);
+        $request->put("/leads/{$lead->id}", ['company_name' => 'PT Jadi Baru', 'status' => 'converted'])->assertSessionHasNoErrors();
+        $this->assertSame('PT Jadi Baru', $lead->fresh()->company_name);
     }
 }

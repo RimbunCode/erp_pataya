@@ -122,10 +122,20 @@ describe("CRM Leads Form", () => {
   });
 
   it("status Select disabled ketika status sudah 'converted'", () => {
-    formPageSeed = { status: "converted" };
+    formPageSeed = { status: "converted", converted_customer_id: "c1" };
     renderForm(<Form />);
 
     expect(screen.getByTestId("status-select")).toBeDisabled();
+  });
+
+  it("opsi 'converted' tidak bisa dipilih sebelum lead punya customer", () => {
+    formPageSeed = { status: "converted" };
+    renderForm(<Form />);
+
+    expect(screen.getByTestId("status-select")).not.toBeDisabled();
+    expect(
+      within(screen.getByTestId("status-select")).queryByText(/converted$/),
+    ).not.toBeInTheDocument();
   });
 
   it("mengganti status memanggil setData('status', ...)", async () => {

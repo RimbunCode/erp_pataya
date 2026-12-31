@@ -14,7 +14,7 @@ export default function Show({ lead }) {
   const { model } = usePage().props;
   const { can } = usePermission(model);
 
-  const isConverted = lead?.status === "converted";
+  const isConverted = Boolean(lead?.converted_customer_id);
 
   const handleConvert = () => {
     router.put(route("leads.convert", lead.id));

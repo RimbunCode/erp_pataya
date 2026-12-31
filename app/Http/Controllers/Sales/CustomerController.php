@@ -68,11 +68,14 @@ class CustomerController extends Controller {
      */
     public function update(CustomerRequest $request, Customer $customer) {
         $data = $request->validated();
-        DB::beginTransaction();
-        $data['country_id'] = $data['country']['code'];
-        $customer->fillForUpdate($data);
-        $this->customerService->storeBranches($customer, $data['branches'] ?? []);
-        DB::commit();
+        DB::transaction(function () use ($data, $customer): void {
+            $data['country_id'] = $data['country']['code'];
+            $customer->fillForUpdate($data);
+            if (array_key_exists('branches', $data)) {
+                $this->customerService->removeMissingBranches($customer, $data['branches'] ?? []);
+            }
+            $this->customerService->storeBranches($customer, $data['branches'] ?? []);
+        });
 
         return back();
     }

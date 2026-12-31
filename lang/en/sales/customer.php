@@ -9,7 +9,10 @@ return [
     'address'         => 'Customer Address',
     'branches'        => 'Branches',
     'new'             => 'New Customer',
-    'columns'         => [
+    'errors'          => [
+        'branch_in_use' => 'Branch :branch is already used by documents and cannot be removed. Disable it instead.',
+    ],
+    'columns' => [
         'name'                    => 'Name',
         'phone'                   => 'Phone',
         'email'                   => 'Email',
