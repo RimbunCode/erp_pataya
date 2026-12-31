@@ -238,7 +238,7 @@ class AssetPurchaseValuation {
             ->filter(fn (PurchaseInvoiceItem $line) => $line->id === $current?->id || ($line->purchaseInvoice !== null
                 && $line->purchaseInvoice->return_against_id === null && $this->isEffective($line->purchaseInvoice->status)))
             // Faktur yang sudah punya aset sendiri (faktur tanpa penerimaan) tidak menagih penerimaan.
-            ->reject(fn (PurchaseInvoiceItem $line) => Asset::withoutGlobalScope('branch')
+            ->reject(fn (PurchaseInvoiceItem $line) => Asset::withoutGlobalScope('branch')->alive()
                 ->whereNull('purchase_receipt_item_id')->where('purchase_invoice_item_id', $line->id)->exists())
             ->sortBy(fn (PurchaseInvoiceItem $line) => [(string) $line->purchaseInvoice->date, $line->id])
             ->values()

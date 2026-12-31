@@ -7,11 +7,15 @@ use App\Models\Asset\Asset;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Inventory\Item;
+use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Services\Finances\Accounting\PurchaseItemAcquisitionCost;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Unit aset terhadap unit bersih baris pembelian (qty dikurangi retur yang berlaku; spec asset-cancel-and-purchase-return,
@@ -115,6 +119,87 @@ class AssetPurchaseReturn {
         }
 
         return $reduced;
+    }
+
+    /**
+     * Aset draft dari faktur yang disetujui sebelum barang diterima dipindah ke baris penerimaan ini. Unit yang belum
+     * diterima dilepas (dibatalkan); penerimaan berikutnya membuat asetnya sendiri dan mengambil unit faktur yang tersisa.
+     *
+     * @return int unit yang dipakai
+     */
+    public function adoptInvoiceDrafts(PurchaseReceiptItem $row, int $units): int {
+        $orderItemId = $row->purchase_order_item_id ?? $row->replaces_purchase_order_item_id;
+        if ($orderItemId === null || $units <= 0) {
+            return 0;
+        }
+        $drafts = Asset::withoutGlobalScope('branch')->alive()->whereNull('purchase_receipt_item_id')
+            ->whereIn('purchase_invoice_item_id', PurchaseInvoiceItem::query()->select('id')
+                ->where('purchase_order_item_id', $orderItemId)->whereNull('purchase_receipt_item_id'))
+            ->oldest()->orderBy('id')->lockForUpdate()->get()
+            ->filter(fn (Asset $asset) => $this->isDraft($asset));
+
+        $adopted = 0;
+        foreach ($drafts as $asset) {
+            $taken = min($units - $adopted, (int) $asset->asset_quantity);
+            if ($taken <= 0) {
+                $asset->update(['status' => [FormStatus::CANCELED]]);
+
+                continue;
+            }
+            $asset->update([
+                'asset_quantity'           => $taken,
+                'purchase_receipt_id'      => $row->purchase_receipt_id,
+                'purchase_receipt_item_id' => $row->id,
+            ]);
+            $adopted += $taken;
+        }
+
+        return $adopted;
+    }
+
+    /**
+     * Batal faktur pembelian, di bawah kunci header PO milik pemanggil dan sebelum penulisan lain: ditolak bila ada aset
+     * yang sudah diajukan bernilai dari faktur ini; aset draft yang dibuat langsung dari barisnya ikut batal. Urutan kunci:
+     * baris PO, baris penerimaan, alokasi, aset.
+     *
+     * @throws ValidationException
+     */
+    public function cancelForInvoice(PurchaseInvoice $invoice): void {
+        if ($invoice->return_against_id !== null) {
+            return;
+        }
+        $lines     = PurchaseInvoiceItem::query()->where('purchase_invoice_id', $invoice->id)->get(['id', 'purchase_order_item_id', 'purchase_receipt_item_id']);
+        $lineIds   = $lines->pluck('id')->all();
+        $valuation = app(AssetPurchaseValuation::class);
+        // Sama dengan job: baris faktur yang hanya menunjuk penerimaan memakai baris PO penerimaannya.
+        PurchaseOrderItem::query()->whereKey($lines->map(fn (PurchaseInvoiceItem $line) => $valuation->orderItemId($line))->filter()->unique()->sort()->values()->all())
+            ->orderBy('id')->lockForUpdate()->get(['id']);
+        // Baris penerimaan sebelum alokasi, seperti job: id dibaca tanpa kunci dulu, lalu dibaca ulang berkunci.
+        $allocationsOf = fn () => DB::table('asset_purchase_allocations')->whereIn('purchase_invoice_item_id', $lineIds);
+        $lockRows      = fn (Collection $ids) => PurchaseReceiptItem::query()->whereKey($ids->filter()->unique()->values()->all())->orderBy('id')->lockForUpdate()->get(['id']);
+        $known         = $allocationsOf()->pluck('purchase_receipt_item_id')->merge($lines->pluck('purchase_receipt_item_id'));
+        $lockRows($known);
+        $allocations = $allocationsOf()->lockForUpdate()->get(['purchase_receipt_item_id', 'created_at']);
+        $lockRows($allocations->pluck('purchase_receipt_item_id')->diff($known));
+        $rowIds = $allocations->pluck('purchase_receipt_item_id')->merge($lines->pluck('purchase_receipt_item_id'))->filter()->unique()->values()->all();
+
+        $assets = Asset::withoutGlobalScope('branch')->alive()
+            ->where(fn (Builder $query) => $query->whereIn('purchase_invoice_item_id', $lineIds)->orWhereIn('purchase_receipt_item_id', $rowIds))
+            ->orderBy('id')->lockForUpdate()->get();
+
+        // Nilai aset yang sudah diajukan tidak diubah lagi: faktur ini ikut membentuknya bila asetnya tertaut ke barisnya,
+        // atau alokasinya sudah ada saat aset diajukan (tautan hanya menunjuk faktur pertama).
+        $blocking = $assets->reject(fn (Asset $asset) => $this->isDraft($asset))->filter(fn (Asset $asset) => \in_array($asset->purchase_invoice_item_id, $lineIds, true)
+            || $allocations->contains(fn (object $record) => $record->purchase_receipt_item_id === $asset->purchase_receipt_item_id
+                && ($asset->submitted_at === null || Carbon::parse($record->created_at)->lte($asset->submitted_at))));
+        if ($blocking->isNotEmpty()) {
+            throw ValidationException::withMessages(['status' => __('finances/purchaseInvoice.validation.cancel_blocked_by_assets', ['assets' => $blocking->pluck('code')->implode(', ')])]);
+        }
+
+        // Di transaksi yang sama, bukan menunggu job: aset draft tidak boleh sempat diajukan atas faktur batal.
+        foreach ($assets->whereNull('purchase_receipt_item_id')->filter(fn (Asset $asset) => $this->isDraft($asset)) as $asset) {
+            $asset->update(['status' => [FormStatus::CANCELED]]);
+        }
     }
 
     /**

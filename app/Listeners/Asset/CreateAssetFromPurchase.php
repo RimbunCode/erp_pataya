@@ -63,8 +63,11 @@ class CreateAssetFromPurchase implements ShouldQueue {
         // Dibaca ulang di bawah kunci: retur bisa disetujui sebelum job ini berjalan.
         $receiptItem = PurchaseReceiptItem::query()->lockForUpdate()->findOrFail($receiptItem->id);
         $returns     = app(AssetPurchaseReturn::class);
+        $units       = $returns->netUnits($receiptItem);
+        // Faktur bisa disetujui sebelum barang datang: aset draftnya dipakai untuk penerimaan ini, bukan dibuat lagi.
+        $adopted = $returns->adoptInvoiceDrafts($receiptItem, $units);
         // Unit bulat, nilainya menurut qty sebenarnya (bisa pecahan).
-        $returns->createDraft($receiptItem, $item, $returns->netUnits($receiptItem), $receiptItem->netQuantity());
+        $returns->createDraft($receiptItem, $item, $units - $adopted, $adopted > 0 ? null : $receiptItem->netQuantity());
     }
 
     private function createFromInvoice(PurchaseInvoiceItem $invoiceItem, Item $item): void {

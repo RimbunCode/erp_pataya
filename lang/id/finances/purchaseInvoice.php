@@ -117,6 +117,7 @@ return [
         'tax_invoice_ppnbm_amount'     => 'PPnBM Faktur Pajak',
     ],
     'validation' => [
+        'cancel_blocked_by_assets' => 'Purchase Invoice ini tidak dapat dibatalkan karena aset :assets sudah diajukan. Batalkan aset itu dulu.',
         'rate_changed'              => 'Tarif Purchase Order :source berbeda dengan tarif invoice ini :document.',
         'purchase_order_required'   => 'Purchase Order wajib untuk menagih item di luar PO.',
         'item_already_in_po'        => 'Item ini sudah ada di Purchase Order; pilih dari daftar item PO.',

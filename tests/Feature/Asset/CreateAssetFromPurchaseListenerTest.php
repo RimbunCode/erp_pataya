@@ -22,7 +22,9 @@ use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\Supplier;
 use App\Models\User\User;
+use App\Services\Asset\AssetPurchaseReturn;
 use App\Services\Asset\AssetService;
+use App\Services\Finances\PurchaseInvoiceService;
 use Database\Factories\Core\CountryFactory;
 use Database\Factories\Inventory\ItemFactory;
 use Database\Factories\Inventory\ItemVariantFactory;
@@ -254,6 +256,40 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
         $this->assertNotNull($asset, 'Invoice tanpa Receipt terkait harus membuat Asset baru.');
         $this->assertEquals($invoiceItem->purchase_invoice_id, $asset->purchase_invoice_id);
         $this->assertNull($asset->purchase_receipt_id);
+    }
+
+    #[Test]
+    public function a_receipt_after_the_invoice_takes_over_the_invoice_asset(): void {
+        $item        = $this->makeFixedAssetItem();
+        $poItem      = $this->makePurchaseOrderItem($item, rate: 100, quantity: 1);
+        $invoiceItem = $this->approveInvoice($poItem, 1, $item, 120);
+        $receiptItem = $this->makeReceiptItem($poItem, quantity: 1);
+        $event       = new FixedAssetItemApproved($receiptItem->purchaseReceipt, $receiptItem, $item);
+
+        $this->listener->handle($event);
+        $this->listener->handle($event);
+
+        $asset = Asset::sole();
+        $this->assertSame($receiptItem->id, $asset->purchase_receipt_item_id);
+        $this->assertSame($invoiceItem->id, $asset->purchase_invoice_item_id);
+        $this->assertSame(120.0, (float) $asset->net_purchase_amount);
+    }
+
+    #[Test]
+    public function partial_receipts_after_the_invoice_never_hold_more_units_than_received(): void {
+        $item   = $this->makeFixedAssetItem();
+        $poItem = $this->makePurchaseOrderItem($item, rate: 100, quantity: 3);
+        $this->approveInvoice($poItem, 3, $item, 120);
+
+        $first = $this->makeReceiptItem($poItem, quantity: 1);
+        $this->listener->handle(new FixedAssetItemApproved($first->purchaseReceipt, $first, $item));
+        $this->assertSame(1, (int) Asset::alive()->sum('asset_quantity'));
+
+        $second = $this->makeReceiptItem($poItem, quantity: 2);
+        $this->listener->handle(new FixedAssetItemApproved($second->purchaseReceipt, $second, $item));
+
+        $this->assertSame(3, (int) Asset::alive()->sum('asset_quantity'));
+        $this->assertSame([120.0, 240.0], $this->netPerReceipt([$first, $second]));
     }
 
     #[Test]
@@ -968,6 +1004,79 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
         (new AssetService)->update($piece, ['purchase_invoice_item_id' => $invoiceItem->id]);
 
         $this->assertEquals(1000.0, (float) $piece->refresh()->net_purchase_amount);
+    }
+
+    private function markSubmitted(Asset $asset): void {
+        $asset->forceFill(['status' => [FormStatus::ACTIVE], 'submitted_at' => now(), 'code' => 'AST-' . fake()->unique()->randomNumber(8)])->saveQuietly();
+    }
+
+    private function cancelAssetsFor(PurchaseInvoiceItem $line): void {
+        DB::transaction(fn () => app(AssetPurchaseReturn::class)->cancelForInvoice($line->purchaseInvoice->fresh()));
+    }
+
+    private function assertCancelBlocked(PurchaseInvoiceItem $line): void {
+        try {
+            $this->cancelAssetsFor($line);
+            $this->fail('Batal faktur harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString(Asset::firstOrFail()->code, $e->errors()['status'][0]);
+        }
+    }
+
+    #[Test]
+    public function canceling_an_invoice_is_refused_by_the_service_while_its_asset_is_submitted(): void {
+        $item   = $this->makeFixedAssetItem();
+        $poItem = $this->makePurchaseOrderItem($item, rate: 100, quantity: 1);
+        $line   = $this->approveInvoice($poItem, 1, $item, 120);
+        $this->markSubmitted(Asset::sole());
+
+        try {
+            app(PurchaseInvoiceService::class)->cancel($line->purchaseInvoice->fresh());
+            $this->fail('Batal faktur harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString(Asset::sole()->code, $e->errors()['status'][0]);
+        }
+        $this->assertNotContains(FormStatus::CANCELED, (array) $line->purchaseInvoice->fresh()->status);
+    }
+
+    #[Test]
+    public function canceling_an_invoice_cancels_its_direct_drafts_in_the_same_transaction(): void {
+        $item   = $this->makeFixedAssetItem();
+        $poItem = $this->makePurchaseOrderItem($item, rate: 100, quantity: 1);
+        $line   = $this->approveInvoice($poItem, 1, $item, 120);
+
+        $this->cancelAssetsFor($line);
+
+        $this->assertTrue(Asset::sole()->isCanceled());
+
+        // Job persetujuan yang baru berjalan sesudah batal tidak membuat aset baru.
+        $line->purchaseInvoice->forceFill(['status' => [FormStatus::CANCELED]])->saveQuietly();
+        $this->listener->handle(new FixedAssetItemApproved($line->purchaseInvoice, $line, $item));
+        $this->assertSame(1, Asset::count());
+    }
+
+    #[Test]
+    public function every_invoice_that_valued_a_submitted_receipt_asset_is_refused(): void {
+        [$item, $poItem] = $this->receive(2, 2);
+        $first           = $this->approveInvoice($poItem, 1, $item, 120);
+        $second          = $this->approveInvoice($poItem, 1, $item, 130);
+        $this->travel(1)->minutes();
+        $this->markSubmitted(Asset::sole());
+
+        $this->assertCancelBlocked($first);
+        $this->assertCancelBlocked($second);
+    }
+
+    #[Test]
+    public function an_invoice_allocated_after_the_asset_was_submitted_can_be_canceled(): void {
+        [$item, $poItem] = $this->receive(1, 1);
+        $this->markSubmitted(Asset::sole());
+        $this->travel(1)->minutes();
+        $line = $this->approveInvoice($poItem, 1, $item, 120);
+
+        $this->cancelAssetsFor($line);
+
+        $this->assertFalse(Asset::sole()->isCanceled());
     }
 
     private function approveInvoice(PurchaseOrderItem $poItem, float $quantity, Item $item, float $rate = 1000): PurchaseInvoiceItem {

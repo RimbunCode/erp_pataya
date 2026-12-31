@@ -117,6 +117,7 @@ return [
         'tax_invoice_ppnbm_amount'     => 'Tax Invoice PPnBM',
     ],
     'validation' => [
+        'cancel_blocked_by_assets' => 'This Purchase Invoice cannot be canceled because asset :assets has been submitted. Cancel the asset first.',
         'rate_changed'              => 'Purchase Order rate :source differs from this invoice rate :document.',
         'purchase_order_required'   => 'A Purchase Order is required to bill an item outside the PO.',
         'item_already_in_po'        => 'This item is already in the Purchase Order; choose it from the PO items instead.',
