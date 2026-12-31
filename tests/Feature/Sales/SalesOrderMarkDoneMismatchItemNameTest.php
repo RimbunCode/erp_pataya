@@ -243,6 +243,7 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
         $deliveryNote->forceFill(['status' => [FormStatus::DELIVERED]])->saveQuietly();
         ModelConnection::create(['model_type' => SalesOrder::class, 'model_id' => $salesOrder->id, 'reference_type' => DeliveryNote::class, 'reference_id' => $deliveryNote->id]);
 
+        $salesOrder->forceFill(['status' => [FormStatus::TO_DELIVER, FormStatus::TO_BILL]])->saveQuietly();
         app(SalesOrderService::class)->syncItems($salesOrder->fresh());
 
         $held = fn (string $warehouseId): float => (float) ($stock($warehouseId)->details['reservations'][$salesOrder->code] ?? 0);

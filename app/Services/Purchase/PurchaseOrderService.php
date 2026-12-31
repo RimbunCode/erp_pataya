@@ -27,6 +27,7 @@ use App\Models\Purchase\Supplier;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Service\WorkOrderItem;
+use App\Services\Core\DerivedQuantity;
 use App\Services\Core\EffectiveLines;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\SourceDocumentGuard;
@@ -379,8 +380,8 @@ class PurchaseOrderService implements SubmitableService {
             }
 
             ModelConnection::getReferenceAttributes(PurchaseOrderItem::class, $items->pluck('id')->toArray(), function ($connections, $reference) {
-                if ($reference instanceof WorkOrderItem) {
-                    return; // dihitung syncWorkOrderOrderedQuantity(), termasuk jalur lewat PR
+                if ($reference instanceof WorkOrderItem || $reference instanceof PurchaseRequestItem) {
+                    return; // dihitung dari PO yang masih berlaku saja, di bawah
                 }
 
                 $sumOrderedQty = $connections->sum('data.ordered_quantity');
@@ -390,6 +391,7 @@ class PurchaseOrderService implements SubmitableService {
             });
 
             $this->syncWorkOrderOrderedQuantity($items);
+            $this->syncRequestOrderedQuantity($purchaseOrder);
 
             return $purchaseOrder;
         });
@@ -397,7 +399,7 @@ class PurchaseOrderService implements SubmitableService {
 
     /**
      * Keputusan 31: `ordered_quantity` baris Work Order = PO langsung + PR turunannya yang sudah menjadi PO.
-     * Jumlah PR dibaca dari `ordered_quantity`-nya, bukan dari koneksi WO-PR (baris itu ditimpa tiap PO baru).
+     * Jumlah PR dibaca dari koneksi PR-PO, bukan dari koneksi WO-PR (baris itu ditimpa tiap PO baru).
      *
      * @param  Collection<int, PurchaseOrderItem>  $items
      */
@@ -421,8 +423,40 @@ class PurchaseOrderService implements SubmitableService {
     }
 
     /**
-     * Kuantitas yang dipesan dari satu baris sumber lewat PO yang masih berlaku (tidak batal, ditolak, atau dihapus).
-     * Dibaca dari koneksi, karena `ordered_quantity` baris PR tidak diturunkan saat PO dibatalkan.
+     * `ordered_quantity` baris PR = jumlah dari PO yang masih berlaku, jadi PO batal atau ditolak melepasnya. Dihitung
+     * sesudah commit, dalam transaksi sendiri yang lebih dulu mengunci header PR (pola
+     * `PurchaseRequestService::updatePurchaseRequestReceiveStatus()`).
+     */
+    private function syncRequestOrderedQuantity(PurchaseOrder $purchaseOrder): void {
+        DB::afterCommit(fn () => rescue(function () use ($purchaseOrder): void {
+            // Dibaca di luar transaksi supaya snapshot-nya tidak terbentuk sebelum kunci.
+            $prItemIds = $purchaseOrder->items()
+                ->where('referenceable_type', PurchaseRequestItem::class)
+                ->pluck('referenceable_id')
+                ->unique();
+            if ($prItemIds->isEmpty()) {
+                return;
+            }
+            $requestIds = PurchaseRequestItem::whereIn('id', $prItemIds)->pluck('purchase_request_id')->unique()->sort()->values();
+
+            DB::transaction(function () use ($prItemIds, $requestIds): void {
+                DB::table('purchase_requests')->whereIn('id', $requestIds)->orderBy('id')->lockForUpdate()->get(['id']);
+
+                foreach ($prItemIds as $prItemId) {
+                    $quantity = PurchaseRequestItem::whereKey($prItemId)->value('quantity');
+                    PurchaseRequestItem::whereKey($prItemId)->update([
+                        'ordered_quantity' => DerivedQuantity::normalize(
+                            $this->orderedByActiveOrders(PurchaseRequestItem::class, $prItemId),
+                            $quantity === null ? null : (float) $quantity,
+                        ),
+                    ]);
+                }
+            }, 3);
+        }));
+    }
+
+    /**
+     * Kuantitas yang dipesan dari satu baris sumber lewat PO yang sudah disetujui dan masih berlaku.
      */
     private function orderedByActiveOrders(string $sourceType, string $sourceId): float {
         $connections = ModelConnection::where('model_type', $sourceType)
@@ -433,6 +467,8 @@ class PurchaseOrderService implements SubmitableService {
             ->whereHas('purchaseOrder', fn ($query) => $query
                 ->withoutGlobalScopes()
                 ->whereNull('purchase_orders.deleted_at')
+                ->whereJsonDoesntContain('status', FormStatus::DRAFT->value)
+                ->whereJsonDoesntContain('status', FormStatus::NEED_APPROVAL->value)
                 ->whereJsonDoesntContain('status', FormStatus::CANCELED->value)
                 ->whereJsonDoesntContain('status', FormStatus::REJECTED->value))
             ->pluck('id')
@@ -480,6 +516,7 @@ class PurchaseOrderService implements SubmitableService {
 
         $this->rollbackItems($purchaseOrder);
         $this->syncWorkOrderOrderedQuantity($purchaseOrder->items()->with('referenceable')->get());
+        $this->syncRequestOrderedQuantity($purchaseOrder);
 
         DB::commit();
 
@@ -497,6 +534,7 @@ class PurchaseOrderService implements SubmitableService {
 
         $this->rollbackItems($purchaseOrder);
         $this->syncWorkOrderOrderedQuantity($purchaseOrder->items()->with('referenceable')->get());
+        $this->syncRequestOrderedQuantity($purchaseOrder);
 
         DB::commit();
 
@@ -624,7 +662,7 @@ class PurchaseOrderService implements SubmitableService {
     public function syncItems(PurchaseOrder $purchaseOrder): array {
         return DB::transaction(function () use ($purchaseOrder) {
             // Header dulu, baru baris: urutan yang sama dengan approve dokumen turunan.
-            DB::table('purchase_orders')->where('id', $purchaseOrder->id)->lockForUpdate()->value('id');
+            SourceDocumentGuard::assertOrderInEffect(PurchaseOrder::where('id', $purchaseOrder->id)->lockForUpdate()->firstOrFail());
             // Kunci baris dulu: sisa qty untuk `incomings` dibaca dari baris ini (NFR2).
             $purchaseOrder->items()->lockForUpdate()->get();
             $purchaseOrder->load('items', 'items.taxLines');

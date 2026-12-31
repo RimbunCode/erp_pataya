@@ -580,6 +580,7 @@ Test otomatis dijalankan GitHub Actions; belum diulang di browser.
 | RT32-1 | Diperbaiki | Rincian selisih Tandai Selesai PO memakai nama barang, termasuk barang yang sudah dihapus. |
 | RT33-1 | Diperbaiki | Toast "Gagal" ganda (= RT31-1 dan RT32-2): reload GET async tidak lagi mereset penanda galat yang sudah ditampilkan. |
 | RT33-2 | Diperbaiki | Tandai Selesai dan Sinkronkan Item ditolak untuk PO/SO draft, menunggu persetujuan, ditolak, atau batal; `submitted_at` tidak lagi tertulis ulang. |
+| RT33-3 | Diperbaiki | PO batal atau ditolak melepas `ordered_quantity` baris Purchase Request (keputusan 31 Desember 2026). Baris yang sudah terlanjur tertahan baru terhitung ulang pada peristiwa PO berikutnya. |
 | RT31-3 | Diperbaiki | Keputusan pemilik produk 30 Desember 2026: PO dan SO Selesai menolak penerimaan, pengiriman, dan faktur baru; retur tetap boleh. Ada tombol Buka Kembali dengan konfirmasi. Tandai Selesai ditolak selama ada dokumen draft atau menunggu persetujuan (retur draft tidak dihitung), dan untuk PO selama barang stok atau aset tetap di luar PO yang diterima tidak sama dengan yang difaktur, atau non-stok lain (jasa, ongkir) di luar PO diterima belum difaktur. Batas: baris pengiriman di luar SO belum ikut diperiksa (backlog). |
 
 ## Lampiran: semua temuan

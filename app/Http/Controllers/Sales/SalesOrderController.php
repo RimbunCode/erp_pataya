@@ -267,7 +267,6 @@ class SalesOrderController extends Controller {
     }
 
     public function syncItems(SalesOrder $salesOrder) {
-        SourceDocumentGuard::assertOrderInEffect($salesOrder);
         $this->service->syncItems($salesOrder);
 
         return redirect()->back()->with('success', true);

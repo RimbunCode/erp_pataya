@@ -211,7 +211,6 @@ class PurchaseOrderController extends Controller {
      * Sinkron pajak dan gudang baris PO dari Invoice dan Receipt; qty dan harga pesanan tetap.
      */
     public function syncItems(PurchaseOrder $purchaseOrder) {
-        SourceDocumentGuard::assertOrderInEffect($purchaseOrder);
         $syncLog = $this->service->syncItems($purchaseOrder);
 
         return back()->with('success', 'Items berhasil disinkronisasi.');

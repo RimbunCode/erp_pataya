@@ -22,7 +22,7 @@ use Illuminate\Validation\ValidationException;
  *
  * Setiap aksi berjalan dalam satu transaksi yang mengunci baris faktur (`lockForUpdate`, urut id bila lebih dari satu) lalu
  * memeriksa ulang semua syarat pada baris terkunci. Penulisan kolom `tax_invoice_*` faktur memakai query builder, bukan model:
- * hook `saving` `Submitable` mengisi `submitted_at` pada dokumen non-draft yang belum punya. Hook `saved` `LinkModel`
+ * penulisan ini tidak boleh menyentuh kolom lain. Hook `saved` `LinkModel`
  * (`HaveTransactionsSyncService` dan `CommandSearchIndexService`) tidak perlu dipanggil manual: yang pertama hanya mengikuti
  * foreign key, yang kedua memakai `templateLink` (`:code`); keduanya tidak membaca kolom Faktur Pajak.
  *
@@ -368,7 +368,7 @@ class SalesInvoiceTaxInvoiceService {
     }
 
     /**
-     * Salin baris `active` ke kolom faktur lewat query builder (tanpa hook model; `submitted_at` tidak bergeser).
+     * Salin baris `active` ke kolom faktur lewat query builder (tanpa hook model).
      */
     private function writeColumns(SalesInvoice $invoice, SalesInvoiceTaxInvoice $entry): void {
         DB::table('sales_invoices')->where('id', $invoice->getKey())->update([

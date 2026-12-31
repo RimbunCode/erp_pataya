@@ -452,7 +452,7 @@ class SalesOrderService implements SubmitableService {
     public function syncItems(SalesOrder $salesOrder): array {
         return DB::transaction(function () use ($salesOrder) {
             // Header dulu, baru baris: urutan yang sama dengan approve dokumen turunan.
-            DB::table('sales_orders')->where('id', $salesOrder->id)->lockForUpdate()->value('id');
+            SourceDocumentGuard::assertOrderInEffect(SalesOrder::where('id', $salesOrder->id)->lockForUpdate()->firstOrFail());
             // Kunci baris dulu: sisa qty untuk `reservations` dibaca dari baris ini (NFR2).
             $salesOrder->items()->lockForUpdate()->get();
             $salesOrder->load('items', 'items.taxLines');

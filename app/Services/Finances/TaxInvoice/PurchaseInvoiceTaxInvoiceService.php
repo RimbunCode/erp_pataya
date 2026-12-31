@@ -17,7 +17,7 @@ use Illuminate\Validation\ValidationException;
  * (di luar cakupan).
  *
  * Seperti `SalesInvoiceTaxInvoiceService`: transaksi dengan kunci baris faktur, pemeriksaan ulang pada baris terkunci,
- * kolom ditulis lewat query builder supaya `submitted_at` tidak bergeser, dan tanpa jurnal.
+ * kolom ditulis lewat query builder (tanpa hook model) dan tanpa jurnal.
  */
 class PurchaseInvoiceTaxInvoiceService {
     /**
