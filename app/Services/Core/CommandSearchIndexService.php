@@ -516,6 +516,12 @@ class CommandSearchIndexService {
      * @param  array<string, mixed>  $payload
      */
     private function upsertCommand(array $payload): void {
+        // Kode + nama master bisa lebih panjang dari kolomnya; simpan master tidak boleh gagal karenanya (QA W10A-4).
+        foreach (['title', 'subtitle'] as $column) {
+            if (isset($payload[$column])) {
+                $payload[$column] = mb_substr((string) $payload[$column], 0, 255);
+            }
+        }
         Command::withTrashed()->updateOrCreate(
             ['signature' => $payload['signature']],
             $payload,

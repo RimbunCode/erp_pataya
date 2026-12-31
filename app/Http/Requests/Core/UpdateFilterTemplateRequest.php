@@ -37,7 +37,7 @@ class UpdateFilterTemplateRequest extends BaseFormRequest {
         }
 
         /** @var SavedFilter $savedFilter */
-        $savedFilter = $this->route('savedFilter');
+        $savedFilter = $this->route('filterTemplate');
         /** @var class-string $modelClass */
         $modelClass = $savedFilter->model;
 
