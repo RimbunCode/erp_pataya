@@ -17,6 +17,12 @@ return [
         503       => 'Layanan sementara tidak tersedia.',
         504       => 'Waktu tunggu ke server habis.',
     ],
+    'page_title' => [
+        403 => 'Akses Ditolak',
+        404 => 'Halaman Tidak Ditemukan',
+        500 => 'Kesalahan Server',
+        503 => 'Layanan Tidak Tersedia',
+    ],
     'network' => [
         'title'       => 'Koneksi gagal',
         'description' => 'Tidak dapat menghubungi server. Periksa koneksi Anda.',
@@ -32,6 +38,9 @@ return [
     'source_warehouse_other_branch' => 'Gudang sumber harus berada di cabang dokumen.',
     'fetch_failed'                  => 'Gagal memuat data. Silakan coba lagi.',
     'submit_not_draft'              => 'Dokumen yang bukan draft tidak dapat diajukan.',
+    'series_delete_forbidden'       => 'Seri penomoran bawaan tidak boleh dihapus.',
+    'series_missing'                => 'Seri penomoran untuk :model tidak ditemukan. Hubungi administrator.',
+    'record_stale'                  => 'Data ini sudah diubah di tab lain atau oleh pengguna lain. Muat ulang halaman, lalu ulangi perubahan Anda.',
     'update_not_draft'              => 'Dokumen yang bukan draft tidak dapat diubah.',
     'amend_not_allowed'             => 'Hanya dokumen yang dibatalkan atau ditolak yang dapat direvisi.',
 ];
