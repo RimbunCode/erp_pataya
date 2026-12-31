@@ -114,14 +114,21 @@ class SalesOrderRequest extends BaseFormRequest {
         $this->merge(['items' => $items]);
     }
 
-    /** Baris rujukan Work Order: barangnya sama dan Work Order-nya masih berlaku. */
+    /**
+     * Baris rujukan Work Order: barangnya sama dan Work Order-nya masih berlaku. Rujukan baru juga harus terlihat pengguna
+     * (scope cabang), seperti sumber header; yang sudah tersimpan di pesanan ini dipercaya.
+     */
     private function validateWorkOrderLines(Validator $validator): void {
+        $stored = $this->route('salesOrder')?->items()->where('referenceable_type', WorkOrderItem::class)->pluck('referenceable_id')->all() ?? [];
         foreach ((array) $this->input('items', []) as $index => $row) {
             if (($row['referenceable']['type'] ?? null) !== WorkOrderItem::class) {
                 continue;
             }
             $id   = $row['referenceable']['id'] ?? null;
             $line = \is_string($id) ? WorkOrderItem::query()->find($id) : null;
+            if ($line !== null && ! \in_array($line->id, $stored, true) && ! WorkOrder::query()->whereKey($line->work_order_id)->exists()) {
+                $line = null;
+            }
             if ($line === null || strcasecmp((string) $line->item_variant_id, (string) ($row['item']['id'] ?? '')) !== 0) {
                 $validator->errors()->add("items.{$index}.item.id", __('sales/salesOrder.work_order_line_invalid'));
 

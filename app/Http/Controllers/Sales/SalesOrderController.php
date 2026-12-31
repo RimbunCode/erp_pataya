@@ -35,7 +35,7 @@ class SalesOrderController extends Controller {
     protected function enforcePermission(string $method): ?string {
         return match ($method) {
             'markDone', 'syncItems', 'reopen' => 'write',
-            default                           => null,
+            default => null,
         };
     }
 
@@ -262,6 +262,11 @@ class SalesOrderController extends Controller {
         $errors = SourceQuantityGuard::errors($salesOrder);
         if ($errors !== []) {
             throw ValidationException::withMessages(['items' => $errors]);
+        }
+        // Sesudah penjaga jumlah, yang mengunci semua sumber dalam urutan tetap.
+        $problem = SourceDocumentGuard::workOrderLineProblem($salesOrder->id);
+        if ($problem !== null) {
+            throw ValidationException::withMessages(['items' => $problem]);
         }
         $so = $this->service->submit($salesOrder);
 

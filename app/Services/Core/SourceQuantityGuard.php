@@ -154,18 +154,20 @@ final class SourceQuantityGuard {
             $sources[$order->referenceable_id] = [$order->referenceable_type, $order->referenceable_id];
         }
 
-        // Tautan Work Order dan Asset Service yang hanya ada di baris.
+        // Tautan Work Order dan Asset Service yang hanya ada di baris. Semua bacaan berkunci, termasuk barisnya: bacaan
+        // biasa (juga di dalam subquery) membentuk snapshot MariaDB sebelum sumber terkunci.
         [$lines, , $key] = self::ORDERS[$order::class];
-        $workOrderIds    = DB::table('work_order_items')
-            ->whereIn('id', DB::table($lines)->where($key, $order->id)->whereNull('deleted_at')->where('referenceable_type', WorkOrderItem::class)->select('referenceable_id'))
+        $rows            = DB::table($lines)->where($key, $order->id)->whereNull('deleted_at')
+            ->whereIn('referenceable_type', [WorkOrderItem::class, AssetService::class, AssetServiceConsumedItem::class])
+            ->lockForUpdate()
+            ->get(['referenceable_type', 'referenceable_id']);
+        $workOrderIds = DB::table('work_order_items')
+            ->whereIn('id', $rows->where('referenceable_type', WorkOrderItem::class)->pluck('referenceable_id'))
+            ->sharedLock()
             ->pluck('work_order_id');
         foreach ($workOrderIds as $workOrderId) {
             $sources[$workOrderId] = [WorkOrder::class, $workOrderId];
         }
-        $rows = DB::table($lines)->where($key, $order->id)->whereNull('deleted_at')
-            ->whereIn('referenceable_type', [AssetService::class, AssetServiceConsumedItem::class])
-            ->lockForUpdate()
-            ->get(['referenceable_type', 'referenceable_id']);
         $serviceIds = $rows->where('referenceable_type', AssetService::class)->pluck('referenceable_id')
             ->merge(DB::table('asset_service_consumed_items')
                 ->whereIn('id', $rows->where('referenceable_type', AssetServiceConsumedItem::class)->pluck('referenceable_id'))

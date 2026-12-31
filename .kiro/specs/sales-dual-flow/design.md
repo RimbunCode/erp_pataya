@@ -158,14 +158,20 @@ Status disimpan sebagai array JSON (Submitable). Update dimensi deliver & bill s
 ```
 updateSalesOrderStatus(SalesOrder):
   totalQty       = SUM item.quantity
-  totalDelivered = SUM item.delivered_quantity
   totalBilled    = SUM item.billed_quantity
 
-  // Dimensi DELIVER: hanya baris barang stok dan aset; tanpa baris seperti itu tidak ada status kirim (31 Desember 2026)
-  if totalDelivered == 0:            status → TO_DELIVER
-  elif totalDelivered > totalQty:    status → OVER_DELIVERED
-  elif totalDelivered < totalQty:    status → PARTIALLY_DELIVERED
-  else:                              status → DELIVERED
+  // Dimensi DELIVER: dinilai per baris barang stok dan aset (baris jasa dilewati), supaya kelebihan satu baris tidak
+  // menutup kekurangan baris lain. Tanpa baris seperti itu tidak ada status kirim (31 Desember 2026)
+  rows  = baris yang bisa dikirim
+  any   = ada baris dengan dikirim > 0
+  short = ada baris dengan dikirim < quantity
+  over  = ada baris dengan dikirim > quantity
+  if rows kosong:    status kirim dibuang
+  elif not any:      status → TO_DELIVER
+  elif short:        status → PARTIALLY_DELIVERED
+  elif over:         status → OVER_DELIVERED
+  else:              status → DELIVERED
+  // dikirim = delivered_quantity; baris aset SO sewa: min(quantity, delivered_quantity - returned_quantity)
 
   // Dimensi BILL (pola sama)
   if totalBilled == 0:               status → TO_BILL

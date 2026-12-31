@@ -361,6 +361,10 @@ class SalesOrderService implements SubmitableService {
         if ($errors !== []) {
             throw ValidationException::withMessages(['items' => $errors]);
         }
+        $problem = SourceDocumentGuard::workOrderLineProblem($salesOrder->id, SourceDocumentGuard::VOIDED);
+        if ($problem !== null) {
+            throw ValidationException::withMessages(['items' => $problem]);
+        }
         // Urutan kunci: header SO, baris SO, baru aset (spec asset-cancel-and-purchase-return 4.1). Aset batal menggulung status.
         DB::transaction(function () use ($salesOrder): void {
             SalesOrder::query()->whereKey($salesOrder->getKey())->lockForUpdate()->first(['id']);
