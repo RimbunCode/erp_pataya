@@ -92,6 +92,7 @@ Migrasi tidak boleh mengubah perilaku bisnis yang ada di luar lapisan notifikasi
 8. WHEN user menekan **Retry**, THE aplikasi SHALL menjalankan ulang visit terakhir yang gagal (memakai detail visit yang tersimpan).
 9. IF visit gagal SEBELUM toast loading tampil (lebih cepat dari delay-threshold), THEN THE aplikasi SHALL tetap menampilkan toast error (dengan pesan + Retry) secara langsung.
 10. THE penanganan error Inertia yang sudah ada (listener `inertia:invalid` / `inertia:exception` di `MasterLayout.jsx`) SHALL diselaraskan dengan lapisan baru agar tidak memunculkan toast ganda untuk satu kegagalan.
+11. Reload latar (deferred props, atau visit GET `async` seperti `<WhenVisible>` dan `router.reload`) bukan aksi pengguna: THE aplikasi SHALL TIDAK menampilkan toast loading maupun success untuknya (kriteria 1, 3, 5, dan 6 tidak berlaku); galatnya tetap ditampilkan (perbaikan RT30D-3, 31 Desember 2026). Keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk (alasan: reload latar bukan aksi pengguna).
 
 ### Requirement 6: Audit operasi async yang silent dan tambahkan toast sesuai kebutuhan
 

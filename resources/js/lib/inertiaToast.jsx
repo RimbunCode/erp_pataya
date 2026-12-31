@@ -155,7 +155,8 @@ const extractError = (detail, tf) => {
 
 /**
  * Memasang lapisan loading toast berbasis event Inertia di atas progress bar
- * bawaan (tidak menggantikannya). Untuk SETIAP visit (termasuk navigasi GET):
+ * bawaan (tidak menggantikannya). Untuk setiap visit pengguna (termasuk navigasi GET; reload latar tanpa toast
+ * loading/sukses):
  *
  * - Menjadwalkan loading toast dengan delay-threshold ~350ms.
  * - Jika visit selesai sebelum ambang, tidak ada toast (cukup progress bar).
@@ -287,6 +288,12 @@ export function setupInertiaToast({ t }) {
     }
     // Sesudah cek deferred: "Coba lagi" harus mengulang visit pengguna, bukan reload latar.
     lastVisit = event.detail.visit;
+    if (isBackgroundReload) {
+      // GET latar (mis. <WhenVisible> yang lambat sesudah halaman dibuka) bukan aksi pengguna: tanpa toast
+      // loading/sukses (RT30D-3). Galatnya tetap di-toast. Event success/finish milik reload latar masih bisa
+      // menutup toast aksi pengguna yang sedang berjalan.
+      return;
+    }
     clearTimer();
     timer = setTimeout(() => {
       toastId = settle(TOAST_TYPE.DEFAULT, t("core.toast.loading"), {

@@ -6,13 +6,18 @@ use App\Enums\FormStatus;
 use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetLocation;
+use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Inventory\Item;
+use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
+use App\Services\Asset\AssetPurchaseValuation;
+use App\Services\Core\BranchAccess;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use Carbon\Carbon;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -52,10 +57,10 @@ class AssetRequest extends FormRequest {
             'asset_location.*'                 => ['nullable'],
             'asset_type'                       => ['string', Rule::in(['existing_asset', 'composite_asset', 'composite_component'])],
             'item_id'                          => ['required', 'string', 'exists:items,id'],
-            'purchase_receipt_id'              => ['nullable', 'string', 'exists:purchase_receipts,id'],
-            'purchase_invoice_id'              => ['nullable', 'string', 'exists:purchase_invoices,id'],
-            'purchase_receipt_item_id'         => ['nullable', 'string', 'exists:purchase_receipt_items,id'],
-            'purchase_invoice_item_id'         => ['nullable', 'string', 'exists:purchase_invoice_items,id'],
+            'purchase_receipt_id'              => ['bail', 'nullable', 'string', $this->linkableDocument(...)],
+            'purchase_invoice_id'              => ['bail', 'nullable', 'string', $this->linkableDocument(...)],
+            'purchase_receipt_item_id'         => ['bail', 'nullable', 'string', $this->linkableDocument(...)],
+            'purchase_invoice_item_id'         => ['bail', 'nullable', 'string', $this->linkableDocument(...)],
             'asset_quantity'                   => ['integer', 'min:1'],
             'is_rentable'                      => ['boolean'],
             'allow_bulk_quantity'              => ['boolean'],
@@ -86,6 +91,31 @@ class AssetRequest extends FormRequest {
             'insurance_end_date'               => ['nullable', 'date', ...InputBounds::DATE],
             'insurance_comprehensive'          => ['nullable', 'boolean'],
         ];
+    }
+
+    /**
+     * Tautan pembelian baru atau yang diganti harus ke dokumen yang berlaku (bukan retur) di cabang yang boleh dipakai
+     * pengguna (keputusan pemilik produk 31 Desember 2026). Id yang tidak ada dan semua penolakan berpesan sama.
+     */
+    private function linkableDocument(string $attribute, mixed $value, Closure $fail): void {
+        if ($value === $this->route('asset')?->{$attribute}) {
+            return;
+        }
+
+        $document = match ($attribute) {
+            'purchase_receipt_id'      => PurchaseReceipt::withoutGlobalScope('branch')->find($value),
+            'purchase_invoice_id'      => PurchaseInvoice::withoutGlobalScope('branch')->find($value),
+            'purchase_receipt_item_id' => PurchaseReceipt::withoutGlobalScope('branch')->find(PurchaseReceiptItem::find($value)?->purchase_receipt_id),
+            'purchase_invoice_item_id' => PurchaseInvoice::withoutGlobalScope('branch')->find(PurchaseInvoiceItem::find($value)?->purchase_invoice_id),
+        };
+        $user     = $this->user();
+        $branchId = $document?->getAttribute($document->getBranchColumn());
+
+        if (! $document || $document->return_against_id !== null
+            || ! app(AssetPurchaseValuation::class)->isEffective($document->status)
+            || ! (BranchAccess::isMainBranchUser($user) || ($branchId !== null && BranchAccess::canSwitchTo($user, $branchId)))) {
+            $fail(__('validation.exists', ['attribute' => $attribute]));
+        }
     }
 
     public function withValidator(Validator $validator): void {
@@ -159,12 +189,14 @@ class AssetRequest extends FormRequest {
             ? PurchaseInvoiceItem::with('item.item')->find($this->input('purchase_invoice_item_id'))
             : null;
 
-        if ($receiptItem && $others(Asset::withoutGlobalScope('branch')->where('purchase_receipt_item_id', $receiptItem->id))
-            ->exists()) {
+        if ($receiptItem && ! $this->sharesSplitPurchase('purchase_receipt_item_id', $receiptItem->id)
+            && $others(Asset::withoutGlobalScope('branch')->where('purchase_receipt_item_id', $receiptItem->id))->exists()) {
             $validator->errors()->add('purchase_receipt_item_id', __('asset/asset.purchase_item_already_converted'));
         }
-        if ($invoiceItem && $others(Asset::withoutGlobalScope('branch')->where('purchase_invoice_item_id', $invoiceItem->id))
-            ->exists()) {
+        // Tautan faktur yang tidak diganti selalu sah: satu baris faktur boleh mencakup beberapa penerimaan.
+        if ($invoiceItem && $invoiceItem->id !== $this->route('asset')?->purchase_invoice_item_id
+            && ! $this->sharesSplitPurchase('purchase_invoice_item_id', $invoiceItem->id)
+            && $others(Asset::withoutGlobalScope('branch')->where('purchase_invoice_item_id', $invoiceItem->id))->exists()) {
             $validator->errors()->add('purchase_invoice_item_id', __('asset/asset.purchase_item_already_converted'));
         }
 
@@ -183,12 +215,32 @@ class AssetRequest extends FormRequest {
         // tanpa akses Purchase, justru target utama fitur ini).
 
         if ($receiptItem && $invoiceItem) {
-            $receiptPoItemId = $receiptItem->purchase_order_item_id;
+            $receiptPoItemId = $receiptItem->purchase_order_item_id ?? $receiptItem->replaces_purchase_order_item_id;
             $invoicePoItemId = $invoiceItem->purchase_order_item_id;
             if (! $receiptPoItemId || ! $invoicePoItemId || $receiptPoItemId !== $invoicePoItemId) {
                 $validator->errors()->add('purchase_invoice_item_id', __('asset/asset.purchase_receipt_invoice_mismatch'));
             }
         }
+    }
+
+    /**
+     * Pecahan hasil split sah berbagi satu baris pembelian. Tautan baru dibatasi qty barisnya (penerimaan atau faktur) atas unit aset yang hidup.
+     */
+    private function sharesSplitPurchase(string $column, string $rowId): bool {
+        $asset  = $this->route('asset');
+        $origin = $asset?->purchase_receipt_item_id ? 'purchase_receipt_item_id' : 'purchase_invoice_item_id';
+        if (! $asset?->isSplitPiece() || $this->input($origin, $asset->{$origin}) !== $asset->{$origin}) {
+            return false;
+        }
+
+        $others  = Asset::withoutGlobalScope('branch')->where($column, $rowId)->whereKeyNot($asset->id);
+        $holders = (clone $others)->alive()->get();
+        if (! $others->exists() || ! $holders->every(fn (Asset $holder) => $holder->{$origin} === $asset->{$origin})) {
+            return false;
+        }
+        $row = $column === 'purchase_receipt_item_id' ? PurchaseReceiptItem::find($rowId) : PurchaseInvoiceItem::find($rowId);
+
+        return $holders->sum('asset_quantity') + $asset->asset_quantity <= max(1, (int) $row?->quantity);
     }
 
     private function validateOwnershipExclusivity(Validator $validator): void {
@@ -244,10 +296,15 @@ class AssetRequest extends FormRequest {
         // BUKAN nilai mentah yang dikirim FE -- FE tidak wajib bisa
         // menghitung nilai akurat sendiri (spec
         // asset-management-purchase-integration-v2, Requirement 3).
-        $receiptItemId = $this->input('purchase_receipt_item_id');
+        $asset         = $this->route('asset');
+        $receiptItemId = $this->input('purchase_receipt_item_id', $asset?->purchase_receipt_item_id);
         $quantity      = $receiptItemId
             ? (int) (PurchaseReceiptItem::find($receiptItemId)?->quantity ?? $this->input('asset_quantity', 1))
             : (int) $this->input('asset_quantity', 1);
+        // Tautan penerimaan yang tidak diganti: AssetService mempertahankan jumlah aset, bukan jumlah baris.
+        if ($receiptItemId && $asset?->purchase_receipt_item_id === $receiptItemId) {
+            $quantity = (int) $asset->asset_quantity;
+        }
 
         if ($quantity <= 1) {
             return;

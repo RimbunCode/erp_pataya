@@ -9,8 +9,8 @@ use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Inventory\Item;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
+use App\Services\Asset\AssetPurchaseValuation;
 use App\Services\Asset\AssetService;
-use App\Services\Finances\Accounting\DocumentFxScaler;
 use App\Services\Finances\Accounting\PurchaseItemAcquisitionCost;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\DB;
@@ -27,27 +27,32 @@ class CreateAssetFromPurchase implements ShouldQueue {
             return;
         }
 
-        $existing = $this->findAssetFromRelatedReceipt($event->sourceItem);
-        if ($existing) {
-            $this->syncFromInvoice($existing, $event->sourceItem);
+        // Satu transaksi: gagal di tengah tidak boleh meninggalkan sebagian aset bernilai.
+        $valuation = app(AssetPurchaseValuation::class);
+        // Dibaca sebelum transaksi: bacaan pertama di dalamnya harus kunci baris PO.
+        $orderItemId = $valuation->orderItemId($event->sourceItem);
 
-            return;
-        }
-
-        $this->createFromInvoice($event->sourceItem, $event->item);
+        DB::transaction(function () use ($event, $valuation, $orderItemId): void {
+            if (! $valuation->applyInvoiceLine($event->sourceItem, $orderItemId)) {
+                $this->createFromInvoice($event->sourceItem, $event->item);
+            }
+        }, attempts: 3);
     }
 
     private function createFromReceipt(PurchaseReceiptItem $receiptItem, Item $item): void {
         DB::transaction(function () use ($receiptItem, $item): void {
-            // Baris receipt dikunci: pembatalan receipt mengunci baris yang sama, jadi receipt yang dibatalkan sebelum job
-            // berjalan tidak menghasilkan aset hantu.
+            // Header receipt dikunci: pembatalan receipt mengunci baris yang sama, jadi receipt yang dibatalkan sebelum job
+            // berjalan tidak menghasilkan aset hantu. Urutan kunci: header receipt, baris PO, baris receipt, aset.
             $status = DB::table('purchase_receipts')->where('id', $receiptItem->purchase_receipt_id)->lockForUpdate()->value('status');
             if (\is_string($status) && \in_array(FormStatus::CANCELED->value, (array) json_decode($status, true), true)) {
                 return;
             }
 
+            app(AssetPurchaseValuation::class)->lockForReceipt($receiptItem);
             $this->createAssetFromReceipt($receiptItem, $item);
-        });
+            // Faktur yang disetujui lebih dulu dan masih punya unit belum beralokasi mengisi aset ini.
+            app(AssetPurchaseValuation::class)->applyReceiptRow($receiptItem);
+        }, attempts: 3);
     }
 
     private function createAssetFromReceipt(PurchaseReceiptItem $receiptItem, Item $item): void {
@@ -57,12 +62,7 @@ class CreateAssetFromPurchase implements ShouldQueue {
         }
 
         $receipt = $receiptItem->purchaseReceipt;
-        $poItem  = $receiptItem->purchaseOrderItem;
-        $rate    = (float) ($poItem?->rate ?? 0);
-        $amount  = $rate * $receiptItem->quantity;
-        // Taksiran sebelum faktur: PO valas dikonversi ke mata uang dasar dengan kurs PO (keputusan 13 Desember 2026).
-        $poFx   = $poItem?->purchaseOrder === null ? null : DocumentFxScaler::fromDocument($poItem->purchaseOrder);
-        $amount = $poFx === null ? $amount : $poFx->base($amount);
+        $amount  = app(AssetPurchaseValuation::class)->estimate($receiptItem, (float) $receiptItem->quantity);
 
         $this->assetService->create([
             'asset_name'        => $item->name,
@@ -102,39 +102,6 @@ class CreateAssetFromPurchase implements ShouldQueue {
             'gross_purchase_amount'    => app(PurchaseItemAcquisitionCost::class)->of($invoiceItem),
             'purchase_invoice_id'      => $invoiceItem->purchase_invoice_id,
             'purchase_invoice_item_id' => $invoiceItem->id,
-        ]);
-    }
-
-    private function findAssetFromRelatedReceipt(PurchaseInvoiceItem $invoiceItem): ?Asset {
-        // Baris invoice yang menagih baris receipt tertentu: pakai Asset baris itu lebih dulu.
-        if ($invoiceItem->purchase_receipt_item_id) {
-            return Asset::withoutGlobalScope('branch')->whereNull('purchase_invoice_id')
-                ->where('purchase_receipt_item_id', $invoiceItem->purchase_receipt_item_id)
-                // Yang terbaru: revisi (amend) mendahului dokumen asalnya yang ditolak.
-                ->latest()->orderByDesc('id')
-                ->first();
-        }
-
-        $poItem = $invoiceItem->purchaseOrderItem;
-        if (! $poItem) {
-            return null;
-        }
-
-        return Asset::withoutGlobalScope('branch')->whereNull('purchase_invoice_id')
-            ->whereHas('purchaseReceiptItem', fn ($q) => $q->where(function ($match) use ($poItem) {
-                // baris normal ATAU baris pengganti di luar PO (purchase-receipt-off-po-items)
-                $match->where('purchase_order_item_id', $poItem->id)
-                    ->orWhere('replaces_purchase_order_item_id', $poItem->id);
-            }))
-            ->first();
-    }
-
-    private function syncFromInvoice(Asset $asset, PurchaseInvoiceItem $invoiceItem): void {
-        $this->assetService->update($asset, [
-            'purchase_invoice_id'      => $invoiceItem->purchase_invoice_id,
-            'purchase_invoice_item_id' => $invoiceItem->id,
-            'net_purchase_amount'      => $invoiceItem->toBaseAmount($invoiceItem->basic_amount),
-            'gross_purchase_amount'    => app(PurchaseItemAcquisitionCost::class)->of($invoiceItem),
         ]);
     }
 }

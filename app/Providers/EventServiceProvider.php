@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Enums\FormStatus;
 use App\Enums\PostingDocumentType;
 use App\Events\Asset\AssetDepreciationDue;
 use App\Events\Asset\AssetMovementApproved;
@@ -34,6 +35,7 @@ use App\Events\Purchase\Request\PurchaseRequestReceiveStatusRecalculationRequest
 use App\Events\Sales\Invoice\SalesInvoiceReturnStatusChanged;
 use App\Events\Sales\Invoice\SalesOrderItemBillingChanged;
 use App\Events\Sales\Order\DocumentDeliveryStatusRecalculationRequested;
+use App\Jobs\Asset\RecalculateAssetPurchaseValuationJob;
 use App\Listeners\Asset\CreateAssetFromPurchase;
 use App\Listeners\Asset\Depreciation\PostDepreciationEntry;
 use App\Listeners\Asset\Depreciation\PostScrapWriteOff;
@@ -68,6 +70,8 @@ use App\Listeners\Purchase\Request\RecalculatePurchaseRequestReceiveStatus;
 use App\Listeners\Sales\Invoice\UpdateSalesInvoiceReturnStatus;
 use App\Listeners\Sales\Invoice\UpdateSalesOrderItemBilling;
 use App\Listeners\Sales\Order\RecalculateDocumentDeliveryStatus;
+use App\Models\Asset\Asset;
+use App\Models\Finances\PurchaseInvoice;
 use App\Services\Finances\Posting\PostingExecutionRouter;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Event;
@@ -171,6 +175,21 @@ class EventServiceProvider extends ServiceProvider {
         foreach ($routed as $event => [$listener, $type]) {
             Event::listen($event, fn (object $payload) => app(PostingExecutionRouter::class)->route($listener, $type, $payload));
         }
+
+        // Faktur pembelian batal: nilai aset draft dihitung ulang dari faktur tersisa, lewat job sesudah pembatalan di-commit.
+        PurchaseInvoice::updated(function (PurchaseInvoice $invoice): void {
+            if ($invoice->wasChanged('status') && $invoice->return_against_id === null
+                && \in_array(FormStatus::CANCELED, (array) $invoice->status, true)) {
+                RecalculateAssetPurchaseValuationJob::dispatch(invoiceId: $invoice->id)->afterCommit();
+            }
+        });
+
+        // Revisi aset (dibuat `Controller::amend` langsung di model) langsung memakai alokasi baris penerimaannya.
+        Asset::created(function (Asset $asset): void {
+            if ($asset->amended_from_id !== null && $asset->purchase_receipt_item_id !== null) {
+                RecalculateAssetPurchaseValuationJob::dispatch(receiptItemId: $asset->purchase_receipt_item_id)->afterCommit();
+            }
+        });
     }
 
     /**
