@@ -21,12 +21,16 @@ use Illuminate\Validation\ValidationException;
 /**
  * Gudang pada dokumen harus berada di cabang yang boleh dipakai pengguna (`BranchAccess::canSwitchTo`); pengguna
  * cabang utama tidak dibatasi. Bukan hanya cabang aktif: dokumen turunan disimpan di cabang dokumen asalnya.
+ * Tambahan (`assertDocument`): gudang sumber Sales Order, Delivery Note, dan Stock Entry harus di cabang dokumennya,
+ * untuk semua pengguna.
  */
 class UsableWarehouse implements ValidationRule {
     private const DOCUMENTS = [
         DeliveryNote::class, InternalOrder::class, PurchaseOrder::class,
         PurchaseReceipt::class, SalesOrder::class, StockEntry::class,
     ];
+
+    private const SOURCE_IN_DOCUMENT_BRANCH = [DeliveryNote::class, SalesOrder::class, StockEntry::class];
 
     /**
      * @param  Closure(string, ?string=): PotentiallyTranslatedString  $fail
@@ -64,8 +68,8 @@ class UsableWarehouse implements ValidationRule {
     }
 
     /**
-     * Diperiksa ulang saat ajukan: baris draft bisa disimpan pengguna lain atau mewarisi gudang dokumen sumber.
-     * `$locked` dipakai di dalam transaksi, sesudah dokumennya dikunci.
+     * Dipanggil sesudah simpan (cabang dokumen sudah pasti) dan saat ajukan: baris draft bisa disimpan pengguna lain
+     * atau mewarisi gudang dokumen sumber. `$locked` dipakai di dalam transaksi, sesudah dokumennya dikunci.
      */
     public static function assertDocument(Model $document, bool $locked = false): void {
         if (! \in_array($document::class, self::DOCUMENTS, true)) {
@@ -81,9 +85,26 @@ class UsableWarehouse implements ValidationRule {
 
         // Gudang yang sudah dihapus tidak dinilai di sini; hanya cabangnya.
         $branches = Warehouse::withTrashed()->withoutBranch()->whereKey($ids->all())->toBase()
-            ->when($locked, fn (Builder $query) => $query->sharedLock())->pluck('branch_id')->unique();
-        if (! self::usable($branches)) {
+            ->when($locked, fn (Builder $query) => $query->sharedLock())->pluck('branch_id', 'id');
+        if (! self::usable($branches->unique())) {
             throw ValidationException::withMessages(['items' => __('validation.exists', ['attribute' => 'warehouse'])]);
+        }
+
+        // Penerimaan tidak memakai gudang sumber, walau barisnya masih menyimpan isian lama.
+        if (! \in_array($document::class, self::SOURCE_IN_DOCUMENT_BRANCH, true) || $document->branch_id === null
+            || ($document instanceof StockEntry && $document->type === 'item_receipt')) {
+            return;
+        }
+
+        $errors = [];
+        foreach ($rows->values() as $index => $row) {
+            $source = $row->source_warehouse_id ?? null;
+            if ($source !== null && ($branches[$source] ?? null) !== $document->branch_id) {
+                $errors["items.{$index}.source_warehouse.id"] = __('core/errors.source_warehouse_other_branch');
+            }
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
         }
     }
 }

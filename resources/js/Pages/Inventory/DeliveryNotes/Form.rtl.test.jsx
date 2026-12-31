@@ -50,7 +50,12 @@ vi.mock("laravel-react-i18n", () => ({
 
 let pageDefaults = {};
 vi.mock("@inertiajs/react", () => ({
-  usePage: () => ({ props: { defaults: pageDefaults } }),
+  usePage: () => ({
+    props: {
+      defaults: pageDefaults,
+      branchSettings: { currentBranch: { id: "cabang-aktif" } },
+    },
+  }),
 }));
 
 const axiosPost = vi.fn();
@@ -354,6 +359,26 @@ describe("Inventory DeliveryNotes Form.jsx", () => {
       screen.getByText("inventory.deliveryNote.detail"),
     ).toBeInTheDocument();
     expect(captured.formTableProps.value).toEqual([]);
+  });
+
+  it.each([
+    [{}, "cabang-aktif"],
+    [{ branch_id: "cabang-dokumen" }, "cabang-dokumen"],
+    [{ referenceable: { branch: { id: "cabang-sumber" } } }, "cabang-sumber"],
+  ])("pilihan gudang sumber disaring menurut cabang dokumen %j", (extra, branch) => {
+    renderForm({ data: { delivery_date: new Date("2026-01-01"), items: [], ...extra } });
+
+    const column = captured.formTableProps.columns.find(
+      (c) => c?.name === "source_warehouse",
+    );
+    const cell = column.cell({
+      dataRow: {},
+      data: null,
+      setData: () => {},
+      attributes: {},
+    });
+
+    expect(cell.props.filters).toEqual({ branch_id: branch });
   });
 
   // --------------------------------------------------------------------

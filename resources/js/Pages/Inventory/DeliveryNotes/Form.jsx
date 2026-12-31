@@ -32,6 +32,7 @@ export default function Form() {
   // Selama sisa kirim dimuat tabel terkunci: barisnya akan diganti.
   const [loadingRows, setLoadingRows] = useState(false);
   const defaults = usePage().props.defaults ?? EMPTY_DEFAULTS;
+  const { branchSettings } = usePage().props;
   // Baris di luar dokumen sumber (sub model ItemVariant/Asset) butuh izin khusus.
   const canOffSource = usePermission(
     "App\\Models\\Inventory\\DeliveryNote",
@@ -44,6 +45,12 @@ export default function Form() {
       trackDefaultValue: false,
     },
   );
+  // Cabang Delivery Note mengikuti dokumen asalnya; tanpa itu cabang aktif. Gudang sumber harus dari cabang itu.
+  const sourceBranchId =
+    data.referenceable?.branch?.id ??
+    data.referenceable?.branch_id ??
+    data.branch_id ??
+    branchSettings?.currentBranch?.id;
   const { applyToNewLine, resolveForNewLine, markFieldEdited } =
     useDocumentDefaults(defaults, isCreate ? "delivery_note" : null, {
       items: data.items,
@@ -244,6 +251,7 @@ export default function Form() {
         cell({ dataRow, data, setData, attributes }) {
           return (
             <WarehouseLinkModel
+              filters={{ branch_id: sourceBranchId }}
               disabled={!hasSource(dataRow) || isAssetRow(dataRow)}
               placeholder={t(
                 "inventory.deliveryNote.columns.source_warehouse.placeholder",
@@ -317,6 +325,7 @@ export default function Form() {
     data,
     markFieldEdited,
     resolveForNewLine,
+    sourceBranchId,
     t,
   ]);
 
@@ -401,7 +410,8 @@ export default function Form() {
                     ...(data.reference_to?.model ==
                     "App\\Models\\Sales\\SalesOrder"
                       ? ["customer", "customerBranch"]
-                      : ["branch"]),
+                      : []),
+                    "branch",
                     "items.item",
                     ...(data.reference_to?.model ===
                     "App\\Models\\Sales\\SalesOrder"
@@ -412,6 +422,7 @@ export default function Form() {
                     "items.sourceWarehouse.branch",
                   ]}
                   fields={[
+                    "branch.id",
                     "items.item",
                     ...(data.reference_to?.model ===
                     "App\\Models\\Sales\\SalesOrder"

@@ -12,6 +12,7 @@ use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\User\Permission;
+use App\Rules\UsableWarehouse;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Settlement\DerivedDocumentBranch;
@@ -222,6 +223,7 @@ class DeliveryNoteController extends Controller {
             $data['created_by_id'] = $request->user()->id;
 
             $deliveryNote = $this->service->create($data);
+            UsableWarehouse::assertDocument($deliveryNote);
 
             DB::commit();
             app(FinanceBranchAccess::class)->noticeSavedBranch($deliveryNote->branch_id);
@@ -270,11 +272,12 @@ class DeliveryNoteController extends Controller {
         if ($referenceBranch !== null) {
             $data['branch_id'] = $referenceBranch;
         }
-        DB::beginTransaction();
+        $updated = DB::transaction(function () use ($deliveryNote, $data) {
+            $updated = $this->service->update($deliveryNote, $data);
+            UsableWarehouse::assertDocument($updated);
 
-        $updated = $this->service->update($deliveryNote, $data);
-
-        DB::commit();
+            return $updated;
+        });
         app(FinanceBranchAccess::class)->noticeSavedBranch($updated->branch_id);
 
         return redirect()->back();

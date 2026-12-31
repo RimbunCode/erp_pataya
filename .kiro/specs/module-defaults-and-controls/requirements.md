@@ -147,3 +147,12 @@ Spec kedua program **Konfigurasi Modul** (lihat `docs/prd/module-settings-prd.md
 |---|---|---|
 | Q-S7 | ~~Perlukah default bersyarat?~~ Dijawab 2026-10-18: dibutuhkan; ditangani spec `module-conditional-defaults` | — |
 | Q-D2 | ~~Apakah stok negatif sudah dikontrol di kode saat ini?~~ Dijawab 2026-10-20: Delivery Note menolak kuantitas melebihi `actual_quantity`; valuasi mengambil batch dari `stock_queue`, sehingga izin stok negatif tidak aman tanpa desain valuasi tersendiri. Task opsional 7.3 dievaluasi dan tidak diaktifkan. | — |
+
+## Cabang gudang pada dokumen
+
+Keputusan pemilik produk 31 Desember 2026 (disetujui pemilik produk).
+
+1. Gudang pada Stock Entry, Sales Order, Internal Order, Delivery Note, Purchase Order, dan Purchase Receipt SHALL berada di cabang yang boleh dipakai pengguna; pengguna cabang utama tidak dibatasi. Diperiksa saat simpan dan ajukan.
+2. Gudang sumber pada Stock Entry, Sales Order, dan Delivery Note SHALL sama dengan cabang dokumen, untuk semua pengguna. Cabang dokumen: Stock Entry dan Sales Order = cabang aktif saat dibuat dan tidak berubah saat diubah; Delivery Note = cabang dokumen asalnya, tanpa itu cabang aktif. Penerimaan (`item_receipt`) tidak punya gudang sumber.
+3. Internal Order SHALL tidak mengambil gudang dari cabang yang tidak boleh dipakai pengguna.
+4. Dokumen yang sudah menunggu persetujuan tidak diperiksa ulang.

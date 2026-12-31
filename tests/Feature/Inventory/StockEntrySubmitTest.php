@@ -26,10 +26,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\Support\EnablesEnginePosting;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 class StockEntrySubmitTest extends TestCase {
-    use EnablesEnginePosting, RefreshDatabase;
+    use EnablesEnginePosting, RefreshDatabase, AffiliatesWithMainBranch;
 
     protected function setUp(): void {
         parent::setUp();
@@ -64,7 +65,11 @@ class StockEntrySubmitTest extends TestCase {
             'updated_at' => now(),
         ]);
 
-        return User::find($id);
+        $user = User::find($id);
+        // Gudang dokumen harus di cabang yang boleh dipakai pengguna; pengguna cabang utama tidak dibatasi.
+        $this->affiliateWithMainBranch($user);
+
+        return $user;
     }
 
     /**

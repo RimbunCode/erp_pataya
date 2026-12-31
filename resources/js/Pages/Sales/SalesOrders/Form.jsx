@@ -91,6 +91,10 @@ export default memo(function Form() {
       { trackDefaultValue: false },
     );
   const pageProps = usePage().props;
+  // Gudang sumber harus dari cabang dokumen: baru = cabang aktif, ubah = cabang tersimpan.
+  const sourceBranchId =
+    (isCreate ? null : data.branch_id) ??
+    pageProps.branchSettings?.currentBranch?.id;
   const { default_currency_id } = pageProps.preferences;
   const loadFrom = pageProps.loadFrom;
   const defaults = pageProps.defaults ?? EMPTY_DEFAULTS;
@@ -555,6 +559,7 @@ export default memo(function Form() {
       cell({ dataRow, data: value, setData, attributes }) {
         return (
           <WarehouseLinkModel
+            filters={{ branch_id: sourceBranchId }}
             disabled={!dataRow?.item || !dataRow?.item?.is_stock_item}
             placeholder={t(
               "sales.salesOrder.columns.source_warehouse.placeholder",
@@ -958,6 +963,7 @@ export default memo(function Form() {
             name="source_warehouse"
           >
             <WarehouseLinkModel
+              filters={{ branch_id: sourceBranchId }}
               placeholder={t(
                 "sales.salesOrder.columns.source_warehouse.placeholder",
               )}
