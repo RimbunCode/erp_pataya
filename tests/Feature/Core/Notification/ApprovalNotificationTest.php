@@ -269,10 +269,8 @@ class ApprovalNotificationTest extends TestCase {
         $response = $this->decideViaHttp($approverA, $firstStep, 'approve');
         $this->assertNotEquals(500, $response->getStatusCode(), (string) $response->getContent());
 
-        // Instance belum selesai (masih ada step B), tapi creator tetap
-        // dapat ApprovalDecidedNotification karena listener NotifyApprovalDecision
-        // mengirim ke creator di setiap keputusan approval (tidak cuma final).
-        Notification::assertSentTo($creator, ApprovalDecidedNotification::class);
+        // Instance belum selesai (masih ada step B): pembuat belum diberi tahu (notification-center 3.1, W11C-3).
+        Notification::assertNotSentTo($creator, ApprovalDecidedNotification::class);
 
         // KEDUA user role B dapat notifikasi pending (bukan cuma satu).
         Notification::assertSentTo($approverB1, ApprovalPendingNotification::class);
