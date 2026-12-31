@@ -41,6 +41,11 @@ class FormatingSeriesConcurrencyTest extends TestCase {
                 $table->string('format');
                 $table->timestamps();
             });
+            // `generate()` melewati nomor yang sudah dipakai di tabel dokumennya.
+            $schema->create('todos', function (Blueprint $table): void {
+                $table->ulid('id')->primary();
+                $table->string('code')->nullable();
+            });
             $schema->create('core_settings', function (Blueprint $table): void {
                 $table->ulid('id')->primary();
                 $table->string('timezone')->default('Asia/Jakarta');
