@@ -33,8 +33,8 @@ class AssetPurchaseValuation {
         // Harga PO per satuan PO; `$units` dalam satuan penerimaan.
         $orderUnits = $this->capacity($row) * $units / max(1.0, (float) $row->quantity) / (float) ($poItem?->conversion_factor ?: 1);
         $amount     = (float) ($poItem?->rate ?? 0) * $orderUnits;
-        $order  = $poItem?->purchaseOrder()->withoutGlobalScope('branch')->first();
-        $poFx   = $order === null ? null : DocumentFxScaler::fromDocument($order);
+        $order      = $poItem?->purchaseOrder()->withoutGlobalScope('branch')->first();
+        $poFx       = $order === null ? null : DocumentFxScaler::fromDocument($order);
 
         return $poFx === null ? $amount : $poFx->base($amount);
     }
@@ -209,7 +209,7 @@ class AssetPurchaseValuation {
             ->keyBy('id');
 
         // Jumlah dihitung dalam satuan stok, supaya satuan faktur dan penerimaan boleh berbeda.
-        $factor  = fn ($item): float => (float) ($item->conversion_factor ?: 1);
+        $factor = fn ($item): float => (float) ($item->conversion_factor ?: 1);
         // Dimuat juga per baris faktur: unit yang tercatat di penerimaan yang asetnya batal tetap terpakai.
         $records = DB::table('asset_purchase_allocations')
             ->where(fn ($q) => $q->whereIn('purchase_receipt_item_id', $rowIds)->orWhereIn('purchase_invoice_item_id', $lines->keys()->all()))

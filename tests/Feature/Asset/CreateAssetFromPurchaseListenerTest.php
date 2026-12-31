@@ -663,8 +663,8 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
 
     #[Test]
     public function a_replacement_row_uses_the_replaced_order_price_until_it_is_billed(): void {
-        $item        = $this->makeFixedAssetItem();
-        $poItem      = $this->makePurchaseOrderItem($item, rate: 100, quantity: 2);
+        $item   = $this->makeFixedAssetItem();
+        $poItem = $this->makePurchaseOrderItem($item, rate: 100, quantity: 2);
         // Satu barang pengganti memenuhi dua unit pesanan.
         $receiptItem = $this->makeReceiptItem($poItem, quantity: 1);
         $receiptItem->forceFill(['purchase_order_item_id' => null, 'replaces_purchase_order_item_id' => $poItem->id, 'replaced_quantity' => 2])->save();
