@@ -11,9 +11,13 @@ use App\Models\Sales\Customer;
 use App\Models\Sales\InternalOrder;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
+use App\Models\Service\WorkOrder;
+use App\Models\Service\WorkOrderItem;
 use App\Models\User\User;
+use App\Services\Core\SourceQuantityGuard;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Test;
@@ -177,5 +181,25 @@ class SalesOrderRequestReferenceableTest extends TestCase {
         ]);
 
         $this->assertFalse($validator->fails());
+    }
+
+    #[Test]
+    public function orders_referring_a_work_order_line_cannot_exceed_its_quantity(): void {
+        SalesOrder::initPermissions();
+        WorkOrder::initPermissions();
+        $workOrderId = (string) Str::ulid();
+        DB::table('work_orders')->insert(['id' => $workOrderId, 'code' => 'WO-SO', 'created_at' => now(), 'updated_at' => now()]);
+        $line  = WorkOrderItem::create(['work_order_id' => $workOrderId, 'item_variant_id' => ItemVariant::factory()->create()->id, 'quantity' => 2]);
+        $order = SalesOrder::create(['code' => 'SO-WO', 'date' => now(), 'status' => [FormStatus::DRAFT]]);
+        SalesOrderItem::create([
+            'sales_order_id'     => $order->id,
+            'item_id'            => $line->item_variant_id,
+            'quantity'           => 3,
+            'price'              => 0,
+            'referenceable_type' => WorkOrderItem::class,
+            'referenceable_id'   => $line->id,
+        ]);
+
+        $this->assertNotEmpty(SourceQuantityGuard::errors($order));
     }
 }

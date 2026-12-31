@@ -281,6 +281,8 @@ class SalesOrderService implements SubmitableService {
         $isValid        = ! $salesOrder->is_rent;
         $errorItems     = [];
         $validatedItems = [];
+        // Dua baris barang dan gudang yang sama dijumlah: `ready_quantity` tidak berubah di antara baris.
+        $requestedByStock = [];
         foreach ($items as $item) {
             if ($item->asset_id) {
                 if ($salesOrder->is_rent && $item->asset?->is_rentable) {
@@ -308,14 +310,16 @@ class SalesOrderService implements SubmitableService {
                 continue;
             }
             $quantity = $item->quantity * $item->conversion_factor / $stock->conversion_factor;
-            if ($stock->ready_quantity < $quantity) {
+            $ready    = $stock->ready_quantity - ($requestedByStock[$stockKey] ?? 0);
+            if ($ready < $quantity) {
                 $stockUnitName = $stock->unit?->name;
                 $orderUnitName = $item->unit?->name;
-                $errorItems[]  = "Item {$itemLabel} in {$item->sourceWarehouse->name} stock is {$stock->ready_quantity} {$stockUnitName} but you need {$quantity} {$stockUnitName} ({$item->quantity} {$orderUnitName})";
+                $errorItems[]  = "Item {$itemLabel} in {$item->sourceWarehouse->name} stock is {$ready} {$stockUnitName} but you need {$quantity} {$stockUnitName} ({$item->quantity} {$orderUnitName})";
 
                 continue;
             }
-            $validatedItems[] = [
+            $requestedByStock[$stockKey] = ($requestedByStock[$stockKey] ?? 0) + $quantity;
+            $validatedItems[]            = [
                 'itemVariantId' => $item->item_id,
                 'warehouseId'   => $item->source_warehouse_id,
                 'quantity'      => $quantity,
@@ -371,25 +375,10 @@ class SalesOrderService implements SubmitableService {
     public function updateSalesOrderStatus(SalesOrder $salesOrder): void {
         $salesOrder = SalesOrder::where('id', $salesOrder->id)->lockForUpdate()->firstOrFail();
         // Dibaca berkunci: snapshot bisa lebih lama daripada kunci header.
-        $salesOrder->load(['items' => fn ($query) => $query->lockForUpdate(), 'items.taxLines']);
-        $totalQty       = $salesOrder->items->sum('quantity');
-        $totalDelivered = $salesOrder->items->sum('delivered_quantity');
-        $totalBilled    = $salesOrder->items->sum('billed_quantity');
-        // Hasil konversi satuan (mis. 12 x 1/12) tidak persis sama dengan kuantitas pesanan.
-        if (abs($totalDelivered - $totalQty) < 0.0001) {
-            $totalDelivered = $totalQty;
-        }
-
-        $deliverStatus = FormStatus::TO_DELIVER;
-        if ($totalDelivered >= 0.0001) {
-            if ($totalDelivered > $totalQty) {
-                $deliverStatus = FormStatus::OVER_DELIVERED;
-            } elseif ($totalDelivered < $totalQty) {
-                $deliverStatus = FormStatus::PARTIALLY_DELIVERED;
-            } else {
-                $deliverStatus = FormStatus::DELIVERED;
-            }
-        }
+        $salesOrder->load(['items' => fn ($query) => $query->lockForUpdate(), 'items.taxLines', 'items.item' => fn ($query) => $query->withTrashed()]);
+        $totalQty      = $salesOrder->items->sum('quantity');
+        $totalBilled   = $salesOrder->items->sum('billed_quantity');
+        $deliverStatus = $this->deliveryStatus($salesOrder);
 
         $billStatus = FormStatus::TO_BILL;
         if ($totalBilled > 0) {
@@ -417,6 +406,71 @@ class SalesOrderService implements SubmitableService {
         ], $billStatus);
 
         $salesOrder->update(['status' => $status]);
+    }
+
+    /**
+     * Status kirim dinilai per baris yang bisa dikirim (barang stok dan aset): jasa tidak pernah masuk Delivery Note, dan
+     * kelebihan satu baris tidak menutup kekurangan baris lain. SO tanpa baris seperti itu dinilai dari semua baris.
+     * Retur sewa juga menaikkan `delivered_quantity`, jadi baris aset SO sewa dinilai dari yang pernah dikirim.
+     */
+    private function deliveryStatus(SalesOrder $salesOrder): FormStatus {
+        $rows = $salesOrder->items->filter(fn (SalesOrderItem $row): bool => $row->asset_id || $row->item?->is_stock_item);
+        $rows = $rows->isEmpty() ? $salesOrder->items : $rows;
+
+        $returned = $salesOrder->is_rent
+            ? DeliveryNoteItem::where('referenceable_type', SalesOrderItem::class)
+                ->whereIn('referenceable_id', $rows->whereNotNull('asset_id')->modelKeys())
+                ->where('returned_quantity', '>', 0)
+                ->get(['referenceable_id', 'returned_quantity'])
+                ->groupBy('referenceable_id')
+                ->map(fn (Collection $lines) => $lines->sum('returned_quantity'))
+            : collect();
+
+        $any   = false;
+        $short = false;
+        $over  = false;
+        foreach ($rows as $row) {
+            $delivered = (float) $row->delivered_quantity;
+            if ($salesOrder->is_rent && $row->asset_id) {
+                $delivered = min((float) $row->quantity, $delivered - (float) $returned->get($row->id, 0));
+            }
+            // Hasil konversi satuan (mis. 12 x 1/12) tidak persis sama dengan kuantitas pesanan.
+            $difference = $delivered - (float) $row->quantity;
+            $any        = $any || $delivered >= 0.0001;
+            $short      = $short || $difference <= -0.0001;
+            $over       = $over || $difference >= 0.0001;
+        }
+
+        return match (true) {
+            ! $any  => FormStatus::TO_DELIVER,
+            $short  => FormStatus::PARTIALLY_DELIVERED,
+            $over   => FormStatus::OVER_DELIVERED,
+            default => FormStatus::DELIVERED,
+        };
+    }
+
+    /**
+     * `reservations` pesanan disetel ke sisa kirim tiap barang dan gudang (`$hold`), atau dilepas seluruhnya. Tandai
+     * Selesai melepasnya (pola Closed ERPNext) dan Buka Kembali mencadangkan lagi.
+     */
+    private function resetReservations(SalesOrder $salesOrder, bool $hold): void {
+        $items  = $salesOrder->items()->with(['item' => fn ($query) => $query->withTrashed()])->get();
+        $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id')->filter()->unique()->values())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($stocks as $stock) {
+            $remaining = ! $hold ? 0.0 : $items
+                ->where('item_id', $stock->item_variant_id)
+                ->where('source_warehouse_id', $stock->warehouse_id)
+                ->filter(fn (SalesOrderItem $row): bool => blank($row->asset_id) && $row->item?->is_stock_item)
+                ->sum(fn (SalesOrderItem $row): float => max(0.0, (float) $row->quantity - (float) $row->delivered_quantity) * (float) ($row->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1));
+            $delta = round($remaining - (float) (((array) ($stock->details['reservations'] ?? []))[$salesOrder->code] ?? 0), 6);
+            if ($delta != 0.0) {
+                $stock->updateDetails($delta > 0 ? 'increment' : 'decrement', 'reservations', $salesOrder->code, abs($delta));
+            }
+        }
     }
 
     /**
@@ -621,6 +675,8 @@ class SalesOrderService implements SubmitableService {
             }
 
             $syncLog = $this->syncItems($salesOrder);
+            // Sesudah sinkron: gudang baris (dan reservasinya) bisa baru saja pindah.
+            $this->resetReservations($salesOrder, false);
 
             $salesOrder->update([
                 'status' => Utils::replaceStatus($salesOrder->status, [
@@ -713,6 +769,7 @@ class SalesOrderService implements SubmitableService {
                 'status' => Utils::replaceStatus($salesOrder->status, FormStatus::COMPLETED, [FormStatus::TO_DELIVER, FormStatus::TO_BILL]),
             ]);
             $this->updateSalesOrderStatus($salesOrder);
+            $this->resetReservations($salesOrder, true);
 
             ModelConnection::create([
                 'model_type'     => SalesOrder::class,

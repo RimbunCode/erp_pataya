@@ -626,6 +626,7 @@ export default memo(function Form() {
       name: "unit",
       minWidth: 64,
       titleTrans: "sales.salesOrder.columns.unit",
+      show: true,
       width: 2,
       cell({ data, setData, attributes, dataRow }) {
         return (

@@ -23,6 +23,7 @@ return [
     'currency'                        => 'Currency',
     'currency.placeholder'            => 'Select a Currency',
     'rent'                            => 'Rent',
+    'work_order_line_invalid'         => 'The Work Order line is not available or its item differs.',
     'referenceable_not_approved'      => 'This line references an AssetService/AssetServiceConsumedItem that is not yet approved.',
     'referenceable_already_used'      => 'This consumed item is already referenced by another Sales Order line.',
     'source_quotation_not_active'     => 'The source Quotation is draft, canceled, or no longer active.',

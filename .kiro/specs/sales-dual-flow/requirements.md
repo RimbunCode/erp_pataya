@@ -224,3 +224,12 @@ Berlaku juga untuk Purchase Invoice. Data lama tidak dimigrasikan.
 - PUR-7, SAL-18: submit dan persetujuan otomatis satu transaksi; persetujuan yang gagal meninggalkan draft tanpa nomor resmi.
 
 - Update Sales Invoice, Purchase Invoice, Sales Order, atau Purchase Order tanpa `payment_schedules` mempertahankan termin dan menghitung ulang jumlahnya dari `invoice_portion`.
+
+## Perbaikan temuan QA e2e, 31 Desember 2026
+
+- SAL-26, W5B-12: pengajuan Sales Order dan Internal Order menjumlah kebutuhan semua baris dengan barang dan gudang yang sama sebelum dibandingkan dengan stok siap. Baris jasa Internal Order tidak diperiksa dan tidak dicadangkan.
+- SAL-1: status kirim SO dinilai per baris barang stok dan aset; baris jasa tidak dihitung, dan kelebihan satu baris tidak menutup kekurangan baris lain. SO yang tidak punya baris stok atau aset tetap dinilai dari semua barisnya.
+- GAPB-21 (mengikuti pola ERP lazim, 31 Desember 2026; alasan: retur sewa bukan kelebihan kirim): sesudah sewa diretur, status SO sewa kembali Delivered, bukan Over Delivered. `delivered_quantity` tidak diubah.
+- SAL-25 (mengikuti pola ERP lazim, 31 Desember 2026; alasan: pola "Closed" ERPNext): Tandai Selesai melepas sisa reservasi SO; SO yang belum dikirim dan belum difaktur tetap boleh ditandai Selesai. Buka Kembali mencadangkan lagi sisa kirimnya. Retur dan pembatalan dokumen lama atas SO Selesai tidak membuat reservasi baru.
+- W5B-10: baris retur Delivery Note harus menunjuk baris pesanan yang sama dengan baris Delivery Note asalnya.
+- W11A-7: baris Sales Order hasil impor dari Work Order menyimpan rujukan ke baris Work Order itu. Barangnya harus sama dan Work Order-nya masih berlaku; jumlahnya ikut batas kuantitas Work Order saat ajukan dan setujui, bersama Sales Order yang dibuat langsung dari Work Order.

@@ -350,6 +350,24 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
+    public function return_prefill_carries_the_item_of_the_source_line(): void {
+        $fixture = $this->stocked([['rate' => 10, 'quantity' => 10]]);
+        $order   = SalesOrder::create(['code' => 'SO-' . Str::random(5), 'date' => now(), 'created_by_id' => $this->user->id]);
+        $source  = SalesOrderItem::create(['sales_order_id' => $order->id, 'item_id' => $fixture['variant']->id, 'quantity' => 1, 'price' => 0]);
+        $note    = $this->note($order);
+        $this->line($note, $fixture, 1, $source);
+        DB::table('delivery_notes')->where('id', $note->id)->update(['branch_id' => $this->branch->id]);
+        $permissions = [DeliveryNote::class => [0 => [['model' => DeliveryNote::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'create' => true]]]]];
+        // SQLite tidak punya `json_overlaps` yang dipakai halaman ini.
+        DB::connection()->getPdo()->sqliteCreateFunction('json_overlaps', fn (?string $a, ?string $b): int => array_intersect((array) json_decode($a ?? '[]', true), (array) json_decode($b ?? '[]', true)) !== [] ? 1 : 0, 2);
+
+        $this->actingAs($this->user)
+            ->withSession(['permissions' => $permissions, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branch->id])
+            ->get(route('deliveryNotes.create', ['ref' => "deliveryNote/{$note->id}"]))
+            ->assertInertia(fn ($page) => $page->where('defaultData.items.0.referenceable.item.id', $fixture['variant']->id));
+    }
+
+    #[Test]
     public function delivered_quantity_is_kept_in_the_source_line_unit(): void {
         // Pesanan 1 lusin, baris Delivery Note diganti ke 1 pcs: baru 1/12 lusin terkirim.
         $order   = $this->internalOrder();
@@ -775,5 +793,18 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
 
         $this->assertLessThan($this->firstTouch($log, 'internal_order_items', $order->id), $this->firstTouch($log, 'internal_orders', $order->id));
         $this->assertContains(FormStatus::CLOSED, $order->fresh()->status);
+    }
+
+    #[Test]
+    public function a_return_pointing_at_another_order_line_than_the_delivery_is_rejected(): void {
+        $order         = $this->internalOrder();
+        $fixture       = $this->stocked([['rate' => 10, 'quantity' => 10]]);
+        $source        = $this->orderItem($order, $fixture, 5);
+        $other         = $this->orderItem($order, $fixture, 5);
+        [$note, $line] = $this->deliver($order, $fixture, $source, 4);
+
+        $this->assertMessage('items', fn () => $this->giveBack($order, $note, $fixture, $other, $line, 1));
+
+        $this->assertEqualsWithDelta(0.0, (float) $other->fresh()->delivered_quantity, 0.0001);
     }
 }

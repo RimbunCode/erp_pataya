@@ -210,7 +210,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
             $itemRows[$index]              = $row;
         }
 
-        ReturnAgainstItemRules::validate($validator, $itemRows, (string) $returnAgainstId, 'delivery_note_items', 'delivery_note_id', '', ['unit.id' => 'item_unit_id', 'asset_id' => 'asset_id']);
+        ReturnAgainstItemRules::validate($validator, $itemRows, (string) $returnAgainstId, 'delivery_note_items', 'delivery_note_id', '', ['unit.id' => 'item_unit_id', 'asset_id' => 'asset_id', 'referenceable_id' => 'referenceable_id']);
     }
 
     /**

@@ -336,6 +336,14 @@ describe("Sales Order Form.jsx", () => {
   // Kalkulasi header: net_amount / tax_amount / grand_total
   // --------------------------------------------------------------------
   describe("kalkulasi total dari data.items", () => {
+    it("kolom Unit tampil secara bawaan", () => {
+      renderForm({ data: { date: new Date(), items: [] } });
+
+      expect(
+        captured.formTableProps.columns.find((c) => c.name === "unit").show,
+      ).toBe(true);
+    });
+
     it("tanpa item, semua total nol dan tidak crash", () => {
       renderForm({ data: { date: new Date(), items: [] } });
 

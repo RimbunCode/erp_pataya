@@ -79,6 +79,7 @@ class InternalOrderRequest extends BaseFormRequest {
             'items.*.unit.*'              => ['nullable'],
             'items.*.source_warehouse.id' => ['nullable', new UsableWarehouse],
             'items.*.source_warehouse.*'  => ['nullable'],
+            'items.*.description'         => ['nullable', 'string'],
             'items.*.referenceable.type'  => ['nullable', 'string', Rule::in([AssetService::class, AssetServiceConsumedItem::class])],
             'items.*.referenceable.id'    => ['nullable', 'string', 'required_with:items.*.referenceable.type'],
         ];
