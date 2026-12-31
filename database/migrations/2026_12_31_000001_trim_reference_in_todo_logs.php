@@ -21,17 +21,18 @@ return new class extends Migration
                     $changes = [];
                     foreach (['data_before', 'data_after'] as $column) {
                         // Didekode sebagai objek, supaya `{}` di kunci lain tidak berubah menjadi `[]`.
-                        $data = json_decode((string) $log->{$column});
+                        $data = json_decode($this->wrapNumbers((string) $log->{$column}));
                         if (! $data instanceof stdClass || ! ($data->reference ?? null) instanceof stdClass) {
                             continue;
                         }
                         $reference = json_decode(json_encode($data->reference, JSON_THROW_ON_ERROR), true);
                         $identity  = $this->identity($reference, $this->keyName((string) ($reference['thisModel'] ?? $data->reference_type ?? '')));
-                        if ($identity === $reference) {
+                        // `==`: urutan kunci tidak dihitung (kolom JSON bisa menyusun ulang kunci).
+                        if ($identity == $reference) {
                             continue;
                         }
                         $data->reference  = (object) $identity;
-                        $changes[$column] = json_encode($data, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                        $changes[$column] = preg_replace('/"\\\\u0000#([-+0-9.eE]+)"/', '$1', json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
                     }
                     if ($changes !== []) {
                         DB::table('logs')->where('id', $log->id)->update($changes);
@@ -42,6 +43,12 @@ return new class extends Migration
 
     /** Tidak dikembalikan: isi yang dibuang tidak disimpan. */
     public function down(): void {}
+
+    /** Angka dibungkus teks selama diolah, supaya presisi dan penulisannya tidak berubah. */
+    private function wrapNumbers(string $json): string {
+        return preg_replace('/"[^"\\\\]*+(?:\\\\.[^"\\\\]*+)*+"(*SKIP)(*FAIL)|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/', '"\\\\u0000#$0"', $json)
+            ?? throw new RuntimeException(preg_last_error_msg());
+    }
 
     private function keyName(string $class): string {
         return is_subclass_of($class, Model::class) && (new ReflectionClass($class))->isInstantiable()

@@ -599,6 +599,9 @@ abstract class Controller {
         $relationTracker                                             = app(RelationTrackerService::class);
         ['relations' => $validRelations, 'modelColumns' => $columns] = $relationTracker->validateRelations($this->model, $usedRelations, true);
         $data->load($validRelations);
+        if ($data instanceof StockEntry) {
+            $data->reloadTargetWarehouses();
+        }
         MovedAssetNames::apply($data);
         MovedAssetNames::fillAssetLineItems($data);
         $this->hideRestrictedColumns($data);

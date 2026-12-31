@@ -101,6 +101,23 @@ class StockEntry extends Model {
     }
 
     /**
+     * Tujuan transfer boleh di cabang lain: yang tersaring scope cabang dimuat ulang, hanya identitas gudangnya. Cabang cuma
+     * dipakai untuk `title` dan tidak ikut dikirim. Tujuan yang sudah termuat atau memang tidak diminta tidak disentuh.
+     */
+    public function reloadTargetWarehouses(): void {
+        if (! $this->relationLoaded('items')) {
+            return;
+        }
+
+        $hidden = $this->items->filter(fn (StockEntryItem $item) => $item->relationLoaded('targetWarehouse')
+            && $item->targetWarehouse === null && $item->target_warehouse_id !== null);
+        $hidden->load(['targetWarehouse' => fn ($query) => $query->withoutGlobalScope('branch')
+            ->select(['id', 'code', 'name', 'branch_id'])
+            ->with(['branch' => fn ($branch) => $branch->withoutGlobalScope('country')->select(['id', 'code'])])]);
+        $hidden->each(fn (StockEntryItem $item) => $item->targetWarehouse?->makeHidden('branch'));
+    }
+
+    /**
      * PDF tersimpan memuat harga pokok, jadi hanya terbuka bagi yang boleh melihatnya (`PdfAttachmentService::visibleTo`).
      *
      * @return list<array{0: class-string, 1: list<Permission>}>

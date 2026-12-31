@@ -937,13 +937,15 @@ class ModelController extends Controller {
 
     /**
      * Gudang tujuan transfer Stock Entry (`includeGlobalBranch: "transferTarget"`): lookup Gudang juga menampilkan cabang lain
-     * yang boleh dipakai pengguna, sama dengan yang diterima saat simpan. Permintaan relasi atau kolom tambahan diabaikan.
+     * yang boleh dipakai pengguna, sama dengan yang diterima saat simpan. Permintaan dengan `select`, `with`, `fields`,
+     * `columns`, `joins`, atau `cacheMode` tidak mendapat cabang tambahan.
      */
     private function canLookupTransferTargets(Request $request, string $model): bool {
         $user = $request->user();
         if ($request->input('includeGlobalBranch') !== 'transferTarget' || $model !== Warehouse::class
             || $request->input('model') !== Warehouse::class || $request->filled('select') || $request->boolean('cacheMode')
-            || ! empty($request->input('with')) || ! empty($request->input('fields')) || ! empty($request->input('joins'))
+            || ! empty($request->input('with')) || ! empty($request->input('fields')) || ! empty($request->input('columns'))
+            || ! empty($request->input('joins'))
             || $user === null) {
             return false;
         }

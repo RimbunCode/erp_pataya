@@ -56,6 +56,7 @@ class TransferTargetWarehouseLookupTest extends TestCase {
     public function test_other_requests_stay_in_the_active_branch(): void {
         foreach (['model', 'model.selectData'] as $route) {
             $this->lookup($route, ['includeGlobalBranch' => false])->assertOk()->assertJsonMissing(['id' => $this->owned->id]);
+            $this->lookup($route, ['columns' => ['pic']])->assertOk()->assertJsonMissing(['id' => $this->owned->id]);
             $this->lookup($route, ['with' => ['branch']])->assertOk()->assertJsonMissing(['id' => $this->owned->id]);
             $this->lookup($route, ['cacheMode' => true])->assertOk()->assertJsonMissing(['id' => $this->owned->id]);
             $this->lookup($route, [], ['select' => true, 'read' => true])->assertOk()->assertJsonMissing(['id' => $this->owned->id]);
@@ -93,7 +94,16 @@ class TransferTargetWarehouseLookupTest extends TestCase {
 
         $this->withoutVite();
         $this->actAsLimited(['select' => true, 'read' => true])->get(route('stockEntries.show', $entry->id))
-            ->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('stockEntry.items.0.target_warehouse.id', $this->owned->id));
+            ->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('stockEntry.items.0.target_warehouse.id', $this->owned->id)
+            ->missing('stockEntry.items.0.target_warehouse.branch')->missing('stockEntry.items.0.target_warehouse.user_id'));
+
+        // Jalur cetak (PDF dan surel) memakai batas yang sama.
+        $document = StockEntry::withoutGlobalScopes()->findOrFail($entry->id)->load('items.targetWarehouse');
+        $document->reloadTargetWarehouses();
+        $target = $document->toArray()['items'][0]['target_warehouse'];
+        $this->assertSame($this->owned->name, $target['name']);
+        $this->assertArrayNotHasKey('branch', $target);
+        $this->assertArrayNotHasKey('user_id', $target);
     }
 
     /** @param  array<string, bool>  $actions */

@@ -158,3 +158,4 @@ Keputusan pemilik produk 31 Desember 2026 (disetujui pemilik produk).
 3. Pilihan gudang sumber pada form SHALL hanya menampilkan gudang cabang dokumen. Gudang bawaan (setting atau aturan default) milik cabang lain SHALL NOT diisikan pada Sales Order dan Delivery Note; isiannya dibiarkan kosong tanpa beralih ke default lain. Alasan: nilai itu pasti ditolak saat simpan.
 4. Dokumen yang sudah menunggu persetujuan tidak diperiksa ulang.
 5. Pada Stock Entry jenis `item_transfer`, pilihan gudang tujuan SHALL juga menampilkan gudang cabang lain yang boleh dipakai pengguna, tidak lebih dari yang diterima saat simpan; pilihan gudang lain tidak berubah.
+6. Rincian dan cetakan Stock Entry (pratinjau, PDF, surel) SHALL menampilkan gudang tujuan cabang lain, sebatas identitas gudang (kode, nama, cabang) tanpa data cabang lainnya (keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk; alasan: dokumen transfer harus menyebut tujuannya).

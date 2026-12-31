@@ -36,6 +36,16 @@ class TodoLogReferenceCleanupTest extends TestCase {
         $this->assertSame($original, $this->read($otherLog));
     }
 
+    public function test_numbers_of_other_keys_are_written_back_unchanged(): void {
+        $numbers = '"big":123456789012345678901234,"long":0.1000000000000000055511,"money":1.50,"text":"a \\"1\\" 2"';
+        $id      = $this->log(Todo::class, []);
+        DB::table('logs')->where('id', $id)->update(['data_after' => '{' . $numbers . ',"reference":{"note":"isi","id":7}}']);
+
+        (require database_path('migrations/2026_12_31_000001_trim_reference_in_todo_logs.php'))->up();
+
+        $this->assertSame('{' . $numbers . ',"reference":{"id":7}}', DB::table('logs')->where('id', $id)->value('data_after'));
+    }
+
     /** @param  array<string, mixed>  $data */
     private function log(string $type, array $data): string {
         DB::table('logs')->insert([
