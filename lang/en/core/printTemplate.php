@@ -275,4 +275,5 @@ return [
         // TokenConfigurationManager
         'loading_latest_columns' => 'Loading latest columns...',
     ],
+    'unsafe_content' => 'The template cannot be saved because it contains content that is not allowed: :items.',
 ];

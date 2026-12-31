@@ -86,3 +86,7 @@ Belum ada halaman yang menampilkan **seluruh log lintas semua modul** dalam satu
 - Tidak ada endpoint edit/hapus/restore untuk log lewat halaman ini maupun API.
 - Tidak ada scoping tambahan berdasarkan cabang (branch) atau kepemilikan (`created_by_id`) — visibility log murni dikontrol lewat permission `select` pada model Log (sudah dikonfirmasi user).
 - Tidak mencakup migrasi/backfill nilai `action` untuk data log historis yang sudah ada sebelum kolom ini ditambahkan (nilai akan `NULL` untuk log lama, dan filter `action` tidak akan menjangkau log lama tersebut kecuali dibahas terpisah).
+
+## Aturan tambahan, 31 Desember 2026
+
+- Komentar hanya menyimpan dan menampilkan atribut yang ditulis editor komentar: `class` mention dan tautan, `style` perataan teks, `href`, `src`, `alt`, `title`; tanpa `id`. Server menentukan (`CommentHtmlSanitizer`), klien mengikuti (`sanitizeCommentHTML`). Komentar lama tetap tampil.

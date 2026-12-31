@@ -275,4 +275,5 @@ return [
         // TokenConfigurationManager
         'loading_latest_columns' => 'Memuat kolom terbaru...',
     ],
+    'unsafe_content' => 'Templat tidak bisa disimpan karena memuat isi yang tidak diizinkan: :items.',
 ];

@@ -147,3 +147,8 @@ Refactoring modul PrintTemplate (`resources/js/Pages/Core/PrintTemplate/`) untuk
 1. THE PrintTemplate_Module SHALL tidak mengandung statement `console.log` aktif (tidak di-comment) di seluruh file dalam direktori `Pages/Core/PrintTemplate` dan subdirektorinya, termasuk namun tidak terbatas pada `VariableManager.jsx`, `TokenConfigurationManager.jsx`, `StylePropertyField.jsx`, dan `RelationsInspector.jsx`
 2. THE PrintTemplate_Module SHALL mempertahankan semua statement `console.error` yang berada di dalam blok `catch` atau callback `.catch()` untuk keperluan pencatatan error pada operasi yang dapat gagal (parsing JSON, pemanggilan API, ekstraksi template)
 3. WHEN kode yang di-comment mengandung `console.log` (dead code), THE PrintTemplate_Module SHALL menghapus blok komentar tersebut jika seluruh blok komentar merupakan kode yang tidak aktif dan tidak memiliki rencana penggunaan kembali yang terdokumentasi
+
+## Aturan tambahan, 31 Desember 2026
+
+- Pratinjau cetak dan pratinjau editor berjalan di iframe ber-sandbox (`allow-same-origin allow-modals`, tanpa skrip).
+- Saat menyimpan isi dari editor, server memeriksa HTML, CSS, dan data proyek editor: skrip, handler event, elemen yang memuat konten lain, URL aktif, dan sumber daya dari luar aplikasi ditolak (422) dengan menyebut namanya. Isi tidak ditulis ulang, supaya sintaks Handlebars dan templat bawaan tersimpan persis (`PrintTemplateGuard`).

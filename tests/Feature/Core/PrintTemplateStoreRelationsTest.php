@@ -240,6 +240,19 @@ class PrintTemplateStoreRelationsTest extends TestCase {
     /**
      * Helper to simulate editor save (non-Inertia AJAX POST)
      */
+    public function test_store_editor_save_rejects_unsafe_content_and_keeps_the_row(): void {
+        $user          = User::factory()->create();
+        $printTemplate = $this->createPrintTemplate();
+        $before        = $printTemplate->fresh()->html;
+
+        $this->editorSave($user, $printTemplate->id, [
+            'data'      => ['components' => []],
+            'pagesHtml' => [['html' => '<script>a()</script>', 'css' => '']],
+        ])->assertStatus(422)->assertJsonValidationErrors(['html']);
+
+        $this->assertSame($before, $printTemplate->fresh()->html);
+    }
+
     private function editorSave(User $user, string $templateId, array $payload) {
         return $this->actingAs($user)
             ->withSession(['permissions' => $this->makePermissions()])

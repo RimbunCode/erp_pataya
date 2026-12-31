@@ -162,6 +162,45 @@ export function sanitizeHTML(html) {
   };
 }
 
+// Sama dengan `CommentHtmlSanitizer` di server.
+const COMMENT_CLASSES = ["mention", "tiptap-link"];
+const COMMENT_STYLE = /^\s*text-align:\s*(left|center|right|justify)\s*;?\s*$/i;
+
+/**
+ * HTML komentar: hanya atribut yang ditulis editor komentar, sama dengan server.
+ * Dipakai juga saat menampilkan komentar lama.
+ * @param {string} html
+ * @returns {string}
+ */
+export function sanitizeCommentHTML(html) {
+  const doc = new DOMParser().parseFromString(
+    sanitizeHTML(html).sanitizedHTML,
+    "text/html",
+  );
+
+  for (const element of doc.body.querySelectorAll("*")) {
+    element.removeAttribute("id");
+
+    const classes = [...element.classList].filter((name) =>
+      COMMENT_CLASSES.includes(name),
+    );
+    if (classes.length > 0) {
+      element.setAttribute("class", classes.join(" "));
+    } else {
+      element.removeAttribute("class");
+    }
+
+    const align = element.getAttribute("style")?.match(COMMENT_STYLE);
+    if (align) {
+      element.setAttribute("style", `text-align: ${align[1].toLowerCase()}`);
+    } else {
+      element.removeAttribute("style");
+    }
+  }
+
+  return doc.body.innerHTML;
+}
+
 /**
  * Process a DOM node and its children recursively.
  * Removes dangerous tags and attributes from the node tree.

@@ -19,6 +19,7 @@ import DropModeDialog from "./Components/DropModeDialog";
 import Sidebar from "./Components/Sidebar";
 import StaticHTMLComponent from "./Components/StaticHTMLComponent";
 import TopBar from "./Components/TopBar";
+import { templateRejectionMessage } from "@/lib/templateSaveError";
 import { editorFlattenMediaPlugin } from "@/lib/flattenMediaPlugin";
 import { generateRandom, getSafePrintFontFamily } from "@/lib/utils";
 import * as gjsBlockBasicModule from "grapesjs-blocks-basic";
@@ -591,9 +592,10 @@ function PrintTemplate({
         ],
       });
     });
-    editor.on("storage:error:store", () => {
+    editor.on("storage:error:store", (error) => {
       toast.error(
-        t("core.printTemplate.editor.save_error") ||
+        templateRejectionMessage(error) ||
+          t("core.printTemplate.editor.save_error") ||
           "Gagal menyimpan template karena masalah jaringan.",
       );
     });

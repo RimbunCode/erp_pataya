@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sanitizeHTML } from "./htmlSanitizer";
+import { sanitizeCommentHTML, sanitizeHTML } from "./htmlSanitizer";
 
 describe("sanitizeHTML", () => {
   it("return kosong untuk input kosong/whitespace", () => {
@@ -120,4 +120,16 @@ describe("sanitizeHTML: skema alamat", () => {
       );
     },
   );
+});
+
+describe("sanitizeCommentHTML", () => {
+  it("hanya mempertahankan atribut editor komentar", () => {
+    const html = sanitizeCommentHTML(
+      '<p id="a" style="text-align: center">x</p><a href="/y" class="tiptap-link fixed" style="position:fixed">z</a><span class="mention">@a</span>',
+    );
+
+    expect(html).toBe(
+      '<p style="text-align: center">x</p><a href="/y" class="tiptap-link">z</a><span class="mention">@a</span>',
+    );
+  });
 });

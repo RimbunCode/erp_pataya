@@ -189,5 +189,12 @@ export default forwardRef(function PrintPreview({ template }, ref) {
     };
   }, [html, css, ref, template]);
 
-  return <iframe ref={ref} data-role="print-preview" />;
+  // Tanpa `allow-scripts`: isi templat tidak boleh menjalankan skrip. Induk tetap bisa mengisi dan mencetak.
+  return (
+    <iframe
+      ref={ref}
+      data-role="print-preview"
+      sandbox="allow-same-origin allow-modals"
+    />
+  );
 });

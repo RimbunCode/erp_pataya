@@ -28,7 +28,7 @@ import { TZDate } from "@date-fns/tz";
 import axios from "axios";
 import { format } from "date-fns";
 import { gooeyToast } from "@/lib/gooeyToast";
-import { sanitizeHTML } from "@/lib/htmlSanitizer";
+import { sanitizeCommentHTML, sanitizeHTML } from "@/lib/htmlSanitizer";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 function CommentBody({ activity }) {
@@ -50,7 +50,7 @@ function CommentBody({ activity }) {
         ref={ref}
         className={expanded ? "tiptap" : "tiptap line-clamp-3"}
         dangerouslySetInnerHTML={{
-          __html: sanitizeHTML(activity).sanitizedHTML,
+          __html: sanitizeCommentHTML(activity),
         }}
       />
       {(clamped || expanded) && (

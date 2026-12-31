@@ -613,6 +613,7 @@ function PreviewModal({
                 <div className="inline-block rounded border border-border bg-white shadow-sm">
                   <iframe
                     ref={iframeRef}
+                    sandbox="allow-same-origin allow-modals"
                     title={t("core.printTemplate.editor.preview_iframe_title")}
                     className="block border-0"
                     style={{
