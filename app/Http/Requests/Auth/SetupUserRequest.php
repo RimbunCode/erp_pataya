@@ -26,7 +26,7 @@ class SetupUserRequest extends BaseFormRequest {
 
         return [
             'name'             => ['required', 'string', 'min:3', 'max:255'],
-            'email'            => ['required', 'string', 'email:rfc'],
+            'email'            => ['required', 'string', 'email:rfc', 'max:255', Rule::unique('users', 'email')->whereNull('deleted_at')->ignore($this->user())],
             'username'         => ['required', 'string', 'regex:/^[\w\-\.]*$/'],
             'gender'           => ['nullable', 'string', 'in:male,female'],
             'birthdate'        => ['nullable', 'date'],

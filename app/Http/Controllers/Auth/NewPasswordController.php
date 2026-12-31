@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Enums\FormStatus;
 use App\Http\Controllers\Controller;
+use App\Models\User\User;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -46,6 +47,8 @@ class NewPasswordController extends Controller {
                 ...$request->only('email', 'password', 'password_confirmation', 'token'),
                 // Akun undangan dikecualikan: kata sandinya hanya dibuat lewat tautan undangan (SEC-12).
                 'status' => fn ($query) => $query->where('status', '!=', FormStatus::INVITED->value),
+                // Email yang baru diganti harus diverifikasi ulang dulu.
+                'verified' => User::excludeUnverifiedEmailChange(...),
             ],
             function ($user) use ($request) {
                 $user->forceFill([

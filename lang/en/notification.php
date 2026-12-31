@@ -55,6 +55,12 @@ return [
         'title'   => 'ToDo Closed Automatically',
         'message' => 'ToDo :document was automatically closed after its due date passed.',
     ],
+    'email_changed' => [
+        'subject'  => 'Your account email was changed',
+        'greeting' => 'Hello :name,',
+        'line'     => 'The email address of your account was just changed, so this address is no longer used for it.',
+        'action'   => 'If you did not request this change, contact your administrator immediately.',
+    ],
     'user_invited' => [
         'subject'  => 'You Have Been Invited',
         'greeting' => 'Hello :name,',

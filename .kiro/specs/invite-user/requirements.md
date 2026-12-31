@@ -73,3 +73,10 @@ _(Ditambahkan 2026-12-06, SEC-12 di `docs/prd/finance-decision-log.md`, 2026-12-
 4. IF tanda tangan tidak ada, diubah, atau kedaluwarsa, email pengguna sudah berganti, pengguna sudah dihapus, atau akun tidak lagi berstatus diundang tanpa kata sandi (termasuk tautan yang sudah dipakai), THEN THE sistem SHALL mengarahkan ke halaman login dengan pesan galat tanpa membuat atau mengubah apa pun.
 5. THE sistem SHALL tidak membuat akun lewat login Google, tidak memasukkan akun diundang lewat SSO legacy, tidak memberi akun diundang kata sandi lewat lupa/reset kata sandi atau `/setup`, dan tidak mengaktifkan akun undangan tanpa kata sandi ketika admin menyimpannya.
 6. WHEN pelaku dengan izin `create` pengguna meminta kirim ulang untuk akun berstatus diundang tanpa kata sandi, THE sistem SHALL mengirim email undangan baru; untuk akun lain SHALL menolaknya.
+
+## Aturan tambahan, 31 Desember 2026
+
+- Keputusan pemilik produk 31 Desember 2026 ("Verifikasi ulang", disetujui pemilik produk; alasan: email dipakai sebagai bukti identitas untuk masuk dan reset kata sandi). Bila email pengguna diganti, oleh pengguna sendiri atau admin: alamat baru harus diverifikasi ulang; sesi lain pengguna itu diakhiri (sesi yang mengganti email sendiri tetap); tautan reset untuk alamat lama dihapus; alamat lama diberi tahu. Perubahan huruf besar/kecil saja tidak dihitung.
+- Selama belum diverifikasi, alamat baru tidak dipakai untuk reset kata sandi, pencocokan akun Google lewat email, dan SSO aplikasi lama. Login dengan kata sandi tetap bisa, lalu pengguna membuka tautan verifikasi. Akun lama yang belum terverifikasi tanpa pergantian email tidak terpengaruh (penanda `users.email_changed_at`).
+- Akun undangan: undangan baru dikirim otomatis ke alamat baru bila pelaku berizin `create`; selain itu lewat tombol kirim ulang undangan.
+- Admin berizin write User bisa membetulkan email pengguna lain lewat form. Email wajib unik saat mengubah pengguna (selain dirinya sendiri; pengguna terhapus tidak dihitung), sama dengan saat membuat.

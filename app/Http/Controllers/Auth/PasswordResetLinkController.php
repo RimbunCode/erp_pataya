@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Enums\FormStatus;
 use App\Http\Controllers\Controller;
+use App\Models\User\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
@@ -33,6 +34,8 @@ class PasswordResetLinkController extends Controller {
         Password::sendResetLink([
             ...$request->only('email'),
             'status' => fn ($query) => $query->where('status', '!=', FormStatus::INVITED->value),
+            // Email yang baru diganti harus diverifikasi ulang dulu.
+            'verified' => User::excludeUnverifiedEmailChange(...),
         ]);
 
         return back()->with('status', __('auth.reset_link_sent'));

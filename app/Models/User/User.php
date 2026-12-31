@@ -15,9 +15,11 @@ use App\Services\Core\Notification\NotifyUser;
 use App\Traits\DataTable;
 use App\Traits\LinkModel;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -53,6 +55,7 @@ class User extends Authenticatable {
     protected function casts(): array {
         return [
             'email_verified_at' => 'datetime',
+            'email_changed_at'  => 'datetime',
             'password'          => 'hashed',
             'status'            => FormStatusCast::class,
             'birthdate'         => 'datetime',
@@ -62,6 +65,16 @@ class User extends Authenticatable {
     /** Diundang dan belum punya kredensial: hanya tautan undangan yang boleh mengaktifkannya (SEC-12). */
     public function isAwaitingActivation(): bool {
         return $this->status === FormStatus::INVITED && $this->password === null;
+    }
+
+    /** Email diganti dan alamat baru belum diverifikasi: belum boleh dipakai sebagai bukti identitas. */
+    public function hasUnverifiedEmailChange(): bool {
+        return $this->email_changed_at !== null && $this->email_verified_at === null;
+    }
+
+    /** Kebalikan `hasUnverifiedEmailChange()` untuk query (mis. pencarian akun penerima tautan reset). */
+    public static function excludeUnverifiedEmailChange(Builder|QueryBuilder $query): void {
+        $query->where(fn ($accounts) => $accounts->whereNull('email_changed_at')->orWhereNotNull('email_verified_at'));
     }
 
     public static function templateLink() {
@@ -120,6 +133,9 @@ class User extends Authenticatable {
         'image' => [
             'ignore' => true,
         ],
+        'email_changed_at' => [
+            'ignore' => true,
+        ],
         'avatar_url' => [
             'ignore' => true,
         ],
@@ -149,6 +165,11 @@ class User extends Authenticatable {
 
     public function roles() {
         return $this->belongsToMany(Role::class, 'user_role', 'user_id', 'role_id');
+    }
+
+    /** Peran yang berlaku: peran nonaktif tidak memberi izin maupun hak menyetujui. */
+    public function activeRoles() {
+        return $this->roles()->where('roles.is_disabled', false);
     }
 
     public function idRoles() {

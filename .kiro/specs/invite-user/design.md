@@ -120,7 +120,7 @@ Tambah `isCreate` dari `useFormPage()`:
 const { data, setData, isCreate } = useFormPage();
 ```
 
-Field non-invite (`username`, `gender`, `phone`, `birthdate`) dibungkus kondisi `!isCreate` agar hilang total dari DOM saat create — bukan cuma `disabled`. Field Email dan Nama tetap tampil, tapi kondisi `disabled={authUser.id != data?.id}` yang sekarang membuatnya ke-disable saat create (karena `data?.id` undefined) perlu diubah jadi `disabled={!isCreate && authUser.id != data?.id}`.
+Field non-invite (`username`, `gender`, `phone`, `birthdate`) dibungkus kondisi `!isCreate` agar hilang total dari DOM saat create — bukan cuma `disabled`. Field Email dan Nama tetap tampil, tapi kondisi `disabled={authUser.id != data?.id}` yang sekarang membuatnya ke-disable saat create (karena `data?.id` undefined) perlu diubah jadi `disabled={!isCreate && authUser.id != data?.id}`. Khusus field Email sejak 31 Desember 2026 (keputusan "Verifikasi ulang", disetujui pemilik produk): juga aktif bagi pelaku berizin write User, `disabled={!isCreate && authUser.id != data?.id && !canUser("write")}`, supaya alamat yang salah ketik bisa dibetulkan.
 
 Tab Roles and Permission (`canUser("manage_roles")` / `canUser("manage_branches")`) tidak berubah kondisinya — sudah otomatis muncul di create jika admin punya permission tersebut, karena kondisinya cuma bergantung permission bukan `isCreate`.
 

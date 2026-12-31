@@ -17,6 +17,7 @@ use App\Services\Core\Approval\ApprovalAccessService;
 use App\Services\Core\Mention\MentionAudienceResolver;
 use App\Services\Core\Notification\NotifyUser;
 use App\Services\Core\PermissionChecker;
+use App\Services\User\EmailChangeService;
 use App\Services\User\Signature\SignatureImageService;
 use App\Utils;
 use Illuminate\Database\Eloquent\Builder;
@@ -409,8 +410,9 @@ class UserController extends Controller {
     /**
      * Update the specified resource in storage.
      */
-    public function update(UserRequest $request, User $user) {
+    public function update(UserRequest $request, User $user, EmailChangeService $emailChange) {
         $data              = $request->validated();
+        $oldEmail          = $user->email;
         $permissionChecker = PermissionChecker::forUser($request);
         DB::beginTransaction();
         // Akun yang menunggu aktivasi tetap INVITED: hanya tautan undangan yang mengaktifkannya (SEC-12).
@@ -426,6 +428,12 @@ class UserController extends Controller {
             $user->branches()->sync($data['branches'] ?? []);
         }
         $user->fillForUpdate($data);
+        $emailChange->handle(
+            $user,
+            $oldEmail,
+            $user->is($request->user()) ? $request->session()->getId() : null,
+            $permissionChecker->canAction(User::class, 'create'),
+        );
         DB::commit();
 
         return back();

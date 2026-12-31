@@ -79,4 +79,5 @@ return [
             'logout' => 'Logout',
         ],
     ],
+    'email_unverified' => 'This account email was recently changed and is not verified yet. Sign in with your password, then open the verification link.',
 ];
