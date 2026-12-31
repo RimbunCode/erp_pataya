@@ -3,14 +3,13 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
  * Satu baris status posting per dokumen sumber (semua penulis memang begitu). Indeks unik membuat pembacaan berkunci
- * hanya mengunci barisnya, bukan celah indeks. Duplikat hanya mungkin dari data lama (migrasi baris aset): yang `skipped`
- * atau berstatus sama dengan baris yang dipertahankan dihapus. Bila masih ada dokumen dengan status yang bertentangan,
- * tidak ada lagi yang dihapus dan indeks unik tidak dibuat.
+ * hanya mengunci barisnya, bukan celah indeks. Duplikat hanya mungkin dari data lama (migrasi baris aset): bila ada yang
+ * `posted`, baris itu dipertahankan dan sisanya dihapus; selain itu yang `skipped` atau berstatus sama dengan baris yang
+ * dipertahankan dihapus. Bila masih ada dokumen berstatus bertentangan, migrasi gagal sebelum ada yang dihapus.
  */
 return new class extends Migration
 {
@@ -24,6 +23,7 @@ return new class extends Migration
 
         $priority   = ['posted' => 0, 'failed' => 1, 'pending' => 2, 'skipped' => 3];
         $conflicts  = [];
+        $redundant  = [];
         $duplicates = DB::table('gl_posting_statuses')
             ->select('referenceable_type', 'referenceable_id')
             ->groupBy('referenceable_type', 'referenceable_id')
@@ -37,18 +37,23 @@ return new class extends Migration
                 ->get(['id', 'status'])
                 ->sortBy(fn (object $row): int => $priority[$row->status] ?? 4)
                 ->values();
-            $keeper    = $rows->shift();
-            $redundant = $rows->filter(fn (object $row): bool => \in_array($row->status, ['skipped', $keeper->status], true));
-            DB::table('gl_posting_statuses')->whereIn('id', $redundant->pluck('id'))->delete();
-            if ($redundant->count() < $rows->count()) {
+            $keeper  = $rows->shift();
+            $deleted = $keeper->status === 'posted'
+                ? $rows
+                : $rows->filter(fn (object $row): bool => \in_array($row->status, ['skipped', $keeper->status], true));
+            array_push($redundant, ...$deleted->pluck('id'));
+            if ($deleted->count() < $rows->count()) {
                 $conflicts[] = "{$duplicate->referenceable_type}:{$duplicate->referenceable_id}";
             }
         }
 
         if ($conflicts !== []) {
-            Log::warning('gl_posting_statuses: indeks unik tidak dibuat, ada status yang bertentangan.', ['documents' => $conflicts]);
+            throw new RuntimeException('Indeks unik gl_posting_statuses tidak dapat dibuat: status bertentangan pada dokumen '
+                . implode(', ', $conflicts) . '. Sisakan satu baris per dokumen, lalu jalankan migrasi lagi.');
+        }
 
-            return;
+        foreach (array_chunk($redundant, 500) as $ids) {
+            DB::table('gl_posting_statuses')->whereIn('id', $ids)->delete();
         }
 
         Schema::table('gl_posting_statuses', function (Blueprint $table) {

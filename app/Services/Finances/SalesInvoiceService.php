@@ -613,7 +613,7 @@ class SalesInvoiceService implements SubmitableService {
             // === GL posting dipindah ke queued Job (pola sama PurchaseInvoiceService) ===
             GlPostingStatus::updateOrCreate(
                 ['referenceable_type' => SalesInvoice::class, 'referenceable_id' => $salesInvoice->id],
-                ['status' => FormStatus::PENDING],
+                ['status' => FormStatus::PENDING, 'retry_count' => 0, 'last_error' => null],
             );
             event(new SalesInvoiceGeneralLedgerPostingRequested(
                 $salesInvoice,

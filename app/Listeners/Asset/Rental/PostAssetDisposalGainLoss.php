@@ -7,6 +7,7 @@ use App\Events\Asset\AssetSoldViaInvoice;
 use App\Models\Asset\Asset;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\Journal;
+use App\Models\Finances\SalesInvoiceItem;
 use App\Services\Asset\Accounting\AssetPostingContextFactory;
 use App\Services\Asset\AssetSaleReturnService;
 use App\Services\Finances\Ledger\FiscalPeriodService;
@@ -46,7 +47,7 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
             }
 
             $line = $event->line->fresh();
-            if (! $line || $line->processed_at) {
+            if ($this->settleFinished($event->line, $line)) {
                 return;
             }
 
@@ -176,6 +177,28 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
         });
     }
 
+    /**
+     * Baris yang sudah diproses atau sudah hilang tidak punya pekerjaan lagi: baris status `pending`/`failed` ditutup
+     * (`posted`, atau `skipped` bila barisnya hilang) agar tidak menahan Tutup Periode. Baris terminal tidak diubah.
+     */
+    private function settleFinished(SalesInvoiceItem $eventLine, ?SalesInvoiceItem $line): bool {
+        // `fresh()` mengembalikan baris yang sudah di-soft-delete: diperlakukan sama dengan hilang.
+        $gone = $line === null || $line->trashed();
+        if (! $gone && ! $line->processed_at) {
+            return false;
+        }
+
+        GlPostingStatus::query()
+            ->where('referenceable_type', $eventLine::class)
+            ->where('referenceable_id', $eventLine->id)
+            ->whereNotIn('status', [FormStatus::POSTED->value, FormStatus::SKIPPED->value])
+            ->update(! $line?->processed_at
+                ? ['status' => FormStatus::SKIPPED->value, 'last_error' => null]
+                : ['status' => FormStatus::POSTED->value, 'posted_at' => now(), 'last_error' => null]);
+
+        return true;
+    }
+
     public function failed(AssetSoldViaInvoice $event, Throwable $e): void {
         // Kunci sama dengan jalur `skipped`: queue:retry berulang tidak membuat baris FAILED ganda. Kegagalan pertama
         // tetap membuat baris dengan `retry_count` 1 (perilaku `off` tidak berubah).
@@ -190,7 +213,7 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
         if ($row->exists && \in_array($status, [FormStatus::POSTED->value, FormStatus::SKIPPED->value], true)) {
             return;
         }
-        if ($event->line->newQuery()->whereKey($event->line->getKey())->whereNotNull('processed_at')->exists()) {
+        if ($this->settleFinished($event->line, $event->line->fresh())) {
             return;
         }
 

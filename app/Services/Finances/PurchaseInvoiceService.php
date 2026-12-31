@@ -606,7 +606,7 @@ class PurchaseInvoiceService implements SubmitableService {
             // === GL posting dipindah ke queued Job (Stock/SRNB + Expense/Credit digabung 1 event) ===
             GlPostingStatus::updateOrCreate(
                 ['referenceable_type' => PurchaseInvoice::class, 'referenceable_id' => $purchaseInvoice->id],
-                ['status' => FormStatus::PENDING],
+                ['status' => FormStatus::PENDING, 'retry_count' => 0, 'last_error' => null],
             );
             event(new PurchaseInvoiceGeneralLedgerPostingRequested(
                 $purchaseInvoice,
