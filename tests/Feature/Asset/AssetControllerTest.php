@@ -901,6 +901,23 @@ class AssetControllerTest extends TestCase {
         $this->assertEquals($invoiceItem->id, $asset->purchase_invoice_item_id);
     }
 
+    /** QA RT35A-5: aset buatan job antrean tidak punya pembuat; izin yang menentukan. */
+    public function test_an_asset_without_creator_is_submitted_by_permission_but_not_by_only_creator(): void {
+        $asset = Asset::factory()->create([
+            'item_id' => ItemFactory::new()->create(['is_fixed_asset' => true])->id,
+            'status'  => [FormStatus::DRAFT],
+        ]);
+        $this->assertNull($asset->created_by_id);
+        $user       = User::factory()->create();
+        $onlyOwn    = $this->permissions();
+        $onlyOwn['permissions'][Asset::class][0][0]['only_creator'] = true;
+
+        $this->actingAs($user)->withSession($onlyOwn)->put(route('assets.submit', $asset))->assertForbidden();
+        $this->actingAs($user)->withSession($this->permissions())->put(route('assets.submit', $asset))->assertRedirect();
+
+        $this->assertNotContains(FormStatus::DRAFT, (array) $asset->fresh()->status);
+    }
+
     // Guard kelengkapan pembelian di AssetService::submit() (Requirement 7)
     // di-test di tests/Unit/Asset/AssetServiceSubmitGuardTest.php -- LogicException
     // dari submit() dirender sebagai HTTP 500 (bukan 422, tidak ada mapping

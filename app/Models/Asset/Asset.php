@@ -19,6 +19,7 @@ use App\Models\Inventory\Item;
 use App\Models\Model;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\User\User;
+use App\Services\Asset\AssetPurchaseReturn;
 use App\Services\Asset\AssetService;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Ledger\FiscalPeriodService;
@@ -46,7 +47,9 @@ class Asset extends Model {
     /** Instance tampilan berisi kode dan nama saja (`MovedAssetNames`): data turunannya tidak boleh dibaca. */
     public bool $isNameOnly = false;
 
-    use DataTable, HasFactory, HasUlids, SoftDeletes, Submitable;
+    use DataTable, HasFactory, HasUlids, SoftDeletes, Submitable {
+        Submitable::amend as private amendDocument;
+    }
 
     /** Grup bawaan index: pemilik (nama Customer/Supplier/perusahaan) lalu jenis aset. */
     protected static array|string|null $defaultGroups = ['ownership', 'asset_type'];
@@ -228,7 +231,8 @@ class Asset extends Model {
             ? PurchaseReceiptItem::find($this->purchase_receipt_item_id)
             : ($this->purchase_invoice_item_id ? PurchaseInvoiceItem::find($this->purchase_invoice_item_id) : null);
 
-        return $row !== null && $this->asset_quantity < max(1, (int) $row->quantity);
+        // Unit yang diretur ke pemasok bukan pecahan lain.
+        return $row !== null && $this->asset_quantity < max(1, (int) ($row instanceof PurchaseReceiptItem ? $row->netQuantity() : $row->quantity));
     }
 
     public function purchaseReceiptItem(): BelongsTo {
@@ -356,15 +360,71 @@ class Asset extends Model {
         ];
     }
 
-    // ─── Guard — ERPNext: Asset tidak mengenal cancel/delete ─────────────
+    // ─── Guard ───────────────────────────────────────────────────────────
 
     /** Jadwal penyusutan dan riwayat perpindahan milik aset asal, tidak disalin saat amend. */
     protected function amendExcludedRelations(): array {
         return ['depreciationSchedules', 'assetMovementItems'];
     }
 
+    /**
+     * Hanya aset yang sudah disetujui (spec asset-cancel-and-purchase-return 1.1). Keadaan operasional dan dokumen pemakai
+     * ditolak `AssetService::cancel`, supaya pesannya menyebut penyebab.
+     */
     public function canCancel(): bool {
-        return false;
+        return array_intersect(array_column((array) $this->status, 'value'), [
+            FormStatus::DRAFT->value, FormStatus::NEED_APPROVAL->value, FormStatus::REJECTED->value, FormStatus::CANCELED->value,
+        ]) === [];
+    }
+
+    public function isCanceled(): bool {
+        return \in_array(FormStatus::CANCELED, (array) $this->status, true);
+    }
+
+    /**
+     * Persetujuan dokumen penjualan yang memakai aset: aset bisa dibatalkan selagi dokumennya belum disetujui. Dibaca
+     * berkunci (urut id), jadi panggil di dalam transaksi.
+     *
+     * @param  iterable<int, ?string>  $ids
+     *
+     * @throws ValidationException
+     */
+    public static function assertNoneCanceled(iterable $ids): void {
+        $ids = collect($ids)->filter()->unique()->values()->all();
+        if ($ids === []) {
+            return;
+        }
+        $canceled = static::query()->withoutGlobalScope('branch')->whereKey($ids)->orderBy('id')->lockForUpdate()->get()
+            ->first(fn (self $asset): bool => $asset->isCanceled());
+        if ($canceled !== null) {
+            throw ValidationException::withMessages(['items' => __('asset/asset.is_canceled', ['code' => $canceled->code])]);
+        }
+    }
+
+    protected function amendExcludedColumns(): array {
+        return ['is_fully_depreciated', 'disposal_date', 'sold_quantity', 'rental_quantity', 'journal_entry_for_scrap_id'];
+    }
+
+    /**
+     * Revisi aset dari penerimaan tidak boleh memegang lebih dari unit bersih yang belum dipegang aset hidup lain
+     * (spec asset-cancel-and-purchase-return 2.3). Baris PO dan penerimaan dikunci sebelum baris aset dikunci `amend`.
+     */
+    public function amend($withRelations = true) {
+        // Dibaca sebelum transaksi: bacaan pertama di dalamnya harus berkunci.
+        $row = $this->purchase_receipt_item_id ? PurchaseReceiptItem::find($this->purchase_receipt_item_id) : null;
+
+        return DB::transaction(function () use ($withRelations, $row) {
+            $units = $row ? app(AssetPurchaseReturn::class)->lockAmendableUnits($this, $row) : null;
+            if ($units !== null && $units <= 0) {
+                throw ValidationException::withMessages(['status' => __('asset/asset.amend_no_units')]);
+            }
+            $revision = $this->amendDocument($withRelations);
+            if ($units !== null && $revision->asset_quantity > $units) {
+                $revision->update(['asset_quantity' => $units]);
+            }
+
+            return $revision;
+        });
     }
 
     public function canDelete(): bool {
@@ -381,7 +441,8 @@ class Asset extends Model {
         $branch = $this->branch();
         $row    = $this->assetCategory?->accounts()->where('branch_id', $branch?->id)->first();
 
-        foreach ($columns as $column) {
+        // Tanpa kolom: cukup barisnya yang wajib ada (`branch_id` selalu terisi).
+        foreach ($columns ?: ['branch_id'] as $column) {
             if (! $row?->getAttribute($column)) {
                 throw ValidationException::withMessages(['asset' => __('asset/asset.category_account_missing', [
                     'category' => $this->assetCategory?->category_name ?? '-',
@@ -494,12 +555,14 @@ class Asset extends Model {
 
     /**
      * Retur dibatalkan: penyusutan yang terposting sejak retur dibalik, dan tiap jadwalnya diganti baris baru yang belum
-     * terposting (jurnal lama memegang kunci posting jadwal lama).
+     * terposting (jurnal lama memegang kunci posting jadwal lama). Tanpa `$since` semua yang terposting; `$replace` false
+     * (aset dibatalkan) tidak membuat baris pengganti.
      */
-    public function reverseDepreciationPostedSince(CarbonInterface $since): void {
+    public function reverseDepreciationPostedSince(?CarbonInterface $since, bool $replace = true): void {
         $type      = (new AssetDepreciationSchedule)->getMorphClass();
         $schedules = $this->depreciationSchedules()
-            ->whereHas('glPostingStatus', fn ($query) => $query->where('status', FormStatus::POSTED)->where('posted_at', '>=', $since))
+            ->whereHas('glPostingStatus', fn ($query) => $query->where('status', FormStatus::POSTED)
+                ->when($since !== null, fn ($query) => $query->where('posted_at', '>=', $since)))
             ->get();
         if ($schedules->isEmpty()) {
             return;
@@ -510,7 +573,9 @@ class Asset extends Model {
                 ->where('status', JournalStatus::Posted->value)->whereNull('reverses_journal_id')->get()
                 ->each(fn (Journal $journal) => app(JournalReversalService::class)->reverse($journal));
             $schedule->glPostingStatus()->update(['status' => FormStatus::SKIPPED->value]);
-            $schedule->replicate()->save();
+            if ($replace) {
+                $schedule->replicate()->save();
+            }
             $schedule->delete();
         }
 
@@ -519,11 +584,36 @@ class Asset extends Model {
         $this->save();
     }
 
+    /**
+     * Aset dibatalkan: jurnal penyusutan terposting dibalik bertanggal hari ini, semua status posting jadwal ditutup
+     * `skipped` (termasuk `pending`/`failed`), dan jadwal dihentikan.
+     */
+    public function closeDepreciation(): void {
+        $this->reverseDepreciationPostedSince(null, replace: false);
+
+        GlPostingStatus::query()
+            ->where('referenceable_type', (new AssetDepreciationSchedule)->getMorphClass())
+            ->whereIn('referenceable_id', $this->depreciationSchedules()->withTrashed()->pluck('id'))
+            ->where('status', '!=', FormStatus::SKIPPED->value)
+            ->update(['status' => FormStatus::SKIPPED->value, 'last_error' => null]);
+        $this->depreciationSchedules()->delete();
+    }
+
     public function sell(): void {
         $this->addSoldQuantity((float) $this->asset_quantity - (float) $this->sold_quantity - (float) $this->rental_quantity);
     }
 
+    /**
+     * @throws ValidationException
+     */
+    private function assertNotCanceled(): void {
+        if ($this->isCanceled()) {
+            throw ValidationException::withMessages(['asset' => __('asset/asset.is_canceled', ['code' => $this->code])]);
+        }
+    }
+
     public function addRentedQuantity(float $quantity): void {
+        $this->assertNotCanceled();
         if ($quantity > $this->available_quantity) {
             throw new LogicException(__('asset/asset.insufficient_available_quantity'));
         }
@@ -542,6 +632,7 @@ class Asset extends Model {
     }
 
     public function addSoldQuantity(float $quantity): void {
+        $this->assertNotCanceled();
         if ($quantity > $this->available_quantity) {
             throw new LogicException(__('asset/asset.insufficient_available_quantity'));
         }

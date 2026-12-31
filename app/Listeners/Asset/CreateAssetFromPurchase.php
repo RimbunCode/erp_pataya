@@ -9,6 +9,7 @@ use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Inventory\Item;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
+use App\Services\Asset\AssetPurchaseReturn;
 use App\Services\Asset\AssetPurchaseValuation;
 use App\Services\Asset\AssetService;
 use App\Services\Finances\Accounting\PurchaseItemAcquisitionCost;
@@ -61,26 +62,11 @@ class CreateAssetFromPurchase implements ShouldQueue {
             return;
         }
 
-        $receipt = $receiptItem->purchaseReceipt;
-        $amount  = app(AssetPurchaseValuation::class)->estimate($receiptItem, (float) $receiptItem->quantity);
-
-        $this->assetService->create([
-            'asset_name'        => $item->name,
-            'asset_category_id' => $item->asset_category_id,
-            'asset_location_id' => null,
-            'item_id'           => $item->id,
-            'asset_quantity'    => max(1, (int) $receiptItem->quantity),
-            // Asset ala jalur otomatis merepresentasikan batch yang belum
-            // dipisah (bisa di-split manual belakangan via AssetService::split()) --
-            // selalu boleh multi-quantity, spec asset-category-simplification
-            // (Requirement 2) tidak bermaksud membatasi jalur ini.
-            'allow_bulk_quantity'      => true,
-            'purchase_date'            => $receipt?->received_date,
-            'net_purchase_amount'      => $amount,
-            'gross_purchase_amount'    => $amount,
-            'purchase_receipt_id'      => $receiptItem->purchase_receipt_id,
-            'purchase_receipt_item_id' => $receiptItem->id,
-        ]);
+        // Dibaca ulang di bawah kunci: retur bisa disetujui sebelum job ini berjalan.
+        $receiptItem = PurchaseReceiptItem::query()->lockForUpdate()->findOrFail($receiptItem->id);
+        $returns = app(AssetPurchaseReturn::class);
+        $units   = $receiptItem->returned_quantity > 0 ? $returns->netUnits($receiptItem) : max(1, (int) $receiptItem->quantity);
+        $returns->createDraft($receiptItem, $item, $units);
     }
 
     private function createFromInvoice(PurchaseInvoiceItem $invoiceItem, Item $item): void {

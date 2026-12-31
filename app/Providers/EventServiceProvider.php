@@ -36,6 +36,7 @@ use App\Events\Sales\Invoice\SalesInvoiceReturnStatusChanged;
 use App\Events\Sales\Invoice\SalesOrderItemBillingChanged;
 use App\Events\Sales\Order\DocumentDeliveryStatusRecalculationRequested;
 use App\Jobs\Asset\RecalculateAssetPurchaseValuationJob;
+use App\Services\Asset\AssetPurchaseValuation;
 use App\Listeners\Asset\CreateAssetFromPurchase;
 use App\Listeners\Asset\Depreciation\PostDepreciationEntry;
 use App\Listeners\Asset\Depreciation\PostScrapWriteOff;
@@ -176,10 +177,18 @@ class EventServiceProvider extends ServiceProvider {
             Event::listen($event, fn (object $payload) => app(PostingExecutionRouter::class)->route($listener, $type, $payload));
         }
 
-        // Faktur pembelian batal: nilai aset draft dihitung ulang dari faktur tersisa, lewat job sesudah pembatalan di-commit.
+        // Faktur pembelian batal, atau retur faktur disetujui/dibatalkan: nilai aset draft dihitung ulang dari faktur yang
+        // berlaku (retur: faktur asalnya), lewat job sesudah commit.
         PurchaseInvoice::updated(function (PurchaseInvoice $invoice): void {
-            if ($invoice->wasChanged('status') && $invoice->return_against_id === null
-                && \in_array(FormStatus::CANCELED, (array) $invoice->status, true)) {
+            if (! $invoice->wasChanged('status')) {
+                return;
+            }
+            $canceled = \in_array(FormStatus::CANCELED, (array) $invoice->status, true);
+            if ($invoice->return_against_id !== null) {
+                if ($canceled || app(AssetPurchaseValuation::class)->isEffective($invoice->status)) {
+                    RecalculateAssetPurchaseValuationJob::dispatch(invoiceId: $invoice->return_against_id)->afterCommit();
+                }
+            } elseif ($canceled) {
                 RecalculateAssetPurchaseValuationJob::dispatch(invoiceId: $invoice->id)->afterCommit();
             }
         });

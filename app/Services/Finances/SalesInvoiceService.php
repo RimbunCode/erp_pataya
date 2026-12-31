@@ -7,6 +7,9 @@ use App\Enums\AccountRole;
 use App\Enums\FormStatus;
 use App\Enums\JournalStatus;
 use App\Events\Asset\AssetSoldViaInvoice;
+use App\Services\Finances\Posting\AccountRoleResolver;
+use App\Services\Finances\Posting\Rules\AssetDisposalRule;
+use App\Exceptions\Finances\UnresolvedAccountRoleException;
 use App\Events\Core\DocumentSubmitted;
 use App\Events\Finances\SalesInvoiceGeneralLedgerPostingRequested;
 use App\Events\Sales\Invoice\SalesInvoiceReturnStatusChanged;
@@ -420,6 +423,7 @@ class SalesInvoiceService implements SubmitableService {
             $this->assertDraft($salesInvoice, 'submit_not_draft');
             SourceDocumentGuard::assertOriginNotCanceled('sales_invoices', $salesInvoice->return_against_id);
             ReturnAgainstItemRules::assertBoundToOrigin($salesInvoice, 'customer_id');
+            $this->assertDisposalAccounts($salesInvoice);
             // Draft lama tidak melewati aturan request lagi.
             if (! $salesInvoice->return_against_id && SourceDocumentGuard::hasOtherCurrencyOrder('sales_orders', $sourceOrderIds, $salesInvoice->currency_code)) {
                 throw ValidationException::withMessages(['currency.code' => __('core/errors.source_other_currency')]);
@@ -509,11 +513,13 @@ class SalesInvoiceService implements SubmitableService {
 
             $returnAgainst = $salesInvoice->returnAgainst;
             $items         = $salesInvoice->items;
+            $this->assertDisposalAccounts($salesInvoice);
 
             // Sebelum efek apa pun: penjualan aset bertanggal sebelum penyusutan terposting terakhirnya ditolak (jurnal
             // pelepasan hanya mengakumulasi sampai tanggal faktur; keputusan pemilik produk 6 Desember 2026).
             $rentalOrderItemIds = SalesInvoiceItem::rentalOrderItemIds($items->pluck('sales_order_item_id'));
             if (! $returnAgainst) {
+                Asset::assertNoneCanceled($items->pluck('asset_id'));
                 // Baris sewa tidak melepas aset (QA W5B-30), jadi tidak ikut kedua pemeriksaan pelepasan.
                 $soldAssetLines = $items->filter(fn (SalesInvoiceItem $item): bool => $item->asset_id !== null && ! \in_array($item->sales_order_item_id, $rentalOrderItemIds, true));
                 // Lebih dulu: retur yang belum terposting juga membuat pemeriksaan kuota di bawah gagal dengan pesan lain.
@@ -593,7 +599,7 @@ class SalesInvoiceService implements SubmitableService {
                             'referenceable_id'   => $item->id,
                             'status'             => FormStatus::PENDING,
                         ]);
-                        event(new AssetSoldViaInvoice($item, $bookingDate, Auth::id() === null ? null : (string) Auth::id()));
+                        $this->dispatchDisposal($item, $bookingDate);
                     }
                 }
             }
@@ -676,6 +682,73 @@ class SalesInvoiceService implements SubmitableService {
         } catch (\Throwable $e) {
             DB::rollBack();
             throw $e;
+        }
+    }
+
+    /**
+     * Baris yang akan memposting jurnal pelepasan wajib punya baris akun kategori aset untuk cabang asetnya (QA RT35A-2).
+     * Dilewati: baris sewa, aset berharga perolehan 0, dan retur atas asal yang tidak punya jurnal pelepasan.
+     *
+     * @throws ValidationException
+     */
+    private function assertDisposalAccounts(Model $salesInvoice): void {
+        $lines           = $salesInvoice->items()->whereNotNull('asset_id')->get();
+        $rentalOrderRows = SalesInvoiceItem::rentalOrderItemIds($lines->pluck('sales_order_item_id'));
+        foreach ($lines as $line) {
+            $asset = Asset::withoutGlobalScope('branch')->find($line->asset_id);
+            if ($asset === null || (float) $asset->total_asset_cost <= 0 || \in_array($line->sales_order_item_id, $rentalOrderRows, true)) {
+                continue;
+            }
+            if ($salesInvoice->return_against_id !== null && ($line->return_against_item_id === null || ! Journal::query()->withoutGlobalScopes()
+                ->where('posting_key', "{$asset->getMorphClass()}:{$asset->id}:" . AssetDisposalRule::purpose((string) $line->return_against_item_id))
+                ->exists())) {
+                continue;
+            }
+            $asset->assertCategoryAccounts();
+            if ($salesInvoice->return_against_id === null) {
+                $this->assertDisposalAccountColumns($salesInvoice, $line, $asset);
+            }
+        }
+    }
+
+    /**
+     * Kolom akun yang akan dipakai jurnal pelepasan: kosong dan tidak dipetakan Posting Profile ditolak sebelum job dikirim
+     * (juga saat pengajuan). Retur membalik jurnal asal; sisanya dijaga `dispatchDisposal`.
+     */
+    private function assertDisposalAccountColumns(Model $salesInvoice, SalesInvoiceItem $line, Asset $asset): void {
+        $bookingDate = app(FiscalPeriodService::class)->bookingDate($salesInvoice->date ?? now());
+        $ratio       = (float) $line->quantity / max(1.0, (float) $asset->asset_quantity);
+        $accumulated = $asset->accumulatedDepreciation($bookingDate) * $ratio;
+        $proceeds    = ((float) $line->basic_amount - (float) $line->discount_amount) * (float) ($salesInvoice->exchange_rate ?: 1);
+        $needed      = array_filter([
+            'fixed_asset_account_id'              => AccountRole::FixedAsset,
+            'accumulated_depreciation_account_id' => $accumulated > 0 ? AccountRole::AccumulatedDepreciation : null,
+            'gain_loss_disposal_account_id'       => abs($proceeds + $accumulated - (float) $asset->total_asset_cost * $ratio) >= 0.005 ? AccountRole::GainLossDisposal : null,
+        ]);
+        $row      = $asset->assetCategory?->accounts()->where('branch_id', $asset->branch()?->id)->first();
+        $resolver = app(AccountRoleResolver::class);
+        foreach ($needed as $column => $role) {
+            if (! $row?->getAttribute($column) && ! $resolver->isMappedOnProfile($role, $bookingDate)) {
+                $asset->assertCategoryAccounts($column);
+            }
+        }
+    }
+
+    /** Akun yang tidak bisa di-resolve (kolom kategori kosong dan profil tidak memetakannya) dijawab 422, bukan 500. */
+    private function dispatchDisposal(SalesInvoiceItem $line, CarbonInterface $bookingDate): void {
+        try {
+            event(new AssetSoldViaInvoice($line, $bookingDate, Auth::id() === null ? null : (string) Auth::id()));
+        } catch (UnresolvedAccountRoleException $e) {
+            $column = [
+                AccountRole::FixedAsset->value              => 'fixed_asset_account_id',
+                AccountRole::AccumulatedDepreciation->value => 'accumulated_depreciation_account_id',
+                AccountRole::GainLossDisposal->value        => 'gain_loss_disposal_account_id',
+            ][$e->role] ?? null;
+            if ($column !== null) {
+                Asset::withoutGlobalScope('branch')->findOrFail($line->asset_id)->assertCategoryAccounts($column);
+            }
+
+            throw $e->toValidationException();
         }
     }
 
@@ -1145,21 +1218,14 @@ class SalesInvoiceService implements SubmitableService {
     }
 
     /**
-     * Pembatalan Sales Invoice yang memuat baris aset ditolak selama aset itu sudah dikirim lewat Delivery Note penjualan
-     * yang masih berlaku (belum dibatalkan, bukan retur, bukan sewa): pengiriman adalah kenyataan fisik yang tidak boleh
-     * hilang diam-diam karena invoice dibatalkan (`sold_quantity`/status aset berasal dari Delivery Note, bukan dari
-     * invoice). Batalkan Delivery Note-nya lebih dulu. Tidak mengubah data apa pun.
+     * Baris aset dari Sales Order boleh dibatalkan walau Delivery Note-nya berlaku: aset tetap terjual oleh pengiriman, dan
+     * pembatalan Delivery Note menunggu fakturnya batal (spec asset-cancel-and-purchase-return 3).
      *
-     * Penanda "sudah terkirim" adalah `delivery_note_items.processed_at`: hanya diisi `MarkAssetSoldFromDelivery` (sinkron,
-     * di transaksi persetujuan Delivery Note) tepat saat `sold_quantity` aset bertambah. `submitted_at` tidak dipakai karena
-     * juga terisi untuk Delivery Note yang masih menunggu persetujuan atau ditolak (aset belum bergerak).
-     *
-     * Aset non-bulk (satu unit): pengiriman mana pun atas aset itu memblokir. Aset bulk (`allow_bulk_quantity`, dijual
-     * sebagian ke beberapa pelanggan): hanya pengiriman milik invoice ini yang memblokir, dikenali dari baris Sales Order
-     * yang sama (`sales_invoice_items.sales_order_item_id` = `delivery_note_items.referenceable_id`). Pengiriman tanpa
-     * Sales Order (bebas) tidak bisa dikaitkan ke invoice mana pun, jadi dipakai pencocokan kuantitas: memblokir hanya bila
-     * total qty terkirim melebihi qty aset dikurangi qty baris invoice yang dibatalkan (artinya sebagian unit invoice ini
-     * pasti sudah ikut terkirim).
+     * Baris aset bebas (tanpa Sales Order) tetap ditolak selama ada pengiriman penjualan yang berlaku (bukan batal, retur,
+     * atau sewa), karena pengirimannya tidak bisa ditelusuri dari faktur. Penanda "sudah terkirim" adalah
+     * `delivery_note_items.processed_at` (diisi `MarkAssetSoldFromDelivery` saat `sold_quantity` bertambah). Aset non-bulk:
+     * pengiriman mana pun memblokir. Aset bulk: hanya bila ada pengiriman tanpa Sales Order dan total qty terkirim melebihi
+     * qty aset dikurangi qty baris faktur ini (sebagian unit faktur ini pasti sudah terkirim). Tidak mengubah data apa pun.
      *
      * @param  Collection<int, SalesInvoiceItem>  $assetLines
      */
@@ -1168,7 +1234,8 @@ class SalesInvoiceService implements SubmitableService {
             return;
         }
 
-        $assetIds = $assetLines->pluck('asset_id')->unique()->all();
+        $assetLines = $assetLines->whereNull('sales_order_item_id');
+        $assetIds   = $assetLines->pluck('asset_id')->unique()->all();
         if ($assetIds === []) {
             return;
         }
@@ -1206,33 +1273,13 @@ class SalesInvoiceService implements SubmitableService {
                 continue;
             }
 
-            if (! (bool) $assets->get($assetId)?->allow_bulk_quantity || $this->bulkDeliveryBelongsToInvoice($assets->get($assetId), $lines, $items)) {
+            $asset = $assets->get($assetId);
+            if (! (bool) $asset?->allow_bulk_quantity
+                || ($items->contains(fn (DeliveryNoteItem $item): bool => ! ($item->referenceable instanceof SalesOrderItem))
+                    && (float) $items->sum('quantity') > (float) $asset->asset_quantity - (float) $lines->sum('quantity') + 0.000001)) {
                 throw ValidationException::withMessages(['asset' => __('finances/salesInvoice.validation.asset_already_delivered')]);
             }
         }
-    }
-
-    /**
-     * Apakah pengiriman aset bulk menyangkut baris invoice yang dibatalkan (lihat `assertNoApprovedAssetDelivery`).
-     *
-     * @param  Collection<int, SalesInvoiceItem>  $lines  baris invoice untuk aset ini
-     * @param  Collection<int, DeliveryNoteItem>  $items  baris Delivery Note terkirim untuk aset ini
-     */
-    private function bulkDeliveryBelongsToInvoice(Asset $asset, Collection $lines, Collection $items): bool {
-        $orderItemIds = $lines->pluck('sales_order_item_id')->filter()->all();
-
-        $linked = $items->contains(fn (DeliveryNoteItem $item): bool => $item->referenceable instanceof SalesOrderItem
-            && \in_array($item->referenceable_id, $orderItemIds, true));
-        if ($linked) {
-            return true;
-        }
-
-        $hasUnlinked = $items->contains(fn (DeliveryNoteItem $item): bool => ! ($item->referenceable instanceof SalesOrderItem));
-        if (! $hasUnlinked) {
-            return false;
-        }
-
-        return (float) $items->sum('quantity') > (float) $asset->asset_quantity - (float) $lines->sum('quantity') + 0.000001;
     }
 
     /**

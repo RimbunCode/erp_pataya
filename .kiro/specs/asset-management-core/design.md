@@ -236,11 +236,7 @@ class AssetService implements SubmitableService {
     }
 
     public function cancel(Model $model): mixed {
-        // [REVISI] Asset TIDAK mendukung cancel — konsisten siklus hidup Asset di
-        // ERPNext (aset fisik tidak dibatalkan seperti dokumen transaksional biasa).
-        // Guard tambahan: Asset::canCancel()/canDelete() override false di level model,
-        // dicek Controller::cancel() generik SEBELUM method ini sempat dipanggil.
-        throw new \LogicException(__('asset.cannot_cancel'));
+        // Batalkan penyusutan, jadwal, dan status: lihat spec `asset-cancel-and-purchase-return` (design.md).
     }
     public function amend(Model $model): mixed { return $model->amend(); }
 
@@ -374,8 +370,8 @@ class AssetService implements SubmitableService {
 | `AssetCategory`/`AssetLocation` dihapus padahal masih direferensikan | `\Illuminate\Database\QueryException` (FK constraint) ATAU guard eksplisit di Controller yang melempar pesan lebih jelas sebelum delete dieksekusi (didahulukan, supaya pesan error informatif bukan raw SQL error) |
 | `Asset::checkApproval()` dipanggil tapi `AssetService` belum terdaftar sebagai `$service` | `\LogicException` bawaan `Submitable::checkApproval()` (sudah ada di trait, tidak perlu ditangani ulang) |
 | `sell()` dipanggil pada fase ini | Melempar `\LogicException` eksplisit "Sell Asset belum tersedia, akan diimplementasikan pada Fase 4" |
-| `PUT /assets/{asset}/cancel` diakses (Asset tidak mendukung cancel) | Guard `Controller::cancel()` generik (`abort_unless($data->canCancel ?? false, 422)`) menolak lebih dulu dengan HTTP 422 sebelum sempat memanggil `AssetService::cancel()` — yang juga melempar `\LogicException` sebagai lapisan pertahanan kedua kalau guard di-bypass |
-| `Asset::delete()` dipanggil langsung (bukan lewat cancel) | `Asset::canDelete()` override `false` — guard serupa `canCancel()`, mencegah penghapusan Asset di luar siklus status resmi (scrap/sell) |
+| `PUT /assets/{asset}/cancel` atas aset yang dipakai atau bukan aset disetujui | HTTP 422 dengan penyebabnya (spec `asset-cancel-and-purchase-return`, Requirement 1) |
+| `Asset::delete()` dipanggil langsung | `Asset::canDelete()` override `false`: aset yang sudah diajukan tidak pernah dihapus |
 
 ## Testing Strategy
 

@@ -771,6 +771,7 @@ abstract class Controller {
 
     public function cancel(string $id) {
         $data = $this->model::findOrFail($id);
+        abort_if($this->service === null, 422, __('core/errors.cancel_not_allowed'));
         // Dibangun sebelum transaksi: lihat `AssetServiceService::cancelLockQuery()`.
         $relatedLock = method_exists($this->service, 'cancelLockQuery') ? $this->service->cancelLockQuery($data) : null;
 

@@ -3,6 +3,10 @@
 namespace App\Services\Purchase\Cancellation;
 
 use App\Enums\FormStatus;
+use Illuminate\Database\Eloquent\Builder;
+use App\Services\Asset\AssetPurchaseReturn;
+use App\Models\Asset\Asset;
+use App\Jobs\Asset\RecalculateAssetPurchaseValuationJob;
 use App\Events\Purchase\Order\PurchaseOrderReceiveStatusRecalculationRequested;
 use App\Events\Purchase\Request\PurchaseRequestReceiveStatusRecalculationRequested;
 use App\Models\Inventory\Stock;
@@ -35,8 +39,9 @@ use Illuminate\Validation\ValidationException;
  * Dokumen yang belum pernah disetujui tidak punya efek stok, sehingga hanya statusnya yang berubah. Pembalikan retur memakai
  * jejak penerapan (`StockReturnApplications`).
  *
- * Keputusan pemilik produk 13 Desember 2026: receipt yang sudah menghasilkan aset tetap aktif (`FixedAssetItemApproved`)
- * DITOLAK dibatalkan; asetnya harus dinonaktifkan atau dihapus lebih dulu.
+ * Receipt yang asetnya sudah diajukan ditolak dibatalkan (asetnya dibatalkan dulu); aset draft ikut dibatalkan
+ * (keputusan pemilik produk 31 Desember 2026, spec asset-cancel-and-purchase-return 2.7). Aset yang belum dibuat tidak
+ * menahan: job pembuatannya melewati receipt batal.
  */
 final class PurchaseReceiptCancellation {
     private const float EPSILON = 0.000001;
@@ -101,22 +106,21 @@ final class PurchaseReceiptCancellation {
     }
 
     /**
-     * Ada aset tetap aktif (belum dihapus/dibatalkan) yang dibuat dari baris receipt dokumen ini, atau baris barang aset tetap
-     * yang asetnya belum dibuat (listener antrean belum berjalan): keduanya menolak pembatalan.
+     * Ada aset yang sudah diajukan (bukan draft, ditolak, atau batal) dari baris receipt dokumen ini, di cabang mana pun.
      */
     public function hasActiveFixedAsset(PurchaseReceipt $receipt): bool {
-        $existing = DB::table('assets')->whereNull('deleted_at')->whereIn('purchase_receipt_item_id', $receipt->items()->select('id'))->pluck('purchase_receipt_item_id')->all();
-        foreach ($receipt->items()->with('item.item')->get() as $row) {
-            if ($row->item?->item?->is_fixed_asset && ! \in_array($row->id, $existing, true)) {
-                return true;
-            }
-        }
+        return $this->receiptAssets($receipt)->alive()
+            ->whereJsonDoesntContain('status', FormStatus::DRAFT->value)
+            ->lockForUpdate()
+            ->exists();
+    }
 
-        return DB::table('assets')
-            ->whereIn('purchase_receipt_item_id', DB::table('purchase_receipt_items')->where('purchase_receipt_id', $receipt->getKey())->select('id'))
-            ->whereNull('deleted_at')
-            ->get(['status'])
-            ->contains(fn (object $row): bool => ! \in_array(FormStatus::CANCELED->value, \is_string($row->status) ? (array) json_decode($row->status, true) : [], true));
+    /**
+     * @return Builder<Asset>
+     */
+    private function receiptAssets(PurchaseReceipt $receipt): Builder {
+        return Asset::withoutGlobalScope('branch')
+            ->whereIn('purchase_receipt_item_id', DB::table('purchase_receipt_items')->where('purchase_receipt_id', $receipt->getKey())->select('id'));
     }
 
     /**
@@ -157,6 +161,8 @@ final class PurchaseReceiptCancellation {
             ->orderBy('id')
             ->lockForUpdate()
             ->get(['id']);
+        // Baris penerimaan sesudah baris PO dan sebelum aset, sama dengan penilaian aset.
+        PurchaseReceiptItem::query()->whereKey($items->modelKeys())->orderBy('id')->lockForUpdate()->get(['id']);
 
         if (! $isReturn) {
             // Kunci stok dulu, baru periksa faktur: persetujuan faktur menilai queue di bawah kunci stok yang sama.
@@ -173,6 +179,9 @@ final class PurchaseReceiptCancellation {
         }
 
         if (! $isReturn) {
+            $this->receiptAssets($receipt)->alive()->orderBy('id')->lockForUpdate()->get()
+                ->each(fn (Asset $asset) => $asset->update(['status' => [FormStatus::CANCELED]]));
+
             // Hapus lewat kunci primer dan hanya bila ada: DELETE kosong mengunci celah indeks.
             $allocationIds = DB::table('asset_purchase_allocations')->whereIn('purchase_receipt_item_id', $items->pluck('id'))->pluck('id');
             if ($allocationIds->isNotEmpty()) {
@@ -366,6 +375,27 @@ final class PurchaseReceiptCancellation {
         }
 
         $this->applications->markReversed($receipt);
+        $this->restoreAssets($applications);
+    }
+
+    /**
+     * Unit bersih diterima naik lagi: aset draft mengikutinya (spec asset-cancel-and-purchase-return 2.4).
+     *
+     * @param  Collection<int, object>  $applications
+     */
+    private function restoreAssets(Collection $applications): void {
+        foreach ($applications->whereNotNull('origin_item_id')->sortBy('origin_item_id')->groupBy('origin_item_id') as $originId => $rows) {
+            $origin = PurchaseReceiptItem::query()->with('item.item')->lockForUpdate()->find($originId);
+            if ($origin === null || ! $origin->item?->item?->is_fixed_asset && ! Asset::withoutGlobalScope('branch')->where('purchase_receipt_item_id', $originId)->lockForUpdate()->exists()) {
+                continue;
+            }
+            $reduced = [];
+            foreach ($rows as $row) {
+                $reduced += $row->effects['assets'] ?? [];
+            }
+            app(AssetPurchaseReturn::class)->restore($origin, $reduced, (float) $rows->sum('origin_quantity'));
+            RecalculateAssetPurchaseValuationJob::dispatch(receiptItemId: (string) $originId)->afterCommit();
+        }
     }
 
     /**

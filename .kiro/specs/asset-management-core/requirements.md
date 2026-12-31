@@ -118,7 +118,7 @@ Spec ini adalah **Fase 1 dari 5 fase modul Asset Management**, mengadaptasi mode
 2. THE system SHALL menambahkan value baru berikut ke enum `App\Enums\FormStatus` sebelum implementasi Asset dimulai: `SCRAPPED`, `SOLD`, `OUT_OF_ORDER`, `IN_MAINTENANCE`, `ISSUED`, `PARTIALLY_DEPRECIATED`, `FULLY_DEPRECIATED`, `CAPITALIZED`, `WORK_IN_PROGRESS`.
 3. THE `Asset` SHALL menyediakan service kelas (`AssetService`) yang mengimplementasikan `App\Contracts\SubmitableService`, sehingga `checkApproval()` dari `Submitable` dapat dipanggil saat submit.
 4. WHEN Asset di-submit, THE system SHALL menjalankan alur approval melalui `ApprovalService` sebelum status Asset menjadi efektif, mengikuti pola yang sama dengan `SalesOrder`/`PurchaseOrder`.
-5. [REVISI] THE `Asset` SHALL TIDAK mendukung aksi cancel maupun delete, konsisten dengan siklus hidup Asset di ERPNext (aset fisik tidak dibatalkan seperti dokumen transaksional biasa — begitu submitted, satu-satunya jalan keluar adalah lewat status operasional eksplisit seperti scrap/sell, bukan pembatalan dokumen). `AssetService::cancel()` SHALL melempar exception, dan `Asset::canCancel()`/`canDelete()` SHALL selalu mengembalikan `false` sebagai guard tambahan di level Controller generik. (Kriteria asli meminta cancel men-soft-delete GL/StockLedger otomatis — direvisi total setelah dikonfirmasi bahwa Asset tidak boleh di-cancel sama sekali, bukan hanya soal mekanisme cancel-nya.)
+5. THE `Asset` yang sudah disetujui SHALL bisa dibatalkan dan di-amend menurut Requirement 1 spec `asset-cancel-and-purchase-return`, dan SHALL TIDAK bisa dihapus sesudah diajukan (disetujui pemilik produk 31 Desember 2026; alasan: aset yang salah catat harus bisa dikoreksi; menggantikan larangan cancel sebelumnya).
 6. THE `Asset` SHALL mendukung `amend()` bawaan `Submitable` untuk merevisi data Asset, mengikuti pola `amended_from_id` dan `revision_number` yang sama dengan dokumen submitable lain.
 
 ### Requirement 9: Model Asset — status operasional berbasis aksi (di luar Submitable)
@@ -192,3 +192,7 @@ Spec ini adalah **Fase 1 dari 5 fase modul Asset Management**, mengadaptasi mode
 - Cek akses aset pada nilai buku Asset Value Adjustment memakai `assets.branch_id`, bukan cabang lokasi (29 Desember 2026, disetujui pemilik produk). Alasan: disamakan dengan cek lain; aset tanpa lokasi memakai cabang dokumen pembeliannya.
 - Aset mengikuti Aturan Cabang (`CLAUDE.md`) untuk daftar, lookup, rincian (konfirmasi pindah cabang atau 404), dan aksi ubah. Aset yang dipilih pada Asset Movement harus berada di cabang aktif pengguna; dokumen perpindahan tetap menampilkan asetnya sesudah pindah cabang.
 - Lokasi tujuan Asset Movement SHALL berada di cabang yang boleh dipakai pengguna (`BranchAccess::canSwitchTo`; pengguna cabang utama bebas), selain itu ditolak 422 ("Sesuai izin cabang", 29 Desember 2026).
+
+## Pembuat dokumen kosong (31 Desember 2026, temuan uji browser RT35A-5)
+
+WHEN dokumen submitable tidak punya pembuat (`created_by_id` null, mis. aset buatan job pembelian), THE halaman rincian SHALL menampilkan tombol Ajukan, Batal, dan Amend menurut izin saja. Izin "data sendiri" tidak pernah meloloskan dokumen tanpa pembuat. Pembuat tidak diisi dari penyetuju pembelian, karena staf yang melengkapi aset biasanya orang lain.

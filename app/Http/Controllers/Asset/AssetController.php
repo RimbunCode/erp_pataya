@@ -29,6 +29,8 @@ class AssetController extends Controller {
     public function __construct(Request $request) {
         parent::__construct($request, Asset::class);
         $this->assetService = app(AssetService::class);
+        // `Controller::cancel` memanggil service lewat properti induk.
+        $this->service = $this->assetService;
     }
 
     public function index(Request $request) {

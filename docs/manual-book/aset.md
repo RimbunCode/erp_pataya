@@ -160,10 +160,11 @@ dijadwalkan servis, disewakan/dijual, rusak, atau dihapuskan permanen
 (scrap). Setiap perubahan ini tercatat sebagai riwayat resmi, bukan
 sekadar ubah data begitu saja.
 
-> 💡 Aset yang sudah **submitted** tidak bisa dibatalkan (cancel) seperti
-> dokumen transaksi lain — begitu aktif, satu-satunya jalan keluar adalah
-> lewat aksi status eksplisit (scrap, jual, dsb), bukan pembatalan
-> dokumen.
+> 💡 Aset yang salah catat bisa **dibatalkan** (tombol Batal), lalu dibuat
+> revisinya (Amend). Penyusutan yang sudah terposting dibalik. Aset tidak bisa
+> dibatalkan bila sedang disewakan, sudah terjual, di-scrap, dipegang karyawan,
+> dalam perawatan, rusak, atau masih dipakai dokumen lain (batalkan dokumennya
+> lebih dulu).
 
 ## Memindahkan Lokasi atau Penanggung Jawab Aset (Asset Movement)
 
@@ -315,6 +316,13 @@ perlu menghitung manual.
 > harga jual dan hasilnya hanya berupa untung/rugi. Saldo akun aset tetap
 > dan akumulasi penyusutan awal dibentuk lewat Journal Voucher / saldo awal.
 > Retur Sales Invoice atas aset tidak memposting pelepasan.
+>
+> Faktur atas pesanan penjualan bisa dibatalkan walau asetnya sudah dikirim.
+> Urutannya: batalkan faktur dulu, lalu Delivery Note. Retur pembelian aset
+> mengurangi aset draft; aset yang sudah diajukan harus dibatalkan dulu.
+>
+> Sebelum menjual aset, isi akun aset tetap, akumulasi penyusutan, dan laba
+> rugi pelepasan pada Kategori Aset untuk cabang asetnya.
 
 ## Susut Nilai Aset (Depresiasi)
 
@@ -379,7 +387,8 @@ Pakai Maintenance Terjadwal kalau ini perawatan rutin yang memang
 dijadwalkan berulang (servis oli, ganti filter). Pakai Repair kalau ini
 perbaikan mendadak akibat kerusakan yang tidak terjadwal.
 
-**Kenapa saya tidak bisa membatalkan (cancel) Asset yang sudah aktif?**
-Aset yang sudah disetujui memang tidak bisa dibatalkan seperti dokumen
-transaksi biasa — kalau asetnya sudah tidak dipakai/rusak permanen,
-gunakan aksi **Scrap** (hapuskan), bukan pembatalan dokumen.
+**Kenapa Asset saya tidak bisa dibatalkan (cancel)?**
+Pesan penolakannya menyebut penyebab: aset sedang dipakai (sewa, jual, scrap,
+dipegang karyawan, perawatan, rusak), ada dokumen yang masih berlaku, atau
+periode akuntansinya sudah tertutup. Aset yang memang sudah tidak dipakai atau
+rusak permanen tetap dihapuskan lewat **Scrap**, bukan dibatalkan.

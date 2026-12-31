@@ -146,7 +146,8 @@ class AssetServiceService implements SubmitableService {
             $this->validateAssetNotTerminal($asset);
 
             return DB::transaction(function () use ($model) {
-                $this->assetOf($model)->lockForUpdate()->first();
+                // Diperiksa ulang di bawah kunci: aset bisa dibatalkan sesudah pemeriksaan di atas.
+                $this->validateAssetNotTerminal($this->assetOf($model)->lockForUpdate()->first());
                 $this->assertStillDraft($model);
                 $model->update([
                     'code' => FormatingSeries::generate(AssetService::class, $model),
@@ -550,7 +551,7 @@ class AssetServiceService implements SubmitableService {
 
         return DB::transaction(function () use ($task, $assetId, $today) {
             $asset = $assetId ? Asset::withoutGlobalScope('branch')->lockForUpdate()->find($assetId) : null;
-            if (! $asset || array_intersect([FormStatus::SCRAPPED->value, FormStatus::SOLD->value], array_column($asset->status ?? [], 'value'))) {
+            if (! $asset || array_intersect([FormStatus::SCRAPPED->value, FormStatus::SOLD->value, FormStatus::CANCELED->value], array_column($asset->status ?? [], 'value'))) {
                 return null;
             }
 

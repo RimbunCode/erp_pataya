@@ -5,12 +5,23 @@ namespace App\Services\Asset;
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
 use App\Models\Asset\Asset;
+use App\Models\Asset\AssetMovement;
+use App\Models\Asset\AssetMovementItem;
+use App\Models\Asset\AssetService as AssetServiceDocument;
+use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\FormatingSeries;
+use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\PurchaseInvoiceItem;
+use App\Models\Finances\SalesInvoiceItem;
+use App\Models\Inventory\DeliveryNote;
+use App\Models\Inventory\DeliveryNoteItem;
 use App\Models\Model;
 use App\Models\Purchase\PurchaseReceiptItem;
+use App\Models\Sales\SalesOrder;
+use App\Models\Sales\SalesOrderItem;
 use App\Services\Asset\Depreciation\DepreciationScheduleGenerator;
 use App\Services\Finances\Accounting\PurchaseItemAcquisitionCost;
+use App\Exceptions\Finances\ClosedPeriodException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -147,7 +158,7 @@ class AssetService implements SubmitableService {
             if ($receiptItem) {
                 $data['purchase_receipt_id'] = $receiptItem->purchase_receipt_id;
                 if (! $keepsReceipt) {
-                    $data['asset_quantity'] = $receiptItem->quantity;
+                    $data['asset_quantity'] = $receiptItem->netQuantity();
                 }
                 $data['purchase_date'] = $receiptItem->purchaseReceipt?->date ?? ($data['purchase_date'] ?? null);
             }
@@ -247,9 +258,99 @@ class AssetService implements SubmitableService {
         });
     }
 
+    /**
+     * Baris pesanan lalu baris penerimaan dikunci `Controller::cancel` sebelum baris aset (urutan yang sama dengan penilaian).
+     *
+     * @return list<\Illuminate\Database\Query\Builder>
+     */
+    public function cancelLockQuery(Asset $asset): array {
+        $row = $asset->purchase_receipt_item_id
+            ? DB::table('purchase_receipt_items')->where('id', $asset->purchase_receipt_item_id)->first(['id', 'purchase_order_item_id', 'replaces_purchase_order_item_id'])
+            : null;
+        if ($row === null) {
+            return [];
+        }
+        $orderItemId = $row->purchase_order_item_id ?? $row->replaces_purchase_order_item_id;
+
+        return [
+            ...($orderItemId ? [DB::table('purchase_order_items')->where('id', $orderItemId)->select('id')] : []),
+            DB::table('purchase_receipt_items')->where('id', $row->id)->select('id'),
+        ];
+    }
+
+    /** Dipanggil `Controller::cancel` sesudah baris aset terkunci. Jurnal Purchase Invoice tidak disentuh. */
     public function cancel(Model $model): mixed {
-        // ponytail: Asset doesn't support cancel — ERPNext parity
-        throw new LogicException(__('asset/asset.cannot_cancel'));
+        DB::transaction(function () use ($model): void {
+            $this->assertCancelable($model);
+            try {
+                $model->closeDepreciation();
+            } catch (ClosedPeriodException $e) {
+                throw ValidationException::withMessages(['status' => __('asset/asset.cancel_period_closed', ['reason' => $e->getMessage()])]);
+            }
+            // Jadwal perawatan tetap ada; `generateDueTask` melewati aset batal.
+            $model->update(['status' => [FormStatus::CANCELED]]);
+        });
+
+        return $model;
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private function assertCancelable(Asset $asset): void {
+        $statuses = (array) $asset->status;
+        $state    = match (true) {
+            (float) $asset->rental_quantity > 0 || array_intersect(array_column($statuses, 'value'), [FormStatus::IN_RENT->value, FormStatus::PARTIALLY_RENTED->value]) !== [] => 'rented',
+            (float) $asset->sold_quantity > 0 || array_intersect(array_column($statuses, 'value'), [FormStatus::SOLD->value, FormStatus::PARTIALLY_SOLD->value]) !== [] => 'sold',
+            \in_array(FormStatus::SCRAPPED, $statuses, true)       => 'scrapped',
+            \in_array(FormStatus::ISSUED, $statuses, true)         => 'issued',
+            \in_array(FormStatus::IN_MAINTENANCE, $statuses, true) => 'in_maintenance',
+            \in_array(FormStatus::OUT_OF_ORDER, $statuses, true)   => 'out_of_order',
+            default                                                => null,
+        };
+        if ($state !== null) {
+            throw ValidationException::withMessages(['status' => __('asset/asset.cancel_blocked_state', [
+                'code' => $asset->code, 'state' => __("asset/asset.cancel_states.{$state}"),
+            ])]);
+        }
+
+        $document = $this->firstDocumentUsing($asset);
+        if ($document !== null) {
+            throw ValidationException::withMessages(['status' => __('asset/asset.cancel_blocked_document', ['code' => $asset->code, 'document' => $document])]);
+        }
+    }
+
+    /**
+     * Nomor dokumen berlaku (bukan draft, ditolak, atau batal; yang menunggu persetujuan ikut) pertama yang memakai aset,
+     * di cabang mana pun.
+     */
+    private function firstDocumentUsing(Asset $asset): ?string {
+        $documents = [
+            AssetMovement::class        => [AssetMovementItem::class, 'asset_movement_id'],
+            AssetValueAdjustment::class => null,
+            AssetServiceDocument::class => null,
+            SalesOrder::class           => [SalesOrderItem::class, 'sales_order_id'],
+            DeliveryNote::class         => [DeliveryNoteItem::class, 'delivery_note_id'],
+            SalesInvoice::class         => [SalesInvoiceItem::class, 'sales_invoice_id'],
+        ];
+        foreach ($documents as $class => $line) {
+            $query = $class::query()->withoutGlobalScope('branch');
+            foreach ([FormStatus::DRAFT, FormStatus::REJECTED, FormStatus::CANCELED] as $inactive) {
+                $query->whereJsonDoesntContain('status', $inactive->value);
+            }
+            if ($line === null) {
+                $query->where('asset_id', $asset->id);
+            } else {
+                [$lineClass, $foreignKey] = $line;
+                $query->whereIn('id', $lineClass::query()->withoutGlobalScope('branch')->where('asset_id', $asset->id)->select($foreignKey));
+            }
+            $found = $query->first(['id', 'code']);
+            if ($found !== null) {
+                return (string) ($found->code ?? $found->id);
+            }
+        }
+
+        return null;
     }
 
     public function amend(Model $model): mixed {
