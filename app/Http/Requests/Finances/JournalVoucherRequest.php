@@ -129,7 +129,8 @@ class JournalVoucherRequest extends BaseFormRequest {
 
     /** Angka JSON menjadi float; di atas 14 angka penting sennya terpotong diam-diam saat disimpan. */
     private function keepsAllDigits(string $attribute, mixed $value, Closure $fail): void {
-        if (\is_float($value) && abs((float) (string) $value - $value) >= 0.00005) {
+        // Presisi tetap (`precision` bawaan PHP), bukan `(string)` yang mengikuti setelan server.
+        if (\is_float($value) && abs((float) sprintf('%.14H', $value) - $value) >= 0.00005) {
             $fail(__('finances/journalVoucher.errors.too_many_digits'));
         }
     }

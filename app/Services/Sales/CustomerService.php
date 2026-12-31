@@ -27,12 +27,15 @@ class CustomerService {
         $removed = $customer->branches()
             ->where('is_main_branch', false)
             ->whereNotIn('branches.id', collect($branches)->pluck('id')->filter()->values()->all())
+            ->orderBy('branches.id')
+            // Dikunci sebelum pemeriksaan pemakaian, yang juga membaca berkunci (snapshot bisa sudah terbentuk).
+            ->lockForUpdate()
             ->get();
 
         foreach ($removed as $branch) {
             foreach (self::BRANCH_REFERENCES as $table => $columns) {
                 foreach ($columns as $column) {
-                    if (DB::table($table)->where($column, $branch->id)->exists()) {
+                    if (DB::table($table)->where($column, $branch->id)->sharedLock()->value($column) !== null) {
                         throw ValidationException::withMessages([
                             'branches' => __('sales/customer.errors.branch_in_use', ['branch' => $branch->name]),
                         ]);

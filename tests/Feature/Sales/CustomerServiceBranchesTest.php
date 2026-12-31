@@ -36,6 +36,8 @@ class CustomerServiceBranchesTest extends TestCase {
     private function customer(): Customer {
         Country::query()->firstOrCreate(['code' => 'IDN'], ['name' => 'Indonesia']);
         $customer = CustomerFactory::new()->create();
+        // Factory menambah 0-2 cabang acak yang namanya bisa kembar; tes memakai cabang buatannya sendiri saja.
+        $customer->branches()->where('is_main_branch', false)->forceDelete();
         app(CustomerService::class)->storeBranches($customer, []);
 
         return $customer;

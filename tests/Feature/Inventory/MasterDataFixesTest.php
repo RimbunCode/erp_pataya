@@ -100,4 +100,21 @@ class MasterDataFixesTest extends TestCase {
 
         $this->assertSame($old->id, Item::query()->findOrFail($variant->item_id)->default_unit_id);
     }
+
+    public function test_can_delete_of_a_list_loads_variants_once(): void {
+        $variants = ItemVariantFactory::new()->count(3)->create();
+        DB::table('item_variants')->where('id', $variants[0]->id)->update(['have_transactions' => true]);
+        DB::table('items')->update(['have_transactions' => false]);
+
+        DB::enableQueryLog();
+        $items = Item::query()->get();
+        $flags = $items->mapWithKeys(fn (Item $item): array => [$item->id => $item->canDelete()]);
+        $reads = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'item_variants'));
+        DB::disableQueryLog();
+
+        $this->assertCount(1, $reads);
+        $this->assertFalse($flags[$variants[0]->item_id]);
+        $this->assertTrue($flags[$variants[1]->item_id]);
+        $this->assertArrayNotHasKey('used_variants', $items->first()->toArray());
+    }
 }
