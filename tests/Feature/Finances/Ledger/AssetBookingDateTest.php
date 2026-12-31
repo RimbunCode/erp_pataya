@@ -316,6 +316,9 @@ class AssetBookingDateTest extends TestCase {
     }
 
     public function test_scrap_in_a_hard_closed_period_is_rejected_before_any_effect(): void {
+        // Tengah tahun: tahun UTC sama dengan tahun hari kerja perusahaan. Tahun depan belum dibuat `setUp`.
+        $this->travelTo(now()->setDate(now()->year + 1, 6, 15)->setTime(5, 0));
+        $this->periods->generateYear(now()->year);
         ['asset' => $asset] = $this->makeAssetWithAccounts(['is_depreciable' => true]);
         $this->switchPeriodEnforcement();
         $this->periodOf(now()->toDateString())->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
