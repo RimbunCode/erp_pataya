@@ -7,6 +7,7 @@ use App\Http\Requests\Asset\AssetRequest;
 use App\Http\Requests\Asset\CompleteAssetDataRequest;
 use App\Models\Asset\Asset;
 use App\Models\Core\CoreSetting;
+use App\Models\Finances\PurchaseInvoiceItem;
 use App\Services\Asset\AssetService;
 use App\Services\Core\Setting\OtherModuleDefaultsResolver;
 use App\Services\Core\Setting\SettingsService;
@@ -99,6 +100,11 @@ class AssetController extends Controller {
     public function update(AssetRequest $request, Asset $asset) {
         // Dijaga di sini, bukan di Service: sinkron faktur pembelian (`CreateAssetFromPurchase`) sah mengubah aset aktif.
         DB::transaction(function () use ($request, $asset) {
+            // Baris faktur dikunci sebelum asetnya, urutan yang sama dengan persetujuan retur faktur.
+            $invoiceLineIds = array_filter([$asset->purchase_invoice_item_id, $request->validated('purchase_invoice_item_id')]);
+            if ($invoiceLineIds !== []) {
+                PurchaseInvoiceItem::query()->whereKey($invoiceLineIds)->orderBy('id')->lockForUpdate()->get(['id']);
+            }
             $asset->lockDraft('core/errors.update_not_draft');
             $this->assetService->update($asset, $request->validated());
         });

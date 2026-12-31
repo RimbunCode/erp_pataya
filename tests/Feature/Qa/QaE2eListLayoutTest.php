@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Qa;
 
+use App\Console\Commands\HaveTransactionsSyncCommand;
 use App\Models\Core\Branch;
 use App\Models\Core\Country;
 use App\Models\CRM\Lead;
@@ -10,9 +11,11 @@ use App\Models\Inventory\Category;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
 use App\Models\Sales\Customer;
+use App\Services\Core\HaveTransactionsSyncService;
 use App\Services\Sales\CustomerService;
 use App\Traits\DataTable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -36,6 +39,8 @@ class QaE2eListLayoutTest extends TestCase {
             }
         }
         Cache::flush();
+        // Bila test ini yang pertama di prosesnya, migrasi sudah mengisi daftar tabel service ini sebelum kolom di atas ada.
+        $this->app->forgetInstance(HaveTransactionsSyncService::class);
     }
 
     public function test_light_sidebar_props_share_one_defer_group(): void {
@@ -75,6 +80,8 @@ class QaE2eListLayoutTest extends TestCase {
         app(CustomerService::class)->storeBranches($customer, []);
         DB::table('customers')->where('id', $customer->id)->update(['have_transactions' => true]);
 
+        // Command sudah dibuat saat migrasi dan masih memegang service yang lama.
+        Artisan::registerCommand($this->app->make(HaveTransactionsSyncCommand::class));
         $this->artisan('have-transactions:sync', ['--only' => 'customers'])->assertSuccessful();
 
         $this->assertSame(0, (int) $customer->fresh()->have_transactions);

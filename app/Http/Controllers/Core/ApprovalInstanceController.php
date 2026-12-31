@@ -206,7 +206,7 @@ class ApprovalInstanceController extends Controller {
         $approval->save();
         DB::commit();
 
-        event(new ApprovalDecided($approval, 'approved', $nextPending));
+        event(new ApprovalDecided($approval, 'approved', $nextPending, isFinal: false));
 
         return back();
     }

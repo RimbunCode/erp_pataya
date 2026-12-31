@@ -2,11 +2,14 @@
 
 namespace Tests\Feature\Core\Notification;
 
+use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
+use App\Events\Core\ApprovalDecided;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\AppMiddleware;
 use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\LanguageMiddleware;
+use App\Jobs\Core\AttachGeneratedPdfJob;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\ApprovalInstanceStep;
 use App\Models\Model as AppModel;
@@ -15,10 +18,13 @@ use App\Models\User\User;
 use App\Notifications\ApprovalCanceledNotification;
 use App\Notifications\ApprovalDecidedNotification;
 use App\Notifications\ApprovalPendingNotification;
+use App\Services\Core\Approval\ApprovalService;
 use App\Traits\Submitable;
+use Closure;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
@@ -181,6 +187,57 @@ class ApprovalNotificationTest extends TestCase {
             ->postJson(route('approvalInstances.decision', $step->id), ['decision' => $decision, 'notes' => 'Alasan uji']);
     }
 
+    /** Persetujuan otomatis saat pengajuan (print-pdf-server-render-autoattach 1.7). */
+    private function submitThroughApproval(ApprovalNotificationTestDocument $doc, int $approvedCalls, ?Closure $beforeCommit = null): void {
+        $this->mock(SubmitableService::class)->shouldReceive('onApproved')->times($approvedCalls);
+        DB::transaction(function () use ($doc, $beforeCommit): void {
+            app(ApprovalService::class)->check($doc, SubmitableService::class);
+            $beforeCommit && $beforeCommit();
+        });
+    }
+
+    public function test_full_auto_approval_attaches_one_pdf_without_decision_mail(): void {
+        Notification::fake();
+        Bus::fake([AttachGeneratedPdfJob::class]);
+        $role    = $this->makeRole('AutoFullRole');
+        $creator = $this->makeUser('AutoFullCreator');
+        $this->assignRole($creator, $role);
+        $this->makeScheme('scheme-auto-full', [$role]);
+        $doc = $this->makeDocument($creator);
+
+        // Belum ada job selagi transaksi pengajuan terbuka.
+        $this->submitThroughApproval($doc, 1, fn () => Bus::assertNotDispatched(AttachGeneratedPdfJob::class));
+        Bus::assertDispatchedTimes(AttachGeneratedPdfJob::class, 1);
+        Notification::assertNotSentTo($creator, ApprovalDecidedNotification::class);
+
+        // Pengajuan ulang atas instance yang sama tidak melampirkan lagi.
+        app()->forgetInstance(SubmitableService::class);
+        $this->submitThroughApproval($doc, 1);
+        Bus::assertDispatchedTimes(AttachGeneratedPdfJob::class, 1);
+    }
+
+    public function test_partial_auto_approval_attaches_no_pdf_yet(): void {
+        Notification::fake();
+        Bus::fake([AttachGeneratedPdfJob::class]);
+        $roleA   = $this->makeRole('AutoPartialARole');
+        $roleB   = $this->makeRole('AutoPartialBRole');
+        $creator = $this->makeUser('AutoPartialCreator');
+        $this->assignRole($creator, $roleA);
+        $this->makeScheme('scheme-auto-partial', [$roleA, $roleB]);
+
+        $this->submitThroughApproval($this->makeDocument($creator), 0);
+
+        Bus::assertNotDispatched(AttachGeneratedPdfJob::class);
+    }
+
+    /** Event tingkat awal yang antre sebelum `isFinal` ada: nilainya terbaca `true`. */
+    public function test_queued_intermediate_event_without_final_flag_is_not_a_final_decision(): void {
+        $event = new ApprovalDecided(new ApprovalInstance, 'approved', new ApprovalInstanceStep, isFinal: true);
+
+        $this->assertFalse($event->isFinalDecision());
+        $this->assertTrue((new ApprovalDecided(new ApprovalInstance, 'approved'))->isFinalDecision());
+    }
+
     public function test_final_approval_notifies_creator(): void {
         Notification::fake();
 
@@ -275,6 +332,32 @@ class ApprovalNotificationTest extends TestCase {
         // KEDUA user role B dapat notifikasi pending (bukan cuma satu).
         Notification::assertSentTo($approverB1, ApprovalPendingNotification::class);
         Notification::assertSentTo($approverB2, ApprovalPendingNotification::class);
+    }
+
+    /** Tingkat terlewat (0 lalu 2): belum APPROVED dan tanpa step berikutnya, jadi bukan keputusan akhir. */
+    public function test_approval_without_next_step_but_not_approved_does_not_notify_creator(): void {
+        Notification::fake();
+
+        $roleA     = $this->makeRole('GapARole');
+        $roleB     = $this->makeRole('GapBRole');
+        $approverA = $this->makeUser('GapAApprover');
+        $creator   = $this->makeUser('GapCreator');
+        $this->assignRole($approverA, $roleA);
+        $this->makeScheme('scheme-gap', [0 => $roleA, 2 => $roleB]);
+
+        $doc      = $this->makeDocument($creator);
+        $instance = ApprovalInstance::makeInstance($doc, [
+            'controller' => ApprovalNotificationTestDocumentController::class,
+            'parameters' => ['approvalNotificationTestDocument' => $doc->id],
+        ]);
+
+        $step = ApprovalInstanceStep::where('approval_instance_id', $instance->id)->where('sequence', 0)->first();
+        $this->decideViaHttp($approverA, $step, 'approve');
+
+        // Keputusan benar-benar tercatat, dan instance belum selesai.
+        $this->assertSame(FormStatus::APPROVED, $step->fresh()->status);
+        $this->assertNotSame(FormStatus::APPROVED, $instance->fresh()->status);
+        Notification::assertNotSentTo($creator, ApprovalDecidedNotification::class);
     }
 
     /**

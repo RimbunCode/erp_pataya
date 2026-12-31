@@ -329,7 +329,7 @@ export default function SalesOrderForm({ salesOrder, ...props }) {
 ```
 
 ### DataTable2
-**File:** `resources/js/Pages/Core/DataTable2.jsx`. Tabel server-side: pagination, sort/filter, resize kolom, column visibility, template render, bulk action. Data dari `model.datatable` ([Routes · Core API](routes.md#4-core-api-non-inertia)).
+**File:** `resources/js/Pages/Core/DataTable2.jsx`. Tabel server-side: pagination, sort/filter, resize kolom, column visibility, template render, bulk action. Data dari `model.datatable` ([Routes · Core API](routes.md#4-core-api-non-inertia)). Bila `beforeTable` (ringkasan/grafik) diisi, kartu tabel punya tinggi minimum (`min-h-96`) dan halaman menggulir; tanpa `beforeTable` kartu mengisi sisa layar.
 
 Cookie `datatable_columns_*` hanya ditulis untuk kolom yang diubah pengguna (QA W10B-3). Jumlah baris awal dibaca dari `data.per_page` server, bukan cookie (QA STK-56). Server menambah primary key sebagai pemecah seri urutan (QA W8-5) dan menolak `sort`/`group`/`groupPath` berbentuk salah dengan 422 (QA RT35B-1).
 
@@ -795,8 +795,9 @@ Inertia form + auto-save draft ke localStorage (debounce 600ms). **Param:** `(na
 Draf dan data basi (QA GAPC-C1, W9C-9, GAPB-4):
 
 - Draf **tidak** dihapus saat Simpan dikirim, hanya sesudah sukses. Jawaban yang mendarat di halaman `Auth/*` (sesi habis), 419, 409, 500, atau jaringan putus membiarkan draf.
+- Aturan data basi dan draf (keputusan pemilik produk 31 Desember 2026): [`form-stale-data`](../.kiro/specs/form-stale-data/requirements.md).
 - Draf yang `updated_at`-nya berbeda dari dokumen di server ditandai basi di dialog "Formulir Belum Selesai". Sesudah "Lanjutkan", `updated_at` diambil dari server.
-- Server (`Controller::assertRecordNotStale`, aksi `update`) menjawab 409 bila `updated_at` yang dikirim berbeda dari barisnya. Payload tanpa `updated_at` tidak diperiksa. Perubahan yang hanya menyentuh baris anak (tanpa mengubah baris induk) tidak terdeteksi.
+- Server (`Controller::assertRecordNotStale`, aksi `update`) menjawab 409 bila `updated_at` yang dikirim berbeda dari barisnya. Payload tanpa `updated_at` tidak diperiksa; pemeriksaan berjalan sesudah izin, dan `useDraftForm` menyamakan `updated_at` di `onSuccess`. Perubahan yang hanya menyentuh baris anak (tanpa mengubah baris induk) tidak terdeteksi.
 
 ```jsx
 const form = useDraftForm("salesOrder", salesOrder, { isCreate: true });
