@@ -2,7 +2,6 @@
 
 namespace App\Providers;
 
-use App\Models\Finances\PurchaseInvoice;
 use App\Enums\FormStatus;
 use App\Enums\PostingDocumentType;
 use App\Events\Asset\AssetDepreciationDue;
@@ -70,6 +69,7 @@ use App\Listeners\Purchase\Request\RecalculatePurchaseRequestReceiveStatus;
 use App\Listeners\Sales\Invoice\UpdateSalesInvoiceReturnStatus;
 use App\Listeners\Sales\Invoice\UpdateSalesOrderItemBilling;
 use App\Listeners\Sales\Order\RecalculateDocumentDeliveryStatus;
+use App\Models\Finances\PurchaseInvoice;
 use App\Services\Finances\Posting\PostingExecutionRouter;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Event;
