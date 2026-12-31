@@ -70,6 +70,7 @@ class SalesInvoiceRequestAssetItemsTest extends TestCase {
 
         SalesOrder::initPermissions();
         SalesInvoice::initPermissions();
+        DeliveryNote::initPermissions();
         $salesOrder = SalesOrder::create([
             'code'          => fake()->unique()->bothify('SO-####'),
             'date'          => now(),
@@ -494,7 +495,6 @@ class SalesInvoiceRequestAssetItemsTest extends TestCase {
 
     #[Test]
     public function accepts_a_sold_free_asset_only_up_to_what_was_delivered_for_the_same_order(): void {
-        DeliveryNote::initPermissions();
         $asset = $this->makeAsset($this->assetItem);
         $asset->forceFill(['status' => [FormStatus::SOLD]])->save();
         $orderId = $this->assetSoItem->sales_order_id;

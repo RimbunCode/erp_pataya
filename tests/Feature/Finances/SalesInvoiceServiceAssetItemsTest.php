@@ -71,7 +71,7 @@ class SalesInvoiceServiceAssetItemsTest extends TestCase {
             }
         }
 
-        foreach ([User::class, FormatingSeries::class, SalesOrder::class, SalesInvoice::class] as $model) {
+        foreach ([User::class, FormatingSeries::class, SalesOrder::class, SalesInvoice::class, DeliveryNote::class] as $model) {
             $model::initPermissions();
         }
 
