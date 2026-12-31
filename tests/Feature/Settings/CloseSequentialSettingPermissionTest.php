@@ -74,6 +74,15 @@ class CloseSequentialSettingPermissionTest extends TestCase {
         return (bool) FinanceSetting::current()->refresh()->enforce_fiscal_period;
     }
 
+    /** QA W5C-1: halaman hanya mengirim isian yang diubah. */
+    public function test_partial_save_keeps_enforcement_switched_on_elsewhere(): void {
+        $this->switchPeriodEnforcement();
+
+        $this->saveAs(User::factory()->create(), ['fx_allow_inverse' => true])->assertRedirect();
+
+        $this->assertTrue($this->enforced());
+    }
+
     public function test_changing_enforce_fiscal_period_without_close_period_is_refused(): void {
         foreach ([User::factory()->create(), $this->makeUserWith(['reopen_period', 'hard_close_period']), $this->makeUserWith(['close_period'], onlyCreator: true), $this->makeUserWith(['close_period'], disabled: true)] as $user) {
             $this->saveAs($user, ['enforce_fiscal_period' => true])->assertForbidden();
