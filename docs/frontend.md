@@ -795,8 +795,9 @@ Inertia form + auto-save draft ke localStorage (debounce 600ms). **Param:** `(na
 Draf dan data basi (QA GAPC-C1, W9C-9, GAPB-4):
 
 - Draf **tidak** dihapus saat Simpan dikirim, hanya sesudah sukses. Jawaban yang mendarat di halaman `Auth/*` (sesi habis), 419, 409, 500, atau jaringan putus membiarkan draf.
+- Aturan data basi dan draf (keputusan pemilik produk 31 Desember 2026): [`form-stale-data`](../.kiro/specs/form-stale-data/requirements.md).
 - Draf yang `updated_at`-nya berbeda dari dokumen di server ditandai basi di dialog "Formulir Belum Selesai". Sesudah "Lanjutkan", `updated_at` diambil dari server.
-- Server (`Controller::assertRecordNotStale`, aksi `update`) menjawab 409 bila `updated_at` yang dikirim berbeda dari barisnya. Payload tanpa `updated_at` tidak diperiksa. Perubahan yang hanya menyentuh baris anak (tanpa mengubah baris induk) tidak terdeteksi.
+- Server (`Controller::assertRecordNotStale`, aksi `update`) menjawab 409 bila `updated_at` yang dikirim berbeda dari barisnya. Payload tanpa `updated_at` tidak diperiksa; pemeriksaan berjalan sesudah izin, dan `useDraftForm` menyamakan `updated_at` di `onSuccess`. Perubahan yang hanya menyentuh baris anak (tanpa mengubah baris induk) tidak terdeteksi.
 
 ```jsx
 const form = useDraftForm("salesOrder", salesOrder, { isCreate: true });

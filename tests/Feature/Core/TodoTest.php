@@ -146,6 +146,15 @@ class TodoTest extends TestCase {
             'priority'     => $todo->priority,
             'status'       => $todo->status,
         ])->assertForbidden();
+        // Data basi tidak mendahului izin: tetap 403, bukan 409.
+        $this->authenticatedRequest()->put(route('todos.update', $todo), [
+            'allocated_to' => ['id' => $todo->allocated_to_id, 'type' => $todo->allocated_to_type],
+            'type'         => 'task',
+            'description'  => $todo->description,
+            'priority'     => $todo->priority,
+            'status'       => $todo->status,
+            'updated_at'   => now()->subDay()->toJSON(),
+        ])->assertForbidden();
         $this->authenticatedRequest()->delete(route('todos.destroy', $todo))->assertForbidden();
     }
 
