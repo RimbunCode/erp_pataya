@@ -95,6 +95,8 @@ class PreferenceSeeder extends Seeder {
             'tax_invoice_serial_range_start' => $preferencesArr['tax_invoice_serial_range_start'],
             'tax_invoice_serial_range_end'   => $preferencesArr['tax_invoice_serial_range_end'],
             'tax_invoice_serial_last_used'   => $preferencesArr['tax_invoice_serial_last_used'],
+            // Instalasi baru: tanpa sakelar ini StandardTaxSeeder melewati pajak standar. Baris yang sudah ada tidak diubah.
+            'tax_engine_calc_enabled' => true,
         ]);
         SalesSetting::firstOrCreate(['singleton' => true]);
 

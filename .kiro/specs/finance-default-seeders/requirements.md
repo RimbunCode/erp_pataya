@@ -69,3 +69,7 @@ Barang non-stok adalah varian dengan `is_stock_item = false`: aset tetap dan jas
 ## Uji
 
 `tests/Feature/Finances/Seeders/FinanceDefaultSeedersTest.php`: pembelian barang, jasa, dan aset dengan PPN pada dua urutan (penerimaan dulu dan faktur dulu) membuat 2214 kembali nol; seeder diulang tidak mengubah data.
+
+## Sakelar Tax Engine pada instalasi baru (31 Desember 2026)
+
+`PreferenceSeeder` mengisi `tax_engine_calc_enabled = true` hanya saat membuat `finance_settings`, sehingga `StandardTaxSeeder` membuat seluruh pajak standar di instalasi baru. Baris yang sudah ada tidak diubah. Alasan (temuan QA): instalasi baru hanya mempunyai satu dari tujuh pajak bawaan.

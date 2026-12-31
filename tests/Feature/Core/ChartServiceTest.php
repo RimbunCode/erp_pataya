@@ -226,4 +226,24 @@ class ChartServiceTest extends TestCase {
         $series = $this->service()->getData(Chart::create($base + ['chart_name' => 'TzS', 'chart_source_type' => 'average', 'value_based_on' => 'amount', 'visual_type' => 'table', 'time_interval' => 'month']), [], $this->noopChecker(), ['locale' => 'en']);
         $this->assertSame([['period' => 'Jan 2026', 'average' => 10.0]], array_values($series));
     }
+
+    /** Grafik deret waktu memakai `timespan`-nya, berakhir hari ini (31 Desember 2026). */
+    public function test_time_series_is_limited_to_the_chart_timespan(): void {
+        $this->travelTo('2026-06-20 05:00:00');
+        foreach (['2026-06-10 05:00:00' => 10, '2026-03-10 05:00:00' => 99] as $date => $amount) {
+            $record             = ChartTestRecord::create(['amount' => $amount]);
+            $record->created_at = $date;
+            $record->save();
+        }
+
+        $chart = Chart::create([
+            'chart_name'     => 'Span', 'model_class' => ChartTestRecord::class, 'chart_source_type' => 'average',
+            'value_based_on' => 'amount', 'based_on' => 'created_at', 'visual_type' => 'table', 'time_interval' => 'month',
+            'timespan'       => 'last_month',
+        ]);
+        $series = $this->service()->getData($chart, [], $this->noopChecker(), ['locale' => 'en']);
+
+        $this->assertNotContains(99.0, array_column(array_values($series), 'average'));
+        $this->assertContains(10.0, array_column(array_values($series), 'average'));
+    }
 }

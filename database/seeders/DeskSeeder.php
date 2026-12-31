@@ -541,6 +541,14 @@ class DeskSeeder extends Seeder {
         return ['status', '!has', ['draft', 'need_approval', 'rejected', 'canceled']];
     }
 
+    /** Kondisi "field sampai dengan hari ini". */
+    private function untilTodayCondition(string $field): array {
+        $condition                  = $this->todayCondition($field);
+        $condition['v']['operator'] = 'on-or-before';
+
+        return $condition;
+    }
+
     /** Kondisi "field sebelum hari ini". */
     private function beforeTodayCondition(string $field): array {
         $condition                  = $this->todayCondition($field);
@@ -748,7 +756,7 @@ class DeskSeeder extends Seeder {
             'label'       => 'PR Menunggu Approval',
             'function'    => 'count',
             'model_class' => PurchaseRequest::class,
-            'filters'     => $this->filterTree([['status', 'like', 'pending']]),
+            'filters'     => $this->filterTree([['status', 'has', ['need_approval']]]),
         ], null, 2);
 
         $this->chart($dashboard, [
@@ -854,7 +862,7 @@ class DeskSeeder extends Seeder {
 
         $this->card($dashboard, [
             'label'   => 'Total Asset Aktif', 'function' => 'count', 'model_class' => Asset::class,
-            'filters' => $this->filterTree([['status', 'like', 'active']]),
+            'filters' => $this->filterTree([['status', 'has', ['active']]]),
         ], null, 1);
         $this->card($dashboard, [
             'label'   => 'Value Adjustment Bulan Ini', 'function' => 'count', 'model_class' => AssetValueAdjustment::class,
@@ -865,6 +873,7 @@ class DeskSeeder extends Seeder {
             'function'                    => 'sum',
             'aggregate_function_based_on' => 'depreciation_amount',
             'model_class'                 => AssetDepreciationSchedule::class,
+            'filters'                     => $this->filterTree([$this->untilTodayCondition('schedule_date')]),
         ], null, 3);
 
         $this->chart($dashboard, [
@@ -1042,7 +1051,7 @@ class DeskSeeder extends Seeder {
 
         $this->card($dashboard, [
             'label'   => 'Ticket Open', 'function' => 'count', 'model_class' => Ticket::class,
-            'filters' => $this->filterTree([['status', 'like', 'in_progress']]),
+            'filters' => $this->filterTree([['status', '=', 'in_progress']]),
         ], null, 1);
         $this->card($dashboard, [
             'label'   => 'Ticket Dibuat Bulan Ini', 'function' => 'count', 'model_class' => Ticket::class,

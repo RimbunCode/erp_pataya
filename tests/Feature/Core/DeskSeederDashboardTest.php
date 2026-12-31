@@ -129,6 +129,34 @@ class DeskSeederDashboardTest extends TestCase {
         }
     }
 
+    /** Operator yang tidak dikenal dibuang diam-diam, jadi setiap filter bawaan wajib benar-benar membentuk kondisi. */
+    public function test_seeded_status_filters_constrain_the_query(): void {
+        (new DeskSeeder)->run();
+
+        foreach (['PR Menunggu Approval' => 'need_approval', 'Total Asset Aktif' => 'active', 'Ticket Open' => 'in_progress'] as $label => $status) {
+            $card  = NumberCard::where('label', $label)->sole();
+            $query = $card->model_class::query();
+            (new FilterEvaluator(collect($card->model_class::getColumns(1))->keyBy('name')->all()))->apply($query, $card->filters);
+
+            $this->assertContains($status, $query->getBindings(), $label);
+        }
+
+        $card  = NumberCard::where('label', 'Total Depresiasi Terakumulasi')->sole();
+        $query = $card->model_class::query();
+        (new FilterEvaluator(collect($card->model_class::getColumns(1))->keyBy('name')->all()))->apply($query, $card->filters);
+        $this->assertStringContainsString('schedule_date', $query->toSql());
+
+        // Database yang sudah di-seed: operator lama diganti, kartu penyusutan tanpa filter dibatasi.
+        $card->update(['filters' => null]);
+        $asset = NumberCard::where('label', 'Total Asset Aktif')->sole();
+        $asset->update(['filters' => ['root' => ['k' => 'and', 'c' => ['f0' => ['k' => 'status', 'o' => 'like', 'v' => 'active']]]]]);
+        $migration = require database_path('migrations/2026_12_31_200004_fix_ignored_filters_on_default_dashboard_widgets.php');
+        $migration->up();
+        $migration->up();
+        $this->assertSame('has', $asset->fresh()->filters['root']['c']['f0']['o']);
+        $this->assertSame('schedule_date', $card->fresh()->filters['root']['c']['f0']['k']);
+    }
+
     public function test_cards_with_non_count_function_have_aggregate_column(): void {
         (new DeskSeeder)->run();
 
