@@ -17,6 +17,8 @@ use App\Models\Core\GlPostingStatus;
 use App\Models\Finances\Account;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
+use App\Models\Inventory\DeliveryNote;
+use App\Models\Inventory\DeliveryNoteItem;
 use App\Models\Inventory\Item;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\Stock;
@@ -465,8 +467,40 @@ class SalesInvoiceServiceAssetItemsTest extends TestCase {
         ]));
         $asset->forceFill(['status' => [FormStatus::INACTIVE]])->save();
 
-        $this->expectException(\LogicException::class);
+        $this->expectException(ValidationException::class);
         $service->onApproved($invoice->fresh());
+    }
+
+    /** Keputusan pemilik produk 31 Desember 2026: kirim dulu, lalu tagih; sebatas unit terkirim yang belum difaktur. */
+    #[Test]
+    public function on_approved_bills_a_free_asset_already_delivered_for_the_same_order_only_once(): void {
+        $asset   = $this->makeAsset();
+        $service = app(SalesInvoiceService::class);
+        $draft   = fn (): SalesInvoice => $service->create($this->payload(['items' => [$this->freeAssetRow($asset, 9000)], 'payment_schedules' => []]))->fresh();
+        $asset->forceFill(['status' => [FormStatus::SOLD]])->save();
+        [$first, $second] = [$draft(), $draft()];
+
+        $otherOrder = $this->deliverFreeAsset($asset, (string) Str::ulid());
+        $this->assertSame(0.0, OffSourceItemRules::deliveredUnbilledAssetQuantity($this->salesOrderId, $asset->id));
+        $otherOrder->forceFill(['canceled_at' => now()])->saveQuietly();
+        $this->deliverFreeAsset($asset, $this->salesOrderId);
+        $this->assertSame(1.0, OffSourceItemRules::deliveredUnbilledAssetQuantity($this->salesOrderId, $asset->id));
+
+        Event::fake();
+        $service->onApproved($first);
+        Event::assertDispatchedTimes(AssetSoldViaInvoice::class, 1);
+
+        $first->forceFill(['status' => [FormStatus::UNPAID]])->saveQuietly();
+        $this->expectException(ValidationException::class);
+        $service->onApproved($second);
+    }
+
+    private function deliverFreeAsset(Asset $asset, string $salesOrderId): DeliveryNote {
+        $note = DeliveryNote::factory()->create(['referenceable_type' => SalesOrder::class, 'referenceable_id' => $salesOrderId]);
+        DeliveryNoteItem::create(['delivery_note_id' => $note->id, 'asset_id' => $asset->id, 'quantity' => 1, 'valuation_rates' => [], 'processed_at' => now()]);
+        $note->forceFill(['status' => [FormStatus::DELIVERED]])->saveQuietly();
+
+        return $note;
     }
 
     /**

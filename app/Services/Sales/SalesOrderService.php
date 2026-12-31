@@ -4,9 +4,9 @@ namespace App\Services\Sales;
 
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
-use App\Models\Asset\Asset;
 use App\Events\Core\DocumentSubmitted;
 use App\Events\Inventory\StockReservationChanged;
+use App\Models\Asset\Asset;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\Branch;
 use App\Models\Core\CoreSetting;
@@ -596,7 +596,10 @@ class SalesOrderService implements SubmitableService {
                     // purchase_order_items->item_name) -- pakai pola $itemLabel spt
                     // SalesOrderService::submit() di atas, bukan $soItem->item?->name yg
                     // selalu null krn ItemVariant tidak punya kolom `name`.
-                    $itemLabel = "{$soItem->item->code} - {$soItem->item->item_name}";
+                    // Baris aset tidak punya barang.
+                    $itemLabel = $soItem->item
+                        ? "{$soItem->item->code} - {$soItem->item->item_name}"
+                        : "{$soItem->asset?->code} - {$soItem->asset?->asset_name}";
 
                     $mismatches[] = [
                         'item_name'     => $itemLabel,
@@ -605,6 +608,8 @@ class SalesOrderService implements SubmitableService {
                     ];
                 }
             }
+
+            array_push($mismatches, ...$this->offOrderMismatches($salesOrder));
 
             if (! empty($mismatches)) {
                 // Inertia hanya mengirim pesan pertama tiap key: daftar dikirim sebagai satu string JSON, dan `status`
@@ -644,6 +649,52 @@ class SalesOrderService implements SubmitableService {
 
             return ['success' => true, 'sync_log' => $syncLog];
         });
+    }
+
+    /**
+     * Barang di luar SO, per barang atau aset dalam satuan dasar, dari baris bebas Delivery Note dan Sales Invoice yang
+     * headernya menunjuk SO ini, dikurangi retur (aturan yang sama dengan PO, keputusan pemilik produk 31 Desember 2026):
+     * barang stok dan aset harus sama dikirim dan difaktur; jasa hanya tidak boleh dikirim melebihi difaktur.
+     *
+     * @return list<array{item_name: string, delivered_qty: float, billed_qty: float}>
+     */
+    private function offOrderMismatches(SalesOrder $salesOrder): array {
+        // Barang atau aset yang sudah dihapus tetap dinilai menurut jenisnya; cabang aset bisa berbeda dari cabang SO.
+        $with = [
+            'item'      => fn ($query) => $query->withTrashed(),
+            'item.item' => fn ($query) => $query->withTrashed(),
+            'item.defaultUom',
+            'asset' => fn ($query) => $query->withoutGlobalScope('branch')->withTrashed(),
+        ];
+        $sides = [
+            'delivered_qty' => EffectiveLines::of(DeliveryNoteItem::with($with)
+                ->whereIn('delivery_note_id', DB::table('delivery_notes')->where('referenceable_type', SalesOrder::class)->where('referenceable_id', $salesOrder->id)->select('id'))
+                ->whereNull('referenceable_id'), 'deliveryNote'),
+            'billed_qty' => EffectiveLines::of(SalesInvoiceItem::with($with)
+                ->whereIn('sales_invoice_id', DB::table('sales_invoices')->where('sales_order_id', $salesOrder->id)->select('id'))
+                ->whereNull('sales_order_item_id'), 'salesInvoice'),
+        ];
+
+        $totals = [];
+        $strict = [];
+        foreach ($sides as $side => $rows) {
+            foreach ($rows as $row) {
+                $key          = $row->asset_id ?? $row->item_id;
+                $strict[$key] = $row->asset_id !== null || $row->item->is_stock_item || $row->item->item->is_fixed_asset;
+                $totals[$key] ??= [
+                    'item_name'     => $row->asset_id ? "{$row->asset?->code} - {$row->asset?->asset_name}" : "{$row->item->code} - {$row->item->item_name}",
+                    'delivered_qty' => 0.0,
+                    'billed_qty'    => 0.0,
+                ];
+                $totals[$key][$side] += (float) $row->quantity * (float) ($row->conversion_factor ?: 1) / (float) ($row->item?->defaultUom?->conversion_factor ?: 1);
+            }
+        }
+
+        return array_values(array_filter($totals, function (array $total, string $key) use ($strict): bool {
+            $difference = $total['delivered_qty'] - $total['billed_qty'];
+
+            return ($strict[$key] ? abs($difference) : $difference) >= 0.0001;
+        }, ARRAY_FILTER_USE_BOTH));
     }
 
     /**

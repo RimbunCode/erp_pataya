@@ -10,6 +10,8 @@ use App\Models\Asset\AssetCategory;
 use App\Models\Core\DefaultRules\DefaultTaxRule;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
+use App\Models\Inventory\DeliveryNote;
+use App\Models\Inventory\DeliveryNoteItem;
 use App\Models\Inventory\Item;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\Unit;
@@ -488,5 +490,26 @@ class SalesInvoiceRequestAssetItemsTest extends TestCase {
             $this->assertArrayNotHasKey($column, $validated['items'][0], "{$column} tidak boleh datang dari request.");
         }
         $this->assertArrayHasKey('taxes', $validated['items'][0]);
+    }
+
+    #[Test]
+    public function accepts_a_sold_free_asset_only_up_to_what_was_delivered_for_the_same_order(): void {
+        DeliveryNote::initPermissions();
+        $asset = $this->makeAsset($this->assetItem);
+        $asset->forceFill(['status' => [FormStatus::SOLD]])->save();
+        $orderId = $this->assetSoItem->sales_order_id;
+        $payload = fn (?string $order, int $quantity = 1): array => [
+            'sales_order' => ['id' => $order],
+            'items'       => [$this->freeAssetRow($asset, 'fa1', ['quantity' => $quantity])],
+        ];
+
+        $this->assertTrue($this->validate($payload($orderId))->errors()->has('items.0.asset.id'));
+
+        $note = DeliveryNote::factory()->create(['referenceable_type' => SalesOrder::class, 'referenceable_id' => $orderId]);
+        DeliveryNoteItem::create(['delivery_note_id' => $note->id, 'asset_id' => $asset->id, 'quantity' => 1, 'valuation_rates' => [], 'processed_at' => now()]);
+
+        $this->assertFalse($this->validate($payload($orderId))->errors()->has('items.0.asset.id'));
+        $this->assertTrue($this->validate($payload($orderId, 2))->errors()->has('items.0.asset.id'));
+        $this->assertTrue($this->validate($payload(null))->errors()->has('items.0.asset.id'));
     }
 }

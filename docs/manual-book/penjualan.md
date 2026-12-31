@@ -147,9 +147,16 @@ Detail perhitungan pajak (DPP dan Jumlah Pajak) dijelaskan di panduan
 
 ## Langkah 5 — Pesanan Selesai
 
-Begitu seluruh barang di satu pesanan sudah terkirim **dan** seluruh
-nilainya sudah tertagih (dan lunas), status pesanan otomatis berubah
-menjadi **Selesai**. Kamu tidak perlu menutupnya secara manual.
+Begitu barang di satu pesanan sudah terkirim **dan** tertagih, klik
+**Tandai Selesai** di halaman pesanan. Sistem menolak dan menampilkan
+daftar barangnya kalau jumlah yang dikirim belum sama dengan jumlah yang
+ditagih, atau kalau masih ada pengiriman atau tagihan yang belum
+disetujui.
+
+Barang atau aset yang ditambahkan di luar pesanan pada surat jalan ikut
+dihitung: jumlah yang dikirim harus sama dengan yang ditagih. Untuk jasa
+dan ongkir, tagihan boleh tanpa pengiriman, tetapi yang sudah dikirim
+tetap harus ditagih. Pastikan tagihannya merujuk pesanan yang sama.
 
 ## Contoh: Bayar di Muka Dulu, Baru Kirim Barang
 
@@ -169,7 +176,7 @@ flowchart LR
    (Langkah 2), ajukan, dan tunggu **disetujui** juga.
 
 Hasil akhirnya sama saja — begitu keduanya (kirim & tagih) tuntas, pesanan
-berstatus Selesai. Yang membedakan cuma urutan mana yang kamu kerjakan
+bisa ditandai Selesai. Yang membedakan cuma urutan mana yang kamu kerjakan
 lebih dulu.
 
 ## Membatalkan Dokumen

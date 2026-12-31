@@ -387,7 +387,11 @@ export default function Form() {
                           "finances.salesInvoice.columns.item.group_asset",
                         ),
                         group: ["ownership"],
-                        filters: { status: { jsonContains: ["active"] } },
+                        // `sold`: aset yang sudah dikirim atas SO ini dan belum
+                        // difaktur; server menolak aset terjual lainnya.
+                        filters: {
+                          status: { jsonContains: ["active", "sold"] },
+                        },
                         disabledAddButton: true,
                       },
                     ]

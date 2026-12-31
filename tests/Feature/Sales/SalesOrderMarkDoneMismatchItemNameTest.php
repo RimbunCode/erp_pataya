@@ -10,6 +10,7 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\DeliveryNoteItem;
+use App\Models\Inventory\Item;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\Stock;
 use App\Models\Inventory\Unit;
@@ -222,6 +223,58 @@ class SalesOrderMarkDoneMismatchItemNameTest extends TestCase {
         } catch (ValidationException $e) {
             $this->assertSame(__('core/reconcile.order_not_in_effect'), $e->errors()['status'][0]);
         }
+    }
+
+    /** Barang di luar SO: aturan yang sama dengan PO (keputusan pemilik produk 31 Desember 2026). */
+    public function test_mark_done_counts_goods_outside_the_order(): void {
+        Auth::login($this->makeUser());
+        $stock      = ItemVariantFactory::new()->create(['item_id' => Item::factory()->create(['is_fixed_asset' => false])->id, 'is_stock_item' => true]);
+        $service    = ItemVariantFactory::new()->create(['item_id' => Item::factory()->create(['is_fixed_asset' => false])->id, 'is_stock_item' => false]);
+        $asset      = Asset::factory()->create();
+        $salesOrder = SalesOrder::create(['code' => 'SO-MD-OFF', 'date' => now()]);
+        $open       = fn () => $salesOrder->forceFill(['status' => [FormStatus::TO_DELIVER, FormStatus::TO_BILL]])->saveQuietly();
+        $open();
+        $note = DeliveryNote::factory()->create(['referenceable_type' => SalesOrder::class, 'referenceable_id' => $salesOrder->id]);
+        $note->forceFill(['status' => [FormStatus::DELIVERED]])->saveQuietly();
+        $invoice = SalesInvoice::factory()->create(['date' => now(), 'sales_order_id' => $salesOrder->id]);
+        $invoice->forceFill(['status' => [FormStatus::UNPAID]])->saveQuietly();
+        $deliver    = fn (array $row) => DeliveryNoteItem::create(['delivery_note_id' => $note->id, 'valuation_rates' => [], ...$row]);
+        $bill       = fn (array $row) => SalesInvoiceItem::factory()->create(['sales_invoice_id' => $invoice->id, 'discount_amount' => 0, ...$row]);
+        $mismatches = function () use ($salesOrder): array {
+            try {
+                app(SalesOrderService::class)->markDone($salesOrder->fresh());
+            } catch (ValidationException $e) {
+                return json_decode($e->errors()['mismatches'][0] ?? '[]', true);
+            }
+
+            return [];
+        };
+
+        // Jasa: difaktur tanpa dikirim lolos; dikirim melebihi difaktur menahan.
+        $bill(['item_id' => $service->id, 'quantity' => 1]);
+        $this->assertSame([], $mismatches());
+        $this->assertContains(FormStatus::COMPLETED, $salesOrder->fresh()->status);
+        $open();
+        $extra = $deliver(['item_id' => $service->id, 'quantity' => 2]);
+        $this->assertSame("{$service->code} - {$service->item_name}", $mismatches()[0]['item_name']);
+        $extra->delete();
+
+        // Barang stok: dua arah, dalam satuan dasar.
+        $deliver(['item_id' => $stock->id, 'quantity' => 1, 'conversion_factor' => 12]);
+        $this->assertCount(1, $mismatches());
+        $billed = $bill(['item_id' => $stock->id, 'quantity' => 12]);
+        $this->assertSame([], $mismatches());
+        $open();
+        $billed->update(['quantity' => 13]);
+        $this->assertCount(1, $mismatches());
+        $billed->update(['quantity' => 12]);
+
+        // Aset: dikirim belum difaktur menahan.
+        $deliver(['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1]);
+        $this->assertSame("{$asset->code} - {$asset->asset_name}", $mismatches()[0]['item_name']);
+        $bill(['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1]);
+        $this->assertSame([], $mismatches());
+        $this->assertContains(FormStatus::COMPLETED, $salesOrder->fresh()->status);
     }
 
     public function test_sync_moves_the_outstanding_reservation_to_the_new_warehouse(): void {

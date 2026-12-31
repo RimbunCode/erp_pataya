@@ -100,7 +100,7 @@ Kolom `parent_item_id` tetap ada tetapi tidak lagi diisi.
 
 Tombol **Mark Done** di halaman Show SO. Fungsi:
 
-1. **Validasi**: untuk setiap SO item, `delivered_quantity == billed_quantity` (keduanya dalam satuan baris SO, toleransi 0,0001)
+1. **Validasi**: untuk setiap SO item, `delivered_quantity == billed_quantity` (keduanya dalam satuan baris SO, toleransi 0,0001). Barang di luar SO, per barang dalam satuan dasar: barang stok dan aset harus sama qty dikirim dan difaktur; non-stok lain (jasa, ongkir) hanya tidak boleh dikirim melebihi yang difaktur (keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk; alasan: aturan yang sama dengan PO, supaya barang yang keluar tidak luput ditagih)
 2. Jika ada mismatch → **ValidationException** (`mismatches`) daftar item yang tidak match:
    ```
    {item_name, delivered_qty, billed_qty}
@@ -110,7 +110,7 @@ Tombol **Mark Done** di halaman Show SO. Fungsi:
 
 **Syarat Mark Done** (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk): ditolak selama masih ada pengiriman atau faktur berstatus draft atau menunggu persetujuan atas SO itu, dengan daftar dokumennya. Retur draft tidak menahan, karena retur tetap boleh sesudah Selesai (disetujui pemilik produk 30 Desember 2026).
 
-**Batas (backlog)**: baris Delivery Note di luar SO tidak ikut syarat Mark Done, karena belum ada tautan antara baris pengiriman dan baris faktur (keputusan pemilik produk 30 Desember 2026).
+**Barang di luar SO** (keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk; menggantikan batas "tidak ikut syarat Mark Done" dari 30 Desember 2026): dihitung per barang atau per aset dari baris bebas Delivery Note dan Sales Invoice yang headernya menunjuk SO itu, keduanya dikurangi retur. Tidak perlu tautan antara baris pengiriman dan baris faktur. Faktur tanpa header SO tidak ikut dihitung.
 
 Mark Done dan Sinkronkan Item hanya untuk SO yang sudah diajukan dan masih berlaku: draft, menunggu persetujuan, ditolak, dan batal ditolak server dan tombolnya disembunyikan (temuan uji browser RT33-2, 30 Desember 2026). `submitted_at` diisi sekali, saat dokumen pertama kali bukan draft; simpan berikutnya tidak menggesernya.
 

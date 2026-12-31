@@ -7,16 +7,15 @@ use App\Enums\AccountRole;
 use App\Enums\FormStatus;
 use App\Enums\JournalStatus;
 use App\Events\Asset\AssetSoldViaInvoice;
-use App\Services\Finances\Posting\AccountRoleResolver;
-use App\Services\Finances\Posting\Rules\AssetDisposalRule;
-use App\Exceptions\Finances\UnresolvedAccountRoleException;
 use App\Events\Core\DocumentSubmitted;
 use App\Events\Finances\SalesInvoiceGeneralLedgerPostingRequested;
 use App\Events\Sales\Invoice\SalesInvoiceReturnStatusChanged;
 use App\Events\Sales\Invoice\SalesOrderItemBillingChanged;
 use App\Events\Sales\Order\DocumentDeliveryStatusRecalculationRequested;
 use App\Exceptions\Finances\ClosedPeriodException;
+use App\Exceptions\Finances\UnresolvedAccountRoleException;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
+use App\Http\Requests\Sales\Rules\OffSourceItemRules;
 use App\Models\Asset\Asset;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\Branch;
@@ -51,6 +50,8 @@ use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use App\Services\Finances\Ledger\AccountBalanceProjector;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalReversalService;
+use App\Services\Finances\Posting\AccountRoleResolver;
+use App\Services\Finances\Posting\Rules\AssetDisposalRule;
 use App\Services\Finances\Returns\ReturnedQuantityRestorer;
 use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
@@ -583,10 +584,13 @@ class SalesInvoiceService implements SubmitableService {
                 }
 
                 if ($item->asset_id) {
-                    // Asset bebas: cek ulang di bawah lock bahwa masih `active` (bisa berubah sejak validasi).
+                    // Asset bebas: cek ulang di bawah lock bahwa masih `active` (bisa berubah sejak validasi), atau sudah dikirim
+                    // atas pesanan yang sama dan belum difaktur.
                     if (! $returnAgainst && ! $item->salesOrderItem
-                        && ! Asset::where('id', $item->asset_id)->whereJsonContains('status', FormStatus::ACTIVE->value)->lockForUpdate()->exists()) {
-                        throw new \LogicException(__('sales/offSource.asset_not_active'));
+                        && ! Asset::where('id', $item->asset_id)->whereJsonContains('status', FormStatus::ACTIVE->value)->lockForUpdate()->exists()
+                        && (float) $items->where('asset_id', $item->asset_id)->whereNull('sales_order_item_id')->sum('quantity')
+                            > OffSourceItemRules::deliveredUnbilledAssetQuantity($salesInvoice->sales_order_id, $item->asset_id, lock: true) + 0.000001) {
+                        throw ValidationException::withMessages(['items' => __('sales/offSource.asset_not_active')]);
                     }
                     if (! \in_array($item->sales_order_item_id, $rentalOrderItemIds, true)) {
                         // Unit teretur yang ditagih ulang dicadangkan di transaksi ini, sebelum job pelepasan.
