@@ -147,6 +147,28 @@ class AccountTypeLockTest extends TestCase {
         $this->assertSame('Piutang Usaha', $this->account->fresh()->account_name, 'Seluruh penyimpanan ditolak.');
     }
 
+    public function test_a_used_account_cannot_become_a_group(): void {
+        $this->useAccount('gl');
+
+        $this->save($this->account, ['is_group' => true])->assertSessionHasErrors('is_group');
+
+        $this->assertFalse((bool) $this->account->fresh()->is_group);
+    }
+
+    public function test_moving_a_group_to_another_root_moves_its_descendants(): void {
+        $income = $this->makeAccount('4000', 'Pendapatan', 'income', 'credit');
+        $income->update(['is_group' => true]);
+        $group = $this->makeAccount('5910', 'Beban', 'expense');
+        $group->update(['is_group' => true, 'parent_id' => $this->root->id]);
+        $child = $this->makeAccount('5911', 'Beban Anak', 'expense');
+        $child->update(['parent_id' => $group->id]);
+
+        $this->save($group, ['is_group' => true, 'parent_account' => ['id' => $income->id]])->assertSessionHasNoErrors();
+
+        $this->assertSame('income', $child->fresh()->root_type);
+        $this->assertSame('profit_and_loss', $child->fresh()->report_type);
+    }
+
     public function test_clearing_the_type_of_a_used_account_is_also_a_change(): void {
         $this->useAccount('gl');
 

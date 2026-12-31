@@ -52,15 +52,23 @@ final class AccountTypeLock {
      * @throws ValidationException
      */
     public function assertAllowedUnderLock(Account $account, array $data): void {
-        if (! \array_key_exists('account_type', $data)) {
+        if (! \array_key_exists('account_type', $data) && empty($data['is_group'])) {
             return;
         }
 
         $locked = Account::query()->withoutGlobalScopes()->whereKey($account->getKey())->lockForUpdate()->firstOrFail();
 
-        if ($this->rejects($locked, $data['account_type'])) {
+        if (\array_key_exists('account_type', $data) && $this->rejects($locked, $data['account_type'])) {
             throw ValidationException::withMessages(['account_type' => __('finances/account.errors.account_type_locked')]);
         }
+        if ($this->rejectsGroup($locked, $data['is_group'] ?? null)) {
+            throw ValidationException::withMessages(['is_group' => __('finances/account.errors.group_locked')]);
+        }
+    }
+
+    /** True bila akun yang sudah dipakai hendak dijadikan grup (grup tidak boleh memegang jurnal). */
+    public function rejectsGroup(Account $account, mixed $isGroup): bool {
+        return (bool) $isGroup && ! $account->is_group && $this->isLocked((string) $account->getKey());
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Purchase\Supplier;
+use App\Services\Finances\Ledger\JournalReversalService;
 use App\Services\Finances\PaymentEntryService;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Settlement\AllocationInput;
@@ -404,6 +405,21 @@ class AdvanceApplicationTest extends TestCase {
         app(PaymentEntryService::class)->cancel($payment->fresh());
         $this->assertSame('15500000.0000', $this->customerBalance());
         $this->assertSame(0.0, $invoice->fresh()->paid_amount);
+    }
+
+    public function test_an_application_whose_journal_was_already_reversed_can_still_be_released(): void {
+        $this->enableSettlement();
+        $payment    = $this->customerAdvanceOf(1000, '15600');
+        $invoice    = $this->bookedSalesInvoice(1000, '15500');
+        $allocation = $this->apply($payment, $invoice, 1000)->sole();
+        app(JournalReversalService::class)->reverse(Journal::query()->withoutGlobalScopes()->findOrFail($allocation->journal_id));
+        $journals = Journal::query()->withoutGlobalScopes()->count();
+
+        app(PaymentAllocationService::class)->reverseAllocation($allocation);
+
+        $this->assertSame('reversed', $allocation->fresh()->status);
+        $this->assertSame(0.0, $invoice->fresh()->paid_amount);
+        $this->assertSame($journals, Journal::query()->withoutGlobalScopes()->count());
     }
 
     public function test_the_rest_of_an_invoice_can_be_settled_after_an_application(): void {

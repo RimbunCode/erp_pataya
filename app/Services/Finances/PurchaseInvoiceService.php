@@ -386,6 +386,20 @@ class PurchaseInvoiceService implements SubmitableService {
         return $purchaseInvoice;
     }
 
+    /** Draf lama tidak melewati aturan request: baris PO harus milik PO faktur. */
+    private function assertLinesOfOrder(Model $purchaseInvoice): void {
+        if ($purchaseInvoice->return_against_id || blank($purchaseInvoice->purchase_order_id)) {
+            return;
+        }
+        $foreign = DB::table('purchase_order_items')
+            ->whereIn('id', $purchaseInvoice->items()->whereNotNull('purchase_order_item_id')->pluck('purchase_order_item_id'))
+            ->where('purchase_order_id', '<>', $purchaseInvoice->purchase_order_id)
+            ->exists();
+        if ($foreign) {
+            throw ValidationException::withMessages(['items' => __('finances/purchaseInvoice.validation.line_of_other_order')]);
+        }
+    }
+
     public function submit(Model $purchaseInvoice): mixed {
         $this->assertBranch($purchaseInvoice);
         app(InvoiceRateOverride::class)->assertRecorded($purchaseInvoice);
@@ -412,6 +426,7 @@ class PurchaseInvoiceService implements SubmitableService {
             ]);
             SourceDocumentGuard::assertOriginNotCanceled('purchase_invoices', $purchaseInvoice->return_against_id);
             ReturnAgainstItemRules::assertBoundToOrigin($purchaseInvoice, 'supplier_id');
+            $this->assertLinesOfOrder($purchaseInvoice);
             // Draft lama tidak melewati aturan request lagi.
             if (! $purchaseInvoice->return_against_id && SourceDocumentGuard::hasOtherCurrencyOrder('purchase_orders', $sourceOrderIds, $purchaseInvoice->currency_code)) {
                 throw ValidationException::withMessages(['currency.code' => __('core/errors.source_other_currency')]);
@@ -501,6 +516,7 @@ class PurchaseInvoiceService implements SubmitableService {
             app(PaymentAllocationService::class)->assertReturnCreditNotRefused($purchaseInvoice);
             SourceDocumentGuard::assertOriginNotCanceled('purchase_invoices', $purchaseInvoice->return_against_id);
             ReturnAgainstItemRules::assertBoundToOrigin($purchaseInvoice, 'supplier_id');
+            $this->assertLinesOfOrder($purchaseInvoice);
 
             // Retur: kunci item faktur asal, lalu item PO dan baris receipt (urut id) sebelum loop baris, sama dengan pembatalan retur.
             app(ReturnedQuantityRestorer::class)->lockBillingTargets($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id', 'purchase_order_items', 'purchase_order_item_id', reverseReceiptRows: true);

@@ -53,6 +53,10 @@ class AccountRequest extends BaseFormRequest {
                 $validator->errors()->add('account_type', __('finances/account.errors.account_type_locked'));
             }
 
+            if ($account instanceof Account && app(AccountTypeLock::class)->rejectsGroup($account, $this->boolean('is_group'))) {
+                $validator->errors()->add('is_group', __('finances/account.errors.group_locked'));
+            }
+
             // Jenis laporan akun mengikuti induknya (`AccountController`), jadi yang diperiksa jenis laporan induk.
             $parentId = $this->input('parent_account.id');
             if ($this->filled('cash_flow_category') && ! $validator->errors()->has('parent_account.id')

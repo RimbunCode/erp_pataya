@@ -92,8 +92,8 @@ class JournalVoucherRequest extends BaseFormRequest {
             'items'               => ['required', 'array', 'min:2'],
             'items.*.id'          => ['nullable', 'string'],
             'items.*.account.id'  => ['required', 'string', new ExistsExcludingTrashed('accounts'), fn (string $attribute, mixed $value, Closure $fail) => $this->failWhenAccountNotPostable($value, $fail)],
-            'items.*.debit'       => ['required', 'numeric', 'min:0', 'max:' . self::MAX_AMOUNT, 'decimal:0,4'],
-            'items.*.credit'      => ['required', 'numeric', 'min:0', 'max:' . self::MAX_AMOUNT, 'decimal:0,4'],
+            'items.*.debit'       => ['required', 'numeric', 'min:0', 'max:' . self::MAX_AMOUNT, 'decimal:0,4', $this->keepsAllDigits(...)],
+            'items.*.credit'      => ['required', 'numeric', 'min:0', 'max:' . self::MAX_AMOUNT, 'decimal:0,4', $this->keepsAllDigits(...)],
             'items.*.description' => ['nullable', 'string', 'max:255'],
         ];
     }
@@ -125,6 +125,13 @@ class JournalVoucherRequest extends BaseFormRequest {
                 }
             }
         }];
+    }
+
+    /** Angka JSON menjadi float; di atas 14 angka penting sennya terpotong diam-diam saat disimpan. */
+    private function keepsAllDigits(string $attribute, mixed $value, Closure $fail): void {
+        if (\is_float($value) && abs((float) (string) $value - $value) >= 0.00005) {
+            $fail(__('finances/journalVoucher.errors.too_many_digits'));
+        }
     }
 
     /**

@@ -143,6 +143,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             // baris di luar PO hanya untuk invoice biasa.
             if (! $this->input('return_against.id')) {
                 $this->validateRowUnits($validator, $rows);
+                $this->validateLineOwners($validator, $rows);
                 $this->validateOffPoRows($validator);
                 InputBounds::assertWholeFixedAssets($validator, $this->rowsWithSourceItem($rows));
             }
@@ -428,6 +429,30 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
 
         if ($warnings !== [] && $this->hasSession()) {
             $this->session()->flash('priceWarnings', array_values(array_unique($warnings)));
+        }
+    }
+
+    /**
+     * Baris PO pada faktur harus milik PO faktur dan pemasok yang sama.
+     *
+     * @param  array<int|string, mixed>  $rows
+     */
+    private function validateLineOwners(Validator $validator, array $rows): void {
+        $lineIds = collect($rows)->pluck('purchase_order_item.id')->filter()->all();
+        $owners  = PurchaseOrderItem::query()->whereKey($lineIds)->with('purchaseOrder:id,supplier_id')->get()
+            ->keyBy(fn (PurchaseOrderItem $line): string => strtolower($line->id));
+        $orderId    = (string) $this->input('purchase_order.id');
+        $supplierId = (string) $this->input('supplier.id');
+
+        foreach ($rows as $index => $row) {
+            $line = $owners->get(strtolower((string) data_get($row, 'purchase_order_item.id')));
+            if ($line === null) {
+                continue;
+            }
+            $supplier = (string) $line->purchaseOrder?->supplier_id;
+            if (($orderId !== '' && strcasecmp($line->purchase_order_id, $orderId) !== 0) || ($supplier !== '' && strcasecmp($supplier, $supplierId) !== 0)) {
+                $validator->errors()->add("items.{$index}.purchase_order_item.id", __('finances/purchaseInvoice.validation.line_of_other_order'));
+            }
         }
     }
 

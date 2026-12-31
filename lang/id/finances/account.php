@@ -103,6 +103,7 @@ return [
         'saved'          => 'Kategori arus kas disimpan.',
     ],
     'errors' => [
+        'group_locked'                          => 'Akun yang sudah punya transaksi tidak bisa dijadikan grup.',
         'account_type_locked'                   => 'Jenis akun tidak dapat diubah karena akun sudah punya baris buku besar atau sudah dipakai pada dokumen.',
         'cash_flow_category_balance_sheet_only' => 'Kategori arus kas hanya untuk akun neraca. Akun laba rugi sudah terhitung dalam laba bersih.',
     ],

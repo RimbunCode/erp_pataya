@@ -229,6 +229,15 @@ class PurchaseInvoiceRequestOffPoTest extends TestCase {
     }
 
     #[Test]
+    public function rejects_a_line_that_belongs_to_another_purchase_order(): void {
+        $foreign = $this->makePoItem($this->makePo(), $this->poVariant);
+
+        $validator = $this->validate([$this->row(['purchase_order_item' => ['id' => $foreign->id]])]);
+
+        $this->assertErrorOn($validator, 'items.0.purchase_order_item.id');
+    }
+
+    #[Test]
     public function invoice_tolerance_applies_to_po_quantity_and_gross_value_but_receipt_off_po_is_quantity_only(): void {
         $this->poItem->update(['quantity' => 10, 'rate' => 1000]);
         PurchaseSetting::current()->update(['over_billing_tolerance_percent' => 10]);

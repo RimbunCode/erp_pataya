@@ -103,6 +103,7 @@ return [
         'saved'          => 'Cash flow category saved.',
     ],
     'errors' => [
+        'group_locked'                          => 'An account that already has transactions cannot become a group.',
         'account_type_locked'                   => 'The account type cannot be changed because the account already has ledger entries or is used on documents.',
         'cash_flow_category_balance_sheet_only' => 'The cash flow category is only for balance sheet accounts. Profit and loss accounts are already included in net profit.',
     ],

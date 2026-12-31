@@ -173,6 +173,14 @@ class JournalVoucherFlowTest extends TestCase {
         $this->assertNoLedgerEffect();
     }
 
+    public function test_an_amount_that_cannot_be_stored_exactly_is_rejected(): void {
+        $payload                       = $this->payload();
+        $payload['items'][0]['debit']  = 1999999999998.01;
+        $payload['items'][1]['credit'] = 1999999999998.01;
+
+        $this->http()->post(route('journalVouchers.store'), $payload)->assertSessionHasErrors('items.0.debit');
+    }
+
     public function test_unbalanced_voucher_is_rejected(): void {
         $items              = $this->payload()['items'];
         $items[1]['credit'] = 100000;
