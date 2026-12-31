@@ -7,10 +7,12 @@ use App\Events\Asset\FixedAssetItemApproved;
 use App\Models\Asset\Asset;
 use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Inventory\Item;
+use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Services\Asset\AssetPurchaseReturn;
 use App\Services\Asset\AssetPurchaseValuation;
+use App\Services\Core\SourceDocumentGuard;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\DB;
 
@@ -28,9 +30,15 @@ class CreateAssetFromPurchase implements ShouldQueue {
         $valuation = app(AssetPurchaseValuation::class);
         // Dibaca sebelum transaksi: bacaan pertama di dalamnya harus kunci baris PO.
         $orderItemId = $valuation->orderItemId($event->sourceItem);
+        $orderId     = $orderItemId ? PurchaseOrderItem::whereKey($orderItemId)->value('purchase_order_id') : null;
 
-        DB::transaction(function () use ($event, $valuation, $orderItemId): void {
-            // Dikunci sebelum baris PO, sama dengan urutan retur faktur (baris faktur, lalu baris PO).
+        DB::transaction(function () use ($event, $valuation, $orderItemId, $orderId): void {
+            // Header PO lebih dulu: job bergiliran dengan persetujuan faktur dan retur, yang urutan baris PO dan baris
+            // fakturnya berbeda. Lalu baris PO, baru baris faktur.
+            SourceDocumentGuard::lockOrders('purchase_orders', [$orderId]);
+            if ($orderItemId) {
+                PurchaseOrderItem::query()->whereKey($orderItemId)->lockForUpdate()->first(['id']);
+            }
             $line = PurchaseInvoiceItem::query()->lockForUpdate()->findOrFail($event->sourceItem->id);
             if (! $valuation->applyInvoiceLine($line, $orderItemId)) {
                 $this->createFromInvoice($line, $event->item);
@@ -73,10 +81,10 @@ class CreateAssetFromPurchase implements ShouldQueue {
         }
 
         $returns = app(AssetPurchaseReturn::class);
-        $returns->createInvoiceDraft($invoiceItem, $item, max(1, (int) $invoiceItem->quantity));
-        // Retur disetujui sebelum job ini berjalan: aset dibuat penuh lalu dikurangi, supaya pembatalan retur punya jejak aset.
+        // Retur bisa disetujui sebelum job ini berjalan: 0 unit tidak membuat aset (batal retur yang membuatnya).
+        $returns->createInvoiceDraft($invoiceItem, $item, $returns->netUnits($invoiceItem));
         if ((float) $invoiceItem->returned_quantity > 0) {
-            $returns->reduceDrafts($invoiceItem);
+            $returns->revalueInvoiceDrafts($invoiceItem);
         }
     }
 }

@@ -598,7 +598,7 @@ class SalesInvoiceService implements SubmitableService {
                     if (! \in_array($item->sales_order_item_id, $rentalOrderItemIds, true)) {
                         // Unit teretur yang ditagih ulang dicadangkan di transaksi ini, sebelum job pelepasan.
                         if (! $returnAgainst && $item->sales_order_item_id) {
-                            app(AssetSaleReturnService::class)->resellOnApproval($item, Asset::query()->lockForUpdate()->findOrFail($item->asset_id));
+                            app(AssetSaleReturnService::class)->resellOnApproval($item, Asset::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($item->asset_id));
                         }
                         // Baris status dibuat di sini agar job antrean yang hilang tetap terlihat dan bisa diulang.
                         GlPostingStatus::create([
@@ -773,7 +773,7 @@ class SalesInvoiceService implements SubmitableService {
             return;
         }
 
-        $assets = Asset::query()->whereIn('id', $lines->pluck('asset_id')->unique())->get()->keyBy('id');
+        $assets = Asset::withoutGlobalScope('branch')->whereIn('id', $lines->pluck('asset_id')->unique())->get()->keyBy('id');
         // Baris dan header dibaca berkunci terpisah: subquery `whereHas` tidak ikut terkunci dan membaca snapshot lama.
         $others = SalesInvoiceItem::query()
             ->whereIn('asset_id', $assets->keys())
@@ -1167,16 +1167,16 @@ class SalesInvoiceService implements SubmitableService {
             ]);
 
             $this->voidAssetDisposalJournals($assetLines);
-            $reversedLines->each(fn (SalesInvoiceItem $line) => $assetReturns->resell($line, Asset::query()->lockForUpdate()->findOrFail($line->asset_id), (float) $line->quantity));
+            $reversedLines->each(fn (SalesInvoiceItem $line) => $assetReturns->resell($line, Asset::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($line->asset_id), (float) $line->quantity));
             // Juga bila job pelepasannya belum jalan atau gagal: cadangannya dibuat saat persetujuan.
             // Dibaca ulang berkunci: persetujuan bisa commit selagi pembatalan menunggu kunci aset.
             SalesInvoiceItem::query()->whereKey($assetLines->modelKeys())->where('resold_quantity', '>', 0)->lockForUpdate()->get()
                 ->each(function (SalesInvoiceItem $line) use ($assetReturns): void {
-                    $assetReturns->release($line, Asset::query()->lockForUpdate()->findOrFail($line->asset_id), $line->resold_quantity);
+                    $assetReturns->release($line, Asset::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($line->asset_id), $line->resold_quantity);
                     $line->forceFill(['resold_quantity' => 0])->save();
                 });
             // Aset terlepas lagi: hentikan penyusutan dan balik bulan yang dikejar sejak retur.
-            foreach (Asset::query()->whereIn('id', $reversedLines->pluck('asset_id'))->orderBy('id')->lockForUpdate()->get() as $asset) {
+            foreach (Asset::withoutGlobalScope('branch')->whereIn('id', $reversedLines->pluck('asset_id'))->orderBy('id')->lockForUpdate()->get() as $asset) {
                 if ($asset->isFullySold()) {
                     try {
                         $asset->reverseDepreciationPostedSince(Carbon::parse($reversedLines->where('asset_id', $asset->id)->min('processed_at')));
@@ -1273,7 +1273,7 @@ class SalesInvoiceService implements SubmitableService {
             return;
         }
 
-        $assets = Asset::query()->whereIn('id', $assetIds)->get()->keyBy('id');
+        $assets = Asset::withoutGlobalScope('branch')->whereIn('id', $assetIds)->get()->keyBy('id');
 
         foreach ($assetLines->groupBy('asset_id') as $assetId => $lines) {
             $items = $delivered->where('asset_id', $assetId);
@@ -1306,7 +1306,7 @@ class SalesInvoiceService implements SubmitableService {
 
         $assetIds = $assetLines->pluck('asset_id')->unique()->all();
 
-        foreach (Asset::query()->whereIn('id', $assetIds)->get() as $asset) {
+        foreach (Asset::withoutGlobalScope('branch')->whereIn('id', $assetIds)->get() as $asset) {
             if ($asset->isFullySold() || \in_array(FormStatus::SCRAPPED, (array) $asset->status, true)) {
                 continue;
             }
@@ -1326,9 +1326,14 @@ class SalesInvoiceService implements SubmitableService {
             return;
         }
 
-        foreach (Asset::query()->whereIn('id', $assetLines->pluck('asset_id')->unique()->all())->orderBy('id')->lockForUpdate()->get() as $asset) {
-            if (array_intersect([FormStatus::SOLD->value, FormStatus::PARTIALLY_SOLD->value], array_column((array) $asset->status, 'value')) !== []
-                && ! $asset->isFullySold()) {
+        foreach (Asset::withoutGlobalScope('branch')->whereIn('id', $assetLines->pluck('asset_id')->unique()->all())->orderBy('id')->lockForUpdate()->get() as $asset) {
+            $statuses = (array) $asset->status;
+            $sold     = \in_array(FormStatus::SOLD, $statuses, true);
+            // Hanya status yang sudah basi: tidak ada lagi yang terjual, atau "terjual habis" padahal masih ada unit tersedia.
+            // Sisanya yang sedang disewa semua tetap `sold` beserta `disposal_date`-nya.
+            $stale = ((float) $asset->sold_quantity <= 0 && ($sold || \in_array(FormStatus::PARTIALLY_SOLD, $statuses, true)))
+                || ($sold && $asset->available_quantity > 0);
+            if ($stale && ! $asset->isFullySold()) {
                 $asset->reduceSoldQuantity(0);
             }
         }
@@ -1345,7 +1350,7 @@ class SalesInvoiceService implements SubmitableService {
             return;
         }
 
-        Asset::query()->whereIn('id', $assetIds)->orderBy('id')->lockForUpdate()->get(['id']);
+        Asset::withoutGlobalScope('branch')->whereIn('id', $assetIds)->orderBy('id')->lockForUpdate()->get(['id']);
     }
 
     /** @return Collection<int, SalesInvoiceItem> */
