@@ -11,13 +11,16 @@ use App\Models\Core\CommandRecent;
 use App\Models\Core\File;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Core\Log;
+use App\Models\Core\Todo;
 use App\Models\Finances\PaymentAllocation;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PaymentSchedule;
 use App\Models\Inventory\StockLedgerEntry;
+use App\Models\Inventory\Warehouse;
 use App\Models\Scopes\DataTableScope;
 use App\Models\User\Permission;
 use App\Models\User\User;
+use App\Services\Core\Lookup\LookupParentScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -42,10 +45,12 @@ class CommandBranchScope {
     private const array CHILD_DOCUMENTS = [
         ApprovalInstance::class  => 'document',
         GlPostingStatus::class   => 'referenceable',
-        StockLedgerEntry::class  => 'referenceable',
         PaymentSchedule::class   => 'payment_scheduleable',
         PaymentAllocation::class => 'allocatable',
     ];
+
+    /** Tanpa kolom cabang, tetapi daftarnya mengikuti cabang gudang atau dokumen rujukan. */
+    private const array LISTED_BY_PARENT = [StockLedgerEntry::class, Log::class, Todo::class];
 
     /** @var list<class-string<EloquentModel>>|null */
     private ?array $guardedModels = null;
@@ -64,8 +69,8 @@ class CommandBranchScope {
         $fileLogs = DB::table('logs')->select('id')->where('loggable_type', File::class);
         $builder->where(fn (Builder $records) => $records->whereNull('target_model_type')->orWhere('target_model_type', '!=', Log::class)->orWhereNotIn('target_model_id', $fileLogs));
 
-        foreach ($this->guardedModels() as $class) {
-            $idQuery = $this->listingIdQuery($class);
+        foreach ([...$this->guardedModels(), ...self::LISTED_BY_PARENT] as $class) {
+            $idQuery = $this->commandIdQuery($class);
             if ($idQuery === null) {
                 continue;
             }
@@ -102,6 +107,11 @@ class CommandBranchScope {
             $this->constrainFileLogs($builder, $typeColumn, $idColumn);
         }
 
+        $this->constrainDocuments($builder, $typeColumn, $idColumn);
+    }
+
+    /** @param  Builder<covariant EloquentModel>  $builder */
+    private function constrainDocuments(Builder $builder, string $typeColumn, string $idColumn): void {
         if (! $this->constrainGuarded($builder, $typeColumn, $idColumn)) {
             return;
         }
@@ -120,6 +130,11 @@ class CommandBranchScope {
         $maintenances = $this->isGuarded(AssetMaintenance::class) ? $this->listingIdQuery(AssetMaintenance::class, true) : null;
         if ($maintenances !== null) {
             $visible[AssetMaintenanceTask::class] = AssetMaintenanceTask::withTrashed()->select('id')->whereIn('asset_maintenance_id', $maintenances);
+        }
+        // Kartu stok mengikuti cabang gudangnya, sama dengan halamannya.
+        $warehouses = $this->isGuarded(Warehouse::class) ? $this->listingIdQuery(Warehouse::class, true) : null;
+        if ($warehouses !== null) {
+            $visible[StockLedgerEntry::class] = StockLedgerEntry::query()->withoutGlobalScopes()->select('id')->whereIn('warehouse_id', $warehouses);
         }
         $visible[ApprovalInstanceStep::class] = ApprovalInstanceStep::withTrashed()->select('id')
             ->whereIn('approval_instance_id', $visible[ApprovalInstance::class]);
@@ -144,6 +159,9 @@ class CommandBranchScope {
         }
         if ($class === AssetMaintenanceTask::class) {
             return [AssetMaintenance::class, AssetMaintenanceTask::withTrashed()->whereKey($id)->value('asset_maintenance_id')];
+        }
+        if ($class === StockLedgerEntry::class) {
+            return [Warehouse::class, StockLedgerEntry::query()->withoutGlobalScopes()->whereKey($id)->value('warehouse_id')];
         }
         $morph = self::CHILD_DOCUMENTS[$class] ?? null;
         $row   = $morph === null ? null : $class::query()->withoutGlobalScopes()->whereKey($id)->toBase()->first(["{$morph}_type as type", "{$morph}_id as id"]);
@@ -235,8 +253,40 @@ class CommandBranchScope {
      * Apakah satu baris indeks command boleh dilihat pengguna saat ini menurut aturan daftar.
      */
     public function canSee(Command $command): bool {
-        return $this->canSeeReference($command->type, $command->target_model_type, $command->target_model_id)
-            && $this->canSeeReference($command->type, $command->source_model_type, $command->source_model_id);
+        return $this->canSeeSide($command->type, $command->target_model_type, $command->target_model_id)
+            && $this->canSeeSide($command->type, $command->source_model_type, $command->source_model_id);
+    }
+
+    private function canSeeSide(?string $type, ?string $class, ?string $id): bool {
+        if ($type === 'record' && \is_string($id) && \in_array($class, self::LISTED_BY_PARENT, true)) {
+            $listed = $this->commandIdQuery($class);
+
+            return $listed === null || $listed->whereKey($id)->exists();
+        }
+
+        return $this->canSeeReference($type, $class, $id);
+    }
+
+    /**
+     * Id yang lolos aturan daftarnya, untuk pencarian command. Model tanpa kolom cabang di `LISTED_BY_PARENT` memakai
+     * aturan daftar halamannya sendiri.
+     *
+     * @param  class-string<EloquentModel>  $class
+     * @return Builder<EloquentModel>|null null bila aturan daftar tidak menambah syarat apa pun
+     */
+    private function commandIdQuery(string $class): ?Builder {
+        if (! \in_array($class, self::LISTED_BY_PARENT, true)) {
+            return $this->listingIdQuery($class);
+        }
+
+        $query = $class::query();
+        match ($class) {
+            StockLedgerEntry::class => LookupParentScope::whereParentVisible($query, 'warehouse'),
+            Log::class              => $this->constrainDocuments($query, 'loggable_type', 'loggable_id'),
+            Todo::class             => $this->constrainDocuments($query, 'reference_type', 'reference_id'),
+        };
+
+        return $query->getQuery()->wheres === [] ? null : $query->select((new $class)->getQualifiedKeyName());
     }
 
     private function canSeeReference(?string $type, ?string $class, ?string $id, bool $withTrashed = false): bool {

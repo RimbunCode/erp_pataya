@@ -39,7 +39,7 @@ Belum ada halaman yang menampilkan **seluruh log lintas semua modul** dalam satu
 #### Acceptance Criteria
 
 1. THE system SHALL menyediakan route `GET /logs` bernama `logs.index`, ditangani oleh method baru `LogController::index()`.
-2. WHEN pengguna dengan permission `select` pada model `Log` mengakses `/logs`, THE system SHALL menampilkan halaman React baru (`Core/Logs/Index.jsx`) yang memuat seluruh record `logs` (tidak dibatasi berdasarkan cabang atau pembuat) memakai mekanisme `Log::dataTable($request)` yang sudah ada.
+2. WHEN pengguna dengan permission `select` pada model `Log` mengakses `/logs`, THE system SHALL menampilkan halaman React baru (`Core/Logs/Index.jsx`) yang memuat seluruh record `logs` (tidak dibatasi berdasarkan pembuat; cabang mengikuti Aturan Cabang butir 1 di `CLAUDE.md`) memakai mekanisme `Log::dataTable($request)` yang sudah ada.
 3. WHEN pengguna TIDAK memiliki permission `select` pada model `Log`, THE system SHALL mengembalikan HTTP 403, konsisten dengan mekanisme permission check di `Controller::__construct()`.
 4. THE system SHALL TIDAK menyediakan route/endpoint untuk create, update, atau delete pada `/logs` — halaman ini murni read-only, konsisten dengan sifat log sebagai audit trail immutable di level aplikasi.
 5. WHEN pengguna mengklik satu baris log di halaman index, THE system SHALL mengarahkan ke halaman detail log yang sudah ada (`logs.show` / `Core/ShowLog.jsx`).
@@ -84,9 +84,11 @@ Belum ada halaman yang menampilkan **seluruh log lintas semua modul** dalam satu
 
 - Tidak ada perubahan pada mekanisme pencatatan log yang sudah berjalan (kapan log dibuat, isi `data_before`/`data_after`) selain penambahan kolom `action`.
 - Tidak ada endpoint edit/hapus/restore untuk log lewat halaman ini maupun API.
-- Tidak ada scoping tambahan berdasarkan cabang (branch) atau kepemilikan (`created_by_id`) — visibility log murni dikontrol lewat permission `select` pada model Log (sudah dikonfirmasi user).
+- Tidak ada scoping tambahan berdasarkan kepemilikan (`created_by_id`). Akses halaman dikontrol permission `select` pada model Log; baris log mengikuti Aturan Cabang butir 1 di `CLAUDE.md`.
 - Tidak mencakup migrasi/backfill nilai `action` untuk data log historis yang sudah ada sebelum kolom ini ditambahkan (nilai akan `NULL` untuk log lama, dan filter `action` tidak akan menjangkau log lama tersebut kecuali dibahas terpisah).
 
 ## Aturan tambahan, 31 Desember 2026
 
 - Komentar hanya menyimpan dan menampilkan atribut yang ditulis editor komentar: `class` mention dan tautan, `style` perataan teks, `href`, `src`, `alt`, `title`; tanpa `id`. Server menentukan (`CommentHtmlSanitizer`), klien mengikuti (`sanitizeCommentHTML`). Komentar lama tetap tampil.
+- Disetujui pemilik produk 31 Desember 2026 (alasan: log harus sama ketatnya dengan halamannya). Log kartu stok mengikuti cabang gudang barisnya, bukan cabang dokumen sumbernya (daftar, rincian, dashboard).
+- Menurut Aturan Cabang butir 1 (31 Desember 2026): pencarian command dan "terakhir dibuka" menampilkan log hanya bila lolos aturan daftar `/logs`.

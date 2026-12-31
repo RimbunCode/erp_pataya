@@ -5,6 +5,7 @@ namespace App\Models\Inventory;
 use App\Casts\Json;
 use App\Enums\Permission;
 use App\Models\Model;
+use App\Models\Scopes\DataTableScope;
 use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\Lookup\LookupParentScope;
 use Illuminate\Database\Eloquent\Builder;
@@ -165,6 +166,11 @@ class Stock extends Model {
         if ($this->isDirty()) {
             $this->save();
         }
+    }
+
+    /** Stok di gudang menurut cabang aktif (cabang utama: semua), dipakai tabel stok dan total stok. */
+    public function scopeInActiveBranch(Builder $query): Builder {
+        return $query->whereHas('warehouse', fn (Builder $warehouse) => DataTableScope::constrainToActiveBranch($warehouse));
     }
 
     public function warehouse() {

@@ -312,6 +312,15 @@ class LookupLedgerAccessTest extends TestCase {
         $this->assertSame(3, GeneralLedger::query()->count());
     }
 
+    public function test_single_and_bulk_delete_are_refused(): void {
+        $grants = [GeneralLedger::class => ['select', 'read', 'delete']];
+
+        $this->actingWith($grants)->deleteJson(route('generalLedgers.destroy', $this->ownRow))->assertStatus(405);
+        $this->actingWith($grants)->deleteJson(route('generalLedgers.destroyMany'), ['ids' => [$this->ownRow->id]])->assertStatus(405);
+
+        $this->assertSame(3, GeneralLedger::query()->count());
+    }
+
     public function test_dashboard_quick_list_applies_the_same_branch_rule(): void {
         $desk = Desk::factory()->create(['type' => DeskType::Custom, 'owner_id' => $this->user->id]);
 

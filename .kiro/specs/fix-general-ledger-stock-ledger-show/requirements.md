@@ -87,3 +87,5 @@ Spec ini menambahkan method `show()` pada kedua controller mengikuti pola yang s
 ## Aturan tambahan, 31 Desember 2026
 
 - Kartu stok mengikuti cabang gudangnya: daftar menurut cabang aktif; rincian cabang lain yang boleh dipakai meminta konfirmasi pindah cabang; di luar jangkauan 404; aksi ubah per baris mengikuti Aturan Cabang butir 3.
+- Temuan review 31 Desember 2026, menegaskan ketentuan hanya-baca di spec ini. Hapus satu dan hapus massal pada General Ledger dan Stock Ledger ditolak (405).
+- Disetujui pemilik produk 31 Desember 2026 (alasan: pencarian sama ketatnya dengan daftar). Pencarian command dan "terakhir dibuka" menampilkan baris kartu stok hanya bila lolos aturan daftarnya (cabang gudang).

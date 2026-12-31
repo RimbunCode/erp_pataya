@@ -206,7 +206,6 @@ return [
         'close'                    => 'Close',
         'print'                    => 'Print',
         'export_pdf'               => 'Export PDF',
-        'popup_blocked'            => 'Popup blocked by browser. Allow popups to print/export.',
         'example_data_success'     => 'Example data created successfully. Preview reloaded.',
         'example_data_error'       => 'Failed to create example data automatically. Run seeder and try again.',
         'template_invalid_preview' => 'Template is not valid for preview.',

@@ -249,4 +249,15 @@ class StockLedgerControllerTest extends TestCase {
 
         $this->asRestricted($user, $own)->get(route('stockLedgers.show', $this->stockLedger))->assertStatus(409);
     }
+
+    public function test_single_and_bulk_delete_are_refused(): void {
+        $session = $this->sessionWithPermission(['select' => true, 'read' => true, 'delete' => true]);
+
+        $this->withSession($session)->actingAs($this->user)
+            ->deleteJson(route('stockLedgers.destroy', $this->stockLedger))->assertStatus(405);
+        $this->withSession($session)->actingAs($this->user)
+            ->deleteJson(route('stockLedgers.destroyMany'), ['ids' => [$this->stockLedger->id]])->assertStatus(405);
+
+        $this->assertNotSoftDeleted($this->stockLedger);
+    }
 }
