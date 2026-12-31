@@ -114,26 +114,37 @@ final class ReportExporter {
         // BOM supaya Excel membaca UTF-8 dengan benar.
         fwrite($out, "\xEF\xBB\xBF");
 
-        fputcsv($out, [$definition->title]);
-        fputcsv($out, [__('report.export.generated_at'), $this->companyNow()->format('d-m-Y H:i')]);
-        fputcsv($out, [__('report.export.filter'), $this->filterText($filterSummary)]);
+        self::putCsv($out, [$definition->title]);
+        self::putCsv($out, [__('report.export.generated_at'), $this->companyNow()->format('d-m-Y H:i')]);
+        self::putCsv($out, [__('report.export.filter'), $this->filterText($filterSummary)]);
         foreach ($notes as $note) {
-            fputcsv($out, [$note]);
+            self::putCsv($out, [$note]);
         }
-        fputcsv($out, []);
+        self::putCsv($out, []);
 
         // Baris KPI di atas header tabel (Req 7.6).
         foreach ($kpi as $label => $value) {
-            fputcsv($out, [$label, $value instanceof ExportValue ? $value->forExport(true) : $value]);
+            self::putCsv($out, [$label, $value instanceof ExportValue ? $value->forExport(true) : $value]);
         }
-        fputcsv($out, []);
+        self::putCsv($out, []);
 
-        fputcsv($out, array_values($definition->columns));
+        self::putCsv($out, array_values($definition->columns));
         $instants = $this->columnsOfType($definition, 'datetime');
         $numbers  = $this->columnsOfType($definition, 'numeric', 'number', 'currency');
         foreach ($rows as $row) {
-            fputcsv($out, $this->cells($definition, $row, csv: true, instants: $instants, numbers: $numbers));
+            self::putCsv($out, $this->cells($definition, $row, csv: true, instants: $instants, numbers: $numbers));
         }
+    }
+
+    /**
+     * Aturan kutip standar (RFC 4180): tanda kutip digandakan dan tidak ada karakter escape, supaya Excel dan LibreOffice
+     * membaca isi sel sama persis.
+     *
+     * @param  resource  $out
+     * @param  list<mixed>  $fields
+     */
+    private static function putCsv($out, array $fields): void {
+        fputcsv($out, $fields, escape: '');
     }
 
     /**

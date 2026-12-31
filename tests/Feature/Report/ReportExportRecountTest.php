@@ -68,7 +68,7 @@ class ReportExportRecountTest extends TestCase {
      */
     private function csvTableRows(string $content): array {
         $lines = array_values(array_filter(explode("\n", ltrim($content, "\xEF\xBB\xBF"))));
-        $rows  = array_map('str_getcsv', $lines);
+        $rows  = array_map(fn (string $line) => str_getcsv($line, escape: ''), $lines);
 
         $headerIndex = null;
         foreach ($rows as $index => $row) {

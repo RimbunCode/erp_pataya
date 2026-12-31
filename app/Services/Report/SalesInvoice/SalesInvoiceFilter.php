@@ -47,9 +47,9 @@ final class SalesInvoiceFilter extends ReportFilter {
     }
 
     /**
-     * Laporan dan ekspornya hanya memuat faktur dari cabang yang boleh diakses pengguna (P3). View laporan tidak punya
-     * kolom cabang, jadi dibatasi lewat subselect pada tabel faktur; pengguna cabang utama tidak dibatasi. Satu titik
-     * ini dipakai tabel, KPI, dan ekspor.
+     * Laporan dan ekspornya hanya memuat faktur dari cabang yang boleh diakses pengguna (P3); ini irisan dengan aturan
+     * cabang aktif pada model barisnya. Pengguna cabang utama tidak dibatasi di sini. Satu titik ini dipakai tabel, KPI,
+     * dan ekspor.
      *
      * @param  Builder<Model>  $query
      */

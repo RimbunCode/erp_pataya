@@ -39,6 +39,8 @@ class PurchaseReportTest extends TestCase {
         $this->withoutVite();
 
         $this->user = User::factory()->create();
+        // Laporan mengikuti cabang dokumen; skenario umum memakai pengguna cabang utama.
+        $this->affiliateWithBranch($this->user);
         $this->withCookie('lang', 'id');
     }
 

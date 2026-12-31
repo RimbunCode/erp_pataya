@@ -532,3 +532,8 @@ Keputusan 27 Desember 2026 (disetujui pemilik produk): ekspor CSV/PDF laporan me
 4. THE kartu stok barang lewat tagih dari Faktur Pembelian SHALL tampil pada Mutasi Stok dengan perubahan kuantitas 0, karena stoknya tidak bergerak.
 5. THE Monitoring Work Order SHALL menampilkan aset dan tanggal servis perawatan: aset dari jadwalnya; tanggal = tanggal kerusakan, bila kosong tanggal mulai, bila kosong tanggal dibuat.
 6. THE ekspor CSV/PDF SHALL memakai filter tabel (`fid`, atau filter bawaan bersama) dan urutan tabel yang sedang berlaku di layar, selain filter laporan. Bila filter tabel dipakai, angka ringkasan di berkas dihitung dari baris yang diekspor dan berkas diberi keterangan. Mengikuti pola ERP lazim, 31 Desember 2026.
+
+## Aturan tambahan, 31 Desember 2026
+
+- Laporan Penjualan, Pembelian, Faktur Penjualan, Faktur Pembelian, Monitoring Work Order, Pemakaian Sparepart, dan Aktivitas Tim mengikuti Aturan Cabang butir 1 (tabel, angka ringkasan, grafik, ekspor, dashboard, dan lookup atas model baris laporan). Cabang baris = cabang dokumennya (servis aset: cabang dokumen servis); dokumen tanpa cabang hanya tampil bagi pengguna cabang utama. View memuat `branch_id` (migrasi `2026_12_31_200006`); penyaringnya `ScopesReportRowsByBranch`. Laporan faktur tetap diiris juga dengan cabang yang boleh diakses pengguna.
+- Ekspor CSV memakai aturan kutip standar (RFC 4180, tanpa karakter escape); teks yang bisa dibaca sebagai rumus tetap dinetralkan.

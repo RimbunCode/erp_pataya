@@ -6,6 +6,7 @@ use App\Models\Asset\AssetService;
 use App\Models\Core\FormatingSeries;
 use App\Models\Report\TeamActivityRow;
 use App\Models\User\User;
+use App\Services\Core\BranchScopeCache;
 use App\Services\Report\TeamActivity\TeamActivityFilter;
 use App\Services\Report\TeamActivity\TeamActivityKpiBuilder;
 use Database\Factories\Asset\AssetServiceFactory;
@@ -40,6 +41,8 @@ class TeamActivityReportTest extends TestCase {
         $this->withoutVite();
 
         $this->user = User::factory()->create();
+        // Laporan mengikuti cabang dokumen; skenario umum memakai pengguna cabang utama.
+        $this->affiliateWithBranch($this->user);
         $this->withCookie('lang', 'id');
     }
 
@@ -144,5 +147,21 @@ class TeamActivityReportTest extends TestCase {
         $this->reportActivity(AssetServiceFactory::new()->create()->id, '2026-10-05 09:00:00', null);
 
         $this->actingAs($this->user)->get(route('reports.teamActivity'))->assertForbidden();
+    }
+
+    #[Test]
+    public function baris_mengikuti_cabang_dokumen_servis(): void {
+        $ownBranch = $this->reportBranch(false);
+        $own       = AssetServiceFactory::new()->inProgress()->create(['branch_id' => $ownBranch])->id;
+        $foreign   = AssetServiceFactory::new()->inProgress()->create(['branch_id' => $this->reportBranch(false)])->id;
+        $this->reportActivity($own, '2026-10-05 09:00:00', null);
+        $this->reportActivity($foreign, '2026-10-05 09:00:00', null);
+        $this->user->branches()->sync([$ownBranch]);
+        BranchScopeCache::forget();
+
+        $this->actingAs($this->user)->withModelAccess(AssetService::class)->withSession(['currentBranch' => $ownBranch])
+            ->get(route('reports.teamActivity'))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('data.total', 1)->where('kpi.0.value', 1));
     }
 }

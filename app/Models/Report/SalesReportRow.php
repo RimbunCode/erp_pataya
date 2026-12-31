@@ -6,6 +6,7 @@ use App\Models\Model;
 use App\Models\Sales\SalesOrder;
 use App\Traits\DataTable;
 use App\Traits\GuardsGenericLookup;
+use App\Traits\ScopesReportRowsByBranch;
 
 /**
  * Baris Laporan Penjualan: pembacaan read-only atas view report_sales, satu baris per
@@ -14,6 +15,7 @@ use App\Traits\GuardsGenericLookup;
 class SalesReportRow extends Model {
     use DataTable;
     use GuardsGenericLookup;
+    use ScopesReportRowsByBranch;
 
     protected $table                        = 'report_sales';
     protected $guarded                      = ['*'];
@@ -23,6 +25,9 @@ class SalesReportRow extends Model {
     public $translateKey                    = 'report_rows.sales';
     protected static bool $ignorePermission = true;
     protected $configColumns                = [
+        'branch_id' => [
+            'ignore' => true,
+        ],
         'id' => [
             'ignore' => true,
         ],

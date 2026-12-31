@@ -6,6 +6,7 @@ use App\Models\Asset\AssetService;
 use App\Models\Model;
 use App\Traits\DataTable;
 use App\Traits\GuardsGenericLookup;
+use App\Traits\ScopesReportRowsByBranch;
 use Illuminate\Support\Facades\Lang;
 
 /**
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Lang;
 class TeamActivityRow extends Model {
     use DataTable;
     use GuardsGenericLookup;
+    use ScopesReportRowsByBranch;
 
     protected $table                        = 'report_team_activities';
     protected $guarded                      = ['*'];
@@ -24,6 +26,9 @@ class TeamActivityRow extends Model {
     public $translateKey                    = 'report_rows.team_activity';
     protected static bool $ignorePermission = true;
     protected $configColumns                = [
+        'branch_id' => [
+            'ignore' => true,
+        ],
         'id' => [
             'ignore' => true,
         ],

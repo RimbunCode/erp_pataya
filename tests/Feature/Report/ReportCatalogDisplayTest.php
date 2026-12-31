@@ -185,7 +185,10 @@ class ReportCatalogDisplayTest extends TestCase {
             $model::initPermissions();
         }
         $this->withoutVite();
-        $this->actingAs(User::factory()->create());
+        // Laporan mengikuti cabang dokumen; skenario umum memakai pengguna cabang utama.
+        $user = User::factory()->create();
+        $this->affiliateWithBranch($user);
+        $this->actingAs($user);
         $this->withCookie('lang', 'id');
     }
 }

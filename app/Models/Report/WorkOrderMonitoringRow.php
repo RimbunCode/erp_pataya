@@ -7,6 +7,7 @@ use App\Models\Asset\AssetService;
 use App\Models\Model;
 use App\Traits\DataTable;
 use App\Traits\GuardsGenericLookup;
+use App\Traits\ScopesReportRowsByBranch;
 use Illuminate\Support\Carbon;
 
 /**
@@ -16,6 +17,7 @@ use Illuminate\Support\Carbon;
 class WorkOrderMonitoringRow extends Model {
     use DataTable;
     use GuardsGenericLookup;
+    use ScopesReportRowsByBranch;
 
     protected $table                        = 'report_work_orders';
     protected $guarded                      = ['*'];
@@ -25,6 +27,9 @@ class WorkOrderMonitoringRow extends Model {
     public $translateKey                    = 'report_rows.work_order';
     protected static bool $ignorePermission = true;
     protected $configColumns                = [
+        'branch_id' => [
+            'ignore' => true,
+        ],
         'id' => [
             'ignore' => true,
         ],

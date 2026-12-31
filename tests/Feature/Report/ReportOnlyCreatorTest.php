@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Report;
 
+use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Inventory\StockLedgerEntry;
@@ -39,6 +40,8 @@ class ReportOnlyCreatorTest extends TestCase {
         $this->withoutVite();
 
         $this->user = User::factory()->create();
+        // Laporan mengikuti cabang dokumen; skenario umum memakai pengguna cabang utama.
+        $this->user->branches()->attach(Branch::create(['name' => 'Cabang Utama', 'code' => 'CU', 'is_main_branch' => true])->id);
         $this->withCookie('lang', 'id');
     }
 

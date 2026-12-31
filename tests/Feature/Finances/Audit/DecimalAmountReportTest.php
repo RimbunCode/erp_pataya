@@ -114,7 +114,7 @@ class DecimalAmountReportTest extends TestCase {
         (new BalanceSnapshotService)->write($handle);
         rewind($handle);
         $rows = [];
-        while (($row = fgetcsv($handle)) !== false) {
+        while (($row = fgetcsv($handle, escape: '')) !== false) {
             $rows[] = $row;
         }
         fclose($handle);

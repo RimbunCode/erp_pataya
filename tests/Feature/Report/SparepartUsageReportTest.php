@@ -6,6 +6,7 @@ use App\Models\Asset\AssetService;
 use App\Models\Core\FormatingSeries;
 use App\Models\Report\SparepartUsageRow;
 use App\Models\User\User;
+use App\Services\Core\BranchScopeCache;
 use App\Services\Report\Sparepart\SparepartUsageFilter;
 use App\Services\Report\Sparepart\SparepartUsageKpiBuilder;
 use Database\Factories\Asset\AssetServiceFactory;
@@ -41,6 +42,8 @@ class SparepartUsageReportTest extends TestCase {
         $this->withoutVite();
 
         $this->user = User::factory()->create();
+        // Laporan mengikuti cabang dokumen; skenario umum memakai pengguna cabang utama.
+        $this->affiliateWithBranch($this->user);
         $this->withCookie('lang', 'id');
     }
 
@@ -132,5 +135,21 @@ class SparepartUsageReportTest extends TestCase {
         $row = SparepartUsageRow::query()->firstOrFail();
 
         $this->assertStringStartsWith('2026-10-02', (string) $row->transaction_date);
+    }
+
+    #[Test]
+    public function baris_mengikuti_cabang_dokumen_servis(): void {
+        $ownBranch = $this->reportBranch(false);
+        $own       = AssetServiceFactory::new()->inProgress()->create(['branch_id' => $ownBranch])->id;
+        $foreign   = AssetServiceFactory::new()->inProgress()->create(['branch_id' => $this->reportBranch(false)])->id;
+        $this->reportConsumedItem($this->reportItemVariant(), 1, 100, $own);
+        $this->reportConsumedItem($this->reportItemVariant(), 1, 900, $foreign);
+        $this->user->branches()->sync([$ownBranch]);
+        BranchScopeCache::forget();
+
+        $this->actingAs($this->user)->withModelAccess(AssetService::class)->withSession(['currentBranch' => $ownBranch])
+            ->get(route('reports.sparepartUsage'))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('data.total', 1)->where('kpi.0.value', 1));
     }
 }

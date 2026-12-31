@@ -34,7 +34,7 @@ final class BalanceSnapshotService {
         /** @var Connection $db */
         $db = DB::connection($this->connection);
 
-        fputcsv($handle, self::HEADER);
+        fputcsv($handle, self::HEADER, escape: '');
 
         $written = 0;
         $columns = ['a.id', 'a.account_number', 'a.account_name', 'a.root_type', 'a.balance_type', 'a.balance_amount', 'a.deleted_at'];
@@ -50,7 +50,7 @@ final class BalanceSnapshotService {
             ->orderBy('a.id');
 
         foreach ($accounts->cursor() as $account) {
-            fputcsv($handle, $this->row($account));
+            fputcsv($handle, $this->row($account), escape: '');
             $written++;
         }
 

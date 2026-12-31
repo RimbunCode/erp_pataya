@@ -32,9 +32,9 @@ class BalanceSnapshotTest extends TestCase {
         (new BalanceSnapshotService)->write($handle);
         rewind($handle);
 
-        $header = fgetcsv($handle);
+        $header = fgetcsv($handle, escape: '');
         $rows   = [];
-        while (($line = fgetcsv($handle)) !== false) {
+        while (($line = fgetcsv($handle, escape: '')) !== false) {
             $rows[] = array_combine($header, $line);
         }
         fclose($handle);
@@ -53,7 +53,7 @@ class BalanceSnapshotTest extends TestCase {
 
         $this->assertSame(
             ['account_id', 'account_number', 'account_name', 'root_type', 'balance_type', 'sum_debit', 'sum_credit', 'net', 'balance_amount', 'difference', 'note'],
-            fgetcsv($handle),
+            fgetcsv($handle, escape: ''),
         );
     }
 
