@@ -268,6 +268,7 @@ class SalesOrderController extends Controller {
         if ($problem !== null) {
             throw ValidationException::withMessages(['items' => $problem]);
         }
+        SourceDocumentGuard::assertLineSourcesNotVoided(SalesOrder::class, $salesOrder->id);
         $so = $this->service->submit($salesOrder);
 
         return redirect()->back();

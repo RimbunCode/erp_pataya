@@ -418,6 +418,10 @@ class SalesInvoiceService implements SubmitableService {
             // seri. Semuanya sebelum pembacaan biasa, supaya snapshot MariaDB tidak terbentuk sebelum antre.
             SourceDocumentGuard::lockOrders('sales_orders', $sourceOrderIds);
             $this->lockAssets($assetLines);
+            // Pesanan yang batal selagi faktur masih draft tidak boleh menerima faktur (pasangan penahan batal).
+            if (! $salesInvoice->return_against_id) {
+                SourceDocumentGuard::assertNotVoided('sales_orders', $sourceOrderIds);
+            }
             if (! $salesInvoice->return_against_id && SourceDocumentGuard::hasCompletedOrder('sales_orders', $sourceOrderIds, lock: true)) {
                 throw SourceDocumentGuard::completedOrderError();
             }
@@ -500,6 +504,10 @@ class SalesInvoiceService implements SubmitableService {
             // Aset dikunci sebelum header faktur mana pun (sama di submit dan pembatalan).
             $this->lockAssets($assetLines);
             $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
+            // Pesanan yang batal selagi faktur masih draft tidak boleh menerima faktur (pasangan penahan batal).
+            if (! $salesInvoice->return_against_id) {
+                SourceDocumentGuard::assertNotVoided('sales_orders', $orderIds);
+            }
             if (! $salesInvoice->return_against_id && SourceDocumentGuard::hasCompletedOrder('sales_orders', $orderIds, lock: true)) {
                 throw SourceDocumentGuard::completedOrderError();
             }

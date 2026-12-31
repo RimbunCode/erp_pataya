@@ -428,10 +428,17 @@ class PurchaseInvoiceService implements SubmitableService {
             // Urutan kunci sama dengan persetujuan dan pembatalan: header pesanan (juga untuk retur), dokumen, lalu nomor
             // seri. Semuanya sebelum pembacaan biasa, supaya snapshot MariaDB tidak terbentuk sebelum antre.
             SourceDocumentGuard::lockOrders('purchase_orders', $sourceOrderIds);
+            // Pesanan yang batal selagi faktur masih draft tidak boleh menerima faktur (pasangan penahan batal).
+            if (! $purchaseInvoice->return_against_id) {
+                SourceDocumentGuard::assertNotVoided('purchase_orders', $sourceOrderIds);
+            }
             if (! $purchaseInvoice->return_against_id && SourceDocumentGuard::hasCompletedOrder('purchase_orders', $sourceOrderIds, lock: true)) {
                 throw SourceDocumentGuard::completedOrderError();
             }
             $this->assertDraft($purchaseInvoice, 'submit_not_draft');
+            if (! $purchaseInvoice->return_against_id) {
+                SourceDocumentGuard::assertLineSourcesNotVoided(PurchaseInvoice::class, $purchaseInvoice->id);
+            }
             // Pemeriksaan di bawah yang gagal menggulung nomor ini juga.
             $purchaseInvoice->update([
                 'code' => FormatingSeries::generate(PurchaseInvoice::class, $purchaseInvoice),
@@ -552,6 +559,10 @@ class PurchaseInvoiceService implements SubmitableService {
         try {
             SourceDocumentGuard::lockOrders('purchase_orders', $orderIds);
             $periods->assertDocumentDateCanBePosted($bookingDate, Auth::user());
+            // Pesanan yang batal selagi faktur masih draft tidak boleh menerima faktur (pasangan penahan batal).
+            if (! $purchaseInvoice->return_against_id) {
+                SourceDocumentGuard::assertNotVoided('purchase_orders', $orderIds);
+            }
             if (! $purchaseInvoice->return_against_id && SourceDocumentGuard::hasCompletedOrder('purchase_orders', $orderIds, lock: true)) {
                 throw SourceDocumentGuard::completedOrderError();
             }

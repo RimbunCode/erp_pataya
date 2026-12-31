@@ -36,6 +36,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\Support\BuildsFinanceFixtures;
+use Tests\Support\InitsDependentTables;
 use Tests\TestCase;
 
 /**
@@ -47,6 +48,7 @@ use Tests\TestCase;
  */
 class InvoiceCalcConversionTest extends TestCase {
     use BuildsFinanceFixtures, RefreshDatabase;
+    use InitsDependentTables;
 
     private Account $receivable;
     private Account $income;
@@ -58,6 +60,7 @@ class InvoiceCalcConversionTest extends TestCase {
 
     protected function setUp(): void {
         parent::setUp();
+        $this->initDependentTables();
 
         $this->setUpFinanceFixtures([PostingProfile::class, SalesInvoice::class, SalesOrder::class, PurchaseInvoice::class, PurchaseOrder::class]);
 

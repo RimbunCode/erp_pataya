@@ -21,13 +21,16 @@ use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AffiliatesWithMainBranch;
+use Tests\Support\InitsDependentTables;
 use Tests\TestCase;
 
 class AssetServiceStoreConsumedItemPayloadTest extends TestCase {
     use AffiliatesWithMainBranch, RefreshDatabase;
+    use InitsDependentTables;
 
     protected function setUp(): void {
         parent::setUp();
+        $this->initDependentTables();
 
         $this->withoutMiddleware([
             AppMiddleware::class,

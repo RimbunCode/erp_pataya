@@ -133,8 +133,8 @@ class InternalOrder extends Model {
         return ! $this->isShowContext || ! $this->hasActiveDownstream();
     }
 
-    /** Pembatalan urut dari dokumen turunan: ditahan selama ada Delivery Note yang berlaku. */
+    /** Pembatalan urut dari dokumen turunan: ditahan selama ada Delivery Note atau Purchase Request/Order/Invoice yang berlaku. */
     public function hasActiveDownstream(): bool {
-        return SourceDocumentGuard::hasActiveDependent('delivery_notes', self::class, $this->id);
+        return SourceDocumentGuard::activeDependents($this)->isNotEmpty();
     }
 }

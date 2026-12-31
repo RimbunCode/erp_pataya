@@ -168,6 +168,7 @@ class InternalOrderController extends Controller {
         if ($errors !== []) {
             throw ValidationException::withMessages(['items' => $errors]);
         }
+        SourceDocumentGuard::assertLineSourcesNotVoided(InternalOrder::class, $internalOrder->id);
         $so = $this->service->submit($internalOrder);
 
         $so->logs()->create([

@@ -15,6 +15,7 @@ use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Model;
 use App\Services\Core\Setting\SettingsService;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Accounting\InternalTransferAccounts;
 use App\Services\Finances\Accounting\PaymentEntryLedgerPoster;
 use App\Services\Finances\Currency\Decimal;
@@ -360,6 +361,13 @@ class PaymentEntryService implements SubmitableService {
 
     public function submit(Model $paymentEntry): mixed {
         return DB::transaction(function () use ($paymentEntry) {
+            // Faktur dikunci dan tidak boleh sudah batal: pembayaran yang menunggu persetujuan menahan pembatalannya.
+            // Sebelum baris Payment Entry, urutan yang sama dengan `onApproved` dan alokasi.
+            $sources = $this->storedDocuments($paymentEntry, 'status');
+            collect($sources)
+                ->groupBy(fn (array $document): string => (new $document[1])->getTable())->sortKeys()
+                ->each(fn ($documents, string $table) => SourceDocumentGuard::assertNotVoided($table, $documents->pluck(2)));
+
             // Kunci baris dan baca ulang status (sama dengan `update`): submit ganda yang bersamaan, atau submit
             // atas PE yang sudah diterapkan/dibatalkan, tidak boleh mengganti kode, mengirim ulang
             // DocumentSubmitted, atau memicu approval lagi. Kunci tertahan sampai `checkApproval` (yang memanggil
@@ -370,6 +378,10 @@ class PaymentEntryService implements SubmitableService {
                 throw ValidationException::withMessages([
                     'status' => __('finances/paymentEntry.errors.submit_not_draft'),
                 ]);
+            }
+            // Faktur di atas dibaca sebelum baris terkunci: draft yang diubah sementara itu ditolak.
+            if ($this->storedDocuments($locked, 'status') !== $sources) {
+                abort(409, __('core/errors.record_stale'));
             }
 
             // Ditolak di sini juga agar pada skema persetujuan dokumen tidak menunggu persetujuan yang pasti gagal.

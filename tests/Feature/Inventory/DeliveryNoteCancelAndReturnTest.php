@@ -25,6 +25,7 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Models\User\User;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\DeliveryNoteService;
 use App\Services\Sales\InternalOrderService;
@@ -38,6 +39,7 @@ use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\Support\GrantsFiscalPeriodPermissions;
+use Tests\Support\InitsDependentTables;
 use Tests\Support\RecordsRowLocks;
 use Tests\TestCase;
 
@@ -48,11 +50,13 @@ use Tests\TestCase;
  */
 class DeliveryNoteCancelAndReturnTest extends TestCase {
     use BuildsFinanceFixtures, GrantsFiscalPeriodPermissions, RecordsRowLocks, RefreshDatabase;
+    use InitsDependentTables;
 
     private DeliveryNoteService $service;
 
     protected function setUp(): void {
         parent::setUp();
+        $this->initDependentTables();
 
         $this->setUpFinanceFixtures([DeliveryNote::class, InternalOrder::class, SalesOrder::class, SalesInvoice::class, StockLedgerEntry::class, Unit::class, Warehouse::class, Item::class, ItemVariant::class, FiscalYear::class, FiscalPeriod::class]);
         Event::fake([DeliveryNoteGeneralLedgerPostingRequested::class]);
@@ -732,7 +736,7 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
         DB::table('internal_orders')->where('id', $order->id)->update(['branch_id' => $this->branch->id]);
         DB::table('delivery_notes')->where('id', $note->id)->update(['status' => json_encode([FormStatus::DELIVERED->value])]);
 
-        $this->cancelInternalOrderOverHttp($order)->assertStatus(422)->assertJsonPath('message', __('core/errors.cancel_downstream_first'));
+        $this->cancelInternalOrderOverHttp($order)->assertStatus(422)->assertJsonPath('message', SourceDocumentGuard::dependentsMessage($order->fresh()));
         $this->assertContains(FormStatus::TO_DELIVER, (array) $order->fresh()->status);
 
         DB::table('delivery_notes')->where('id', $note->id)->update(['status' => json_encode([FormStatus::CANCELED->value])]);
