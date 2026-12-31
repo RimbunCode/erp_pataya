@@ -54,7 +54,7 @@ Di luar scope: verifikasi email (`MustVerifyEmail` sengaja nonaktif, diabaikan p
 
 #### Acceptance Criteria
 
-1. WHEN sebuah `ApprovalInstanceStep` di-approve melalui `ApprovalInstanceController::approve()` DAN seluruh step approval selesai (`ApprovalInstance.status` menjadi `APPROVED`), THE system SHALL mengirim notifikasi ke `createdBy` dokumen terkait (relasi `Submitable::createdBy()`).
+1. WHEN sebuah `ApprovalInstanceStep` di-approve melalui `ApprovalInstanceController::approve()` DAN seluruh step approval selesai (`ApprovalInstance.status` menjadi `APPROVED`), THE system SHALL mengirim notifikasi ke `createdBy` dokumen terkait (relasi `Submitable::createdBy()`). Persetujuan otomatis penuh saat pengajuan tidak mengirim notifikasi ini, karena penyetujunya pembuat sendiri (klarifikasi 31 Desember 2026).
 2. WHEN sebuah `ApprovalInstanceStep` di-reject melalui `ApprovalInstanceController::reject()`, THE system SHALL mengirim notifikasi ke `createdBy` dokumen terkait, menyertakan `notes` penolakan jika diisi approver.
 3. WHEN sebuah `ApprovalInstance` baru dibuat dengan step pertama berstatus `PENDING` (`ApprovalInstance::makeInstance()`), THE system SHALL mengirim notifikasi ke seluruh approver kandidat step tersebut (user langsung atau seluruh user dari role yang ditunjuk) bahwa ada dokumen menunggu keputusan mereka.
 4. WHEN sebuah step approval menengah selesai (bukan step terakhir) dan approval berlanjut ke step berikutnya, THE system SHALL mengirim notifikasi ke approver kandidat step berikutnya (pola sama dengan 3.3, dipicu ulang tiap kali `current_sequence` maju).
