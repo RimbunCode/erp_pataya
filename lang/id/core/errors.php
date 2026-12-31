@@ -31,6 +31,7 @@ return [
     'cancel_downstream_first'       => 'Batalkan dulu dokumen turunan dari dokumen ini.',
     'source_not_active'             => 'Dokumen sumber masih draft, sudah batal, atau tidak berlaku lagi.',
     'source_other_currency'         => 'Mata uang faktur harus sama dengan mata uang pesanan.',
+    'source_other_customer'         => 'Pelanggan faktur harus sama dengan pelanggan pesanan.',
     'source_completed'              => 'Pesanan sudah Selesai (Tandai Selesai), sehingga tidak menerima pengiriman, penerimaan, atau faktur baru.',
     'source_quantity_exceeded'      => 'Jumlah :item melebihi dokumen sumber (sisa: :remaining).',
     'source_not_available'          => 'Dokumen sumber tidak tersedia.',

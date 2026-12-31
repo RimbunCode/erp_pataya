@@ -90,6 +90,7 @@ class FinanceDefaultSeedersTest extends TestCase {
 
     #[Test]
     public function seeder_mengisi_data_keuangan_dan_mengaktifkan_profil_lengkap(): void {
+        $this->travelTo(now()->setDate(now()->year + 1, 6, 15)->setTime(5, 0));
         $this->seed(self::SEEDERS);
 
         $profile = PostingProfile::query()->sole();

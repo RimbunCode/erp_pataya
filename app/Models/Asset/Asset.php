@@ -232,7 +232,7 @@ class Asset extends Model {
             : ($this->purchase_invoice_item_id ? PurchaseInvoiceItem::find($this->purchase_invoice_item_id) : null);
 
         // Unit yang diretur ke pemasok bukan pecahan lain.
-        return $row !== null && $this->asset_quantity < max(1, (int) ($row instanceof PurchaseReceiptItem ? $row->netQuantity() : $row->quantity));
+        return $row !== null && $this->asset_quantity < max(1, (int) $row->netQuantity());
     }
 
     public function purchaseReceiptItem(): BelongsTo {
@@ -411,16 +411,25 @@ class Asset extends Model {
      */
     public function amend($withRelations = true) {
         // Dibaca sebelum transaksi: bacaan pertama di dalamnya harus berkunci.
-        $row = $this->purchase_receipt_item_id ? PurchaseReceiptItem::find($this->purchase_receipt_item_id) : null;
+        $returns = app(AssetPurchaseReturn::class);
+        $row     = $this->purchase_receipt_item_id ? PurchaseReceiptItem::find($this->purchase_receipt_item_id) : null;
+        if ($this->purchase_receipt_item_id === null && $this->purchase_invoice_item_id !== null) {
+            $line = PurchaseInvoiceItem::find($this->purchase_invoice_item_id);
+            $row  = $line !== null && $returns->isDirectInvoiceLine($line) ? $line : null;
+        }
 
-        return DB::transaction(function () use ($withRelations, $row) {
-            $units = $row ? app(AssetPurchaseReturn::class)->lockAmendableUnits($this, $row) : null;
+        return DB::transaction(function () use ($withRelations, $row, $returns) {
+            $units = $row ? $returns->lockAmendableUnits($this, $row) : null;
             if ($units !== null && $units <= 0) {
                 throw ValidationException::withMessages(['status' => __('asset/asset.amend_no_units')]);
             }
             $revision = $this->amendDocument($withRelations);
             if ($units !== null && $revision->asset_quantity > $units) {
                 $revision->update(['asset_quantity' => $units]);
+            }
+            if ($row instanceof PurchaseInvoiceItem) {
+                $returns->revalueInvoiceDrafts($row->fresh());
+                $revision->refresh();
             }
 
             return $revision;

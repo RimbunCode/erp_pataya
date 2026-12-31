@@ -18,7 +18,7 @@ return [
     'cancel_blocked_document'     => 'Asset :code cannot be cancelled because document :document still uses it. Cancel that document first.',
     'cancel_period_closed'        => 'The asset cannot be cancelled: the depreciation reversal cannot be posted today. :reason',
     'is_canceled'                 => 'Asset :code has been cancelled.',
-    'amend_no_units'              => 'The asset cannot be amended: no received units are left for it.',
+    'amend_no_units'              => 'The asset cannot be amended: no purchased units are left for it.',
     'cancel_states'               => [
         'rented'         => 'rented out',
         'sold'           => 'already sold',
@@ -32,6 +32,7 @@ return [
     'cannot_complete_after_submit'           => 'Asset data cannot be completed after the asset has been submitted.',
     'source_document_mismatch'               => 'This asset does not originate from the document currently open.',
     'item_must_be_fixed_asset'               => 'The selected Item is not a fixed asset (is_fixed_asset).',
+    'purchase_item_fully_returned'           => 'All units on this receipt line have been returned.',
     'purchase_item_already_converted'        => 'This purchase line has already been converted into another asset.',
     'purchase_item_mismatch'                 => 'The Item on this purchase line does not match the selected Item.',
     'derived_field_mismatch'                 => 'The submitted value does not match the linked purchase line data.',

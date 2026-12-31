@@ -11,14 +11,10 @@ use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Services\Asset\AssetPurchaseReturn;
 use App\Services\Asset\AssetPurchaseValuation;
-use App\Services\Asset\AssetService;
-use App\Services\Finances\Accounting\PurchaseItemAcquisitionCost;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\DB;
 
 class CreateAssetFromPurchase implements ShouldQueue {
-    public function __construct(private AssetService $assetService) {}
-
     public function handle(FixedAssetItemApproved $event): void {
         $isReceipt = $event->sourceDocument instanceof PurchaseReceipt;
 
@@ -34,8 +30,10 @@ class CreateAssetFromPurchase implements ShouldQueue {
         $orderItemId = $valuation->orderItemId($event->sourceItem);
 
         DB::transaction(function () use ($event, $valuation, $orderItemId): void {
-            if (! $valuation->applyInvoiceLine($event->sourceItem, $orderItemId)) {
-                $this->createFromInvoice($event->sourceItem, $event->item);
+            // Dikunci sebelum baris PO, sama dengan urutan retur faktur (baris faktur, lalu baris PO).
+            $line = PurchaseInvoiceItem::query()->lockForUpdate()->findOrFail($event->sourceItem->id);
+            if (! $valuation->applyInvoiceLine($line, $orderItemId)) {
+                $this->createFromInvoice($line, $event->item);
             }
         }, attempts: 3);
     }
@@ -65,8 +63,8 @@ class CreateAssetFromPurchase implements ShouldQueue {
         // Dibaca ulang di bawah kunci: retur bisa disetujui sebelum job ini berjalan.
         $receiptItem = PurchaseReceiptItem::query()->lockForUpdate()->findOrFail($receiptItem->id);
         $returns     = app(AssetPurchaseReturn::class);
-        $units       = $receiptItem->returned_quantity > 0 ? $returns->netUnits($receiptItem) : max(1, (int) $receiptItem->quantity);
-        $returns->createDraft($receiptItem, $item, $units);
+        // Unit bulat, nilainya menurut qty sebenarnya (bisa pecahan).
+        $returns->createDraft($receiptItem, $item, $returns->netUnits($receiptItem), $receiptItem->netQuantity());
     }
 
     private function createFromInvoice(PurchaseInvoiceItem $invoiceItem, Item $item): void {
@@ -74,20 +72,11 @@ class CreateAssetFromPurchase implements ShouldQueue {
             return;
         }
 
-        $invoice = $invoiceItem->purchaseInvoice;
-
-        $this->assetService->create([
-            'asset_name'               => $item->name,
-            'asset_category_id'        => $item->asset_category_id,
-            'asset_location_id'        => null,
-            'item_id'                  => $item->id,
-            'asset_quantity'           => max(1, (int) $invoiceItem->quantity),
-            'allow_bulk_quantity'      => true,
-            'purchase_date'            => $invoice?->posting_date,
-            'net_purchase_amount'      => $invoiceItem->toBaseAmount($invoiceItem->basic_amount, $invoice),
-            'gross_purchase_amount'    => app(PurchaseItemAcquisitionCost::class)->of($invoiceItem),
-            'purchase_invoice_id'      => $invoiceItem->purchase_invoice_id,
-            'purchase_invoice_item_id' => $invoiceItem->id,
-        ]);
+        $returns = app(AssetPurchaseReturn::class);
+        $returns->createInvoiceDraft($invoiceItem, $item, max(1, (int) $invoiceItem->quantity));
+        // Retur disetujui sebelum job ini berjalan: aset dibuat penuh lalu dikurangi, supaya pembatalan retur punya jejak aset.
+        if ((float) $invoiceItem->returned_quantity > 0) {
+            $returns->reduceDrafts($invoiceItem);
+        }
     }
 }

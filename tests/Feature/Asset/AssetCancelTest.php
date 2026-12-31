@@ -56,6 +56,11 @@ class AssetCancelTest extends TestCase {
         $this->enableEnginePosting();
     }
 
+    /** Tengah tahun dan tengah hari: tahun UTC sama dengan tahun hari kerja perusahaan, tidak bergantung jam CI. */
+    private function travelToMidYear(): void {
+        $this->travelTo(now()->setDate(now()->year + 1, 6, 15)->setTime(5, 0));
+    }
+
     private function cancel(Asset $asset): void {
         app(AssetService::class)->cancel($asset->fresh());
     }
@@ -129,9 +134,10 @@ class AssetCancelTest extends TestCase {
                 'sales_invoice_id' => $header->id, 'item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1,
             ])),
         };
-        $document->forceFill(['code' => "DOC-{$kind}", ...$attributes])->saveQuietly();
+        $code = "DOC-{$kind}-{$status->value}";
+        $document->forceFill(['code' => $code, ...$attributes])->saveQuietly();
 
-        return "DOC-{$kind}";
+        return $code;
     }
 
     #[DataProvider('documents')]
@@ -183,6 +189,7 @@ class AssetCancelTest extends TestCase {
     }
 
     public function test_a_closed_period_refuses_the_cancel_without_changes(): void {
+        $this->travelToMidYear();
         ['asset' => $asset] = $this->makeAssetWithAccounts();
         $schedule           = AssetDepreciationSchedule::factory()->create(['asset_id' => $asset->id, 'schedule_date' => now()->subDay(), 'depreciation_amount' => 100]);
         foreach (array_unique([now()->subDay()->year, now()->year]) as $year) {

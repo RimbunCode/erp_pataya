@@ -4,35 +4,53 @@ namespace App\Services\Asset;
 
 use App\Enums\FormStatus;
 use App\Models\Asset\Asset;
+use App\Models\Finances\PurchaseInvoice;
+use App\Models\Finances\PurchaseInvoiceItem;
 use App\Models\Inventory\Item;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
+use App\Services\Finances\Accounting\PurchaseItemAcquisitionCost;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Unit aset terhadap unit bersih diterima (qty baris penerimaan dikurangi retur yang berlaku; spec
- * asset-cancel-and-purchase-return, Requirement 2). Aset dibaca di semua cabang: cabangnya mengikuti lokasi, bisa berbeda
- * dari cabang penerimaan. Pemanggil sudah mengunci baris PO dan baris penerimaan.
+ * Unit aset terhadap unit bersih baris pembelian (qty dikurangi retur yang berlaku; spec asset-cancel-and-purchase-return,
+ * Requirement 2). Baris pembelian = baris penerimaan, atau baris faktur untuk aset yang dibuat langsung dari faktur tanpa
+ * penerimaan. Aset dibaca di semua cabang: cabangnya mengikuti lokasi, bisa berbeda dari cabang dokumen. Pemanggil sudah
+ * mengunci baris PO dan baris pembeliannya.
  */
 class AssetPurchaseReturn {
     private const EPSILON = 0.000001;
 
-    /** Unit aset (bilangan bulat) yang boleh ada untuk baris penerimaan ini. */
-    public function netUnits(PurchaseReceiptItem $row): int {
-        return (int) floor($row->netQuantity() + self::EPSILON);
+    /** Unit aset (bilangan bulat) yang boleh ada untuk baris ini. */
+    public function netUnits(PurchaseReceiptItem|PurchaseInvoiceItem $row): int {
+        $net = $row->netQuantity();
+
+        // Pecahan di bawah 1 tetap satu aset, sama dengan pembuatan dan penilaiannya.
+        return $net > self::EPSILON ? max(1, (int) floor($net + self::EPSILON)) : 0;
+    }
+
+    /** Baris faktur tanpa penerimaan: hanya baris seperti ini yang returnya mengurangi unit aset (Requirement 2.6). */
+    public function isDirectInvoiceLine(PurchaseInvoiceItem $line): bool {
+        return $line->purchase_receipt_item_id === null
+            && ! DB::table('asset_purchase_allocations')->where('purchase_invoice_item_id', $line->id)->exists();
     }
 
     /**
-     * Unit yang masih boleh dipegang revisi aset; 0 bila penerimaannya tidak berlaku lagi. Mengunci header penerimaan, baris
-     * PO, baris penerimaan, lalu aset lain dari baris itu. `$row` dibaca pemanggil di luar transaksinya.
+     * Unit yang masih boleh dipegang revisi aset; 0 bila dokumen pembeliannya tidak berlaku lagi. Mengunci header dokumen,
+     * baris PO, baris pembelian, lalu aset lain dari baris itu. `$row` dibaca pemanggil di luar transaksinya.
      */
-    public function lockAmendableUnits(Asset $asset, PurchaseReceiptItem $row): int {
+    public function lockAmendableUnits(Asset $asset, PurchaseReceiptItem|PurchaseInvoiceItem $row): int {
         $valuation = app(AssetPurchaseValuation::class);
-        $receipt   = PurchaseReceipt::withoutGlobalScope('branch')->lockForUpdate()->find($row->purchase_receipt_id);
-        $valuation->lockForReceipt($row);
-        $row = PurchaseReceiptItem::query()->lockForUpdate()->findOrFail($row->id);
+        if ($row instanceof PurchaseReceiptItem) {
+            $document = PurchaseReceipt::withoutGlobalScope('branch')->lockForUpdate()->find($row->purchase_receipt_id);
+            $valuation->lockForReceipt($row);
+        } else {
+            $document = PurchaseInvoice::withoutGlobalScope('branch')->lockForUpdate()->find($row->purchase_invoice_id);
+        }
+        $row = $row::query()->lockForUpdate()->findOrFail($row->id);
 
-        if ($receipt === null || ! $valuation->isEffective($receipt->status)) {
+        if ($document === null || ! $valuation->isEffective($document->status)) {
             return 0;
         }
         $held = $this->aliveAssets($row)->whereKeyNot($asset->id)->lockForUpdate()->get()->sum('asset_quantity');
@@ -44,20 +62,21 @@ class AssetPurchaseReturn {
      * Pesan bila unit aset hidup non-draft melebihi unit bersih sesudah retur (Requirement 2.1).
      *
      * @param  array<string, float>  $returned  unit yang diretur per id baris asal, satuan baris asal
+     * @param  class-string<PurchaseReceiptItem|PurchaseInvoiceItem>  $rowClass
      * @return list<string>
      */
-    public function returnErrors(array $returned, bool $lock = false): array {
+    public function returnErrors(array $returned, bool $lock = false, string $rowClass = PurchaseReceiptItem::class): array {
         $errors = [];
         ksort($returned);
         foreach ($returned as $rowId => $quantity) {
             // Bacaan berkunci: snapshot biasa bisa basi terhadap retur lain yang baru commit.
-            $row = PurchaseReceiptItem::query()->when($lock, fn (Builder $query) => $query->lockForUpdate())->find($rowId);
-            if ($row === null) {
+            $row = $rowClass::query()->when($lock, fn (Builder $query) => $query->lockForUpdate())->find($rowId);
+            if ($row === null || ($row instanceof PurchaseInvoiceItem && ! $this->isDirectInvoiceLine($row))) {
                 continue;
             }
             $assets = $this->aliveAssets($row)->whereJsonDoesntContain('status', FormStatus::DRAFT->value)
                 ->orderBy('id')->when($lock, fn (Builder $query) => $query->lockForUpdate())->get();
-            if ($assets->sum('asset_quantity') > $row->netQuantity() - $quantity + self::EPSILON) {
+            if ($assets->isNotEmpty() && $assets->sum('asset_quantity') > $row->netQuantity() - $quantity + self::EPSILON) {
                 $errors[] = __('purchase/purchaseReceipt.validation.return_assets_in_use', ['assets' => $assets->pluck('code')->implode(', ')]);
             }
         }
@@ -70,7 +89,10 @@ class AssetPurchaseReturn {
      *
      * @return array<string, int> id aset => unit yang dikurangi
      */
-    public function reduceDrafts(PurchaseReceiptItem $row): array {
+    public function reduceDrafts(PurchaseReceiptItem|PurchaseInvoiceItem $row): array {
+        if ($row instanceof PurchaseInvoiceItem && ! $this->isDirectInvoiceLine($row)) {
+            return [];
+        }
         $alive  = $this->aliveAssets($row)->latest()->orderByDesc('id')->lockForUpdate()->get();
         $excess = (int) $alive->sum('asset_quantity') - $this->netUnits($row);
 
@@ -88,6 +110,9 @@ class AssetPurchaseReturn {
             $reduced[$asset->id] = $taken;
             $excess -= $taken;
         }
+        if ($row instanceof PurchaseInvoiceItem) {
+            $this->revalueInvoiceDrafts($row);
+        }
 
         return $reduced;
     }
@@ -98,20 +123,27 @@ class AssetPurchaseReturn {
      * @param  array<string, int>  $reduced  jejak `reduceDrafts`
      * @param  float  $quantity  unit yang diretur dokumen itu, satuan baris asal
      */
-    public function restore(PurchaseReceiptItem $row, array $reduced, float $quantity): void {
+    public function restore(PurchaseReceiptItem|PurchaseInvoiceItem $row, array $reduced, float $quantity): void {
         $item = $row->item?->item;
         if ($item === null || (! $item->is_fixed_asset && $reduced === [])) {
             return;
         }
 
-        // Belum ada aset sama sekali (dilewati karena diretur habis sebelum job berjalan): buat seluruh unit bersih.
-        if (! Asset::withoutGlobalScope('branch')->withTrashed()->where('purchase_receipt_item_id', $row->id)->lockForUpdate()->exists()) {
-            $this->createDraft($row, $item, $this->netUnits($row));
+        $column = $row instanceof PurchaseReceiptItem ? 'purchase_receipt_item_id' : 'purchase_invoice_item_id';
+        $any    = Asset::withoutGlobalScope('branch')->withTrashed()->where($column, $row->id)
+            ->when($row instanceof PurchaseInvoiceItem, fn (Builder $query) => $query->whereNull('purchase_receipt_item_id'))
+            ->lockForUpdate()->exists();
+        if (! $any) {
+            // Penerimaan: belum ada aset sama sekali (diretur habis sebelum job berjalan), buat seluruh unit bersih. Faktur
+            // tanpa aset langsung tidak punya apa pun untuk dipulihkan (ditagih lewat penerimaan, atau job belum jalan).
+            if ($row instanceof PurchaseReceiptItem) {
+                $this->createDraft($row, $item, $this->netUnits($row), $row->netQuantity());
+            }
 
             return;
         }
 
-        $left = (int) floor($quantity + self::EPSILON);
+        $left = (int) ceil($quantity - self::EPSILON);
         foreach ($reduced as $assetId => $taken) {
             $asset = Asset::withoutGlobalScope('branch')->lockForUpdate()->find($assetId);
             $taken = min((int) $taken, $left);
@@ -134,18 +166,80 @@ class AssetPurchaseReturn {
         $held      = (int) $this->aliveAssets($row)->lockForUpdate()->get()->sum('asset_quantity');
         $shortfall = min($left, $this->netUnits($row) - $held);
         if ($shortfall > 0) {
-            $this->createDraft($row, $item, $shortfall);
+            if ($row instanceof PurchaseReceiptItem) {
+                $this->createDraft($row, $item, $shortfall);
+            } else {
+                $this->createInvoiceDraft($row, $item, $shortfall);
+            }
+        }
+        if ($row instanceof PurchaseInvoiceItem) {
+            $this->revalueInvoiceDrafts($row);
         }
     }
 
-    /** Aset draft otomatis dari baris penerimaan, bernilai taksiran pesanan. */
-    public function createDraft(PurchaseReceiptItem $row, Item $item, int $units): void {
+    /**
+     * Aset draft otomatis dari baris penerimaan, bernilai taksiran pesanan.
+     *
+     * @param  float|null  $quantity  qty yang dinilai, satuan penerimaan (bisa pecahan); null = sebanyak unitnya
+     */
+    public function createDraft(PurchaseReceiptItem $row, Item $item, int $units, ?float $quantity = null): void {
         if ($units <= 0) {
             return;
         }
-        $amount = app(AssetPurchaseValuation::class)->estimate($row, (float) $units);
+        $amount = app(AssetPurchaseValuation::class)->estimate($row, $quantity ?? min((float) $units, $row->netQuantity()));
 
-        app(AssetService::class)->create([
+        $this->create($item, $units, [
+            'purchase_date'            => $row->purchaseReceipt?->received_date,
+            'net_purchase_amount'      => $amount,
+            'gross_purchase_amount'    => $amount,
+            'purchase_receipt_id'      => $row->purchase_receipt_id,
+            'purchase_receipt_item_id' => $row->id,
+        ]);
+    }
+
+    /** Aset draft otomatis dari baris faktur tanpa penerimaan, bernilai seluruh baris. */
+    public function createInvoiceDraft(PurchaseInvoiceItem $line, Item $item, int $units): void {
+        if ($units <= 0) {
+            return;
+        }
+        $invoice = $line->purchaseInvoice;
+
+        $this->create($item, $units, [
+            'purchase_date'            => $invoice?->posting_date,
+            'net_purchase_amount'      => $line->toBaseAmount($line->basic_amount, $invoice),
+            'gross_purchase_amount'    => app(PurchaseItemAcquisitionCost::class)->of($line),
+            'purchase_invoice_id'      => $line->purchase_invoice_id,
+            'purchase_invoice_item_id' => $line->id,
+        ]);
+    }
+
+    /**
+     * Nilai aset draft langsung mengikuti unit bersih: nilai baris x qty bersih / qty, dibagi menurut unit tiap aset. Aset
+     * penerimaan dinilai ulang oleh `RecalculateAssetPurchaseValuationJob`, aset langsung tidak punya alokasi.
+     */
+    public function revalueInvoiceDrafts(PurchaseInvoiceItem $line): void {
+        $units = $this->netUnits($line);
+        if ($units === 0 || (float) $line->quantity <= 0) {
+            return;
+        }
+        $invoice = $line->purchaseInvoice()->withoutGlobalScope('branch')->first();
+        $share   = $line->netQuantity() / (float) $line->quantity / $units;
+        $net     = $line->toBaseAmount($line->basic_amount, $invoice) * $share;
+        $gross   = app(PurchaseItemAcquisitionCost::class)->of($line) * $share;
+
+        foreach ($this->aliveAssets($line)->lockForUpdate()->get()->filter(fn (Asset $asset) => $this->isDraft($asset)) as $asset) {
+            $asset->update([
+                'net_purchase_amount'   => $net * (int) $asset->asset_quantity,
+                'gross_purchase_amount' => $gross * (int) $asset->asset_quantity,
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $purchase
+     */
+    private function create(Item $item, int $units, array $purchase): void {
+        $asset = app(AssetService::class)->create([
             'asset_name'        => $item->name,
             'asset_category_id' => $item->asset_category_id,
             'asset_location_id' => null,
@@ -155,13 +249,13 @@ class AssetPurchaseReturn {
             // dipisah (bisa di-split manual belakangan via AssetService::split()) --
             // selalu boleh multi-quantity, spec asset-category-simplification
             // (Requirement 2) tidak bermaksud membatasi jalur ini.
-            'allow_bulk_quantity'      => true,
-            'purchase_date'            => $row->purchaseReceipt?->received_date,
-            'net_purchase_amount'      => $amount,
-            'gross_purchase_amount'    => $amount,
-            'purchase_receipt_id'      => $row->purchase_receipt_id,
-            'purchase_receipt_item_id' => $row->id,
+            'allow_bulk_quantity' => true,
+            ...$purchase,
         ]);
+        // Tautan baris penerimaan mengisi seluruh unit bersih (untuk form); jalur ini bisa membuat sebagian saja.
+        if ((int) $asset->asset_quantity !== $units) {
+            $asset->update(['asset_quantity' => $units]);
+        }
     }
 
     /**
@@ -169,8 +263,12 @@ class AssetPurchaseReturn {
      *
      * @return Builder<Asset>
      */
-    private function aliveAssets(PurchaseReceiptItem $row): Builder {
-        return Asset::withoutGlobalScope('branch')->alive()->where('purchase_receipt_item_id', $row->id);
+    private function aliveAssets(PurchaseReceiptItem|PurchaseInvoiceItem $row): Builder {
+        $query = Asset::withoutGlobalScope('branch')->alive();
+
+        return $row instanceof PurchaseReceiptItem
+            ? $query->where('purchase_receipt_item_id', $row->id)
+            : $query->whereNull('purchase_receipt_item_id')->where('purchase_invoice_item_id', $row->id);
     }
 
     private function isDraft(Asset $asset): bool {

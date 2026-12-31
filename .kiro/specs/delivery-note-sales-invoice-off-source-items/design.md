@@ -54,7 +54,7 @@ Satu spec untuk DN dan SI; urutan pengerjaan DN dulu, lalu SI.
 ## Form (`DeliveryNotes/Form.jsx`, `Finances/SalesInvoice/Form.jsx`)
 
 - Hapus `AssetItemsSection` dan tabel kedua; satu `itemColumns`; `getAllItems`/`allocationContext`/`partitionRowsByAssetId` tidak dipakai.
-- Kolom item: LinkModel multi-model; utama = baris SO (`SalesOrderItemLinkModel`, tanpa filter `asset_id` sehingga baris item dan asset dari SO muncul bersama), sub model ItemVariant (`item.is_fixed_asset=false`) dan Asset (aktif; tidak ikut baris SO yang sama).
+- Kolom item: LinkModel multi-model; utama = baris SO (`SalesOrderItemLinkModel`, tanpa filter `asset_id` sehingga baris item dan asset dari SO muncul bersama), sub model ItemVariant (`item.is_fixed_asset=false`) dan Asset (aktif; di SI juga `sold`, untuk aset yang sudah dikirim atas SO yang sama; keputusan pemilik produk 31 Desember 2026; tidak ikut baris SO yang sama). Daftar SI memuat semua aset terjual di cabang itu; yang bukan kiriman SO header ditolak server.
 - Memilih opsi SO: mengisi `referenceable`/`sales_order_item` seperti sekarang. Memilih opsi ItemVariant/Asset: sumber SO dikosongkan; Asset tanpa unit/gudang, qty 1.
 - Sel nonaktif memakai "punya salah satu dari tiga sumber".
 - Prefill create-from-SO dan retur tidak lagi dipartisi.
@@ -64,6 +64,7 @@ Satu spec untuk DN dan SI; urutan pengerjaan DN dulu, lalu SI.
 Harga dan pajak baris bebas berasal dari input (tidak ada master harga jual), jadi:
 - Izin tambahan `manage_off_source_items` (`extraPermissions()` pada `DeliveryNote` dan `SalesInvoice`, label di `lang/*/user/role.php`); `OffSourceItemRules::validatePermission` menolak baris bebas tanpa izin, dan form menyembunyikan sub model (`usePermission`). Role yang sudah ada tidak otomatis memilikinya: perlu diberikan.
 - `OffSourceItemRules::validateFreeAssets`: Asset bebas berstatus `active` dan belum ada di DN (atau SI) submitted lain.
+- `OffSourceItemRules::deliveredUnbilledAssetQuantity`: di SI, aset yang sudah dikirim atas SO header dan belum difaktur melewati pemeriksaan di atas sebatas unit itu (keputusan pemilik produk 31 Desember 2026); diulang berkunci di `SalesInvoiceService::onApproved`.
 - `OffSourceItemRules::validateSourceBelongsToHeader`: baris SO/IO harus milik dokumen header.
 
 ## Strategi pengujian
