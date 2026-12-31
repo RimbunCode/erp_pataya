@@ -19,6 +19,8 @@ class ApprovalDecided {
         public readonly string $decision,
         public readonly ?ApprovalInstanceStep $nextPendingStep = null,
         public readonly ?string $notes = null,
+        // Keputusan akhir: `nextPendingStep` kosong saja tidak membuktikannya (tingkat bisa masih menunggu).
+        public readonly bool $isFinal = true,
     ) {
         // Listener berjalan di antrean: pemicu dan cabang aktifnya hanya diketahui saat event dibuat.
         $this->actorId  = Auth::id();
