@@ -29,6 +29,7 @@ class MasterDataFixesTest extends TestCase {
         // `have_transactions` dibuat `initPermissions()`, bukan migrasi.
         Item::initPermissions();
         ItemVariant::initPermissions();
+        Unit::initPermissions();
     }
 
     public function test_a_numeric_attribute_keeps_the_value_zero(): void {
