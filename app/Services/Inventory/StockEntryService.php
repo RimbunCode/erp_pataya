@@ -396,7 +396,10 @@ class StockEntryService implements SubmitableService {
         return DB::transaction(fn () => $this->completeApproval($stockEntry, $bookingDate));
     }
 
-    /** Pasangan penahan batal Work Order: baris Work Order dikunci, yang sudah batal atau ditolak tidak menerima Stock Entry. */
+    /**
+     * Pasangan penahan batal Work Order: baris Work Order dikunci, yang sudah batal atau ditolak tidak menerima Stock Entry.
+     * Dikunci sesudah Stock Entry; aman karena batal Work Order hanya membaca Stock Entry, tidak menguncinya.
+     */
     private function assertWorkOrderNotVoided(Model $stockEntry): void {
         if ($stockEntry->referenceable_type === WorkOrder::class) {
             SourceDocumentGuard::assertNotVoided('work_orders', [$stockEntry->referenceable_id]);
