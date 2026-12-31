@@ -2,9 +2,9 @@
 
 namespace Tests\Feature\Purchase;
 
-use App\Models\Finances\PaymentSchedule;
 use App\Models\Core\Country;
 use App\Models\Core\FormatingSeries;
+use App\Models\Finances\PaymentSchedule;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\Supplier;
 use App\Models\User\User;

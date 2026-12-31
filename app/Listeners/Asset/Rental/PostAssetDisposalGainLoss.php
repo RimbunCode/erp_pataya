@@ -64,7 +64,7 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
                 return;
             }
 
-            $asset = $line->asset;
+            $asset       = $line->asset;
             $releaseOnly = false;
             if ($isReturn) {
                 $originStatus = GlPostingStatus::query()->where('referenceable_type', $origin::class)->where('referenceable_id', $origin->id)->value('status');

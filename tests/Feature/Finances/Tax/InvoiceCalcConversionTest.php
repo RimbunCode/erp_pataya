@@ -114,12 +114,12 @@ class InvoiceCalcConversionTest extends TestCase {
      * @param  array<string, mixed>  $extra
      */
     private function createSalesInvoice(array $rows, string $date = '2026-03-01', array $extra = []): SalesInvoice {
-        $country  = Country::query()->find('IDN') ?? CountryFactory::new()->create(['code' => 'IDN']);
+        $country = Country::query()->find('IDN') ?? CountryFactory::new()->create(['code' => 'IDN']);
         // Retur wajib berpelanggan sama dengan faktur asalnya.
         $customer = isset($extra['return_against'])
             ? Customer::query()->findOrFail(SalesInvoice::query()->findOrFail($extra['return_against']['id'])->customer_id)
             : CustomerFactory::new()->create(['country_id' => $country->code]);
-        $branch   = Branch::where('branchable_type', Customer::class)->where('branchable_id', $customer->id)->where('is_main_branch', true)->firstOrFail();
+        $branch = Branch::where('branchable_type', Customer::class)->where('branchable_id', $customer->id)->where('is_main_branch', true)->firstOrFail();
 
         $items = [];
         foreach ($rows as $row) {

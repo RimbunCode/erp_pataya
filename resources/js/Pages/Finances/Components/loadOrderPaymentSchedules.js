@@ -13,6 +13,7 @@ const FIELDS = [
 /**
  * Termin pesanan untuk disalin ke faktur. `paymentSchedules` pada SO/PO bukan kolom lookup, jadi dibaca lewat lookup
  * `PaymentSchedule` sendiri (izin dan cabang mengikuti dokumen induknya).
+ * @param orderId
  */
 export default async function loadOrderPaymentSchedules(orderId) {
   const res = await axios.post(route("model"), {

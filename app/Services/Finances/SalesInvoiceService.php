@@ -403,7 +403,7 @@ class SalesInvoiceService implements SubmitableService {
             throw ValidationException::withMessages(['customer.id' => __('finances/salesInvoice.errors.customer_required')]);
         }
         $sourceOrderIds = SourceDocumentGuard::invoiceOrderIds($salesInvoice, 'sales');
-        $assetLines = $this->assetLinesOf($salesInvoice);
+        $assetLines     = $this->assetLinesOf($salesInvoice);
         // Submit dan persetujuan otomatis satu transaksi: persetujuan yang gagal tidak meninggalkan draft bernomor resmi
         // atau cadangan (QA PUR-7, SAL-18).
         $level = DB::transactionLevel();

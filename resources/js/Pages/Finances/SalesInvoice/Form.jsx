@@ -803,10 +803,12 @@ export default function Form() {
                           prev.sales_order?.id === val.id
                             ? {
                                 ...prev,
-                                payment_schedules: schedules.map((schedule) => ({
-                                  ...schedule,
-                                  id: generateRandom(8),
-                                })),
+                                payment_schedules: schedules.map(
+                                  (schedule) => ({
+                                    ...schedule,
+                                    id: generateRandom(8),
+                                  }),
+                                ),
                               }
                             : prev,
                         ),
