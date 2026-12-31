@@ -19,18 +19,8 @@ use LogicException;
 
 class AssetService implements SubmitableService {
     public function create(array $data): Model {
-        DB::beginTransaction();
-
-        try {
-            $asset = $this->createInTransaction($data);
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-
-            throw $e;
-        }
-
-        return $asset;
+        // DB::transaction, bukan begin/commit manual: deadlock di dalam job harus sampai ke transaksi luar untuk diulang.
+        return DB::transaction(fn (): Model => $this->createInTransaction($data));
     }
 
     private function createInTransaction(array $data): Model {
@@ -137,9 +127,17 @@ class AssetService implements SubmitableService {
             $data['asset_quantity'] = $current->asset_quantity;
         }
 
+        // Tanpa kiriman baris, induk dokumen tetap mengikuti baris yang tersimpan.
+        foreach (['purchase_receipt' => PurchaseReceiptItem::class, 'purchase_invoice' => PurchaseInvoiceItem::class] as $link => $rowClass) {
+            if (! \array_key_exists("{$link}_item_id", $data) && \array_key_exists("{$link}_id", $data) && $current?->{"{$link}_item_id"}) {
+                $data["{$link}_id"] = $rowClass::find($current->{"{$link}_item_id"})?->{"{$link}_id"} ?? $data["{$link}_id"];
+            }
+        }
+
         if (! empty($data['purchase_receipt_item_id'])) {
             $receiptItem = PurchaseReceiptItem::with(['purchaseReceipt' => fn ($q) => $q->withoutGlobalScope('branch')])->find($data['purchase_receipt_item_id']);
             if ($receiptItem) {
+                $data['purchase_receipt_id'] = $receiptItem->purchase_receipt_id;
                 if (! $keepsReceipt) {
                     $data['asset_quantity'] = $receiptItem->quantity;
                 }
@@ -150,6 +148,7 @@ class AssetService implements SubmitableService {
         if (! empty($data['purchase_invoice_item_id'])) {
             $invoiceItem = PurchaseInvoiceItem::with(['purchaseInvoice' => fn ($q) => $q->withoutGlobalScope('branch')])->find($data['purchase_invoice_item_id']);
             if ($invoiceItem) {
+                $data['purchase_invoice_id'] = $invoiceItem->purchase_invoice_id;
                 // Nilai perolehan aset selalu dalam mata uang DASAR (keputusan pemilik produk 13 Desember 2026): jumlah
                 // baris faktur valas dikalikan kurs faktur, sama dengan nilai yang diposting jurnal faktur. PPN yang
                 // dibukukan ke PPN Masukan tidak ikut (keputusan 26 Desember 2026, no. 2).

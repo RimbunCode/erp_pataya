@@ -253,7 +253,7 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
     }
 
     #[Test]
-    public function invoice_creates_separate_asset_when_related_receipt_already_closed_by_another_invoice(): void {
+    public function an_invoice_billing_beyond_a_fully_billed_receipt_waits_without_a_new_asset(): void {
         $item        = $this->makeFixedAssetItem();
         $poItem      = $this->makePurchaseOrderItem($item, rate: 1000, quantity: 2);
         $receiptItem = $this->makeReceiptItem($poItem, quantity: 2);
@@ -266,16 +266,14 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
         // Asset dari Receipt sekarang sudah punya purchase_invoice_id (closed).
         $this->assertEquals(1, Asset::count());
 
-        // Invoice KEDUA untuk PO item yang sama (mis. invoice susulan/koreksi) —
-        // tidak boleh menimpa Asset yang sudah closed oleh invoice pertama.
+        // Faktur kedua atas penerimaan yang sudah tertagih penuh: kelebihannya menunggu penerimaan berikutnya
+        // (keputusan pemilik produk 31 Desember 2026), aset dan nilainya tidak berubah.
         $secondInvoiceItem = $this->makeInvoiceItem($poItem, quantity: 2, rate: 1000);
         $this->listener->handle(new FixedAssetItemApproved($secondInvoiceItem->purchaseInvoice, $secondInvoiceItem, $item));
 
-        $this->assertEquals(
-            2,
-            Asset::count(),
-            'Invoice kedua untuk Receipt yang sudah closed harus membuat Asset baru, bukan menimpa yang lama.',
-        );
+        $this->assertSame(1, Asset::count());
+        $this->assertSame($firstInvoiceItem->id, Asset::firstOrFail()->purchase_invoice_item_id);
+        $this->assertSame([2000.0], $this->netPerReceipt([$receiptItem]));
     }
 
     /**
@@ -646,6 +644,89 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
         $this->assertSame([120.0, 150.0], $this->netPerReceipt([$first, $second]));
         $this->assertSame($excess->id, Asset::where('purchase_receipt_item_id', $second->id)->firstOrFail()->purchase_invoice_item_id);
         $this->assertSame(2, Asset::count());
+    }
+
+    #[Test]
+    public function a_receipt_bound_invoice_line_billing_more_than_its_row_overflows_to_the_next_receipt(): void {
+        [$item, $poItem, [$first, $second]] = $this->receive(2, 1, 1);
+        $invoiceItem                        = $this->makeInvoiceItem($poItem, quantity: 2, rate: 120);
+        $invoiceItem->forceFill(['purchase_receipt_item_id' => $first->id])->save();
+
+        $this->listener->handle(new FixedAssetItemApproved($invoiceItem->purchaseInvoice, $invoiceItem, $item));
+
+        $this->assertSame([120.0, 120.0], $this->netPerReceipt([$first, $second]));
+        $this->assertSame(2, Asset::count());
+    }
+
+    #[Test]
+    public function a_revision_takes_the_units_waiting_for_its_receipt(): void {
+        [$item, $poItem, [$first, $second]] = $this->receive(2, 1, 1);
+        $rejected                           = Asset::where('purchase_receipt_item_id', $first->id)->firstOrFail();
+        $rejected->forceFill(['status' => [FormStatus::REJECTED]])->saveQuietly();
+        $invoiceItem = $this->approveInvoice($poItem, 2, $item, 120);
+        $this->assertSame([120.0], $this->netPerReceipt([$second]));
+
+        $revision = $rejected->fresh()->amend();
+
+        $this->assertSame(120.0, (float) $revision->fresh()->net_purchase_amount);
+        $this->assertSame($invoiceItem->id, $revision->fresh()->purchase_invoice_item_id);
+    }
+
+    #[Test]
+    public function a_revision_of_the_only_rejected_asset_keeps_its_billed_value(): void {
+        [$item, $poItem]  = $this->receive(1, 1);
+        $rejected         = Asset::firstOrFail();
+        $rejected->forceFill(['status' => [FormStatus::REJECTED]])->saveQuietly();
+        $invoiceItem = $this->approveInvoice($poItem, 1, $item, 120);
+
+        $revision = $rejected->fresh()->amend()->fresh();
+
+        $this->assertSame(120.0, (float) $revision->net_purchase_amount);
+        $this->assertSame($invoiceItem->id, $revision->purchase_invoice_item_id);
+    }
+
+    #[Test]
+    public function an_invoice_job_rerun_after_the_cancel_changes_nothing(): void {
+        [$item, $poItem, $rows] = $this->receive(1, 1);
+        $invoiceItem            = $this->approveInvoice($poItem, 1, $item, 120);
+        $invoiceItem->purchaseInvoice->update(['status' => [FormStatus::CANCELED]]);
+
+        $this->listener->handle(new FixedAssetItemApproved($invoiceItem->purchaseInvoice, $invoiceItem, $item));
+
+        $this->assertSame([100.0], $this->netPerReceipt($rows));
+        $this->assertNull(Asset::firstOrFail()->purchase_invoice_item_id);
+        $this->assertSame(1, Asset::count());
+        $this->assertDatabaseCount('asset_purchase_allocations', 0);
+    }
+
+    #[Test]
+    public function canceling_an_invoice_without_fixed_assets_writes_no_allocation(): void {
+        $item   = ItemFactory::new()->create(['is_fixed_asset' => false]);
+        $poItem = $this->makePurchaseOrderItem($item, rate: 100, quantity: 1);
+        $this->makeReceiptItem($poItem, quantity: 1);
+        $invoiceItem = $this->makeInvoiceItem($poItem, quantity: 1, rate: 100);
+
+        $invoiceItem->purchaseInvoice->update(['status' => [FormStatus::CANCELED]]);
+
+        $this->assertDatabaseCount('asset_purchase_allocations', 0);
+    }
+
+    #[Test]
+    public function the_document_header_follows_the_linked_row(): void {
+        [, , [$first, $second]] = $this->receive(2, 1, 1);
+        $asset                  = Asset::where('purchase_receipt_item_id', $first->id)->firstOrFail();
+
+        foreach ([[], ['purchase_receipt_item_id' => $first->id]] as $row) {
+            (new AssetService)->update($asset->fresh(), ['purchase_receipt_id' => $second->purchase_receipt_id, ...$row]);
+            $this->assertSame($first->purchase_receipt_id, $asset->fresh()->purchase_receipt_id);
+        }
+    }
+
+    #[Test]
+    public function a_fractional_receipt_is_estimated_by_its_real_quantity(): void {
+        [, , $rows] = $this->receive(1, 0.5);
+
+        $this->assertSame([50.0], $this->netPerReceipt($rows));
     }
 
     #[Test]

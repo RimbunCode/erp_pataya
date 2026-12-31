@@ -173,7 +173,11 @@ final class PurchaseReceiptCancellation {
         }
 
         if (! $isReturn) {
-            DB::table('asset_purchase_allocations')->whereIn('purchase_receipt_item_id', $items->pluck('id'))->delete();
+            // Hapus lewat kunci primer dan hanya bila ada: DELETE kosong mengunci celah indeks.
+            $allocationIds = DB::table('asset_purchase_allocations')->whereIn('purchase_receipt_item_id', $items->pluck('id'))->pluck('id');
+            if ($allocationIds->isNotEmpty()) {
+                DB::table('asset_purchase_allocations')->whereIn('id', $allocationIds)->delete();
+            }
         }
 
         $isReturn ? $this->reverseReturn($receipt, $items, $purchaseOrder) : $this->reverseReceipt($receipt, $items, $purchaseOrder, $stocks);

@@ -31,7 +31,8 @@ class AssetPurchaseValuation {
         // Barang pengganti memakai harga baris pesanan yang digantikan (keputusan pemilik produk 31 Desember 2026).
         $poItem = $row->purchaseOrderItem ?? $row->replacesPurchaseOrderItem;
         // Harga PO per satuan PO; `$units` dalam satuan penerimaan.
-        $orderUnits = $this->capacity($row) * $units / max(1.0, (float) $row->quantity) / (float) ($poItem?->conversion_factor ?: 1);
+        $quantity   = (float) $row->quantity;
+        $orderUnits = $quantity > 0 ? $this->capacity($row) * $units / $quantity / (float) ($poItem?->conversion_factor ?: 1) : 0.0;
         $amount     = (float) ($poItem?->rate ?? 0) * $orderUnits;
         $order      = $poItem?->purchaseOrder()->withoutGlobalScope('branch')->first();
         $poFx       = $order === null ? null : DocumentFxScaler::fromDocument($order);
@@ -43,8 +44,12 @@ class AssetPurchaseValuation {
      * Terapkan alokasi sesudah faktur disetujui. False bila tidak ada penerimaan yang bisa ditagih: faktur membuat asetnya
      * sendiri. Kelebihan atas unit diterima menunggu penerimaan berikutnya.
      */
-    public function applyInvoiceLine(PurchaseInvoiceItem $invoiceItem): bool {
-        $rows        = $this->lockRows($this->orderItemId($invoiceItem), $invoiceItem->purchase_receipt_item_id);
+    public function applyInvoiceLine(PurchaseInvoiceItem $invoiceItem, ?string $orderItemId): bool {
+        $rows = $this->lockRows($orderItemId, $invoiceItem->purchase_receipt_item_id);
+        // Job persetujuan bisa berjalan sesudah fakturnya dibatalkan: faktur batal tidak boleh hidup lagi di aset.
+        if ($this->isCanceled($invoiceItem->purchase_invoice_id)) {
+            return true;
+        }
         $allocations = $this->allocate($rows, $invoiceItem, persist: true);
 
         foreach ($rows as $row) {
@@ -64,34 +69,61 @@ class AssetPurchaseValuation {
     /** Penerimaan yang asetnya baru dibuat menerima sisa unit faktur yang sudah disetujui. */
     public function applyReceiptRow(PurchaseReceiptItem $receiptItem): void {
         $rows       = $this->lockRows($receiptItem->purchase_order_item_id ?? $receiptItem->replaces_purchase_order_item_id, $receiptItem->id);
-        $allocation = $this->allocate($rows, persist: true)[$receiptItem->id] ?? [];
-        $row        = $rows->firstWhere('id', $receiptItem->id);
+        $allocations = $this->allocate($rows, persist: true);
 
-        if ($row && $allocation !== []) {
-            $this->applyToRow($row, $allocation);
+        foreach ($rows as $row) {
+            $allocation = $allocations[$row->id] ?? [];
+            // Aset yang membawa tautan faktur (salinan revisi) juga dinilai ulang walau alokasinya kosong.
+            if ($allocation !== [] || ($row->id === $receiptItem->id
+                && $this->assetsOfRow($row)->alive()->whereNotNull('purchase_invoice_id')->exists())) {
+                $this->applyToRow($row, $allocation);
+            }
         }
     }
 
-    /** Faktur dibatalkan: hitung ulang dari faktur tersisa; tanpa faktur, aset draft kembali ke taksiran pesanan. */
-    public function recalculateForInvoice(PurchaseInvoice $invoice): void {
-        $lines = PurchaseInvoiceItem::query()->where('purchase_invoice_id', $invoice->id)
-            ->orderBy('purchase_order_item_id')->orderBy('id')->get();
+    /**
+     * Faktur dibatalkan: hitung ulang dari faktur tersisa; tanpa faktur, aset draft kembali ke taksiran pesanan. Dipanggil
+     * di luar transaksi: tiap transaksi di sini harus dibuka oleh kunci baris PO, sebelum bacaan biasa apa pun.
+     */
+    public function recalculateForInvoice(string $invoiceId): void {
+        // Hanya baris aset tetap: faktur barang lain tidak boleh menulis alokasi.
+        $lines = PurchaseInvoiceItem::query()->with('item.item')->where('purchase_invoice_id', $invoiceId)
+            ->orderBy('purchase_order_item_id')->orderBy('id')->get()
+            ->filter(fn (PurchaseInvoiceItem $line) => $line->item?->item?->is_fixed_asset);
 
         foreach ($lines as $line) {
-            $rows = $this->lockRows($this->orderItemId($line), $line->purchase_receipt_item_id);
-            // Dibaca sebelum alokasi ulang menghapus catatan faktur ini.
-            $billed = DB::table('asset_purchase_allocations')->where('purchase_invoice_item_id', $line->id)->lockForUpdate()->pluck('purchase_receipt_item_id')->all();
-            DB::table('asset_purchase_allocations')->where('purchase_invoice_item_id', $line->id)->delete();
-            $allocations = $this->allocate($rows, persist: true);
+            $orderItemId = $this->orderItemId($line);
 
-            foreach ($rows as $row) {
-                $allocation = $allocations[$row->id] ?? [];
-                if ($allocation !== [] || \in_array($row->id, $billed, true)
-                    || $this->assetsOfRow($row)->where('purchase_invoice_id', $invoice->id)->exists()) {
-                    $this->applyToRow($row, $allocation);
+            DB::transaction(function () use ($line, $orderItemId, $invoiceId): void {
+                $rows = $this->lockRows($orderItemId, $line->purchase_receipt_item_id);
+                // Dibaca sebelum catatan faktur ini dibuang. Hapus hanya bila ada: DELETE kosong mengunci celah indeks.
+                $billed = DB::table('asset_purchase_allocations')->where('purchase_invoice_item_id', $line->id)->pluck('purchase_receipt_item_id')->all();
+                if ($billed !== []) {
+                    DB::table('asset_purchase_allocations')->where('purchase_invoice_item_id', $line->id)->delete();
                 }
-            }
+                $allocations = $this->allocate($rows, persist: true);
+
+                foreach ($rows as $row) {
+                    $allocation = $allocations[$row->id] ?? [];
+                    if ($allocation !== [] || \in_array($row->id, $billed, true)
+                        || $this->assetsOfRow($row)->where('purchase_invoice_id', $invoiceId)->exists()) {
+                        $this->applyToRow($row, $allocation);
+                    }
+                }
+            }, attempts: 3);
         }
+    }
+
+    /** Revisi aset langsung memakai alokasi baris penerimaannya dan mengambil unit faktur yang menunggu. */
+    public function recalculateForReceiptItem(string $receiptItemId): void {
+        $receiptItem = PurchaseReceiptItem::find($receiptItemId);
+        if ($receiptItem === null) {
+            return;
+        }
+
+        DB::transaction(function () use ($receiptItem): void {
+            $this->applyReceiptRow($receiptItem);
+        }, attempts: 3);
     }
 
     /**
@@ -115,8 +147,11 @@ class AssetPurchaseValuation {
      * @return Collection<int, PurchaseReceiptItem>
      */
     private function lockRows(?string $orderItemId, ?string $receiptItemId): Collection {
+        // Kunci harus mendahului bacaan biasa pertama; tanpa baris PO, baris penerimaannya yang dikunci lebih dulu.
         if ($orderItemId) {
             PurchaseOrderItem::query()->whereKey($orderItemId)->lockForUpdate()->get(['id']);
+        } elseif ($receiptItemId) {
+            PurchaseReceiptItem::query()->whereKey($receiptItemId)->lockForUpdate()->get(['id']);
         }
         $rows = $this->rowsFor($orderItemId, $receiptItemId);
         PurchaseReceiptItem::query()->whereKey($rows->pluck('id')->all())->orderBy('id')->lockForUpdate()->get(['id']);
@@ -124,7 +159,7 @@ class AssetPurchaseValuation {
         return $rows;
     }
 
-    private function orderItemId(PurchaseInvoiceItem $invoiceItem): ?string {
+    public function orderItemId(PurchaseInvoiceItem $invoiceItem): ?string {
         if ($invoiceItem->purchase_order_item_id) {
             return $invoiceItem->purchase_order_item_id;
         }
@@ -185,14 +220,14 @@ class AssetPurchaseValuation {
      * @return array<string, list<Allocation>> per id baris penerimaan
      */
     private function allocate(Collection $rows, ?PurchaseInvoiceItem $current = null, ?string $preferredRowId = null, bool $persist = false): array {
-        $allRowIds = $rows->pluck('id')->all();
-        $rows      = $this->eligibleRows($rows);
         if ($rows->isEmpty()) {
             return [];
         }
-        $rows       = $rows->values();
-        $rowIds     = $rows->pluck('id')->all();
-        $orderItems = $rows->map(fn (PurchaseReceiptItem $row) => $row->purchase_order_item_id ?? $row->replaces_purchase_order_item_id)
+        // Semua baris dipakai untuk baris faktur yang menunjuknya; hanya yang eligible menerima unit lain dan nilai.
+        $all      = $rows->keyBy('id');
+        $eligible = $this->eligibleRows($rows)->values();
+        $rowIds   = $all->keys()->all();
+        $orderItems = $all->values()->map(fn (PurchaseReceiptItem $row) => $row->purchase_order_item_id ?? $row->replaces_purchase_order_item_id)
             ->filter()->unique()->all();
 
         $lines = PurchaseInvoiceItem::query()->with(['purchaseInvoice' => fn ($q) => $q->withoutGlobalScope('branch')])
@@ -214,9 +249,8 @@ class AssetPurchaseValuation {
         $records = DB::table('asset_purchase_allocations')
             ->where(fn ($q) => $q->whereIn('purchase_receipt_item_id', $rowIds)->orWhereIn('purchase_invoice_item_id', $lines->keys()->all()))
             ->orderBy('id')
-            ->when($persist, fn ($q) => $q->lockForUpdate())
             ->get();
-        $outside = $records->pluck('purchase_receipt_item_id')->diff($allRowIds)->unique()->values();
+        $outside = $records->pluck('purchase_receipt_item_id')->diff($rowIds)->unique()->values();
         $gone    = $outside->diff(PurchaseReceiptItem::query()->with(['purchaseReceipt' => fn ($q) => $q->withoutGlobalScope('branch')])
             ->whereKey($outside->all())->get()->filter(fn (PurchaseReceiptItem $row) => $this->isBillableRow($row))->pluck('id'));
         // Catatan faktur atau penerimaan yang tidak berlaku lagi dibuang: unitnya kembali bebas.
@@ -227,8 +261,16 @@ class AssetPurchaseValuation {
             DB::table('asset_purchase_allocations')->whereIn('id', $stale->pluck('id')->all())->delete();
         }
 
-        $capacity = $rows->mapWithKeys(fn (PurchaseReceiptItem $row) => [$row->id => $this->capacity($row)])->all();
-        $open     = $lines->map(fn (PurchaseInvoiceItem $line) => (float) $line->quantity * $factor($line))->all();
+        // Baris tanpa PO yang menunjuk barang pengganti bersatuan barang pengganti; diubah ke unit pesanan.
+        $lineUnits = $lines->map(function (PurchaseInvoiceItem $line) use ($all, $factor): float {
+            $units = (float) $line->quantity * $factor($line);
+            $row   = $line->purchase_order_item_id ? null : $all->get($line->purchase_receipt_item_id);
+            $own   = $row ? (float) $row->quantity * $factor($row) : 0.0;
+
+            return $own > 0 ? $units * $this->capacity($row) / $own : $units;
+        })->all();
+        $capacity = $all->map(fn (PurchaseReceiptItem $row) => $this->capacity($row))->all();
+        $open     = $lineUnits;
         /** @var array<string, array<string, float>> $taken unit stok per baris faktur per baris penerimaan */
         $taken = [];
         foreach ($records as $record) {
@@ -265,12 +307,13 @@ class AssetPurchaseValuation {
             if ($line->id === $current?->id && $preferredRowId) {
                 $linkedRows[] = $preferredRowId;
             }
-            foreach ($rows->whereIn('id', $linkedRows) as $row) {
+            foreach ($eligible->whereIn('id', $linkedRows) as $row) {
                 $take($line->id, $row->id);
             }
         }
-        foreach ($byOrder as $line) {
-            foreach ($rows as $row) {
+        // Termasuk kelebihan baris faktur yang terikat satu penerimaan: masuk FIFO, tanpa aset baru.
+        foreach ($lines as $line) {
+            foreach ($eligible as $row) {
                 $take($line->id, $row->id);
             }
         }
@@ -288,17 +331,17 @@ class AssetPurchaseValuation {
 
         $allocations = [];
         foreach ($taken as $lineId => $perRow) {
-            $line      = $lines->get($lineId);
-            $lineUnits = (float) $line->quantity * $factor($line);
-            $net       = $line->toBaseAmount($line->basic_amount, $line->purchaseInvoice);
+            $line  = $lines->get($lineId);
+            $total = $lineUnits[$lineId];
+            $net   = $line->toBaseAmount($line->basic_amount, $line->purchaseInvoice);
             $gross     = app(PurchaseItemAcquisitionCost::class)->of($line);
             $done      = 0.0;
             // Pembulatan kumulatif: jumlah seluruh bagian sama persis dengan nilai barisnya.
             foreach ($perRow as $rowId => $units) {
-                $before = $done / $lineUnits;
+                $before = $done / $total;
                 $done += $units;
-                $after = $done / $lineUnits;
-                $row   = $rows->firstWhere('id', $rowId);
+                $after = $done / $total;
+                $row   = $eligible->firstWhere('id', $rowId);
                 if ($row === null) {
                     continue;
                 }
@@ -397,6 +440,11 @@ class AssetPurchaseValuation {
         return array_filter((array) $status, fn (FormStatus $value) => \in_array($value, [
             FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::REJECTED, FormStatus::CANCELED,
         ], true)) === [];
+    }
+
+    private function isCanceled(string $invoiceId): bool {
+        return PurchaseInvoice::query()->withoutGlobalScope('branch')->whereKey($invoiceId)
+            ->whereJsonContains('status', FormStatus::CANCELED->value)->exists();
     }
 
     private function isVoided(?string $invoiceId): bool {

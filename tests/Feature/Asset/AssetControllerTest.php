@@ -651,6 +651,7 @@ class AssetControllerTest extends TestCase {
             'item_id'                  => $item->id,
             'purchase_receipt_item_id' => $receiptItem->id,
             'asset_quantity'           => $quantity,
+            'allow_bulk_quantity'      => true,
             'status'                   => [$status],
         ]);
         $piece = $make(1, FormStatus::DRAFT);

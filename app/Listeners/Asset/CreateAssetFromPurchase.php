@@ -28,11 +28,15 @@ class CreateAssetFromPurchase implements ShouldQueue {
         }
 
         // Satu transaksi: gagal di tengah tidak boleh meninggalkan sebagian aset bernilai.
-        DB::transaction(function () use ($event): void {
-            if (! app(AssetPurchaseValuation::class)->applyInvoiceLine($event->sourceItem)) {
+        $valuation = app(AssetPurchaseValuation::class);
+        // Dibaca sebelum transaksi: bacaan pertama di dalamnya harus kunci baris PO.
+        $orderItemId = $valuation->orderItemId($event->sourceItem);
+
+        DB::transaction(function () use ($event, $valuation, $orderItemId): void {
+            if (! $valuation->applyInvoiceLine($event->sourceItem, $orderItemId)) {
                 $this->createFromInvoice($event->sourceItem, $event->item);
             }
-        });
+        }, attempts: 3);
     }
 
     private function createFromReceipt(PurchaseReceiptItem $receiptItem, Item $item): void {
@@ -48,7 +52,7 @@ class CreateAssetFromPurchase implements ShouldQueue {
             $this->createAssetFromReceipt($receiptItem, $item);
             // Faktur yang disetujui lebih dulu dan masih punya unit belum beralokasi mengisi aset ini.
             app(AssetPurchaseValuation::class)->applyReceiptRow($receiptItem);
-        });
+        }, attempts: 3);
     }
 
     private function createAssetFromReceipt(PurchaseReceiptItem $receiptItem, Item $item): void {
