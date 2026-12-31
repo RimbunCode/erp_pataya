@@ -14,6 +14,7 @@ use App\Models\Inventory\Item;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\Unit;
 use App\Models\User\User;
+use Database\Factories\Inventory\ItemFactory;
 use Database\Factories\Inventory\ItemVariantFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -110,7 +111,8 @@ class MasterDataFixesTest extends TestCase {
     }
 
     public function test_can_delete_of_a_list_loads_variants_once(): void {
-        $variants = ItemVariantFactory::new()->count(3)->create();
+        // Tanpa ini factory memakai ulang barang yang sudah ada, sehingga ketiganya varian satu barang.
+        $variants = ItemVariantFactory::new()->count(3)->state(fn (): array => ['item_id' => ItemFactory::new()->create()->id])->create();
         DB::table('item_variants')->where('id', $variants[0]->id)->update(['have_transactions' => true]);
         DB::table('items')->update(['have_transactions' => false]);
 
