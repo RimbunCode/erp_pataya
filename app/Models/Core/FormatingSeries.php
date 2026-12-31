@@ -297,7 +297,8 @@ class FormatingSeries extends Model {
                 $data = $data->toArray();
             }
             $pattern = '/@\[(.*?)\]/';
-            $render  = fn (): string => preg_replace_callback($pattern, function ($matches) use ($isDraft, $codeRelations, $data, $now, &$refLatest, $model) {
+            // Di luar arrow function: `fn` menyalin `$refLatest`, sehingga nomor yang dilewati di bawah tidak pernah bertambah.
+            $replace = function ($matches) use ($isDraft, $codeRelations, $data, $now, &$refLatest, $model) {
                 $format = $matches[1];
                 if ($format[0] == 'i') {
                     $rslt = str_pad($refLatest['current'], \strlen($format), '0', STR_PAD_LEFT);
@@ -325,13 +326,13 @@ class FormatingSeries extends Model {
                         return $value;
                     })(),
                 };
-            }, $ref->format);
-            $result = $render();
+            };
+            $result = preg_replace_callback($pattern, $replace, $ref->format);
 
             // Sesudah format diganti, counter baru bisa menghasilkan nomor yang sudah dipakai; nomor itu dilewati (QA GAPA-107).
             while (str_contains($ref->format, '@[i') && $model::query()->withoutGlobalScopes()->where('code', $result)->exists()) {
                 $refLatest['current']++;
-                $result = $render();
+                $result = preg_replace_callback($pattern, $replace, $ref->format);
             }
 
             $refKey[$selectKey] = [
