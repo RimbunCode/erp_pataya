@@ -316,9 +316,9 @@ class SalesInvoiceRequest extends BaseFormRequest {
             // Kuantitas dibandingkan dalam satuan baris SO, satuan `billed_quantity`.
             $requestedQuantity = (float) $sourceRows->sum(fn ($row) => (float) $row['quantity']
                 * (float) ($lineFactors[$row['unit']['id'] ?? ''] ?? $source->conversion_factor ?: 1)) / (float) ($source->conversion_factor ?: 1);
-            $inSourceCurrency  = $sourceInfo[$sourceId]['in_source_currency'];
-            $requestedValue    = (float) $sourceRows->keys()->sum(fn ($rowIndex) => $netValues[$rowIndex] * ($inSourceCurrency ? 1 : $exchangeRate));
-            $sourceValue       = $inSourceCurrency
+            $inSourceCurrency = $sourceInfo[$sourceId]['in_source_currency'];
+            $requestedValue   = (float) $sourceRows->keys()->sum(fn ($rowIndex) => $netValues[$rowIndex] * ($inSourceCurrency ? 1 : $exchangeRate));
+            $sourceValue      = $inSourceCurrency
                 ? (float) $source->basic_amount - (float) $source->discount_amount
                 : (float) $source->basic_amount_base_currency;
             $alreadyBilledValue = (float) ($billedValues[$sourceId] ?? 0);

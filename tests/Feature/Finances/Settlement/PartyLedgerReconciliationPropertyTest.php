@@ -403,7 +403,7 @@ class PartyLedgerReconciliationPropertyTest extends TestCase {
             case 'pi_return':
                 [$original, $supplierId] = array_shift($this->returnablePurchases);
                 $party                   = $supplierId === null ? null : ['type' => Supplier::class, 'id' => $supplierId];
-                $document = $this->purchaseInvoice($party, quantity: 1, rate: min($op['price'], (int) $original->items()->first()->rate), returnOf: $original);
+                $document                = $this->purchaseInvoice($party, quantity: 1, rate: min($op['price'], (int) $original->items()->first()->rate), returnOf: $original);
                 app(PurchaseInvoiceService::class)->onApproved($document);
                 $this->counters['returns']++;
                 break;

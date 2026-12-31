@@ -2,9 +2,9 @@
 
 namespace App\Services\Finances\Tax;
 
-use Illuminate\Database\ConcurrencyErrorDetector;
 use App\Models\Core\Currency;
 use Carbon\CarbonInterface;
+use Illuminate\Database\ConcurrencyErrorDetector;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
