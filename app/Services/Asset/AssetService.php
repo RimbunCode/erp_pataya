@@ -130,14 +130,14 @@ class AssetService implements SubmitableService {
      * @return array<string, mixed>
      */
     private function applyPurchaseLinkOverrides(array $data, ?Asset $current = null): array {
-        $origin  = $current?->purchase_receipt_item_id ? 'purchase_receipt_item_id' : 'purchase_invoice_item_id';
+        $origin = $current?->purchase_receipt_item_id ? 'purchase_receipt_item_id' : 'purchase_invoice_item_id';
         // Hanya selama tautan asalnya tidak diganti: dipindah ke baris lain, aset bukan lagi pecahan baris itu.
         $isPiece = $current?->{$origin}
             && (! \array_key_exists($origin, $data) || $data[$origin] === $current->{$origin})
             && Asset::withoutGlobalScope('branch')
-            ->where($origin, $current->{$origin})
-            ->whereKeyNot($current->id)
-            ->exists();
+                ->where($origin, $current->{$origin})
+                ->whereKeyNot($current->id)
+                ->exists();
 
         if (! empty($data['purchase_receipt_item_id'])) {
             $receiptItem = PurchaseReceiptItem::with('purchaseReceipt')->find($data['purchase_receipt_item_id']);
@@ -145,7 +145,7 @@ class AssetService implements SubmitableService {
                 $data['asset_quantity'] = $isPiece && $current->purchase_receipt_item_id === $receiptItem->id
                     ? $current->asset_quantity
                     : $receiptItem->quantity;
-                $data['purchase_date']  = $receiptItem->purchaseReceipt?->date ?? ($data['purchase_date'] ?? null);
+                $data['purchase_date'] = $receiptItem->purchaseReceipt?->date ?? ($data['purchase_date'] ?? null);
             }
         }
 

@@ -306,7 +306,7 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
         $invoiceItem = $this->makeInvoiceItem($poItem, quantity: 3, rate: 0.5);
         $invoiceItem->purchaseInvoice->forceFill(['currency_code' => 'USD', 'base_currency_code' => 'IDR', 'exchange_rate' => 666.667])->save();
         $invoiceItem->refresh();
-        $event       = new FixedAssetItemApproved($invoiceItem->purchaseInvoice, $invoiceItem, $item);
+        $event = new FixedAssetItemApproved($invoiceItem->purchaseInvoice, $invoiceItem, $item);
         $this->listener->handle($event);
         $this->listener->handle($event);
 
