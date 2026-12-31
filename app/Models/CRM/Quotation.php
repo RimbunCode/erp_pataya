@@ -204,8 +204,8 @@ class Quotation extends Model {
         return ! $this->isShowContext || ! $this->hasActiveDownstream();
     }
 
-    /** Pembatalan urut dari dokumen turunan: ditahan selama ada Sales Order yang berlaku. */
+    /** Pembatalan urut dari dokumen turunan: ditahan selama ada Sales Order atau Internal Order yang berlaku. */
     public function hasActiveDownstream(): bool {
-        return SourceDocumentGuard::hasActiveDependent('sales_orders', self::class, $this->id);
+        return SourceDocumentGuard::activeDependents($this)->isNotEmpty();
     }
 }

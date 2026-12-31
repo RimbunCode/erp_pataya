@@ -198,6 +198,12 @@ Dokumen yang masih berstatus **Butuh Persetujuan** juga bisa dibatalkan —
 begitu di-Cancel, langkah persetujuan yang sedang menunggu ikut dihentikan
 dan approver diberi tahu bahwa dokumen itu tak perlu ditinjau lagi.
 
+Dokumen turunan harus dibatalkan lebih dulu: surat jalan atau faktur lebih dulu, baru pesanannya. Ini
+berlaku selama turunannya menunggu persetujuan atau sudah disetujui, juga di
+cabang lain. Pesan penolakan menyebut dokumen yang harus dibatalkan. Pesanan
+yang barangnya sudah diretur semua tetap punya pengiriman/penerimaan dan
+retur yang berlaku; kalau hanya perlu ditutup, pakai **Tandai Selesai**.
+
 ## Menghapus Cabang Pelanggan
 
 Cabang yang dihapus dari tab **Cabang** pada form Pelanggan ikut terhapus

@@ -25,6 +25,7 @@ use App\Services\Finances\Posting\PostingProfileService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\BuildsFinanceFixtures;
+use Tests\Support\InitsDependentTables;
 use Tests\TestCase;
 
 /**
@@ -34,6 +35,7 @@ use Tests\TestCase;
  */
 class PostedAccountPanelTest extends TestCase {
     use BuildsFinanceFixtures, RefreshDatabase;
+    use InitsDependentTables;
 
     private Account $receivable;
     private Account $revenue;
@@ -45,6 +47,7 @@ class PostedAccountPanelTest extends TestCase {
 
     protected function setUp(): void {
         parent::setUp();
+        $this->initDependentTables();
 
         $this->setUpFinanceFixtures([PostingProfile::class, SalesInvoice::class, PurchaseInvoice::class, PurchaseOrder::class, Unit::class, Warehouse::class, Item::class, ItemVariant::class]);
 

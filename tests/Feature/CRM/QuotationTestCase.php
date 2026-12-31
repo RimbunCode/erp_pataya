@@ -27,6 +27,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\Support\AffiliatesWithMainBranch;
+use Tests\Support\InitsDependentTables;
 use Tests\TestCase;
 
 /**
@@ -36,6 +37,7 @@ use Tests\TestCase;
  */
 abstract class QuotationTestCase extends TestCase {
     use AffiliatesWithMainBranch;
+    use InitsDependentTables;
     use RefreshDatabase {
         migrateDatabases as protected migrateDatabasesFromTrait;
     }
@@ -61,6 +63,8 @@ abstract class QuotationTestCase extends TestCase {
         if (! Schema::hasColumn('quotations', 'is_example')) {
             $this->prepareQuotationSchema();
         }
+        // Di dalam transaksi test, supaya kolomnya tidak menetap untuk kelas test lain.
+        $this->initDependentTables();
 
         CountryFactory::new()->create(['code' => 'IDN']);
         app(SettingsService::class)->update(CoreSetting::class, ['timezone' => 'UTC']);

@@ -4,6 +4,7 @@ namespace App\Models\Purchase;
 
 use App\Enums\FormStatus;
 use App\Models\Model;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Purchase\FromRequests\PurchaseRequestPoEligibility;
 use App\Services\Purchase\PurchaseRequestService;
 use App\Traits\DataTable;
@@ -147,6 +148,11 @@ class PurchaseRequest extends Model {
     }
 
     public function canCancel(): bool {
-        return ! \in_array(FormStatus::COMPLETED, (array) $this->status, true);
+        // Kueri turunan hanya di halaman rincian; jalur batal memeriksanya sendiri.
+        return ! \in_array(FormStatus::COMPLETED, (array) $this->status, true) && (! $this->isShowContext || ! $this->hasActiveDownstream());
+    }
+
+    public function hasActiveDownstream(): bool {
+        return SourceDocumentGuard::activeDependents($this)->isNotEmpty();
     }
 }

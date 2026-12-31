@@ -27,10 +27,12 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\Support\InitsDependentTables;
 use Tests\TestCase;
 
 /** Tombol Cancel pada Asset Service dan Asset Value Adjustment (temuan QA AST-8 dan W11A-3), serta tugas perawatan. */
 class AssetDocumentCancelRouteTest extends TestCase {
+    use InitsDependentTables;
     use RefreshDatabase;
 
     private Branch $branch;
@@ -38,6 +40,7 @@ class AssetDocumentCancelRouteTest extends TestCase {
 
     protected function setUp(): void {
         parent::setUp();
+        $this->initDependentTables();
         $this->withoutMiddleware([AppMiddleware::class, EnsureUserIsOnboarded::class, HandleInertiaRequests::class, LanguageMiddleware::class]);
         AssetService::initPermissions();
         AssetValueAdjustment::initPermissions();

@@ -323,6 +323,7 @@ class PurchaseOrderService implements SubmitableService {
         // Lebih dulu dari tulisan apa pun: urutan kunci PR lalu barisnya sama dengan pembatalan PR.
         try {
             $this->lockSourceRequests($this->sourceRows($purchaseOrder), true);
+            SourceDocumentGuard::assertLineSourcesNotVoided(PurchaseOrder::class, $purchaseOrder->id);
         } catch (ValidationException $exception) {
             DB::rollBack();
 

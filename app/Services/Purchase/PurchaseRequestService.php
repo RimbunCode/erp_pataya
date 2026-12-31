@@ -17,6 +17,7 @@ use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Services\Asset\AssetServiceService;
 use App\Services\Core\DerivedQuantity;
+use App\Services\Core\SourceDocumentGuard;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
 use Illuminate\Support\Facades\DB;
@@ -122,6 +123,7 @@ class PurchaseRequestService implements SubmitableService {
     }
 
     public function submit(Model $purchaseRequest): mixed {
+        SourceDocumentGuard::assertLineSourcesNotVoided(PurchaseRequest::class, $purchaseRequest->id);
         $purchaseRequest->update([
             'code' => FormatingSeries::generate(PurchaseRequest::class, $purchaseRequest),
         ]);

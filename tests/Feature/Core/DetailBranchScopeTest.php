@@ -32,6 +32,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Tests\Support\InitsDependentTables;
 use Tests\TestCase;
 
 /**
@@ -41,6 +42,7 @@ use Tests\TestCase;
  * pengguna cabang utama tidak dibatasi; model tanpa `HasBranch` (data induk) tidak dibatasi.
  */
 class DetailBranchScopeTest extends TestCase {
+    use InitsDependentTables;
     use RefreshDatabase;
 
     private Branch $branchA;
@@ -54,6 +56,7 @@ class DetailBranchScopeTest extends TestCase {
 
     protected function setUp(): void {
         parent::setUp();
+        $this->initDependentTables();
 
         $this->withoutMiddleware(LanguageMiddleware::class);
 

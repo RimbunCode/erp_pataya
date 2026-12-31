@@ -41,6 +41,7 @@ use App\Services\Core\PrintTemplate\PdfAttachmentService;
 use App\Services\Core\PrintTemplate\PdfExportService;
 use App\Services\Core\PrintTemplate\PrintTemplateRenderService;
 use App\Services\Core\PrintTemplate\RelationTrackerService;
+use App\Services\Core\SourceDocumentGuard;
 use App\Services\Core\TodoService;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Traits\Submitable;
@@ -184,22 +185,22 @@ abstract class Controller {
                         abort(403);
                     }
                     $keyPermission = match ($method) {
-                        'index'                  => 'select',
-                        'create'                 => 'create',
-                        'store'                  => 'create',
-                        'show'                   => 'read',
-                        'update'                 => 'write',
+                        'index'  => 'select',
+                        'create' => 'create',
+                        'store'  => 'create',
+                        'show'   => 'read',
+                        'update' => 'write',
                         'destroy', 'destroyMany' => 'delete',
-                        'import'                 => 'import',
-                        'export'                 => 'export',
-                        'share'                  => 'share',
-                        'submit'                 => 'submit',
-                        'cancel'                 => 'cancel',
-                        'print'                  => 'print',
-                        'printPdf'               => 'print',
-                        'emailPreview'           => 'print',
-                        'sendEmail'              => 'print',
-                        'amend'                  => 'amend',
+                        'import'       => 'import',
+                        'export'       => 'export',
+                        'share'        => 'share',
+                        'submit'       => 'submit',
+                        'cancel'       => 'cancel',
+                        'print'        => 'print',
+                        'printPdf'     => 'print',
+                        'emailPreview' => 'print',
+                        'sendEmail'    => 'print',
+                        'amend'        => 'amend',
                         'addComment',
                         'editComment',
                         'addTag',
@@ -840,8 +841,10 @@ abstract class Controller {
                 $query->lockForUpdate()->get();
             }
             $data = $this->model::query()->lockForUpdate()->findOrFail($id);
+            // Sebelum `canCancel`: pesannya menyebut dokumen yang harus dibatalkan lebih dulu.
+            $blocked = SourceDocumentGuard::dependentsMessage($data);
+            abort_if($blocked !== null, 422, $blocked ?? '');
             abort_unless($data->canCancel ?? false, 422, __('core/errors.cancel_not_allowed'));
-            abort_if(method_exists($data, 'hasActiveDownstream') && $data->hasActiveDownstream(), 422, __('core/errors.cancel_downstream_first'));
 
             $this->service->cancel($data);
             event(new AuditableModelSaved($data, 'cancelled'));

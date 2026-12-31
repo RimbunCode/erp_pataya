@@ -294,16 +294,8 @@ class AssetService extends Model {
         return ! \in_array(FormStatus::COMPLETED, (array) $this->status, true) && (! $this->isShowContext || ! $this->hasActiveDownstream());
     }
 
-    /** Sales Order atau Internal Order yang berlaku, lewat tautan header maupun baris. */
+    /** Sales Order, Internal Order, atau Purchase Request/Order/Invoice yang berlaku (peta `SourceDocumentGuard`). */
     public function hasActiveDownstream(): bool {
-        $sources = [
-            self::class                     => [$this->id],
-            AssetServiceConsumedItem::class => $this->consumedItems()->pluck('id')->all(),
-        ];
-
-        return SourceDocumentGuard::hasActiveDependent('sales_orders', self::class, $this->id)
-            || SourceDocumentGuard::hasActiveDependent('internal_orders', self::class, $this->id)
-            || SourceDocumentGuard::hasActiveLineDependent('sales_order_items', 'sales_orders', 'sales_order_id', $sources)
-            || SourceDocumentGuard::hasActiveLineDependent('internal_order_items', 'internal_orders', 'internal_order_id', $sources);
+        return SourceDocumentGuard::activeDependents($this)->isNotEmpty();
     }
 }
