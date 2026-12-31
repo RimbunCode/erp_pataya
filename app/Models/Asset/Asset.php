@@ -8,7 +8,6 @@ use App\Enums\AssetType;
 use App\Enums\FormStatus;
 use App\Enums\JournalStatus;
 use App\Events\Asset\AssetScrapped;
-use App\Exceptions\Finances\ClosedPeriodException;
 use App\Models\Asset\Maintenance\AssetMaintenance;
 use App\Models\Core\Branch;
 use App\Models\Core\CoreSetting;
