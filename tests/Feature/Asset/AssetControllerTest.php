@@ -908,8 +908,8 @@ class AssetControllerTest extends TestCase {
             'status'  => [FormStatus::DRAFT],
         ]);
         $this->assertNull($asset->created_by_id);
-        $user       = User::factory()->create();
-        $onlyOwn    = $this->permissions();
+        $user                                                       = User::factory()->create();
+        $onlyOwn                                                    = $this->permissions();
         $onlyOwn['permissions'][Asset::class][0][0]['only_creator'] = true;
 
         $this->actingAs($user)->withSession($onlyOwn)->put(route('assets.submit', $asset))->assertForbidden();

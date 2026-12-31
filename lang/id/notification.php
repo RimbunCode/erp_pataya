@@ -23,7 +23,7 @@ return [
         'title'   => 'Dokumen Baru',
         'message' => ':document baru dari :creator perlu diproses.',
         // Dokumen buatan job (mis. aset dari pembelian) tidak punya pembuat.
-        'system'  => 'sistem',
+        'system' => 'sistem',
     ],
     'mention' => [
         'title'   => 'Anda Disebut dalam Komentar',

@@ -8,7 +8,6 @@ use App\Models\Inventory\Item;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
 
 /**
  * Unit aset terhadap unit bersih diterima (qty baris penerimaan dikurangi retur yang berlaku; spec

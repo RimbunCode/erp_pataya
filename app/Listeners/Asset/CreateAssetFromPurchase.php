@@ -64,8 +64,8 @@ class CreateAssetFromPurchase implements ShouldQueue {
 
         // Dibaca ulang di bawah kunci: retur bisa disetujui sebelum job ini berjalan.
         $receiptItem = PurchaseReceiptItem::query()->lockForUpdate()->findOrFail($receiptItem->id);
-        $returns = app(AssetPurchaseReturn::class);
-        $units   = $receiptItem->returned_quantity > 0 ? $returns->netUnits($receiptItem) : max(1, (int) $receiptItem->quantity);
+        $returns     = app(AssetPurchaseReturn::class);
+        $units       = $receiptItem->returned_quantity > 0 ? $returns->netUnits($receiptItem) : max(1, (int) $receiptItem->quantity);
         $returns->createDraft($receiptItem, $item, $units);
     }
 
