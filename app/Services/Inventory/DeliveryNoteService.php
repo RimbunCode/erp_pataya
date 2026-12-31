@@ -180,18 +180,12 @@ class DeliveryNoteService implements SubmitableService {
         // Pesanan bisa dibatalkan selagi Delivery Note masih draft: ditolak di bawah kunci barisnya. Retur tidak diperiksa.
         if ($deliveryNote->return_against_id === null) {
             $orderTable = $deliveryNote->referenceable_type === SalesOrder::class ? 'sales_orders' : 'internal_orders';
-            if (SourceDocumentGuard::problem($orderTable, $deliveryNote->referenceable_id, blocked: SourceDocumentGuard::VOIDED, lock: true) !== null) {
+            try {
+                SourceDocumentGuard::assertLineSourcesNotVoided(DeliveryNote::class, $deliveryNote->id, [$orderTable => [$deliveryNote->referenceable_id]]);
+            } catch (ValidationException) {
                 DB::rollBack();
 
                 throw ValidationException::withMessages(['status' => __('inventory/deliveryNote.source_order_not_active')]);
-            }
-
-            try {
-                SourceDocumentGuard::assertLineSourcesNotVoided(DeliveryNote::class, $deliveryNote->id);
-            } catch (ValidationException $e) {
-                DB::rollBack();
-
-                throw $e;
             }
         }
 

@@ -380,14 +380,16 @@ final class SourceDocumentGuard {
      * merujuk Sales/Internal Order yang ditolak atau terhapus (alur Item Request mengambil pesanan draft); yang batal tidak.
      *
      * @param  class-string  $class  salah satu kunci `DOCUMENTS`
+     * @param  array<string, list<?string>>  $headers  sumber di header [tabel => id], dikunci dalam urutan yang sama supaya
+     *                                                 dua dokumen yang saling silang tidak saling menunggu
      */
-    public static function assertLineSourcesNotVoided(string $class, string $documentId): void {
+    public static function assertLineSourcesNotVoided(string $class, string $documentId, array $headers = []): void {
         [, $lineTable, $foreignKey] = self::DOCUMENTS[$class];
         $lines                      = DB::table($lineTable)->where($foreignKey, $documentId)->whereNull('deleted_at')
             ->when($class === PurchaseInvoice::class, fn (Builder $query) => $query->whereNull('purchase_order_item_id'))
             ->whereIn('referenceable_type', array_keys(self::LINE_SOURCES))
             ->get(['referenceable_type', 'referenceable_id']);
-        $sources = [];
+        $sources = $headers;
         foreach ($lines->groupBy('referenceable_type') as $type => $rows) {
             [$table, $sourceLines, $headerKey] = self::LINE_SOURCES[$type];
             $ids                               = $rows->pluck('referenceable_id');
