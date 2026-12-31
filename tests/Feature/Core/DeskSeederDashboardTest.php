@@ -3,10 +3,13 @@
 namespace Tests\Feature\Core;
 
 use App\Enums\Domain;
+use App\Models\Asset\Asset;
 use App\Models\Core\Chart;
 use App\Models\Core\Desk;
 use App\Models\Core\NumberCard;
 use App\Models\DashboardWidget;
+use App\Models\Helpdesk\Ticket;
+use App\Models\Purchase\PurchaseRequest;
 use App\Models\Sales\SalesOrder;
 use App\Services\Core\FilterEvaluator;
 use Database\Factories\Sales\SalesOrderFactory;
@@ -119,7 +122,8 @@ class DeskSeederDashboardTest extends TestCase {
         (new DeskSeeder)->run();
 
         foreach (['Total SO', 'Total PO', 'Value Adjustment', 'Work Order', 'Sales Invoice', 'Purchase Invoice'] as $label) {
-            $card  = NumberCard::where('label', "{$label} Bulan Ini")->sole();
+            $card = NumberCard::where('label', "{$label} Bulan Ini")->sole();
+            $card->model_class::initPermissions();
             $query = $card->model_class::query();
             (new FilterEvaluator(collect($card->model_class::getColumns(1))->keyBy('name')->all()))->apply($query, $card->filters);
 
@@ -131,6 +135,10 @@ class DeskSeederDashboardTest extends TestCase {
 
     /** Operator yang tidak dikenal dibuang diam-diam, jadi setiap filter bawaan wajib benar-benar membentuk kondisi. */
     public function test_seeded_status_filters_constrain_the_query(): void {
+        // Kolom `status` model Submitable ditambahkan saat runtime, bukan oleh migrasi.
+        foreach ([PurchaseRequest::class, Asset::class, Ticket::class] as $model) {
+            $model::initPermissions();
+        }
         (new DeskSeeder)->run();
 
         foreach (['PR Menunggu Approval' => 'need_approval', 'Total Asset Aktif' => 'active', 'Ticket Open' => 'in_progress'] as $label => $status) {
