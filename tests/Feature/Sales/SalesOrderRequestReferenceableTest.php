@@ -190,7 +190,7 @@ class SalesOrderRequestReferenceableTest extends TestCase {
         SalesOrder::initPermissions();
         WorkOrder::initPermissions();
         $workOrderId = (string) Str::ulid();
-        DB::table('work_orders')->insert(['id' => $workOrderId, 'code' => 'WO-SO', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('work_orders')->insert(['id' => $workOrderId, 'created_by_id' => User::factory()->create()->id, 'code' => 'WO-SO', 'created_at' => now(), 'updated_at' => now()]);
         $line  = WorkOrderItem::create(['work_order_id' => $workOrderId, 'item_variant_id' => ItemVariant::factory()->create()->id, 'quantity' => 2]);
         $order = SalesOrder::create(['code' => 'SO-WO', 'date' => now(), 'status' => [FormStatus::DRAFT]]);
         SalesOrderItem::create([
@@ -218,7 +218,7 @@ class SalesOrderRequestReferenceableTest extends TestCase {
 
         foreach ([[$mine, false], [$other, true]] as [$branch, $rejected]) {
             $workOrderId = (string) Str::ulid();
-            DB::table('work_orders')->insert(['id' => $workOrderId, 'code' => "WO-{$branch->code}", 'branch_id' => $branch->id, 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('work_orders')->insert(['id' => $workOrderId, 'created_by_id' => User::factory()->create()->id, 'code' => "WO-{$branch->code}", 'branch_id' => $branch->id, 'created_at' => now(), 'updated_at' => now()]);
             $line = WorkOrderItem::create(['work_order_id' => $workOrderId, 'item_variant_id' => ItemVariant::factory()->create()->id, 'quantity' => 2]);
 
             $validator = $this->validateReferenceable([
@@ -235,7 +235,7 @@ class SalesOrderRequestReferenceableTest extends TestCase {
     public function a_canceled_work_order_referred_by_a_line_blocks_submission(): void {
         WorkOrder::initPermissions();
         $workOrderId = (string) Str::ulid();
-        DB::table('work_orders')->insert(['id' => $workOrderId, 'code' => 'WO-X', 'status' => json_encode([FormStatus::APPROVED->value]), 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('work_orders')->insert(['id' => $workOrderId, 'created_by_id' => User::factory()->create()->id, 'code' => 'WO-X', 'status' => json_encode([FormStatus::APPROVED->value]), 'created_at' => now(), 'updated_at' => now()]);
         $line  = WorkOrderItem::create(['work_order_id' => $workOrderId, 'item_variant_id' => ItemVariant::factory()->create()->id, 'quantity' => 2]);
         $order = SalesOrder::create(['code' => 'SO-WOX', 'date' => now(), 'status' => [FormStatus::DRAFT]]);
         SalesOrderItem::create([
