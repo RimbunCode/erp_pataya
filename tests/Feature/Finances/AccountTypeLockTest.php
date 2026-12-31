@@ -169,6 +169,30 @@ class AccountTypeLockTest extends TestCase {
         $this->assertSame('profit_and_loss', $child->fresh()->report_type);
     }
 
+    public function test_an_account_with_journals_cannot_move_to_another_root(): void {
+        $income = $this->makeAccount('4000', 'Pendapatan', 'income', 'credit');
+        $income->update(['is_group' => true]);
+        $group = $this->makeAccount('1300', 'Grup', 'asset');
+        $group->update(['is_group' => true, 'parent_id' => $this->root->id]);
+        $middle = $this->makeAccount('1310', 'Sub Grup', 'asset');
+        $middle->update(['is_group' => true, 'parent_id' => $group->id]);
+        $this->account->update(['parent_id' => $middle->id]);
+        $this->postJournal($this->account, $this->other);
+        $message = trans('finances/account.errors.root_type_locked', [], 'en');
+
+        // Akun berjurnal, lalu grup yang cucunya berjurnal (tanpa mengirim `account_type`).
+        $this->save($this->account, ['parent_account' => ['id' => $income->id]])
+            ->assertSessionHasErrors(['parent_account.id' => $message]);
+        $this->http()->put('/accounts/' . $group->id, [
+            'account_name'   => $group->account_name, 'account_number' => $group->account_number, 'is_group' => true,
+            'parent_account' => ['id' => $income->id], 'is_disabled' => false,
+        ])->assertSessionHasErrors(['parent_account.id' => $message]);
+        $this->assertSame('asset', $this->account->fresh()->root_type);
+
+        // Induk lain dengan jenis akar yang sama tetap boleh.
+        $this->save($this->account, ['parent_account' => ['id' => $group->id]])->assertSessionHasNoErrors();
+    }
+
     public function test_clearing_the_type_of_a_used_account_is_also_a_change(): void {
         $this->useAccount('gl');
 
