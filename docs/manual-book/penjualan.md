@@ -162,6 +162,9 @@ Saat ditandai Selesai, stok yang masih dicadangkan untuk pesanan itu
 dilepas. **Buka Kembali** mencadangkan lagi sisa yang belum dikirim.
 Baris jasa tidak membuat pesanan tertahan di status terkirim sebagian.
 
+Pesanan yang isinya jasa saja tidak punya status pengiriman dan tidak perlu
+surat jalan; cukup ditagih, lalu bisa ditandai Selesai.
+
 ## Contoh: Bayar di Muka Dulu, Baru Kirim Barang
 
 Kalau pelanggan kamu harus bayar dulu sebelum barang dikirim (misalnya DP

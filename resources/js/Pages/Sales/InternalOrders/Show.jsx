@@ -20,7 +20,14 @@ export default function Show({ internalOrder, defaultData }) {
         if (
           internalOrder?.submitted_at &&
           isValidStatus(internalOrder?.status) &&
-          calculateArray(internalOrder?.items, "undelivered_quantity", "+") > 0
+          calculateArray(
+            // Jasa tidak pernah masuk Delivery Note.
+            internalOrder?.items?.filter(
+              (row) => row.item?.is_stock_item !== false,
+            ),
+            "undelivered_quantity",
+            "+",
+          ) > 0
         ) {
           return (
             <Button

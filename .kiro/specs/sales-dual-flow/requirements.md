@@ -100,7 +100,7 @@ Kolom `parent_item_id` tetap ada tetapi tidak lagi diisi.
 
 Tombol **Mark Done** di halaman Show SO. Fungsi:
 
-1. **Validasi**: untuk setiap SO item, `delivered_quantity == billed_quantity` (keduanya dalam satuan baris SO, toleransi 0,0001). Barang di luar SO, per barang dalam satuan dasar: barang stok dan aset harus sama qty dikirim dan difaktur; non-stok lain (jasa, ongkir) hanya tidak boleh dikirim melebihi yang difaktur (keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk; alasan: aturan yang sama dengan PO, supaya barang yang keluar tidak luput ditagih)
+1. **Validasi**: untuk setiap SO item barang stok dan aset, `delivered_quantity == billed_quantity` (keduanya dalam satuan baris SO, toleransi 0,0001). Baris jasa hanya tidak boleh dikirim melebihi yang difaktur (keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk; alasan: jasa tidak pernah punya Delivery Note). Barang di luar SO, per barang dalam satuan dasar: barang stok dan aset harus sama qty dikirim dan difaktur; non-stok lain (jasa, ongkir) hanya tidak boleh dikirim melebihi yang difaktur (keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk; alasan: aturan yang sama dengan PO, supaya barang yang keluar tidak luput ditagih)
 2. Jika ada mismatch → **ValidationException** (`mismatches`) daftar item yang tidak match:
    ```
    {item_name, delivered_qty, billed_qty}
@@ -134,7 +134,7 @@ Tombol Sync & Mark Done muncul di header.
 
 ### FR8: Status SO Baru
 
-Status untuk SalesOrder (disimpan sebagai array JSON via Submitable):
+Status untuk SalesOrder (disimpan sebagai array JSON via Submitable). Status kirim (empat baris pertama) hanya ada pada SO yang punya barang stok atau aset; pesanan jasa saja hanya punya status tagihan (31 Desember 2026):
 
 | Status | Kondisi |
 |--------|---------|
@@ -170,7 +170,7 @@ Status untuk SalesOrder (disimpan sebagai array JSON via Submitable):
 | AC6 | >1 SalesInvoice per SO item: billed_quantity akumulasi |
 | AC7 | Sync: baris tidak dipecah; qty dan harga pesanan tetap (keputusan pemilik produk 30 Desember 2026, disetujui pemilik produk; alasan: pola ERP lazim) |
 | AC8 | Sync: pajak dan gudang mengikuti dokumen hanya bila semuanya sama (keputusan pemilik produk 30 Desember 2026); reservasi sisa qty pindah ke gudang baru tanpa cek stok bebas; FK dokumen turunan tidak berubah |
-| AC9 | Mark Done: validasi gagal (delivered≠billed) → ValidationException dengan mismatches |
+| AC9 | Mark Done: validasi gagal (delivered≠billed; baris jasa hanya bila delivered>billed) → ValidationException dengan mismatches |
 | AC10 | Mark Done: validasi sukses → sync + status COMPLETED |
 | AC11 | Over-deliver: status OVER_DELIVERED, tidak ada error |
 | AC12 | Over-bill: status OVER_BILLED, tidak ada error |
@@ -228,7 +228,8 @@ Berlaku juga untuk Purchase Invoice. Data lama tidak dimigrasikan.
 ## Perbaikan temuan QA e2e, 31 Desember 2026
 
 - SAL-26, W5B-12: pengajuan Sales Order dan Internal Order menjumlah kebutuhan semua baris dengan barang dan gudang yang sama sebelum dibandingkan dengan stok siap. Baris jasa Internal Order tidak diperiksa dan tidak dicadangkan.
-- SAL-1: status kirim SO dinilai per baris barang stok dan aset; baris jasa tidak dihitung, dan kelebihan satu baris tidak menutup kekurangan baris lain. SO yang tidak punya baris stok atau aset tetap dinilai dari semua barisnya.
+- SAL-1: status kirim SO dinilai per baris barang stok dan aset; baris jasa tidak dihitung, dan kelebihan satu baris tidak menutup kekurangan baris lain. SO yang tidak punya baris stok atau aset tidak punya status kirim (butir berikut).
+- Pesanan jasa saja (keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk; alasan: pola ERPNext, jasa tidak pernah punya Delivery Note): Sales Order yang seluruh barisnya jasa (tanpa barang stok dan tanpa aset) hanya punya status tagihan, sejak disetujui. Status kirim lama dibuang saat status dihitung ulang. SO itu tetap bisa difaktur, ditandai Selesai, dan dibuka lagi. Pada Tandai Selesai, baris jasa (juga di SO campuran) boleh ditagih tanpa dikirim; yang dikirim melebihi ditagih tetap menahan. Baris jasa di luar SO tidak mengubah aturan ini. Internal Order yang seluruh barisnya jasa juga tidak punya status kirim; statusnya `approved` (pilihan implementasi, karena Internal Order tidak punya status tagihan).
 - GAPB-21 (mengikuti pola ERP lazim, 31 Desember 2026; alasan: retur sewa bukan kelebihan kirim): sesudah sewa diretur, status SO sewa kembali Delivered, bukan Over Delivered. `delivered_quantity` tidak diubah.
 - SAL-25 (mengikuti pola ERP lazim, 31 Desember 2026; alasan: pola "Closed" ERPNext): Tandai Selesai melepas sisa reservasi SO; SO yang belum dikirim dan belum difaktur tetap boleh ditandai Selesai. Buka Kembali mencadangkan lagi sisa kirimnya. Retur dan pembatalan dokumen lama atas SO Selesai tidak membuat reservasi baru.
 - W5B-10: baris retur Delivery Note harus menunjuk baris pesanan yang sama dengan baris Delivery Note asalnya.

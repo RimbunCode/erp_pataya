@@ -193,7 +193,14 @@ class InternalOrderService implements SubmitableService {
         $countUndeliveredItems = $undeliveredItems->sum('undelivered_quantity');
         $sumQuantity           = $undeliveredItems->sum('quantity');
         // Hasil konversi satuan (mis. 12 x 1/12) tidak persis nol atau sama dengan kuantitas pesanan.
-        if (abs($countUndeliveredItems - $sumQuantity) < 0.0001) {
+        if ($undeliveredItems->isEmpty()) {
+            // Jasa saja: tidak ada yang dikirim, jadi tanpa status kirim.
+            $status = Utils::replaceStatus(
+                $internalOrder->status,
+                [FormStatus::TO_DELIVER, FormStatus::PARTIALLY_DELIVERED, FormStatus::DELIVERED],
+                FormStatus::APPROVED,
+            );
+        } elseif (abs($countUndeliveredItems - $sumQuantity) < 0.0001) {
             $status = Utils::replaceStatus(
                 $internalOrder->status,
                 [FormStatus::DELIVERED, FormStatus::PARTIALLY_DELIVERED],
@@ -226,9 +233,10 @@ class InternalOrderService implements SubmitableService {
         if ($errors !== []) {
             throw ValidationException::withMessages(['items' => $errors]);
         }
+        $hasStock = $internalOrder->items()->get()->contains(fn ($row): bool => (bool) $row->item()->withTrashed()->first()?->is_stock_item);
         $internalOrder->update([
             'status' => [
-                FormStatus::TO_DELIVER,
+                $hasStock ? FormStatus::TO_DELIVER : FormStatus::APPROVED,
             ],
         ]);
 

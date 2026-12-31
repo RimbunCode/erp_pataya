@@ -114,6 +114,10 @@ function RentalDurationTable({ items, durations }) {
   );
 }
 
+// Jasa tidak pernah masuk Delivery Note, jadi selisih kirimnya bukan selisih.
+const isServiceRow = (item) =>
+  !item.asset_id && item.item?.is_stock_item === false;
+
 function ItemsQtyTable({ items, invoicePrices }) {
   const { t } = useLaravelReactI18n();
   const numberFormat = usePage().props.preferences?.default_number_format;
@@ -147,7 +151,9 @@ function ItemsQtyTable({ items, invoicePrices }) {
         </thead>
         <tbody>
           {items.map((item) => {
-            const deltaDeliver = (item.delivered_quantity ?? 0) - item.quantity;
+            const deltaDeliver = isServiceRow(item)
+              ? 0
+              : (item.delivered_quantity ?? 0) - item.quantity;
             const deltaBill = (item.billed_quantity ?? 0) - item.quantity;
             return (
               <tr key={item.id} className="border-t">
@@ -201,7 +207,9 @@ export default function Show({
   const allItems = salesOrder?.items ?? [];
 
   const hasMismatch = allItems.some((item) => {
-    const deltaDeliver = (item.delivered_quantity ?? 0) - item.quantity;
+    const deltaDeliver = isServiceRow(item)
+      ? 0
+      : (item.delivered_quantity ?? 0) - item.quantity;
     const deltaBill = (item.billed_quantity ?? 0) - item.quantity;
     return deltaDeliver !== 0 || deltaBill !== 0;
   });

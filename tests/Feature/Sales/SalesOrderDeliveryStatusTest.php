@@ -7,8 +7,10 @@ use App\Models\Core\FormatingSeries;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\Stock;
 use App\Models\Inventory\Unit;
+use App\Models\Sales\InternalOrder;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
+use App\Services\Sales\InternalOrderService;
 use App\Services\Sales\SalesOrderService;
 use Database\Factories\Inventory\ItemVariantFactory;
 use Database\Factories\Inventory\WarehouseFactory;
@@ -66,6 +68,38 @@ class SalesOrderDeliveryStatusTest extends TestCase {
 
         app(SalesOrderService::class)->reopen($order->fresh());
         $this->assertEqualsWithDelta(4.0, (float) $stock->fresh()->reserved_quantity, 0.0001);
+    }
+
+    public function test_a_service_only_order_has_no_delivery_status(): void {
+        $order = $this->order();
+        $row   = $order->items()->create(['item_id' => $this->variant(stock: false)->id, 'quantity' => 2, 'price' => 0]);
+
+        app(SalesOrderService::class)->onApproved($order->fresh());
+        $this->assertSame([FormStatus::TO_BILL], array_values($order->fresh()->status));
+
+        // Status kirim lama dibuang saat dihitung ulang.
+        $order->forceFill(['status' => [FormStatus::TO_DELIVER, FormStatus::TO_BILL]])->saveQuietly();
+        $row->update(['billed_quantity' => 2]);
+        app(SalesOrderService::class)->updateSalesOrderStatus($order);
+        $this->assertSame([FormStatus::BILLED], array_values($order->fresh()->status));
+
+        app(SalesOrderService::class)->markDone($order->fresh());
+        $this->assertContains(FormStatus::COMPLETED, $order->fresh()->status);
+
+        app(SalesOrderService::class)->reopen($order->fresh());
+        $this->assertSame([FormStatus::BILLED], array_values($order->fresh()->status));
+    }
+
+    public function test_a_service_only_internal_order_is_approved_without_delivery_status(): void {
+        InternalOrder::initPermissions();
+        $order = InternalOrder::create(['code' => 'IO-SVC', 'date' => now()]);
+        $order->items()->create(['item_id' => $this->variant(stock: false)->id, 'quantity' => 1]);
+
+        app(InternalOrderService::class)->onApproved($order->fresh());
+        $this->assertSame([FormStatus::APPROVED], array_values($order->fresh()->status));
+
+        app(InternalOrderService::class)->updateInternalOrderStatus($order->fresh());
+        $this->assertSame([FormStatus::APPROVED], array_values($order->fresh()->status));
     }
 
     private function variant(bool $stock) {

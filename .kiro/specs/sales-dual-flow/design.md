@@ -122,6 +122,7 @@ markDone(SalesOrder):
    - total_delivered_qty = SUM qty dari DeliveryNoteItem
    - total_billed_qty = SUM qty dari SalesInvoiceItem
    - Jika total_delivered_qty ≠ total_billed_qty → VALIDASI GAGAL
+     (baris jasa: hanya bila delivered > billed; 31 Desember 2026)
      → kumpulkan ke mismatches[]
    Barang di luar SO (`offOrderMismatches`, keputusan pemilik produk 31 Desember 2026): baris bebas
    DeliveryNote dan SalesInvoice yang headernya menunjuk SO, per barang/aset dalam satuan dasar.
@@ -160,7 +161,7 @@ updateSalesOrderStatus(SalesOrder):
   totalDelivered = SUM item.delivered_quantity
   totalBilled    = SUM item.billed_quantity
 
-  // Dimensi DELIVER
+  // Dimensi DELIVER: hanya baris barang stok dan aset; tanpa baris seperti itu tidak ada status kirim (31 Desember 2026)
   if totalDelivered == 0:            status → TO_DELIVER
   elif totalDelivered > totalQty:    status → OVER_DELIVERED
   elif totalDelivered < totalQty:    status → PARTIALLY_DELIVERED
@@ -288,7 +289,7 @@ public function markDone(SalesOrder $salesOrder): array
 | 2   | `is_valuated` di DeliveryNote SLE         | Selalu `true` sejak dibuat — tidak ada fase pending. SLE existing tidak diubah.                                |
 | 3   | `allocated_qty` di SalesInvoiceItem       | **Tidak ditambah** — tidak relevan karena Invoice tak memvaluasi SLE.                                          |
 | 4   | Status SO over-deliver/bill               | Tambah `OVER_DELIVERED` ke `FormStatus` enum; `OVER_BILLED` sudah ada.                                         |
-| 5   | Validasi Mark Done                        | `delivered_quantity === billed_quantity` per item; mismatch → `ValidationException(['mismatches'])`           |
+| 5   | Validasi Mark Done                        | `delivered_quantity === billed_quantity` per item (baris jasa: delivered tidak melebihi billed); mismatch → `ValidationException(['mismatches'])`           |
 | 6   | FK InvoiceItem/DeliveryItem setelah sync  | Tidak diubah; baris pesanan tidak dipecah |
 | 7   | Migration strategy                        | Gabung `parent_item_id` ke `create_sales_order_items_table` (bukan `add_*`); status baru enum-only            |
 | 8   | Workflow spec                             | design-first (mirror purchase-dual-flow)                                                                       |

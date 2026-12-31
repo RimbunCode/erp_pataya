@@ -364,12 +364,13 @@ class SalesOrderService implements SubmitableService {
         // Urutan kunci: header SO, baris SO, baru aset (spec asset-cancel-and-purchase-return 4.1). Aset batal menggulung status.
         DB::transaction(function () use ($salesOrder): void {
             SalesOrder::query()->whereKey($salesOrder->getKey())->lockForUpdate()->first(['id']);
-            Asset::assertNoneCanceled($salesOrder->items()->lockForUpdate()->pluck('asset_id'));
+            $items = $salesOrder->items()->with(['item' => fn ($query) => $query->withTrashed()])->lockForUpdate()->get();
+            Asset::assertNoneCanceled($items->pluck('asset_id'));
             $salesOrder->update([
-                'status' => [
-                    FormStatus::TO_DELIVER,
-                    FormStatus::TO_BILL,
-                ],
+                // Pesanan jasa saja tidak punya status kirim.
+                'status' => $items->contains($this->isDeliverable(...))
+                    ? [FormStatus::TO_DELIVER, FormStatus::TO_BILL]
+                    : [FormStatus::TO_BILL],
             ]);
         });
 
@@ -400,7 +401,7 @@ class SalesOrderService implements SubmitableService {
             FormStatus::PARTIALLY_DELIVERED,
             FormStatus::DELIVERED,
             FormStatus::OVER_DELIVERED,
-        ], $deliverStatus);
+        ], $deliverStatus ?? []);
 
         $status = Utils::replaceStatus($status, [
             FormStatus::TO_BILL,
@@ -412,14 +413,21 @@ class SalesOrderService implements SubmitableService {
         $salesOrder->update(['status' => $status]);
     }
 
+    /** Baris yang bisa masuk Delivery Note: barang stok dan aset. Jasa tidak pernah dikirim. */
+    private function isDeliverable(SalesOrderItem $row): bool {
+        return $row->asset_id || $row->item?->is_stock_item;
+    }
+
     /**
-     * Status kirim dinilai per baris yang bisa dikirim (barang stok dan aset): jasa tidak pernah masuk Delivery Note, dan
-     * kelebihan satu baris tidak menutup kekurangan baris lain. SO tanpa baris seperti itu dinilai dari semua baris.
-     * Retur sewa juga menaikkan `delivered_quantity`, jadi baris aset SO sewa dinilai dari yang pernah dikirim.
+     * Status kirim dinilai per baris yang bisa dikirim, dan kelebihan satu baris tidak menutup kekurangan baris lain.
+     * Null bila tidak ada baris seperti itu (pesanan jasa saja). Retur sewa juga menaikkan `delivered_quantity`, jadi
+     * baris aset SO sewa dinilai dari yang pernah dikirim.
      */
-    private function deliveryStatus(SalesOrder $salesOrder): FormStatus {
-        $rows = $salesOrder->items->filter(fn (SalesOrderItem $row): bool => $row->asset_id || $row->item?->is_stock_item);
-        $rows = $rows->isEmpty() ? $salesOrder->items : $rows;
+    private function deliveryStatus(SalesOrder $salesOrder): ?FormStatus {
+        $rows = $salesOrder->items->filter($this->isDeliverable(...));
+        if ($rows->isEmpty()) {
+            return null;
+        }
 
         $returned = $salesOrder->is_rent
             ? DeliveryNoteItem::where('referenceable_type', SalesOrderItem::class)
@@ -652,7 +660,9 @@ class SalesOrderService implements SubmitableService {
                     ->where('sales_order_item_id', $soItem->id), 'salesInvoice')
                     ->sum(fn (SalesInvoiceItem $row) => $row->quantity * ($row->conversion_factor ?: 1) / ($soItem->conversion_factor ?: 1));
 
-                if (abs($deliveredQty - $billedQty) >= 0.0001) {
+                // Jasa boleh difaktur tanpa dikirim; yang dikirim melebihi difaktur tetap menahan.
+                $difference = $deliveredQty - $billedQty;
+                if (($this->isDeliverable($soItem) ? abs($difference) : $difference) >= 0.0001) {
                     // sales_order_items TIDAK punya kolom snapshot `item_name` (beda dgn
                     // purchase_order_items->item_name) -- pakai pola $itemLabel spt
                     // SalesOrderService::submit() di atas, bukan $soItem->item?->name yg
