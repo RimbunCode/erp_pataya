@@ -71,6 +71,7 @@ Fitur ini dibangun di atas infrastruktur notifikasi (in-app bell, broadcast real
 6. THE sistem SHALL mengizinkan pengguna menghapus record ToDo (soft-delete).
 7. Gambar pada isian editor SHALL berasal dari alamat aplikasi sendiri; gambar dari luar dan `data:` ditolak dengan galat validasi (`OwnImageGuard`; keputusan pemilik produk 28 Desember 2026, disetujui pemilik produk: membuka dokumen tidak boleh memuat sumber dari luar). Berlaku untuk deskripsi ToDo di semua jalur simpan.
 8. Dokumen rujukan pada data ToDo (rincian, daftar, lookup, log) SHALL hanya memuat yang dibutuhkan untuk menamai dan menautkannya (kunci, nilai yang disebut `templateLink`-nya, `route`, `thisModel`, dan `created_by_id` untuk izin "hanya milik sendiri"); isinya mengikuti izin dokumen itu sendiri.
+9. Log ToDo lama SHALL diringkas dengan aturan butir 8 lewat migrasi; riwayat lain utuh. ToDo lama yang sudah tertaut tidak diubah (keputusan pemilik produk 31 Desember 2026).
 
 ### Requirement 5: Notifikasi assignment
 
