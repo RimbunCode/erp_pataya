@@ -1,12 +1,15 @@
 <?php
 
 return [
-    'rejection_reason' => 'Rejection reason',
-    'unfinished'       => [
+    'date_invalid'         => '":text" is not a readable date.',
+    'number_paste_invalid' => 'The pasted text ":text" is not a number that can be used here.',
+    'rejection_reason'     => 'Rejection reason',
+    'unfinished'           => [
         'title'    => 'Unfinished Form',
         'subtitle' => 'You have an incomplete draft of this form. Would you like to continue?',
         'ignore'   => 'Ignore',
         'continue' => 'Continue',
+        'stale'    => 'This document changed on the server after the draft was made. Continuing and saving will overwrite that change.',
     ],
     'leave' => [
         'title'         => 'Leave Page',

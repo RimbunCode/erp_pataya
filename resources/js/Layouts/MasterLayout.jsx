@@ -31,6 +31,7 @@ const AlertDialogs = memo(() => {
     setShowAlert: setShowAlertDrafForm,
     cancel: cancelDraftForm,
     continue: continueDraftForm,
+    stale: staleDraftForm,
   } = useAlertDraftForm();
   const {
     showAlert: showAlertDirtyForm,
@@ -85,6 +86,11 @@ const AlertDialogs = memo(() => {
             </AlertDialogTitle>
             <AlertDialogDescription>
               {t("core.form.unfinished.subtitle")}
+              {staleDraftForm && (
+                <span className="mt-2 block text-destructive">
+                  {t("core.form.unfinished.stale")}
+                </span>
+              )}
             </AlertDialogDescription>
             <AlertDialogFooter>
               <AlertDialogCancel
