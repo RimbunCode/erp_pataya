@@ -1,0 +1,6 @@
+{
+  "specId": "012bd2ef-3fb8-40fa-a427-84fa5c68f01a",
+  "workflowType": "requirements-first",
+  "specType": "feature",
+  "description": "Pembatalan Asset, retur pembelian aset tetap, dan pembatalan faktur penjualan aset yang sudah dikirim"
+}
