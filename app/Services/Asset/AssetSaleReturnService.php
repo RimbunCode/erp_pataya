@@ -67,7 +67,7 @@ final class AssetSaleReturnService {
 
     /** Unit yang pernah dilepas retur terjual lagi: retur dibatalkan, atau baris pesanannya ditagih ulang. */
     public function resell(SalesInvoiceItem $invoiceLine): void {
-        $asset      = Asset::query()->whereKey($invoiceLine->asset_id)->lockForUpdate()->first();
+        $asset     = Asset::query()->whereKey($invoiceLine->asset_id)->lockForUpdate()->first();
         $reapplied = 0.0;
         foreach ($this->deliveryLines($invoiceLine) as $line) {
             $take = min((float) $invoiceLine->quantity - $reapplied, (float) $line->returned_quantity);
