@@ -175,7 +175,7 @@ class CancelDependentsTest extends TestCase {
 
         $id = $this->insert($table, match ($kind) {
             'si', 'pi' => [],
-            default => ['status' => json_encode([FormStatus::SUBMITTED->value])],
+            default    => ['status' => json_encode([FormStatus::SUBMITTED->value])],
         });
         $lineId = null;
         if ($lineTable !== null) {
@@ -241,9 +241,9 @@ class CancelDependentsTest extends TestCase {
         $id    = (string) Str::ulid();
         $extra = match ($table) {
             'work_order_items', 'sales_order_items', 'sales_invoice_items' => [],
-            'purchase_request_items' => ['item_variant_id' => $this->variantId],
-            'delivery_note_items'    => ['valuation_rates' => '[]'],
-            default                  => ['item_id' => $this->variantId],
+            'purchase_request_items'                                       => ['item_variant_id' => $this->variantId],
+            'delivery_note_items'                                          => ['valuation_rates' => '[]'],
+            default                                                        => ['item_id' => $this->variantId],
         };
         DB::table($table)->insert(['id' => $id, 'created_at' => now(), 'updated_at' => now(), ...$extra, ...$values]);
 
