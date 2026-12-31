@@ -232,7 +232,10 @@ class FormatingSeries extends Model {
         // Counter dibaca-diubah-ditulis: tanpa kunci baris, dua proses
         // bersamaan membaca angka yang sama dan menghasilkan kode ganda.
         return static::withCurrentRead(fn (): string => DB::transaction(function () use ($model, $data, $isDraft): string {
-            $ref           = FormatingSeries::where('model', $model)->lockForUpdate()->first();
+            $ref = FormatingSeries::where('model', $model)->lockForUpdate()->first();
+            if ($ref === null) {
+                throw ValidationException::withMessages(['code' => __('core/errors.series_missing', ['model' => class_basename($model)])]);
+            }
             $codeRelations = [];
             $keyFormat     = $ref->getKeyLogs($codeRelations);
 
@@ -294,7 +297,7 @@ class FormatingSeries extends Model {
                 $data = $data->toArray();
             }
             $pattern = '/@\[(.*?)\]/';
-            $result  = preg_replace_callback($pattern, function ($matches) use ($isDraft, $codeRelations, $data, $now, $refLatest, $model) {
+            $render  = fn (): string => preg_replace_callback($pattern, function ($matches) use ($isDraft, $codeRelations, $data, $now, &$refLatest, $model) {
                 $format = $matches[1];
                 if ($format[0] == 'i') {
                     $rslt = str_pad($refLatest['current'], \strlen($format), '0', STR_PAD_LEFT);
@@ -323,6 +326,13 @@ class FormatingSeries extends Model {
                     })(),
                 };
             }, $ref->format);
+            $result = $render();
+
+            // Sesudah format diganti, counter baru bisa menghasilkan nomor yang sudah dipakai; nomor itu dilewati (QA GAPA-107).
+            while (str_contains($ref->format, '@[i') && $model::query()->withoutGlobalScopes()->where('code', $result)->exists()) {
+                $refLatest['current']++;
+                $result = $render();
+            }
 
             $refKey[$selectKey] = [
                 'current'    => $refLatest['current'],
