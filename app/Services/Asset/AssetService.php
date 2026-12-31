@@ -73,7 +73,7 @@ class AssetService implements SubmitableService {
         DB::beginTransaction();
 
         try {
-            // Sebelum bacaan biasa: baris faktur dikunci sebelum asetnya, sama dengan persetujuan retur.
+            // Pemanggil yang sudah mengunci asetnya harus mengunci baris faktur lebih dulu (`AssetController::update`).
             $this->assertDirectInvoiceUnits(
                 $model,
                 \array_key_exists('purchase_invoice_item_id', $data) ? $data['purchase_invoice_item_id'] : $model->purchase_invoice_item_id,

@@ -35,4 +35,9 @@ class ApprovalDecided {
         $this->actorId  = Auth::id();
         $this->branchId = session('currentBranch');
     }
+
+    /** Event yang antre sebelum `isFinal` ada membacanya `true`; `nextPendingStep` tetap menandai keputusan tingkat awal. */
+    public function isFinalDecision(): bool {
+        return $this->isFinal && $this->nextPendingStep === null;
+    }
 }
