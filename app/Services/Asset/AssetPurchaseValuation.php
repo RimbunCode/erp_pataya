@@ -93,7 +93,7 @@ class AssetPurchaseValuation {
      * @return array{0: float, 1: float} net, gross
      */
     public function shareFor(PurchaseReceiptItem $row, PurchaseInvoiceItem $invoiceItem, float $quantity): array {
-        $rows          = $this->rowsFor($this->orderItemId($invoiceItem), $invoiceItem->purchase_receipt_item_id)
+        $rows = $this->rowsFor($this->orderItemId($invoiceItem), $invoiceItem->purchase_receipt_item_id)
             ->keyBy('id')->put($row->id, $row)->values();
         $allocation    = $this->allocate($rows, $invoiceItem, $row->id)[$row->id] ?? [];
         [$net, $gross] = $this->rowValue($row, $allocation);
