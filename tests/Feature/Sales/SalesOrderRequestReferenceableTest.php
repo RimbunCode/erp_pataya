@@ -192,7 +192,7 @@ class SalesOrderRequestReferenceableTest extends TestCase {
         $workOrderId = (string) Str::ulid();
         DB::table('work_orders')->insert(['id' => $workOrderId, 'created_by_id' => User::factory()->create()->id, 'code' => 'WO-SO', 'created_at' => now(), 'updated_at' => now()]);
         $line  = WorkOrderItem::create(['work_order_id' => $workOrderId, 'item_variant_id' => ItemVariant::factory()->create()->id, 'quantity' => 2]);
-        $order = SalesOrder::create(['code' => 'SO-WO', 'date' => now(), 'status' => [FormStatus::DRAFT]]);
+        $order = SalesOrder::create(['code' => 'SO-WO', 'created_by_id' => User::factory()->create()->id, 'date' => now(), 'status' => [FormStatus::DRAFT]]);
         SalesOrderItem::create([
             'sales_order_id'     => $order->id,
             'item_id'            => $line->item_variant_id,
@@ -237,7 +237,7 @@ class SalesOrderRequestReferenceableTest extends TestCase {
         $workOrderId = (string) Str::ulid();
         DB::table('work_orders')->insert(['id' => $workOrderId, 'created_by_id' => User::factory()->create()->id, 'code' => 'WO-X', 'status' => json_encode([FormStatus::APPROVED->value]), 'created_at' => now(), 'updated_at' => now()]);
         $line  = WorkOrderItem::create(['work_order_id' => $workOrderId, 'item_variant_id' => ItemVariant::factory()->create()->id, 'quantity' => 2]);
-        $order = SalesOrder::create(['code' => 'SO-WOX', 'date' => now(), 'status' => [FormStatus::DRAFT]]);
+        $order = SalesOrder::create(['code' => 'SO-WOX', 'created_by_id' => User::factory()->create()->id, 'date' => now(), 'status' => [FormStatus::DRAFT]]);
         SalesOrderItem::create([
             'sales_order_id'     => $order->id,
             'item_id'            => $line->item_variant_id,

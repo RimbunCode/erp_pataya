@@ -43,6 +43,19 @@ class ItemUomBackendSyncTest extends TestCase {
             });
         }
 
+        // `Item::canDelete` (ikut saat barang diserialisasi) membaca varian. Tidak di-drop: test lain memakai tabel yang sama.
+        if (! Schema::hasTable('item_variants')) {
+            Schema::create('item_variants', function (Blueprint $table) {
+                $table->ulid('id')->primary();
+                $table->foreignUlid('item_id');
+                $table->boolean('have_transactions')->default(false);
+                $table->timestamps();
+                $table->softDeletes();
+            });
+        } elseif (! Schema::hasColumn('item_variants', 'have_transactions')) {
+            Schema::table('item_variants', fn (Blueprint $table) => $table->boolean('have_transactions')->default(false));
+        }
+
         Schema::create('permissions', function (Blueprint $table) {
             $table->ulid('id')->primary();
             $table->string('model');

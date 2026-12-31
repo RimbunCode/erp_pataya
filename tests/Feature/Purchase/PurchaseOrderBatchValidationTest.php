@@ -8,12 +8,15 @@ use App\Models\Inventory\Item;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\Unit;
+use App\Models\Purchase\PurchaseRequest;
 use App\Models\Purchase\PurchaseRequestItem;
+use App\Models\User\User;
 use Database\Factories\Core\CountryFactory;
 use Database\Factories\Finances\TaxFactory;
 use Database\Factories\Inventory\WarehouseFactory;
 use Database\Factories\Purchase\SupplierFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -298,6 +301,20 @@ class PurchaseOrderBatchValidationTest extends TestCase {
     }
 
     public function test_single_po_keeps_existing_rules_and_polymorphic_references(): void {
+        // Aturan PO tunggal mencari baris sumber di database.
+        PurchaseRequest::initPermissions();
+        $request = PurchaseRequest::withoutEvents(fn () => PurchaseRequest::create([
+            'code' => 'PR-SRC', 'date' => now(), 'created_by_id' => User::factory()->create()->id,
+        ]));
+        DB::table('purchase_request_items')->insert([
+            'id'                  => $this->source->id,
+            'purchase_request_id' => $request->id,
+            'item_variant_id'     => $this->source->item_variant_id,
+            'item_unit_id'        => $this->source->item_unit_id,
+            'quantity'            => 10,
+            'created_at'          => now(),
+            'updated_at'          => now(),
+        ]);
         $draft                                   = $this->draft;
         $draft['items'][0]['referenceable_type'] = PurchaseRequestItem::class;
         $draft['items'][0]['referenceable_id']   = $this->source->id;
