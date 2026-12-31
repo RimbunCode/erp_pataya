@@ -122,7 +122,8 @@ class InternalOrderSubmitStockValidationMessageTest extends TestCase {
 
     public function test_submit_error_message_includes_item_identity_and_units_when_stock_is_insufficient(): void {
         $itemVariant = ItemVariantFactory::new()->create();
-        $warehouse   = WarehouseFactory::new()->create();
+        // Gudang sumber harus di cabang dokumen (cabang aktif); factory memilih cabang secara acak.
+        $warehouse = WarehouseFactory::new()->create(['branch_id' => $this->branch->id]);
 
         // Satuan baris dokumen yg dipilih user: 1 Box = 12 Pcs.
         $boxUnitId = $this->makeItemUnit($itemVariant->item_id, 'Box', 12);
