@@ -14,14 +14,28 @@ class PrintTemplateGuardTest extends TestCase {
 
     public static function rejected(): array {
         return [
-            'handler event'  => ['<img src="x" onerror="a()">', '', null],
-            'skrip'          => ['<script>a()</script>', '', null],
-            'URL aktif'      => ['<a href=" java&#9;script:a()">x</a>', '', null],
-            'gambar luar'    => ['<img src="//luar.test/x.png">', '', null],
-            'url() luar'     => ['', '.a{background:url(http://luar.test/a)}', null],
-            '@import luar'   => ['', "@import 'http://luar.test/a.css';", null],
-            'data editor'    => ['', '', ['pages' => [['component' => ['components' => [['tagName' => 'img', 'attributes' => ['onload' => 'a()']]]]]]]],
-            'skrip komponen' => ['', '', ['pages' => [['component' => ['script' => 'a()']]]]],
+            'handler event'         => ['<img src="x" onerror="a()">', '', null],
+            'skrip'                 => ['<script>a()</script>', '', null],
+            'URL aktif'             => ['<a href=" java&#9;script:a()">x</a>', '', null],
+            'gambar luar'           => ['<img src="//luar.test/x.png">', '', null],
+            'url() luar'            => ['', '.a{background:url(http://luar.test/a)}', null],
+            '@import luar'          => ['', "@import 'http://luar.test/a.css';", null],
+            'data editor'           => ['', '', ['pages' => [['component' => ['components' => [['tagName' => 'img', 'attributes' => ['onload' => 'a()']]]]]]]],
+            'skrip komponen'        => ['', '', ['pages' => [['component' => ['script' => 'a()']]]]],
+            'nama tag terpecah'     => ['<scr{{!}}ipt>a()</scr{{!-- x --}}ipt>', '', null],
+            'nama atribut terpecah' => ['<img src="x" o{{!}}nerror="a()">', '', null],
+            'URL terpecah'          => ['<img src="{{!}}//luar.test/x">', '', null],
+            'URL di dalam blok'     => ['<img src="{{#if a}}{{else}}//luar.test/x{{/if}}">', '', null],
+            'atribut di dalam blok' => ['<img {{#if a}}x{{else}}onerror="a()"{{/if}}>', '', null],
+            'tag dari variabel'     => ['<{{doc.tag}} src="x">', '', null],
+            'atribut dari variabel' => ['<img {{doc.attr}}="x">', '', null],
+            'use SVG luar'          => ['<svg><use href="//luar.test/a.svg#b"></use></svg>', '', null],
+            'image SVG luar'        => ['<svg><image xlink:href="http://luar.test/a.png"></image></svg>', '', null],
+            'image-set luar'        => ['', '.a{background:image-set("//luar.test/a.png" 1x)}', null],
+            'URL di cabang else'    => ['<img src="{{#if a}}x{{else}}//luar.test/x{{/if}}">', '', null],
+            'URL aktif di cabang'   => ['<a href="{{#if a}}x{{else}}javascript:a(){{/if}}">x</a>', '', null],
+            'url() di cabang else'  => ['', '.a{background:url({{#if a}}x{{else}}//luar.test/a{{/if}})}', null],
+            'di balik komentar'     => ['{{#if a}}<!--{{/if}}<img src="//luar.test/x">{{#if a}}-->{{/if}}', '', null],
         ];
     }
 
@@ -33,6 +47,14 @@ class PrintTemplateGuardTest extends TestCase {
     public function test_keeps_handlebars_and_own_resources(): void {
         $html = '<table><tbody><!--{{#each doc.items}}--><tr><td>{{qty}}</td></tr><!--{{/each}}--></tbody></table>'
             . '<img src="{{company.logo}}"><img src="http://localhost/files/1"><a href="https://contoh.test">x</a>';
+
+        $this->assertSame([], (new PrintTemplateGuard('localhost'))->violations($html));
+    }
+
+    public function test_keeps_handlebars_blocks_around_attributes(): void {
+        $html = '<td {{#if doc.bold}}class="b"{{else}}class="n"{{/if}} {{!-- catatan --}}><img src="{{logo}}"></td>'
+            . '<div{{#if a}} hidden{{/if}}>{{{doc.note}}}</div>'
+            . '<img src="{{#if logo}}{{logo}}{{else}}/img/x.png{{/if}}">';
 
         $this->assertSame([], (new PrintTemplateGuard('localhost'))->violations($html));
     }

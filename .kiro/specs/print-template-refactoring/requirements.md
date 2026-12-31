@@ -152,3 +152,5 @@ Refactoring modul PrintTemplate (`resources/js/Pages/Core/PrintTemplate/`) untuk
 
 - Pratinjau cetak dan pratinjau editor berjalan di iframe ber-sandbox (`allow-same-origin allow-modals`, tanpa skrip).
 - Saat menyimpan isi dari editor, server memeriksa HTML, CSS, dan data proyek editor: skrip, handler event, elemen yang memuat konten lain, URL aktif, dan sumber daya dari luar aplikasi ditolak (422) dengan menyebut namanya. Isi tidak ditulis ulang, supaya sintaks Handlebars dan templat bawaan tersimpan persis (`PrintTemplateGuard`).
+- Temuan review 31 Desember 2026. Pemeriksaan simpan menilai bentuk sesudah komentar dan tag blok Handlebars hilang; Handlebars di dalam nama tag atau nama atribut ditolak; `href` pada `use`/`image` SVG dan `image-set()` diperiksa sebagai sumber daya. Blok "map" tidak ditawarkan editor.
+- Disetujui pemilik produk 31 Desember 2026. Tombol cetak pada modal pratinjau mencetak iframe pratinjau.

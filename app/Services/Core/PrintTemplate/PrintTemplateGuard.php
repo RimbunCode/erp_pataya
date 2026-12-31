@@ -6,7 +6,8 @@ use Dom\HTMLDocument;
 /**
  * Isi templat cetak yang ditolak saat simpan: skrip, handler event, elemen yang memuat konten lain, URL aktif, dan sumber
  * daya dari luar aplikasi. HTML, CSS, dan data proyek editor diperiksa. Isi tidak ditulis ulang, supaya templat yang sah
- * tersimpan persis (parser HTML memindahkan atau meng-encode sintaks Handlebars).
+ * tersimpan persis (parser HTML memindahkan atau meng-encode sintaks Handlebars). Yang diperiksa adalah bentuk sesudah
+ * komentar dan tag blok Handlebars hilang, seperti saat dirender.
  */
 class PrintTemplateGuard {
     private const array ELEMENTS = [
@@ -18,6 +19,15 @@ class PrintTemplateGuard {
     private const array RESOURCE_ATTRIBUTES = ['src', 'srcset', 'poster', 'background', 'data'];
 
     private const array LINK_ATTRIBUTES = ['href', 'xlink:href', 'action', 'formaction'];
+
+    /** Elemen SVG yang memuat isi `href`-nya sendiri. */
+    private const array HREF_RESOURCE_ELEMENTS = ['use', 'image', 'feimage'];
+
+    private const string HANDLEBARS_COMMENT = '/\{\{~?!--.*?--~?\}\}|\{\{~?!.*?\}\}/s';
+    private const string HANDLEBARS_BLOCK   = '/\{\{~?\s*(?:[#\/^]|else\b)[^{}]*\}\}/';
+
+    /** Nama tag yang dirangkai Handlebars. */
+    private const string SPLICED_TAG = '#</?\{\{|</?[a-z][a-z0-9:\-]*(?:\{\{\{?[^{}]*\}\}\}?)+[a-z0-9]#i';
 
     /** Kunci data proyek editor yang tidak pernah dirender. */
     private const array UNRENDERED_KEYS = ['assets'];
@@ -39,27 +49,66 @@ class PrintTemplateGuard {
         return array_keys($this->found);
     }
 
+    /**
+     * Komentar Handlebars hilang saat dirender; tag blok bisa menyambung (`''`) atau memisahkan (`"\f"`) teks di kiri dan
+     * kanannya, jadi keduanya diperiksa. `\f` tetap spasi di antara atribut dan bertahan di dalam nilai atribut.
+     *
+     * @return list<string>
+     */
+    private function rendered(string $source): array {
+        $source = (string) preg_replace(self::HANDLEBARS_COMMENT, '', $source);
+
+        return array_values(array_unique([
+            (string) preg_replace(self::HANDLEBARS_BLOCK, '', $source),
+            (string) preg_replace(self::HANDLEBARS_BLOCK, "\f", $source),
+        ]));
+    }
+
+    /**
+     * Tiap cabang blok di dalam satu alamat dinilai sendiri.
+     *
+     * @return list<string>
+     */
+    private function urlSegments(string $value): array {
+        return array_merge(...array_map(fn (string $variant): array => explode("\f", $variant), $this->rendered($value)));
+    }
+
     private function checkHtml(string $html): void {
         if (! str_contains($html, '<')) {
             return;
         }
+        $source = (string) preg_replace(self::HANDLEBARS_COMMENT, '', $html);
+        if (preg_match(self::SPLICED_TAG, $source) === 1) {
+            $this->found['{{'] = true;
+        }
 
-        $document = HTMLDocument::createFromString('<!DOCTYPE html><body>' . $html, \LIBXML_NOERROR, 'UTF-8');
-        foreach ($document->getElementsByTagName('*') as $element) {
-            $tag = strtolower($element->localName);
-            if (\in_array($tag, self::ELEMENTS, true)) {
-                $this->found[$tag] = true;
-            }
-            if ($tag === 'style') {
-                $this->checkCss((string) $element->textContent);
-            }
-            foreach ($element->attributes as $attribute) {
-                $this->checkAttribute(strtolower($attribute->name), $attribute->value);
+        // Tiap potongan antar tag blok juga sendiri: cabang blok tidak boleh tertutup komentar HTML milik cabang lain.
+        foreach ([...$this->rendered($html), ...(preg_split(self::HANDLEBARS_BLOCK, $source) ?: [])] as $variant) {
+            $document = HTMLDocument::createFromString('<!DOCTYPE html><body>' . $variant, \LIBXML_NOERROR, 'UTF-8');
+            foreach ($document->getElementsByTagName('*') as $element) {
+                $tag = strtolower($element->localName);
+                if (\in_array($tag, self::ELEMENTS, true)) {
+                    $this->found[$tag] = true;
+                }
+                if (str_contains($tag, '{{')) {
+                    $this->found['{{'] = true;
+                }
+                if ($tag === 'style') {
+                    $this->checkCss((string) $element->textContent);
+                }
+                foreach ($element->attributes as $attribute) {
+                    $this->checkAttribute(strtolower($attribute->name), $attribute->value, $tag);
+                }
             }
         }
     }
 
-    private function checkAttribute(string $name, mixed $value): void {
+    private function checkAttribute(string $name, mixed $value, string $tag = ''): void {
+        if (str_contains($name, '{{') || str_contains($name, '}}')) {
+            $this->found['{{'] = true;
+
+            return;
+        }
         if (str_starts_with($name, 'on') || $name === 'srcdoc') {
             $this->found[$name] = true;
 
@@ -74,12 +123,16 @@ class PrintTemplateGuard {
             return;
         }
 
-        $isResource = \in_array($name, self::RESOURCE_ATTRIBUTES, true);
-        if (! $isResource && ! \in_array($name, self::LINK_ATTRIBUTES, true)) {
+        $isLink     = \in_array($name, self::LINK_ATTRIBUTES, true);
+        $isResource = \in_array($name, self::RESOURCE_ATTRIBUTES, true)
+            || ($isLink && \in_array($tag, self::HREF_RESOURCE_ELEMENTS, true));
+        if (! $isResource && ! $isLink) {
             return;
         }
-        if ($this->isActiveUrl($value) || ($isResource && $this->isExternalUrl($value))) {
-            $this->found[$name] = true;
+        foreach ($this->urlSegments($value) as $url) {
+            if ($this->isActiveUrl($url) || ($isResource && $this->isExternalUrl($url))) {
+                $this->found[$name] = true;
+            }
         }
     }
 
@@ -87,6 +140,12 @@ class PrintTemplateGuard {
         if ($css === '') {
             return;
         }
+        foreach ($this->rendered($css) as $variant) {
+            $this->checkRenderedCss($variant);
+        }
+    }
+
+    private function checkRenderedCss(string $css): void {
         // Escape CSS (`\75rl(`) dibuka dulu supaya nama fungsi terbaca.
         $plain = (string) preg_replace_callback(
             '/\\\\([0-9a-f]{1,6})\s?/i',
@@ -99,8 +158,15 @@ class PrintTemplateGuard {
         if (preg_match('/expression\s*\(|-moz-binding|behavior\s*:/i', $plain) === 1) {
             $this->found['expression'] = true;
         }
-        preg_match_all('/(?:url\(\s*|@import\s+)([\'"]?)([^\'")\s;]*)\1/i', $plain, $matches);
-        foreach ($matches[2] as $url) {
+        preg_match_all('/(?:url\(\s*|@import\s+)([\'"]?)([^\'") \t\r\n;]*)\1/i', $plain, $matches);
+        $urls = $matches[2];
+        // `image-set()` juga menerima alamat berupa string tanpa `url()`.
+        preg_match_all('/image-set\((?:[^()]|\([^()]*\))*\)/i', $plain, $sets);
+        foreach ($sets[0] as $set) {
+            preg_match_all('/([\'"])(.*?)\1/s', $set, $strings);
+            $urls = [...$urls, ...$strings[2]];
+        }
+        foreach (array_merge([], ...array_map(fn (string $url): array => explode("\f", $url), $urls)) as $url) {
             if ($url !== 'url(' && ($this->isActiveUrl($url) || $this->isExternalUrl($url))) {
                 $this->found['url()'] = true;
             }
@@ -121,6 +187,8 @@ class PrintTemplateGuard {
             return;
         }
 
+        $tag = $node['tagName'] ?? $node['type'] ?? '';
+        $tag = \is_string($tag) ? strtolower($tag) : '';
         foreach ($node as $childKey => $child) {
             $childKey = (string) $childKey;
             if (\in_array($childKey, self::UNRENDERED_KEYS, true)) {
@@ -135,7 +203,7 @@ class PrintTemplateGuard {
             }
             if ($childKey === 'attributes' && \is_array($child)) {
                 foreach ($child as $name => $value) {
-                    $this->checkAttribute(strtolower((string) $name), $value);
+                    $this->checkAttribute(strtolower((string) $name), $value, $tag);
                 }
             }
             // `style` objek: nilai tiap properti.
@@ -145,7 +213,7 @@ class PrintTemplateGuard {
                 continue;
             }
             if (\in_array($childKey, ['src', 'href'], true)) {
-                $this->checkAttribute($childKey, $child);
+                $this->checkAttribute($childKey, $child, $tag);
             }
             $this->checkProject($child, \is_int($node) || is_numeric($childKey) ? $key : $childKey);
         }

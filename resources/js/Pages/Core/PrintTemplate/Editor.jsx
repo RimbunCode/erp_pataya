@@ -684,7 +684,7 @@ function PrintTemplate({
           gjsDocHeader,
           (editor) =>
             resolveGjsPlugin(gjsBlockBasicModule)(editor, {
-              blocks: ["text", "link", "image", "map"],
+              blocks: ["text", "link", "image"],
             }),
           (editor) => gjsRelationsTable(editor),
           gjsStaticHTML,

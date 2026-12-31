@@ -74,21 +74,6 @@ function isEmptyExampleData(value) {
   return false;
 }
 
-function buildPrintableDocument({ title, html, css }) {
-  return `<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <title>${title || "Preview Template"}</title>
-    <link rel="stylesheet" href="${BOOTSTRAP_CSS_CDN}" />
-    <style>${css || ""}</style>
-  </head>
-  <body>
-    ${html || ""}
-  </body>
-</html>`;
-}
-
 function extractProblematicToken(errorMessage = "") {
   if (typeof errorMessage !== "string" || !errorMessage.trim()) {
     return "";
@@ -159,49 +144,12 @@ function PreviewModal({
     [printTemplate?.height],
   );
 
-  const openPrintWindow = useCallback(
-    ({ autoPrint = false } = {}) => {
-      if (typeof window === "undefined") {
-        return;
-      }
-
-      const previewWindow = window.open("", "_blank", "noopener,noreferrer");
-      if (!previewWindow) {
-        setRenderError(t("core.printTemplate.editor.popup_blocked"));
-        return;
-      }
-
-      const documentTitle = printTemplate?.name
-        ? `Preview - ${printTemplate.name}`
-        : "Preview Template";
-
-      const documentHTML = buildPrintableDocument({
-        title: documentTitle,
-        html: previewHTML,
-        css: previewCSS,
-      });
-
-      previewWindow.document.open();
-      previewWindow.document.write(documentHTML);
-      previewWindow.document.close();
-
-      if (autoPrint) {
-        previewWindow.onload = () => {
-          previewWindow.focus();
-          previewWindow.print();
-        };
-      }
-    },
-    [previewCSS, previewHTML, printTemplate?.name, t],
-  );
-
+  // Cetak iframe pratinjau yang sudah di-sandbox, tanpa membuka jendela baru.
   const handlePrint = useCallback(() => {
-    openPrintWindow({ autoPrint: true });
-  }, [openPrintWindow]);
-
-  const handleExportPDF = useCallback(() => {
-    openPrintWindow({ autoPrint: true });
-  }, [openPrintWindow]);
+    const frame = iframeRef.current?.contentWindow;
+    frame?.focus();
+    frame?.print();
+  }, []);
 
   const handleGenerateExampleData = useCallback(async () => {
     if (!printTemplate?.id || isGeneratingExampleData) {
@@ -457,6 +405,10 @@ function PreviewModal({
     doc.open();
     doc.write("<!DOCTYPE html><html><head></head><body></body></html>");
     doc.close();
+    // Nama berkas bawaan saat disimpan sebagai PDF.
+    doc.title = printTemplate?.name
+      ? `Preview - ${printTemplate.name}`
+      : "Preview Template";
 
     // Bootstrap CSS
     let bootstrapLink = doc.getElementById("bootstrap-css-link");
@@ -647,7 +599,7 @@ function PreviewModal({
           <Button
             type="button"
             size="sm"
-            onClick={handleExportPDF}
+            onClick={handlePrint}
             disabled={loading || !previewHTML}
           >
             <FileDown className="size-3.5" />
