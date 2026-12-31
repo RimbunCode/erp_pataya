@@ -72,7 +72,6 @@ use App\Listeners\Sales\Invoice\UpdateSalesOrderItemBilling;
 use App\Listeners\Sales\Order\RecalculateDocumentDeliveryStatus;
 use App\Models\Asset\Asset;
 use App\Models\Finances\PurchaseInvoice;
-use App\Services\Asset\AssetPurchaseValuation;
 use App\Services\Finances\Posting\PostingExecutionRouter;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Event;
