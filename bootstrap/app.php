@@ -14,7 +14,6 @@ use App\Http\Middleware\PreserveFlashOnBackgroundRequests;
 use App\Http\Middleware\ResolveActiveDesk;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Database\ConcurrencyErrorDetector;
-use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -122,7 +121,9 @@ return Application::configure(dirname(__DIR__))
         // Dua simpan bersamaan (deadlock, lock timeout, atau galat 1020 MariaDB) sudah dibatalkan utuh oleh database: jawab 409
         // dengan ajakan mencoba lagi, bukan 500 berisi pesan SQL (QA V-27).
         // `render`, bukan `map`: exception aslinya tetap tercatat di log.
-        $exceptions->render(fn (QueryException $e, Request $request): ?Response => (new ConcurrencyErrorDetector)->causedByConcurrencyError($e)
+        // `PDOException` mencakup `QueryException`, `DeadlockException` (transaksi bersarang), dan galat mentah
+        // `SAVEPOINT ... does not exist`: rollback bersarang sesudah deadlock yang menutupi galat aslinya (QA PUR-7, CLS-11).
+        $exceptions->render(fn (PDOException $e, Request $request): ?Response => (new ConcurrencyErrorDetector)->causedByConcurrencyError($e) || preg_match('/SAVEPOINT \w+ does not exist/', $e->getMessage())
             ? ($request->expectsJson() || $request->hasHeader('X-Inertia')
                 ? response()->json(['message' => __('core/errors.http.409')], 409)
                 : response(__('core/errors.http.409'), 409))
