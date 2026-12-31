@@ -9,7 +9,6 @@ use App\Notifications\UserInvitedNotification;
 use App\Services\Core\Notification\NotifyUser;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
  * Akibat email pengguna diganti (keputusan pemilik produk 31 Desember 2026, "Verifikasi ulang"): alamat baru
@@ -17,7 +16,7 @@ use Illuminate\Support\Str;
  * lama diberi tahu. Perubahan huruf besar/kecil saja bukan penggantian.
  */
 class EmailChangeService {
-    public function __construct(private NotifyUser $notifyUser) {}
+    public function __construct(private NotifyUser $notifyUser, private UserSessionService $sessions) {}
 
     /**
      * Dipanggil sesudah email baru tersimpan, di dalam transaksi yang sama.
@@ -33,13 +32,10 @@ class EmailChangeService {
         $user->forceFill([
             'email_verified_at' => null,
             'email_changed_at'  => now(),
-            'remember_token'    => Str::random(60),
         ])->saveQuietly();
 
         DB::table((string) config('auth.passwords.users.table'))->whereIn('email', [$oldEmail, $user->email])->delete();
-        DB::table((string) config('session.table'))->where('user_id', $user->getKey())
-            ->when($keepSessionId, fn ($query, string $id) => $query->where('id', '!=', $id))
-            ->delete();
+        $this->sessions->endSessions($user, $keepSessionId);
 
         DB::afterCommit(function () use ($user, $oldEmail, $mayInvite): void {
             $this->notifyUser->send(new AnonymousEmailNotifiable($oldEmail), new EmailChangedNotification($user->name));

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Services\User\UserSessionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -12,7 +13,7 @@ class PasswordController extends Controller {
     /**
      * Update the user's password.
      */
-    public function update(Request $request): RedirectResponse {
+    public function update(Request $request, UserSessionService $sessions): RedirectResponse {
         $user = $request->user();
         // Akun undangan hanya mendapat kredensial lewat tautan undangan (SEC-12).
         abort_if($user->isAwaitingActivation(), 403);
@@ -27,6 +28,7 @@ class PasswordController extends Controller {
         $user->update([
             'password' => Hash::make($validated['password']),
         ]);
+        $sessions->endSessions($user, $request->session()->getId());
 
         return back();
     }

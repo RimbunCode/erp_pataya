@@ -5,12 +5,12 @@ namespace App\Http\Controllers\Auth;
 use App\Enums\FormStatus;
 use App\Http\Controllers\Controller;
 use App\Models\User\User;
+use App\Services\User\UserSessionService;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rules;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -32,7 +32,7 @@ class NewPasswordController extends Controller {
      *
      * @throws ValidationException
      */
-    public function store(Request $request): RedirectResponse {
+    public function store(Request $request, UserSessionService $sessions): RedirectResponse {
         $request->validate([
             'token'    => 'required',
             'email'    => 'required|email',
@@ -50,11 +50,9 @@ class NewPasswordController extends Controller {
                 // Email yang baru diganti harus diverifikasi ulang dulu.
                 'verified' => User::excludeUnverifiedEmailChange(...),
             ],
-            function ($user) use ($request) {
-                $user->forceFill([
-                    'password'       => Hash::make($request->password),
-                    'remember_token' => Str::random(60),
-                ])->save();
+            function ($user) use ($request, $sessions) {
+                $user->forceFill(['password' => Hash::make($request->password)])->save();
+                $sessions->endSessions($user);
 
                 event(new PasswordReset($user));
             },
