@@ -127,10 +127,18 @@ class AssetService implements SubmitableService {
             $data['asset_quantity'] = $current->asset_quantity;
         }
 
-        // Tanpa kiriman baris, induk dokumen tetap mengikuti baris yang tersimpan.
+        // Induk dokumen selalu milik barisnya; tanpa baris, header dikosongkan (spec v2 Requirement 4.8). Aset lama yang punya
+        // header tanpa baris tidak diubah bila header tidak dikirim.
         foreach (['purchase_receipt' => PurchaseReceiptItem::class, 'purchase_invoice' => PurchaseInvoiceItem::class] as $link => $rowClass) {
-            if (! \array_key_exists("{$link}_item_id", $data) && \array_key_exists("{$link}_id", $data) && $current?->{"{$link}_item_id"}) {
-                $data["{$link}_id"] = $rowClass::find($current->{"{$link}_item_id"})?->{"{$link}_id"} ?? $data["{$link}_id"];
+            $storedRowId = $current?->{"{$link}_item_id"};
+            $rowId       = \array_key_exists("{$link}_item_id", $data) ? $data["{$link}_item_id"] : $storedRowId;
+            $sendsHeader = \array_key_exists("{$link}_id", $data);
+            if (empty($rowId)) {
+                if ($sendsHeader || $storedRowId) {
+                    $data["{$link}_id"] = null;
+                }
+            } elseif ($sendsHeader) {
+                $data["{$link}_id"] = $rowClass::find($rowId)?->{"{$link}_id"} ?? $data["{$link}_id"];
             }
         }
 
@@ -202,7 +210,15 @@ class AssetService implements SubmitableService {
     }
 
     public function submit(Model $model): mixed {
-        return DB::transaction(function () use ($model) {
+        // Dibaca sebelum transaksi: bacaan pertama di dalamnya harus kunci baris PO.
+        $receiptItem = $model->purchase_receipt_item_id ? PurchaseReceiptItem::find($model->purchase_receipt_item_id) : null;
+
+        return DB::transaction(function () use ($model, $receiptItem) {
+            // Job hitung ulang (faktur batal, revisi) bisa belum jalan: nilai lama tidak boleh ikut diajukan. Mengunci
+            // baris PO, baris penerimaan, lalu aset.
+            if ($receiptItem) {
+                app(AssetPurchaseValuation::class)->applyReceiptRow($receiptItem);
+            }
             $model->lockDraft();
             $missingFields = [];
             if (! $model->asset_category_id) {

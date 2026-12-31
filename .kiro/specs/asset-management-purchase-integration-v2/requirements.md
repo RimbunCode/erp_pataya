@@ -82,7 +82,7 @@ Asumsi itu tidak selalu berlaku: user yang perannya hanya punya akses ke modul A
 5. WHEN `purchase_receipt_item_id` DAN `purchase_invoice_item_id` keduanya diisi, THE system SHALL memvalidasi keduanya merujuk `PurchaseOrderItem` yang sama (Requirement 2.7).
 6. WHEN tautan pembelian (header atau baris) baru atau diganti, THE system SHALL mensyaratkan dokumennya berlaku (disetujui, tidak batal, bukan retur) dan di cabang yang boleh dipakai pengguna (`BranchAccess::canSwitchTo`; pengguna cabang utama bebas); penolakan memakai satu pesan seperti "tidak ditemukan". Tautan yang tidak diganti tidak dinilai ulang. Keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk (alasan: aset tidak boleh mengambil nilai dari dokumen yang belum berlaku atau cabang lain).
 7. Tautan faktur yang tidak diganti selalu sah, termasuk bila satu baris faktur dipegang aset dari beberapa penerimaan (keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk; alasan: alokasi FIFO).
-8. THE `purchase_receipt_id` SHALL konsisten dengan `purchase_receipt_item_id` yang dipilih, dan setara untuk invoice: server mengisinya dari baris yang ditautkan, nilai yang dikirim diabaikan.
+8. THE `purchase_receipt_id` SHALL konsisten dengan `purchase_receipt_item_id` yang dipilih, dan setara untuk invoice: server mengisinya dari baris yang ditautkan, nilai yang dikirim diabaikan. Header yang dikirim tanpa baris dikosongkan; aset lama yang punya header tanpa baris tidak diubah bila header tidak dikirim.
 
 ### Requirement 5: `asset_type` tetap terkunci
 

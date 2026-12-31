@@ -16,6 +16,11 @@ use Illuminate\Queue\SerializesModels;
 class RecalculateAssetPurchaseValuationJob implements ShouldQueue {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    public int $tries = 3;
+
+    /** @var list<int> */
+    public array $backoff = [10, 30, 60];
+
     public function __construct(public ?string $invoiceId = null, public ?string $receiptItemId = null) {}
 
     public function handle(AssetPurchaseValuation $valuation): void {

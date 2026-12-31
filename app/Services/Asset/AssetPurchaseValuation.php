@@ -86,21 +86,21 @@ class AssetPurchaseValuation {
      * di luar transaksi: tiap transaksi di sini harus dibuka oleh kunci baris PO, sebelum bacaan biasa apa pun.
      */
     public function recalculateForInvoice(string $invoiceId): void {
-        // Hanya baris aset tetap: faktur barang lain tidak boleh menulis alokasi.
+        // Hanya baris aset: faktur barang lain tidak boleh menulis alokasi. Flag bisa dimatikan sesudah asetnya ada, jadi
+        // catatan alokasi atau aset tertaut juga dihitung.
         $lines = PurchaseInvoiceItem::query()->with('item.item')->where('purchase_invoice_id', $invoiceId)
             ->orderBy('purchase_order_item_id')->orderBy('id')->get()
-            ->filter(fn (PurchaseInvoiceItem $line) => $line->item?->item?->is_fixed_asset);
+            ->filter(fn (PurchaseInvoiceItem $line) => $line->item?->item?->is_fixed_asset
+                || DB::table('asset_purchase_allocations')->where('purchase_invoice_item_id', $line->id)->exists()
+                || Asset::withoutGlobalScope('branch')->where('purchase_invoice_item_id', $line->id)->exists());
 
         foreach ($lines as $line) {
             $orderItemId = $this->orderItemId($line);
 
             DB::transaction(function () use ($line, $orderItemId, $invoiceId): void {
                 $rows = $this->lockRows($orderItemId, $line->purchase_receipt_item_id);
-                // Dibaca sebelum catatan faktur ini dibuang. Hapus hanya bila ada: DELETE kosong mengunci celah indeks.
-                $billed = DB::table('asset_purchase_allocations')->where('purchase_invoice_item_id', $line->id)->pluck('purchase_receipt_item_id')->all();
-                if ($billed !== []) {
-                    DB::table('asset_purchase_allocations')->where('purchase_invoice_item_id', $line->id)->delete();
-                }
+                // Dibaca sebelum `allocate` membuang catatan faktur batal ini.
+                $billed      = DB::table('asset_purchase_allocations')->where('purchase_invoice_item_id', $line->id)->pluck('purchase_receipt_item_id')->all();
                 $allocations = $this->allocate($rows, persist: true);
 
                 foreach ($rows as $row) {

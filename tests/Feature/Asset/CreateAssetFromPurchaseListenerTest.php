@@ -2,6 +2,10 @@
 
 namespace Tests\Feature\Asset;
 
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Validation\ValidationException;
+use App\Models\Asset\AssetLocation;
+use App\Jobs\Asset\RecalculateAssetPurchaseValuationJob;
 use App\Enums\FormStatus;
 use App\Events\Asset\FixedAssetItemApproved;
 use App\Listeners\Asset\CreateAssetFromPurchase;
@@ -705,10 +709,81 @@ class CreateAssetFromPurchaseListenerTest extends TestCase {
         $poItem = $this->makePurchaseOrderItem($item, rate: 100, quantity: 1);
         $this->makeReceiptItem($poItem, quantity: 1);
         $invoiceItem = $this->makeInvoiceItem($poItem, quantity: 1, rate: 100);
+        // Faktur lain yang masih berlaku di baris PO yang sama: tanpa penyaringan, hitung ulang mengalokasikannya.
+        $this->makeInvoiceItem($poItem, quantity: 1, rate: 100);
 
         $invoiceItem->purchaseInvoice->update(['status' => [FormStatus::CANCELED]]);
 
         $this->assertDatabaseCount('asset_purchase_allocations', 0);
+    }
+
+    #[Test]
+    public function canceling_releases_the_link_even_after_the_item_stops_being_a_fixed_asset(): void {
+        [$item, $poItem, $rows] = $this->receive(1, 1);
+        $invoiceItem            = $this->approveInvoice($poItem, 1, $item, 120);
+        $item->forceFill(['is_fixed_asset' => false])->saveQuietly();
+
+        $invoiceItem->purchaseInvoice->update(['status' => [FormStatus::CANCELED]]);
+
+        $this->assertNull(Asset::firstOrFail()->purchase_invoice_item_id);
+        $this->assertSame([100.0], $this->netPerReceipt($rows));
+    }
+
+    #[Test]
+    public function submitting_a_revision_revalues_it_before_the_queued_job_runs(): void {
+        [$item, $poItem, [$first]] = $this->receive(2, 1, 1);
+        $rejected                  = Asset::where('purchase_receipt_item_id', $first->id)->firstOrFail();
+        $rejected->forceFill(['status' => [FormStatus::REJECTED]])->saveQuietly();
+        $invoiceItem = $this->approveInvoice($poItem, 2, $item, 120);
+        Queue::fake();
+        $revision = $rejected->fresh()->amend();
+        $this->completeForSubmit($revision);
+        $this->assertSame(100.0, (float) $revision->fresh()->net_purchase_amount);
+
+        (new AssetService)->submit($revision->fresh());
+
+        Queue::assertPushed(RecalculateAssetPurchaseValuationJob::class);
+        $this->assertSame(120.0, (float) $revision->fresh()->net_purchase_amount);
+        $this->assertSame($invoiceItem->id, $revision->fresh()->purchase_invoice_item_id);
+        $this->assertNotContains(FormStatus::DRAFT, $revision->fresh()->status);
+    }
+
+    #[Test]
+    public function a_draft_of_a_canceled_invoice_cannot_be_submitted_with_its_old_value(): void {
+        [$item, $poItem] = $this->receive(1, 1);
+        $invoiceItem     = $this->approveInvoice($poItem, 1, $item, 120);
+        $asset           = Asset::firstOrFail();
+        $this->completeForSubmit($asset);
+        Queue::fake();
+        $invoiceItem->purchaseInvoice->update(['status' => [FormStatus::CANCELED]]);
+
+        try {
+            (new AssetService)->submit($asset->fresh());
+            $this->fail('Aset tanpa faktur berlaku tidak boleh diajukan.');
+        } catch (ValidationException $e) {
+            // Ditolak karena tautan faktur batal dilepas, bukan karena isian lain kurang.
+            $this->assertStringContainsString(__('asset/asset.purchase_receipt_or_invoice'), $e->getMessage());
+            $this->assertContains(FormStatus::DRAFT, $asset->fresh()->status);
+        }
+    }
+
+    private function completeForSubmit(Asset $asset): void {
+        $asset->forceFill([
+            'asset_category_id' => AssetCategory::factory()->create()->id,
+            'asset_location_id' => AssetLocation::factory()->create()->id,
+        ])->saveQuietly();
+    }
+
+    #[Test]
+    public function a_header_without_its_row_is_cleared_only_when_sent(): void {
+        [, , [$row]] = $this->receive(1, 1);
+        $legacy      = Asset::factory()->create(['purchase_receipt_id' => $row->purchase_receipt_id]);
+
+        (new AssetService)->update($legacy->fresh(), ['asset_name' => 'Lama']);
+        $this->assertSame($row->purchase_receipt_id, $legacy->fresh()->purchase_receipt_id);
+
+        (new AssetService)->update($legacy->fresh(), ['purchase_receipt_id' => $row->purchase_receipt_id]);
+        $this->assertNull($legacy->fresh()->purchase_receipt_id);
     }
 
     #[Test]
