@@ -42,7 +42,7 @@ use Tests\TestCase;
  * checkApproval() sehingga tidak perlu setup Account/ApprovalScheme.
  */
 class StockEntrySubmitStockValidationMessageTest extends TestCase {
-    use RefreshDatabase, AffiliatesWithMainBranch;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     protected function setUp(): void {
         parent::setUp();

@@ -27,6 +27,7 @@ return [
     'source_completed'         => 'Pesanan sudah Selesai (Tandai Selesai), sehingga tidak menerima pengiriman, penerimaan, atau faktur baru.',
     'source_quantity_exceeded' => 'Jumlah :item melebihi dokumen sumber (sisa: :remaining).',
     'source_not_available'     => 'Dokumen sumber tidak tersedia.',
+    'warehouse_not_usable' => 'Gudang ini tidak tersedia: tidak ada, atau cabangnya tidak aktif atau tidak boleh Anda pakai.',
     'source_warehouse_other_branch' => 'Gudang sumber harus berada di cabang dokumen.',
     'fetch_failed'             => 'Gagal memuat data. Silakan coba lagi.',
     'submit_not_draft'         => 'Dokumen yang bukan draft tidak dapat diajukan.',

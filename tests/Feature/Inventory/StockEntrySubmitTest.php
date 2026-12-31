@@ -25,12 +25,12 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Tests\Support\EnablesEnginePosting;
 use Tests\Support\AffiliatesWithMainBranch;
+use Tests\Support\EnablesEnginePosting;
 use Tests\TestCase;
 
 class StockEntrySubmitTest extends TestCase {
-    use EnablesEnginePosting, RefreshDatabase, AffiliatesWithMainBranch;
+    use AffiliatesWithMainBranch, EnablesEnginePosting, RefreshDatabase;
 
     protected function setUp(): void {
         parent::setUp();

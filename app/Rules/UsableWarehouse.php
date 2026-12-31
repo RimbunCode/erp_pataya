@@ -21,8 +21,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Gudang pada dokumen harus berada di cabang yang boleh dipakai pengguna (`BranchAccess::canSwitchTo`); pengguna
  * cabang utama tidak dibatasi. Bukan hanya cabang aktif: dokumen turunan disimpan di cabang dokumen asalnya.
- * Tambahan (`assertDocument`): gudang sumber Sales Order, Delivery Note, dan Stock Entry harus di cabang dokumennya,
- * untuk semua pengguna.
+ * Tambahan (`assertDocument`): gudang sumber Sales Order, Internal Order, Delivery Note, dan Stock Entry harus di
+ * cabang dokumennya, untuk semua pengguna.
  */
 class UsableWarehouse implements ValidationRule {
     private const DOCUMENTS = [
@@ -30,41 +30,43 @@ class UsableWarehouse implements ValidationRule {
         PurchaseReceipt::class, SalesOrder::class, StockEntry::class,
     ];
 
-    private const SOURCE_IN_DOCUMENT_BRANCH = [DeliveryNote::class, SalesOrder::class, StockEntry::class];
+    private const SOURCE_IN_DOCUMENT_BRANCH = [DeliveryNote::class, InternalOrder::class, SalesOrder::class, StockEntry::class];
 
     /**
      * @param  Closure(string, ?string=): PotentiallyTranslatedString  $fail
      */
     public function validate(string $attribute, mixed $value, Closure $fail): void {
         $branchId = \is_scalar($value) ? Warehouse::withoutBranch()->whereKey((string) $value)->value('branch_id') : null;
-        if ($branchId === null || ! self::usable([$branchId])) {
+        if ($branchId === null || ! self::usable($branchId)) {
             $fail('validation.exists')->translate();
         }
     }
 
     /**
-     * Jawaban per cabang disimpan selama satu request, supaya pemeriksaan ulang di dalam transaksi tidak melakukan
-     * pembacaan biasa (pembacaan biasa membuat snapshot MariaDB sebelum dokumen sumber terkunci).
+     * Cabang yang gudangnya boleh dipakai pengguna; null = tidak dibatasi. Disimpan selama satu request: panggilan pertama
+     * harus di luar kunci dokumen, supaya pemeriksaan di dalam transaksi tidak melakukan pembacaan biasa (pembacaan biasa
+     * membuat snapshot MariaDB sebelum dokumen sumber terkunci).
      *
-     * @param  iterable<string>  $branchIds
+     * @return list<string>|null
      */
-    private static function usable(iterable $branchIds): bool {
+    public static function usableBranchIds(): ?array {
         $user = Auth::user();
         if ($user === null) {
-            return true;
+            return null;
         }
 
-        foreach ($branchIds as $branchId) {
-            $key = "usableWarehouseBranch.{$user->getKey()}.{$branchId}";
-            if (! request()->attributes->has($key)) {
-                request()->attributes->set($key, BranchAccess::isMainBranchUser($user) || BranchAccess::canSwitchTo($user, $branchId));
-            }
-            if (! request()->attributes->get($key)) {
-                return false;
-            }
+        $key = "usableWarehouseBranches.{$user->getKey()}";
+        if (! request()->attributes->has($key)) {
+            request()->attributes->set($key, BranchAccess::isMainBranchUser($user) ? null : BranchAccess::ownedEnabledBranchIds($user));
         }
 
-        return true;
+        return request()->attributes->get($key);
+    }
+
+    private static function usable(?string $branchId): bool {
+        $allowed = self::usableBranchIds();
+
+        return $allowed === null || \in_array($branchId, $allowed, true);
     }
 
     /**
@@ -76,6 +78,9 @@ class UsableWarehouse implements ValidationRule {
             return;
         }
 
+        // Dibaca di sini juga bila barisnya belum bergudang, supaya pemeriksaan di bawah kunci tidak perlu membacanya.
+        self::usableBranchIds();
+
         $rows = $document->items()->toBase()->when($locked, fn (Builder $query) => $query->lockForUpdate())->get();
         $ids  = $rows->flatMap(fn (object $row): array => [$row->source_warehouse_id ?? null, $row->target_warehouse_id ?? null])
             ->filter()->unique();
@@ -86,21 +91,23 @@ class UsableWarehouse implements ValidationRule {
         // Gudang yang sudah dihapus tidak dinilai di sini; hanya cabangnya.
         $branches = Warehouse::withTrashed()->withoutBranch()->whereKey($ids->all())->toBase()
             ->when($locked, fn (Builder $query) => $query->sharedLock())->pluck('branch_id', 'id');
-        if (! self::usable($branches->unique())) {
-            throw ValidationException::withMessages(['items' => __('validation.exists', ['attribute' => 'warehouse'])]);
-        }
-
         // Penerimaan tidak memakai gudang sumber, walau barisnya masih menyimpan isian lama.
-        if (! \in_array($document::class, self::SOURCE_IN_DOCUMENT_BRANCH, true) || $document->branch_id === null
-            || ($document instanceof StockEntry && $document->type === 'item_receipt')) {
-            return;
-        }
+        $sourceBound = \in_array($document::class, self::SOURCE_IN_DOCUMENT_BRANCH, true) && $document->branch_id !== null
+            && ! ($document instanceof StockEntry && $document->type === 'item_receipt');
 
         $errors = [];
         foreach ($rows->values() as $index => $row) {
-            $source = $row->source_warehouse_id ?? null;
-            if ($source !== null && ($branches[$source] ?? null) !== $document->branch_id) {
-                $errors["items.{$index}.source_warehouse.id"] = __('core/errors.source_warehouse_other_branch');
+            foreach (['source_warehouse', 'target_warehouse'] as $field) {
+                $id = $row->{"{$field}_id"} ?? null;
+                if ($id === null) {
+                    continue;
+                }
+
+                if (! $branches->has($id) || ! self::usable($branches[$id])) {
+                    $errors["items.{$index}.{$field}.id"] = __('core/errors.warehouse_not_usable');
+                } elseif ($sourceBound && $field === 'source_warehouse' && $branches[$id] !== $document->branch_id) {
+                    $errors["items.{$index}.{$field}.id"] = __('core/errors.source_warehouse_other_branch');
+                }
             }
         }
         if ($errors !== []) {

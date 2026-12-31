@@ -276,6 +276,8 @@ class StockEntryService implements SubmitableService {
         $periods = app(FiscalPeriodService::class);
         $periods->assertDocumentDateCanBeSubmitted($periods->bookingDate($stockEntry->date ?? now()), Auth::user(), $stockEntry);
 
+        UsableWarehouse::usableBranchIds();
+
         DB::beginTransaction();
 
         // Stock Entry tidak lewat penjaga status `Controller`: gudang diperiksa ulang di sini, di bawah kunci dokumen.

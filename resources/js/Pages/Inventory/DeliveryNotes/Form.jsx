@@ -45,16 +45,19 @@ export default function Form() {
       trackDefaultValue: false,
     },
   );
-  // Cabang Delivery Note mengikuti dokumen asalnya; tanpa itu cabang aktif. Gudang sumber harus dari cabang itu.
+  // Cabang Delivery Note mengikuti dokumen asalnya: pesanan sumber, atau dokumen yang diretur. Tanpa keduanya, cabang
+  // tersimpan (server menurunkannya dari baris) atau cabang aktif. Gudang sumber harus dari cabang itu.
   const sourceBranchId =
     data.referenceable?.branch?.id ??
     data.referenceable?.branch_id ??
+    data.return_against?.branch_id ??
     data.branch_id ??
     branchSettings?.currentBranch?.id;
   const { applyToNewLine, resolveForNewLine, markFieldEdited } =
     useDocumentDefaults(defaults, isCreate ? "delivery_note" : null, {
       items: data.items,
       setData,
+      warehouseBranchId: sourceBranchId,
     });
   // Sumber baris dipilih lewat LinkModel multi-model (spec
   // delivery-note-sales-invoice-off-source-items): model utama = baris dokumen

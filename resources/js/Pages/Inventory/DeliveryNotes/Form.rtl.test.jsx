@@ -365,6 +365,7 @@ describe("Inventory DeliveryNotes Form.jsx", () => {
     [{}, "cabang-aktif"],
     [{ branch_id: "cabang-dokumen" }, "cabang-dokumen"],
     [{ referenceable: { branch: { id: "cabang-sumber" } } }, "cabang-sumber"],
+    [{ return_against: { branch_id: "cabang-retur" } }, "cabang-retur"],
   ])("pilihan gudang sumber disaring menurut cabang dokumen %j", (extra, branch) => {
     renderForm({ data: { delivery_date: new Date("2026-01-01"), items: [], ...extra } });
 

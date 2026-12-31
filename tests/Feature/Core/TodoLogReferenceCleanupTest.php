@@ -16,6 +16,7 @@ class TodoLogReferenceCleanupTest extends TestCase {
     public function test_only_the_reference_data_of_todo_logs_is_trimmed_and_reruns_are_harmless(): void {
         $data = [
             'description'    => 'tetap',
+            'meta'           => (object) [],
             'reference_type' => SalesOrder::class,
             'reference'      => ['id' => 'so-1', 'code' => 'SO-1', 'templateLink' => ':code', 'external_note' => 'isi'],
         ];
@@ -30,6 +31,7 @@ class TodoLogReferenceCleanupTest extends TestCase {
 
         $this->assertSame($first, $this->read($todoLog));
         $this->assertSame('tetap', $first['description']);
+        $this->assertStringContainsString('"meta":{}', (string) DB::table('logs')->where('id', $todoLog)->value('data_after'));
         $this->assertEquals(['id' => 'so-1', 'templateLink' => ':code', 'code' => 'SO-1'], $first['reference']);
         $this->assertSame($original, $this->read($otherLog));
     }

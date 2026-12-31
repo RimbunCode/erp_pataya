@@ -132,12 +132,12 @@ class Todo extends Model {
 
     /**
      * Hanya yang dipakai sel tautan frontend: kunci, `route`, `thisModel`, `created_by_id` (izin "hanya milik sendiri"),
-     * `templateLink`, dan nilai yang disebut `templateLink`. Dipakai juga untuk merapikan log lama.
+     * `templateLink`, dan nilai yang disebut `templateLink`.
      *
      * @param  array<string, mixed>  $full  dokumen rujukan yang sudah diserialisasi
      * @return array<string, mixed>
      */
-    public static function referenceIdentity(array $full, string $keyName): array {
+    private static function referenceIdentity(array $full, string $keyName): array {
         $identity = Arr::only($full, [$keyName, 'route', 'thisModel', 'created_by_id', 'templateLink']);
         \preg_match_all('/:(\w+(?:\.\w+)*)/', (string) ($full['templateLink'] ?? ''), $tokens);
 

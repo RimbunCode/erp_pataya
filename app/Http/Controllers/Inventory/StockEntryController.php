@@ -101,6 +101,8 @@ class StockEntryController extends Controller {
             'canSeeRates' => PermissionChecker::forUser(request())->satisfies(StockEntryItem::RATE_VISIBILITY),
             'stockEntry'  => function () use ($stockEntry) {
                 $stockEntry->loadRelations();
+                // Tujuan transfer boleh di cabang lain; tanpa ini isiannya kosong bagi pengguna yang dibatasi cabang aktif.
+                $stockEntry->items->load(['targetWarehouse' => fn ($query) => $query->withoutGlobalScope('branch')->with('branch')]);
                 $this->hideRestrictedColumns($stockEntry);
 
                 return $stockEntry;

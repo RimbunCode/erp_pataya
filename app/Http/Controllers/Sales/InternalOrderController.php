@@ -7,6 +7,7 @@ use App\Http\Requests\Sales\InternalOrderRequest;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Sales\InternalOrder;
+use App\Rules\UsableWarehouse;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Core\SourceQuantityGuard;
 use App\Services\Sales\InternalOrderService;
@@ -92,6 +93,7 @@ class InternalOrderController extends Controller {
             $data['created_by_id'] = $request->user()->id;
 
             $io = $this->service->create($data);
+            UsableWarehouse::assertDocument($io);
 
             DB::commit();
 
@@ -129,10 +131,12 @@ class InternalOrderController extends Controller {
         try {
             $data = $request->validated();
             // Sumber dokumen tidak bisa diganti lewat ubah.
-            unset($data['referenceable_type'], $data['referenceable_id']);
+            // Cabang dokumen juga tidak berubah; nilai sisipan dari cabang sesi dibuang.
+            unset($data['referenceable_type'], $data['referenceable_id'], $data['branch_id'], $data['branch']);
             DB::beginTransaction();
 
             $so = $this->service->update($internalOrder, $data);
+            UsableWarehouse::assertDocument($so);
 
             $so->logs()->create([
                 'user_id'  => $request->user()->id,

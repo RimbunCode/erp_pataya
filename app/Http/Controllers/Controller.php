@@ -312,7 +312,8 @@ abstract class Controller {
         if (\is_string($document)) {
             $document = $this->model::query()->withoutGlobalScopes()->setEagerLoads([])->whereKey($document)->first();
         }
-        if ($document instanceof Model) {
+        // Bukan draft dibiarkan: penjaga status yang menjawab pengajuan ulang.
+        if ($document instanceof Model && \in_array(FormStatus::DRAFT, (array) $document->status, true)) {
             UsableWarehouse::assertDocument($document);
         }
     }

@@ -18,7 +18,10 @@ vi.mock("axios", () => ({
 
 window.route = (name) => name;
 
-import useLinkModelOptions, { buildPersistKey } from "./useLinkModelOptions";
+import useLinkModelOptions, {
+  buildOptionsPayload,
+  buildPersistKey,
+} from "./useLinkModelOptions";
 
 // QueryClient FRESH per pemanggilan -- gcTime: Infinity supaya cache tidak
 // dibuang di tengah test, retry: false supaya error langsung propagate tanpa
@@ -120,6 +123,15 @@ describe("useLinkModelOptions", () => {
     // mode cache TETAP tidak mengirim search/order/limit/fields/with -- itu
     // difilter di client, bukan bagian dari fix bug ini.
     expect(payload.search).toBeUndefined();
+  });
+
+  it("passes a named branch lookup mode through to the server", () => {
+    expect(
+      buildOptionsPayload({
+        model: "Warehouse",
+        includeGlobalBranch: "transferTarget",
+      }).includeGlobalBranch,
+    ).toBe("transferTarget");
   });
 
   it("sends the branch-global lookup opt-in only when requested", async () => {

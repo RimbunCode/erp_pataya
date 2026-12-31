@@ -109,6 +109,7 @@ export default memo(function Form() {
     items: data.items,
     setData,
     multiTax: true,
+    warehouseBranchId: sourceBranchId,
   });
   // Pajak majemuk per item (Requirement 14.8): versi aturan di-resolve PER pajak, perhitungan order lewat
   // TaxEngine di server (Q-MT-12 Opsi A), jadi pratinjau memakai faktor DPP versi aturan yang sama dengan invoice.

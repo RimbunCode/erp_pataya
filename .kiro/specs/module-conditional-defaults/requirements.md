@@ -57,6 +57,7 @@ Spec keempat program **Konfigurasi Modul** (lihat `docs/prd/module-settings-prd.
 3. THE urutan resolusi gudang SHALL for supported warehouse document types only: (hanya item stok) aturan cocok → default gudang modul (tujuan untuk Purchase, asal untuk Sales) → `inventory_settings.default_warehouse_id` → kosong. Other document types SHALL resolve `warehouse_id` as null.
 4. THE hasil SHALL deterministik: input sama menghasilkan nilai sama, tidak bergantung urutan penyimpanan.
 4a. IF aturan yang cocok menunjuk referensi yang sudah rusak (pajak atau gudang terhapus/nonaktif), THEN THE resolusi SHALL melanjutkan urutan fallback seperti pada default modul: aturan (referensi rusak) → default modul → (gudang: `inventory_settings.default_warehouse_id`) → kosong. Aturan pajak dengan `tax_id = null` bukan referensi rusak dan tetap berarti "tanpa pajak" (tidak jatuh ke default modul). Menggantikan perilaku awal "referensi rusak menghasilkan kosong" (PRD, keputusan 2026-10-26).
+4b. IF gudang hasil urutan di atas milik cabang lain dari cabang dokumen pada Sales Order atau Delivery Note, THEN THE form SHALL tidak mengisikannya dan SHALL NOT beralih ke gudang default lain (keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk; alasan: gudang sumber wajib di cabang dokumen, spec `module-defaults-and-controls`). Endpoint resolusi tidak berubah; penyaringan dilakukan di form, yang mengetahui cabang dokumen.
 5. THE pencocokan SHALL murni (tanpa efek samping) dan tidak membaca dokumen tersimpan.
 
 ### Requirement 3: Endpoint resolusi

@@ -27,6 +27,7 @@ return [
     'source_completed'         => 'The order is already Completed (Mark Done), so it does not accept new deliveries, receipts, or invoices.',
     'source_quantity_exceeded' => 'Quantity of :item exceeds the source document (remaining: :remaining).',
     'source_not_available'     => 'The source document is not available.',
+    'warehouse_not_usable' => 'This warehouse is not available: it does not exist, or its branch is inactive or not yours to use.',
     'source_warehouse_other_branch' => 'The source warehouse must be in the document branch.',
     'fetch_failed'             => 'Failed to load data. Please try again.',
     'submit_not_draft'         => 'Only a draft document can be submitted.',
