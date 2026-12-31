@@ -153,11 +153,13 @@ class ItemRequestService {
                 ->lockForUpdate()
                 ->get();
 
-            ItemRequestCoverage::create([
+            // Satu catatan per baris PR/PO: dipanggil saat simpan dan diulang saat ajukan (revisi amend).
+            ItemRequestCoverage::updateOrCreate([
+                'covering_type' => $coveringItem::class,
+                'covering_id'   => $coveringItem->id,
+            ], [
                 'source_type'      => $sourceType,
                 'source_id'        => $sourceId,
-                'covering_type'    => $coveringItem::class,
-                'covering_id'      => $coveringItem->id,
                 'quantity_covered' => $quantity,
                 'created_by_id'    => Auth::id(),
             ]);

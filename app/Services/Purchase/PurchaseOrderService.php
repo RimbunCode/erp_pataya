@@ -27,6 +27,7 @@ use App\Models\Purchase\Supplier;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Service\WorkOrderItem;
+use App\Services\Asset\AssetServiceService;
 use App\Services\Core\DerivedQuantity;
 use App\Services\Core\EffectiveLines;
 use App\Services\Core\Setting\SettingsService;
@@ -38,6 +39,7 @@ use App\Services\Finances\Tax\OrderTaxApplier;
 use App\Services\Inventory\OrderStockHold;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -189,6 +191,10 @@ class PurchaseOrderService implements SubmitableService {
             ]);
         }
 
+        app(AssetServiceService::class)->markWaitingPartsForConsumedItems(
+            $purchaseOrder->items()->where('referenceable_type', AssetServiceConsumedItem::class)->pluck('referenceable_id')->all(),
+        );
+
         return $purchaseOrder;
     }
 
@@ -337,6 +343,8 @@ class PurchaseOrderService implements SubmitableService {
         $items = $purchaseOrder->items()
             ->with(['item'])
             ->get();
+        // Revisi amend dan baris yang ditambah saat ubah belum tercatat menutup Item Request.
+        $items->each($this->recordItemRequestCoverage(...));
 
         /** @var Collection<string, Stock> $stocks */
         $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
@@ -388,10 +396,12 @@ class PurchaseOrderService implements SubmitableService {
                 ->whereNotNull('referenceable_type')
                 ->whereNotNull('referenceable_id')
                 ->with([
-                    'referenceable',
+                    // Suku cadang servis aset tidak punya `referenceable`, jadi sumber kedua dimuat per jenis.
+                    'referenceable' => fn (MorphTo $morph) => $morph->morphWith(array_fill_keys(
+                        [PurchaseRequestItem::class, WorkOrderItem::class, SalesOrderItem::class, InternalOrderItem::class],
+                        ['referenceable.parentRelation'],
+                    )),
                     'referenceable.parentRelation',
-                    'referenceable.referenceable',
-                    'referenceable.referenceable.parentRelation',
                 ])
                 ->get();
 

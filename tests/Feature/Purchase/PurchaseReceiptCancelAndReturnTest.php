@@ -321,6 +321,40 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
     }
 
     #[Test]
+    public function a_receipt_into_another_warehouse_releases_the_incomings_of_the_order_warehouse(): void {
+        $other   = WarehouseFactory::new()->create();
+        $receipt = $this->approveReceipt(4, ['target_warehouse_id' => $other->id]);
+        $this->assertEqualsWithDelta(6.0, $this->incomings(), 0.0001);
+        $this->assertEqualsWithDelta(4.0, (float) $this->rowOf($receipt)->incoming_released, 0.0001);
+
+        $return = $this->approveReceipt(1, ['return_against_item_id' => $this->rowOf($receipt)->id, 'target_warehouse_id' => $other->id], $receipt);
+        $this->assertEqualsWithDelta(7.0, $this->incomings(), 0.0001);
+
+        $this->service->cancel($return);
+        $this->assertEqualsWithDelta(6.0, $this->incomings(), 0.0001);
+
+        $this->service->cancel($receipt->fresh());
+        $this->assertEqualsWithDelta(10.0, $this->incomings(), 0.0001);
+        $this->assertSame([], (array) (Stock::query()->where('warehouse_id', $other->id)->firstOrFail()->details['incomings'] ?? []));
+    }
+
+    #[Test]
+    public function the_data_repair_migration_moves_stuck_incomings_back_to_the_order_line(): void {
+        $other   = WarehouseFactory::new()->create();
+        $receipt = $this->approveReceipt(4, ['target_warehouse_id' => $other->id]);
+        // Keadaan lama: pelepasan jatuh ke gudang penerimaan, jadi gudang baris PO masih memegang 10.
+        $this->stock()->updateDetails('increment', 'incomings', $this->po->code, 4);
+        DB::table('purchase_receipt_items')->where('purchase_receipt_id', $receipt->id)->update(['incoming_released' => 0]);
+
+        $migration = require database_path('migrations/2026_12_31_200001_repair_incomings_of_cross_warehouse_receipts.php');
+        $migration->up();
+        $migration->up();
+
+        $this->assertEqualsWithDelta(6.0, $this->incomings(), 0.0001);
+        $this->assertNull($this->rowOf($receipt)->incoming_released);
+    }
+
+    #[Test]
     public function cancel_is_rejected_while_a_pending_invoice_touches_the_order_item_even_before_valuation(): void {
         $receipt = $this->approveReceipt(4);
         $this->approveInvoice(4, approve: false);

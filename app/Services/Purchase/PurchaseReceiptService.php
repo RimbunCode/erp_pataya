@@ -332,8 +332,9 @@ class PurchaseReceiptService implements SubmitableService {
             }
         }
 
+        // Gudang baris PO ikut dikunci (urut id): `incomings` dilepas di sana.
         $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
-            ->whereIn('warehouse_id', $items->pluck('target_warehouse_id'))
+            ->whereIn('warehouse_id', $items->pluck('target_warehouse_id')->merge($items->map(fn ($row) => $row->purchaseOrderItem?->target_warehouse_id))->filter()->unique()->values())
             ->orderBy('id')
             ->lockForUpdate()
             ->get()
@@ -460,7 +461,7 @@ class PurchaseReceiptService implements SubmitableService {
                     'quantity'    => $stock->quantity - $quantity,
                 ]);
                 if ($poItem) {
-                    $stock->updateDetails('increment', 'incomings', $purchaseOrder->code, $quantity);
+                    $this->adjustIncoming($poItem, $this->toOrderUnit($poItem, $quantity, $stock->conversion_factor), 'increment', $purchaseOrder, $stock);
                 }
                 // `returned_quantity` bertambah dalam satuan baris asal (bukan satuan stok, sama dengan `unreturned_quantity`).
                 $originQuantity = $this->quantityInOriginUnit($item, $returnAgainstItem);
@@ -991,10 +992,10 @@ class PurchaseReceiptService implements SubmitableService {
         }
 
         if ($poItem) {
-            $held = (float) (((array) ($stock->details['incomings'] ?? []))[$purchaseOrder->code] ?? 0);
-            $item->update(['incoming_released' => min($quantity, $held)]);
-            $stock->updateDetails('decrement', 'incomings', $purchaseOrder->code, $quantity);
-            DerivedQuantity::add($poItem, 'received_quantity', $this->toOrderUnit($poItem, $quantity, $stock->conversion_factor));
+            // `incomings` dipegang gudang baris PO, bukan gudang penerimaan.
+            $orderQuantity = $this->toOrderUnit($poItem, $quantity, $stock->conversion_factor);
+            $item->update(['incoming_released' => $this->adjustIncoming($poItem, $orderQuantity, 'decrement', $purchaseOrder, $stock)]);
+            DerivedQuantity::add($poItem, 'received_quantity', $orderQuantity);
 
             return;
         }
@@ -1037,13 +1038,16 @@ class PurchaseReceiptService implements SubmitableService {
 
     /**
      * Ubah reservasi `incomings` stok milik PO Item (kuantitas dalam satuan PO Item,
-     * dikonversi ke satuan dasar stok seperti saat PO di-approve).
+     * dikonversi ke satuan dasar stok seperti saat PO di-approve). `$current` = baris stok yang sedang dipegang pemanggil:
+     * dipakai ulang bila sama, supaya `details` lama di memorinya tidak menimpa tulisan ini.
      */
-    private function adjustIncoming(PurchaseOrderItem $poItem, float $quantity, string $operator, PurchaseOrder $purchaseOrder): float {
-        $stock = Stock::where('item_variant_id', $poItem->item_id)
-            ->where('warehouse_id', $poItem->target_warehouse_id)
-            ->lockForUpdate()
-            ->first();
+    private function adjustIncoming(PurchaseOrderItem $poItem, float $quantity, string $operator, PurchaseOrder $purchaseOrder, ?Stock $current = null): float {
+        $stock = $current && $current->item_variant_id === $poItem->item_id && $current->warehouse_id === $poItem->target_warehouse_id
+            ? $current
+            : Stock::where('item_variant_id', $poItem->item_id)
+                ->where('warehouse_id', $poItem->target_warehouse_id)
+                ->lockForUpdate()
+                ->first();
         if (! $stock) {
             return 0.0;
         }
