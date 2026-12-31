@@ -429,6 +429,9 @@ class SalesInvoiceService implements SubmitableService {
             if (! $salesInvoice->return_against_id && SourceDocumentGuard::hasOtherCurrencyOrder('sales_orders', $sourceOrderIds, $salesInvoice->currency_code)) {
                 throw ValidationException::withMessages(['currency.code' => __('core/errors.source_other_currency')]);
             }
+            if (! $salesInvoice->return_against_id && SourceDocumentGuard::hasOtherCustomerOrder($sourceOrderIds, $salesInvoice->customer_id)) {
+                throw ValidationException::withMessages(['customer.id' => __('core/errors.source_other_customer')]);
+            }
             if (! $salesInvoice->return_against_id) {
                 $rentals = app(RentalDurationService::class);
                 $items   = $salesInvoice->items()->get();
@@ -590,7 +593,7 @@ class SalesInvoiceService implements SubmitableService {
                         && ! Asset::where('id', $item->asset_id)->whereJsonContains('status', FormStatus::ACTIVE->value)->lockForUpdate()->exists()
                         && (float) $items->where('asset_id', $item->asset_id)->whereNull('sales_order_item_id')->sum('quantity')
                             > OffSourceItemRules::deliveredUnbilledAssetQuantity($salesInvoice->sales_order_id, $item->asset_id, lock: true) + 0.000001) {
-                        throw ValidationException::withMessages(['items' => __('sales/offSource.asset_not_active')]);
+                        throw ValidationException::withMessages(['items' => __('sales/offSource.asset_not_billable')]);
                     }
                     if (! \in_array($item->sales_order_item_id, $rentalOrderItemIds, true)) {
                         // Unit teretur yang ditagih ulang dicadangkan di transaksi ini, sebelum job pelepasan.

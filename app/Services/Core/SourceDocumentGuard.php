@@ -133,6 +133,15 @@ final class SourceDocumentGuard {
             ->contains(fn (?string $orderCurrency): bool => ! $matcher->same($orderCurrency, $currency));
     }
 
+    /**
+     * Adakah Sales Order milik pelanggan lain dari faktur (spec delivery-note-sales-invoice-off-source-items 7.4).
+     *
+     * @param  iterable<?string>  $ids
+     */
+    public static function hasOtherCustomerOrder(iterable $ids, string $customerId): bool {
+        return DB::table('sales_orders')->whereIn('id', collect($ids)->filter())->where('customer_id', '!=', $customerId)->exists();
+    }
+
     public static function completedOrderError(string $key = 'status'): ValidationException {
         return ValidationException::withMessages([$key => __('core/errors.source_completed')]);
     }

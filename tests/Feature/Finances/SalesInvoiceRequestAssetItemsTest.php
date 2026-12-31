@@ -512,4 +512,18 @@ class SalesInvoiceRequestAssetItemsTest extends TestCase {
         $this->assertTrue($this->validate($payload($orderId, 2))->errors()->has('items.0.asset.id'));
         $this->assertTrue($this->validate($payload(null))->errors()->has('items.0.asset.id'));
     }
+
+    /** Keputusan pemilik produk 31 Desember 2026: faktur atas SO memakai pelanggan SO itu. */
+    #[Test]
+    public function rejects_a_customer_other_than_the_customer_of_the_sales_order(): void {
+        $orderId = $this->regularSoItem->sales_order_id;
+        $owner   = DB::table('sales_orders')->where('id', $orderId)->value('customer_id');
+        $other   = Customer::query()->create(['name' => 'Lain', 'is_disabled' => false])->id;
+        $rows    = ['items' => [$this->soRow($this->regularSoItem, 'r1')]];
+
+        $this->assertFalse($this->validate([...$rows, 'customer' => ['id' => $owner]])->errors()->has('customer.id'));
+        // Tanpa header SO pun baris SO-nya diperiksa.
+        $this->assertTrue($this->validate([...$rows, 'customer' => ['id' => $other]])->errors()->has('customer.id'));
+        $this->assertTrue($this->validate([...$rows, 'sales_order' => ['id' => $orderId], 'customer' => ['id' => $other]])->errors()->has('customer.id'));
+    }
 }
