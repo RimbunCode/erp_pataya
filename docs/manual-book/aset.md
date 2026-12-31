@@ -321,6 +321,15 @@ perlu menghitung manual.
 > Urutannya: batalkan faktur dulu, lalu Delivery Note. Retur pembelian aset
 > mengurangi aset draft; aset yang sudah diajukan harus dibatalkan dulu.
 >
+> Aturan yang sama berlaku untuk retur Purchase Invoice bila asetnya dibuat
+> langsung dari faktur (barangnya tidak lewat Purchase Receipt): unit dan nilai
+> aset draft ikut berkurang, dan kembali bila returnya dibatalkan. Bila ada
+> Purchase Receipt, unit aset hanya berkurang lewat retur penerimaan.
+>
+> Aset yang menunggu persetujuan tidak bisa dibatalkan (tolak persetujuannya).
+> Aset yang pernah disewakan, dipindahkan, atau diservis baru bisa dibatalkan
+> sesudah semua dokumen itu dibatalkan.
+>
 > Sebelum menjual aset, isi akun aset tetap, akumulasi penyusutan, dan laba
 > rugi pelepasan pada Kategori Aset untuk cabang asetnya.
 

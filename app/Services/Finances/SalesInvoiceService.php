@@ -1186,6 +1186,7 @@ class SalesInvoiceService implements SubmitableService {
                     $asset->deleteUnpostedDepreciationSchedules();
                 }
             }
+            $this->restoreDisposedAssetStatus($salesInvoice, $assetLines);
             $this->restoreAssetDepreciationSchedules($salesInvoice, $assetLines);
         });
 
@@ -1311,6 +1312,25 @@ class SalesInvoiceService implements SubmitableService {
             }
 
             $asset->restoreStoppedDepreciation();
+        }
+    }
+
+    /**
+     * Delivery Note yang dibatalkan lebih dulu membiarkan status terjual selama jurnal pelepasan faktur masih berlaku. Sesudah
+     * jurnal itu di-void, status dipulihkan di sini (jalur yang sama dengan batal Delivery Note).
+     *
+     * @param  Collection<int, SalesInvoiceItem>  $assetLines
+     */
+    private function restoreDisposedAssetStatus(Model $salesInvoice, Collection $assetLines): void {
+        if ($salesInvoice->return_against_id !== null) {
+            return;
+        }
+
+        foreach (Asset::query()->whereIn('id', $assetLines->pluck('asset_id')->unique()->all())->orderBy('id')->lockForUpdate()->get() as $asset) {
+            if (array_intersect([FormStatus::SOLD->value, FormStatus::PARTIALLY_SOLD->value], array_column((array) $asset->status, 'value')) !== []
+                && ! $asset->isFullySold()) {
+                $asset->reduceSoldQuantity(0);
+            }
         }
     }
 

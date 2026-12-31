@@ -357,13 +357,17 @@ class SalesOrderService implements SubmitableService {
         if ($errors !== []) {
             throw ValidationException::withMessages(['items' => $errors]);
         }
-        Asset::assertNoneCanceled($salesOrder->items()->pluck('asset_id'));
-        $salesOrder->update([
-            'status' => [
-                FormStatus::TO_DELIVER,
-                FormStatus::TO_BILL,
-            ],
-        ]);
+        // Urutan kunci: header SO, baris SO, baru aset (spec asset-cancel-and-purchase-return 4.1). Aset batal menggulung status.
+        DB::transaction(function () use ($salesOrder): void {
+            SalesOrder::query()->whereKey($salesOrder->getKey())->lockForUpdate()->first(['id']);
+            Asset::assertNoneCanceled($salesOrder->items()->lockForUpdate()->pluck('asset_id'));
+            $salesOrder->update([
+                'status' => [
+                    FormStatus::TO_DELIVER,
+                    FormStatus::TO_BILL,
+                ],
+            ]);
+        });
 
         return $salesOrder;
     }
