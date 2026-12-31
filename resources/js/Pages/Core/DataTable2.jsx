@@ -55,7 +55,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { cn, getCookieByName, isMetaAppendColumn } from "@/lib/utils";
+import { cn, isMetaAppendColumn } from "@/lib/utils";
 
 import AppLayout from "@/Layouts/AppLayout";
 import FilterTable2 from "@/Components/Table/Filter/FilterTable2";
@@ -303,10 +303,9 @@ export default memo(
         num_per_page: 25,
         per_page_options: [25, 50, 100],
       };
-    // `show` dibaca dengan prioritas: query param `?show` > cookie > preference.
-    // Disimpan di `options` agar ikut ke URL & memicu reload otomatis.
-    const initialShow =
-      query?.show ?? getCookieByName("datatable_show") ?? numPerPage;
+    // `show`: query param `?show` > `per_page` yang dipakai server > preference. Server membaca cookie `datatable_show`
+    // (HttpOnly, tak terbaca JS), jadi nilai efektifnya diambil dari paginator (QA STK-56).
+    const initialShow = query?.show ?? data?.per_page ?? numPerPage;
     // Group awal (`Groups`, spec datatable2-group-tree): `?group=` di URL (skalar
     // lama dipetakan ke level pertama) > group efektif tanpa param dari BE
     // (`defaultGroups`: filter aktif ?? default model). `?group=` KOSONG = user
@@ -1386,7 +1385,14 @@ export default memo(
             open={builderOpen}
             onOpenChange={setBuilderOpen}
           />
-          <div className="flex flex-col flex-1 min-h-0 max-w-full mt-3 border rounded-lg border-muted-foreground/25 overflow-hidden">
+          {/* Dengan ringkasan/grafik di atasnya, kartu tabel tidak boleh menyusut habis di layar pendek (W9C-1). */}
+          <div
+            data-testid="table-card"
+            className={cn(
+              "flex flex-col flex-1 min-h-0 max-w-full mt-3 border rounded-lg border-muted-foreground/25 overflow-hidden",
+              beforeTable && "min-h-96",
+            )}
+          >
             {isMobile ? (
               <div
                 className={cn(

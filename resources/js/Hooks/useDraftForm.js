@@ -4,7 +4,7 @@ import {
   removeFromLocalStorage,
   saveToLocalStorage,
 } from "@/lib/utils";
-import { cloneDeep, set } from "lodash";
+import { cloneDeep, isEqual, set } from "lodash";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useForm, usePage } from "@inertiajs/react";
 
@@ -51,6 +51,9 @@ const mergeDraft = (initialData, draft) => {
 
 export const useAlertDraftForm = create((set) => ({
   showAlert: false,
+  // Draf dibuat dari versi dokumen yang sudah diganti di server (W9C-9).
+  stale: false,
+  setStale: (value) => set({ stale: value }),
   setShowAlert: (value) => set({ showAlert: value }),
   cancel: () => {},
   setCancel: (value) => set({ cancel: value }),
@@ -83,7 +86,8 @@ export const useDraftForm = (
     ignoreDraft = false,
   } = {},
 ) => {
-  const { setShowAlert, setCancel, setContinue } = useAlertDraftForm();
+  const { setShowAlert, setCancel, setContinue, setStale } =
+    useAlertDraftForm();
   const {
     setIsDirty,
     setProcessing,
@@ -162,7 +166,21 @@ export const useDraftForm = (
   const initialDataRef = useRef(initialData);
   initialDataRef.current = initialData;
   const resetRef = useRef(form.reset);
+  const sentDataRef = useRef(null);
+  const typedInFlightRef = useRef(new Set());
   const setDataRef = useRef(form.setData);
+  // Barisnya berubah di server lewat aksi di luar form (mis. unggah tanda tangan). Selama tidak ada ketikan, form ikut versi
+  // baru supaya Simpan berikutnya tidak dianggap basi; bila ada ketikan, server yang menolak (409).
+  const serverVersionRef = useRef(initialData?.updated_at);
+  useEffect(() => {
+    const version = initialDataRef.current?.updated_at;
+    if (serverVersionRef.current === version) return;
+    serverVersionRef.current = version;
+    if (isDialog || !version || inertiaForm.isDirty) return;
+    const next = { ...latestDataRef.current, ...initialDataRef.current };
+    inertiaForm.setDefaults(next);
+    setData(next);
+  }, [initialData?.updated_at]);
   // pastikan alert draft tidak tersisa saat unmount
   useEffect(() => {
     return () => {
@@ -279,7 +297,12 @@ export const useDraftForm = (
       // Update: reset hanya field data form asli (mengikuti shape initialData
       // terkini, yang sudah fresh dari props Inertia terbaru), biarkan state
       // runtime (mis. buffer file/tag) tetap ada karena component tidak remount.
-      form.reset(...Object.keys(initialData ?? {}));
+      // Isian yang diketik selagi simpan berjalan tidak ikut di-reset.
+      const fields = Object.keys(initialData ?? {}).filter(
+        (field) => !typedInFlightRef.current.has(field),
+      );
+      // `reset()` tanpa argumen me-reset semuanya, termasuk yang baru diketik.
+      if (fields.length > 0) form.reset(...fields);
     }
   }, [form.recentlySuccessful]);
   useDidMountEffect(() => {
@@ -308,15 +331,24 @@ export const useDraftForm = (
       resetRef.current?.();
       removeFromLocalStorage(key);
     });
+    const serverVersion = initialDataRef.current?.updated_at;
+    const stale =
+      !!serverVersion &&
+      !!dataCookie.updated_at &&
+      dataCookie.updated_at !== serverVersion;
+    setStale?.(stale);
     setContinue(() => {
-      setDataRef.current?.(mergeDraft(initialDataRef.current, dataCookie));
+      const merged = mergeDraft(initialDataRef.current, dataCookie);
+      // Pengguna sudah diperingatkan; simpan sesudahnya memakai versi server yang sekarang.
+      if (stale) merged.updated_at = serverVersion;
+      setDataRef.current?.(merged);
       removeFromLocalStorage(key);
       setShowAlert(false);
       onContinueDraft?.();
     });
     // sedikit delay agar tidak ditimpa effect lain pada tick yang sama
     setTimeout(() => setShowAlert(true), 0);
-  }, [key, onContinueDraft, setCancel, setContinue, setShowAlert]);
+  }, [key, onContinueDraft, setCancel, setContinue, setShowAlert, setStale]);
   useEffect(() => {
     if (isDialog) return;
     if (ignoreDraft) return;
@@ -328,6 +360,7 @@ export const useDraftForm = (
 
   const getOptions = useCallback(
     (options) => {
+      let succeeded = false;
       return {
         ...(isDialog || isCreate
           ? {
@@ -347,6 +380,11 @@ export const useDraftForm = (
         onSuccess: (e) => {
           inFlightRef.current = false;
           setShowAlert(false); // pastikan alert unfinished ditutup saat sukses submit
+          // Sesi habis: server mengalihkan ke halaman masuk, yang bagi Inertia tetap "sukses". Tidak ada yang tersimpan,
+          // jadi draf dibiarkan.
+          if (e?.component?.startsWith("Auth/")) return;
+          succeeded = true;
+          let typed = new Set();
           if (!isDialog) {
             // `form.setDefaults(object)` di Inertia v2.3.18 itu MERGE, bukan
             // replace: `Object.assign(cloneDeep(defaults), fieldOrFields)`.
@@ -375,24 +413,68 @@ export const useDraftForm = (
             // karena Inertia melacak flag `setDefaultsCalledInOnSuccess` dan
             // skip total akan mengubah perilaku itu.
             const fresh = e.props[name];
-            form.setDefaults(
-              fresh ? { ...(dataRef.current ?? {}), ...fresh } : undefined,
+            const latest = latestDataRef.current ?? {};
+            // Diketik selagi simpan berjalan: berbeda dari yang dikirim DAN dari balasan server.
+            const sent = sentDataRef.current;
+            typed = new Set(
+              sent && !isCreate
+                ? Object.keys(latest).filter(
+                    (field) =>
+                      !isEqual(latest[field], sent[field]) &&
+                      !(fresh && isEqual(latest[field], fresh[field])),
+                  )
+                : [],
             );
+            typedInFlightRef.current = typed;
+            // Acuan isian yang diketik tetap versi tersimpan, supaya form masih dianggap berubah.
+            const unsaved = Object.fromEntries(
+              [...typed].map((field) => [field, sent[field]]),
+            );
+            form.setDefaults(
+              fresh || typed.size
+                ? { ...latest, ...unsaved, ...fresh }
+                : undefined,
+            );
+            // Versi baris disamakan di sini, bukan menunggu render atau `recentlySuccessful`: Simpan berikutnya tidak
+            // boleh ditolak sebagai data basi.
+            const version =
+              fresh?.updated_at ?? initialDataRef.current?.updated_at;
+            if (!isCreate && version) {
+              serverVersionRef.current = version;
+              // Langsung, tanpa menunggu updater di bawah dijalankan: draf yang disimpan sesudah ini memakai versi baru.
+              latestDataRef.current = { ...latest, updated_at: version };
+              setFormData((current) => {
+                const next = { ...current, updated_at: version };
+                ownVersionsRef.current.add(next);
+                latestDataRef.current = next;
+                return next;
+              });
+              inertiaForm.setDefaults("updated_at", version);
+            }
           }
-          setIsDirty(false);
-          skipSaveRef.current = true; // jangan tulis ulang draft sesaat setelah sukses
+          setIsDirty(typed.size > 0);
+          // jangan tulis ulang draft sesaat setelah sukses, kecuali masih ada ketikan yang belum tersimpan
+          skipSaveRef.current = typed.size === 0;
           clearAutosaveTimer();
           lastSavedFingerprintRef.current = null;
-          if (key) removeFromLocalStorage(key);
+          if (key && typed.size > 0) {
+            saveToLocalStorage(key, latestDataRef.current, expiredDays);
+          } else if (key) {
+            removeFromLocalStorage(key);
+          }
           if (options?.onSuccess) options.onSuccess(e);
         },
         onBefore: (e) => {
+          succeeded = false;
+          sentDataRef.current = cloneDeep(latestDataRef.current);
+          typedInFlightRef.current = new Set();
           setShowAlert(false);
           skipSaveRef.current = true; // hentikan autosave selama submit
           clearAutosaveTimer();
           lastSavedFingerprintRef.current = null;
-          if (key) {
-            removeFromLocalStorage(key);
+          // Draf baru dihapus sesudah sukses: 419, 409, 500, atau jaringan putus tidak memanggil onSuccess maupun onError.
+          if (key && form.isDirty) {
+            saveToLocalStorage(key, latestDataRef.current ?? {}, expiredDays);
           }
           if (options?.onBefore) options.onBefore(e);
         },
@@ -412,12 +494,14 @@ export const useDraftForm = (
         },
         onFinish: (visit) => {
           inFlightRef.current = false;
+          if (!succeeded) skipSaveRef.current = false; // autosave hidup lagi
           options?.onFinish?.(visit);
         },
       };
     },
     [
       clearAutosaveTimer,
+      expiredDays,
       flushDraftSave,
       form,
       isCreate,

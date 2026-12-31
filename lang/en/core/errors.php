@@ -17,6 +17,12 @@ return [
         503       => 'The service is temporarily unavailable.',
         504       => 'The server request timed out.',
     ],
+    'page_title' => [
+        403 => 'Forbidden',
+        404 => 'Page Not Found',
+        500 => 'Server Error',
+        503 => 'Service Unavailable',
+    ],
     'network' => [
         'title'       => 'Connection failed',
         'description' => 'Unable to reach the server. Please check your connection.',
@@ -33,6 +39,9 @@ return [
     'source_warehouse_other_branch' => 'The source warehouse must be in the document branch.',
     'fetch_failed'                  => 'Failed to load data. Please try again.',
     'submit_not_draft'              => 'Only a draft document can be submitted.',
+    'series_delete_forbidden'       => 'Built-in number series cannot be deleted.',
+    'series_missing'                => 'The number series for :model is missing. Contact your administrator.',
+    'record_stale'                  => 'This data was changed in another tab or by another user. Reload the page, then repeat your change.',
     'update_not_draft'              => 'Only a draft document can be changed.',
     'amend_not_allowed'             => 'Only a canceled or rejected document can be amended.',
 ];

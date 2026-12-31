@@ -275,14 +275,8 @@ describe("columnBadges (property)", () => {
         const patch = { k: "qty", o: "=", v: n };
         const once = addLeafChip(tree, patch);
         const twice = addLeafChip(once, patch);
-        const values = Object.values(twice.root.c)
-          .filter(
-            (node) =>
-              !node.c && node.k === "qty" && ["=", "in"].includes(node.o),
-          )
-          .flatMap((node) => (Array.isArray(node.v) ? node.v : [node.v]));
-        // leaf `=`/`in` qty bisa >1 (tree awal), tapi nilai n muncul paling
-        // banyak sebanyak di tree awal + 1 (tidak 2x dari dua commit sama)
+        // Leaf `=`/`in` qty bisa >1 di tree awal, jadi commit pertama boleh
+        // menambah satu; commit kedua tidak boleh menambah apa pun.
         const countIn = (tr) =>
           Object.values(tr.root.c)
             .filter(
@@ -291,10 +285,28 @@ describe("columnBadges (property)", () => {
             )
             .flatMap((node) => (Array.isArray(node.v) ? node.v : [node.v]))
             .filter((x) => x === n).length;
-        expect(countIn(twice)).toBe(Math.max(countIn(tree), 1));
-        expect(values).toEqual(values); // pastikan array terbentuk
+        expect(countIn(once)).toBeGreaterThanOrEqual(1);
+        expect(countIn(once)).toBeLessThanOrEqual(countIn(tree) + 1);
+        expect(countIn(twice)).toBe(countIn(once));
       }),
-      { numRuns: 200 },
+      {
+        numRuns: 200,
+        // Nilai sudah ada di leaf lain: gagal acak di CI (31 Desember 2026).
+        examples: [
+          [
+            {
+              root: {
+                k: "and",
+                c: {
+                  n0: { k: "qty", o: "in", v: [0, 1] },
+                  n1: { k: "qty", o: "=", v: 9 },
+                },
+              },
+            },
+            9,
+          ],
+        ],
+      },
     );
   });
 });

@@ -451,7 +451,7 @@ describe("useDraftForm: getOptions lewat method http (post/patch/...)", () => {
     expect(setDefaultsSpy).not.toHaveBeenCalled();
   });
 
-  it("onBefore: menyembunyikan alert & menghapus draft tersimpan sebelum request berangkat", () => {
+  it("onBefore: menyembunyikan alert; draf tetap ada sampai simpan sukses (GAPC-C1)", () => {
     const { result } = renderHook(() =>
       useDraftForm("po", { note: "x" }, { isCreate: true }),
     );
@@ -471,6 +471,17 @@ describe("useDraftForm: getOptions lewat method http (post/patch/...)", () => {
     });
 
     expect(useAlertDraftForm.getState().showAlert).toBe(false);
+    expect(getFromLocalStorage(key)).toEqual({ note: "draft lama" });
+
+    // Pengalihan ke halaman masuk bukan sukses.
+    act(() => {
+      opts.onSuccess({ component: "Auth/Login", props: {} });
+    });
+    expect(getFromLocalStorage(key)).toEqual({ note: "draft lama" });
+
+    act(() => {
+      opts.onSuccess({ component: "Po/Show", props: {} });
+    });
     expect(getFromLocalStorage(key)).toBeNull();
   });
 
@@ -906,5 +917,90 @@ describe("useDraftForm: draf rusak dan klik ganda", () => {
     });
 
     expect(postSpy).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("useDraftForm: draf basi (W9C-9)", () => {
+  it("menandai draf basi dan memakai updated_at server saat dilanjutkan", async () => {
+    saveToLocalStorage(
+      "po_1_update_7",
+      { id: 7, note: "lama", updated_at: "2026-01-01T00:00:00Z" },
+      7,
+    );
+    const { result } = renderHook(() =>
+      useDraftForm("po", {
+        id: 7,
+        note: "server",
+        updated_at: "2026-02-02T00:00:00Z",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(useAlertDraftForm.getState().showAlert).toBe(true),
+    );
+    expect(useAlertDraftForm.getState().stale).toBe(true);
+
+    act(() => {
+      useAlertDraftForm.getState().continue();
+    });
+    expect(result.current.data.note).toBe("lama");
+    expect(result.current.data.updated_at).toBe("2026-02-02T00:00:00Z");
+  });
+});
+
+describe("useDraftForm: versi baris sesudah simpan", () => {
+  const save = (result) => {
+    patchSpy.mockClear();
+    act(() => {
+      result.current.patch("/po/7");
+    });
+    const opts = patchSpy.mock.calls[0][1];
+    act(() => {
+      opts.onBefore({});
+    });
+    return opts;
+  };
+  const succeed = (opts, version) => {
+    act(() => {
+      opts.onSuccess({
+        component: "Po/Show",
+        props: { po: { id: 7, note: "x", updated_at: version } },
+      });
+      opts.onFinish({});
+    });
+  };
+
+  it("tiga simpan beruntun: updated_at selalu ikut respons, tanpa recentlySuccessful", () => {
+    const { result } = renderHook(() =>
+      useDraftForm("po", { id: 7, note: "x", updated_at: "v1" }),
+    );
+
+    for (const version of ["v2", "v3", "v4"]) {
+      succeed(save(result), version);
+      expect(result.current.data.updated_at).toBe(version);
+    }
+  });
+
+  it("ketikan selagi simpan berjalan tidak ikut di-reset", () => {
+    const { result, rerender } = renderHook(() =>
+      useDraftForm("po", { id: 7, note: "x", updated_at: "v1" }),
+    );
+
+    const opts = save(result);
+    fakeFormState.isDirty = true;
+    act(() => {
+      result.current.setData("note", "diketik");
+    });
+    succeed(opts, "v2");
+    fakeFormState.recentlySuccessful = true;
+    rerender();
+
+    expect(resetSpy).toHaveBeenLastCalledWith("id", "updated_at");
+    expect(result.current.data.note).toBe("diketik");
+    expect(useIsDirtyForm.getState().isDirty).toBe(true);
+    expect(getFromLocalStorage(result.current.key)).toMatchObject({
+      note: "diketik",
+      updated_at: "v2",
+    });
   });
 });

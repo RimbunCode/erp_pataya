@@ -499,6 +499,8 @@ class TicketTest extends TestCase {
         $as()->get(route('tickets.show', $ticket))->assertOk()->assertInertia(fn ($page) => $page->where('canChange', false));
         $as()->put(route('tickets.update', $ticket), $this->changePayload())->assertForbidden();
         $as()->put(route('tickets.updateTicket', $ticket), $this->changePayload())->assertForbidden();
+        // Data basi tidak mendahului izin: tetap 403, bukan 409.
+        $as()->put(route('tickets.update', $ticket), [...$this->changePayload(), 'updated_at' => now()->subDay()->toJSON()])->assertForbidden();
         $as()->put(route('tickets.markDone', $ticket))->assertForbidden();
         $as()->delete(route('tickets.destroy', $ticket))->assertForbidden();
         $as()->delete(route('tickets.removeTag', [$ticket, $tag]))->assertForbidden();

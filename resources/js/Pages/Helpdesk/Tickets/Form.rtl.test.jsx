@@ -137,6 +137,15 @@ describe("Helpdesk Tickets Form", () => {
     expect(typeSelect).toHaveValue("task");
   });
 
+  it("tiket yang sudah ada tidak ditimpa nilai bawaan (GAPC-H4)", () => {
+    usePageMock.mockReturnValue({ props: { ticket: { id: "t1" } } });
+    renderForm(<Form />);
+
+    expect(
+      within(screen.getByTestId("forminput-type")).getByRole("combobox"),
+    ).toHaveValue("");
+  });
+
   it("mengubah status ke 'done' saat progress<100 otomatis mengeset progress=100", async () => {
     const user = userEvent.setup({ delay: null });
     formPageSeed = { progress: 50 };

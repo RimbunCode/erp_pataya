@@ -495,6 +495,15 @@ describe("DataTable2", () => {
     vi.useRealTimers();
   });
 
+  it("memberi tinggi minimum pada kartu tabel hanya bila ada beforeTable (W9C-1)", async () => {
+    const { unmount } = await renderDataTable2(<DataTable2 />);
+    expect(screen.getByTestId("table-card")).toHaveClass("min-h-0");
+    unmount();
+
+    await renderDataTable2(<DataTable2 beforeTable={<p>ringkasan</p>} />);
+    expect(screen.getByTestId("table-card")).toHaveClass("min-h-96");
+  });
+
   it("merender judul halaman dari translateKey", async () => {
     await renderDataTable2(<DataTable2 />);
     expect(screen.getByText("TR:supplier.title")).toBeInTheDocument();
@@ -527,8 +536,10 @@ describe("DataTable2", () => {
     expect(props.options.show).toBe("50");
   });
 
-  it("options.show awal fallback ke cookie datatable_show jika query tidak ada", async () => {
-    document.cookie = "datatable_show=100";
+  it("options.show awal mengikuti per_page server jika query tidak ada (STK-56)", async () => {
+    usePageMock.mockReturnValue({
+      props: makePageProps({ data: { ...baseData, per_page: "100" } }),
+    });
     await renderDataTable2(<DataTable2 />);
     const props = table2Props.mock.calls.at(-1)[0];
     expect(props.options.show).toBe("100");

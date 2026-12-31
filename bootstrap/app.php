@@ -24,6 +24,7 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
+use Tighten\Ziggy\BladeRouteGenerator;
 
 $temporaryPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'framework' . DIRECTORY_SEPARATOR . 'temp';
 
@@ -87,6 +88,10 @@ return Application::configure(dirname(__DIR__))
             prepend: HandleInertiaRequests::class,
         );
 
+        // Isi editor Tiptap disimpan sebagai JSON; memangkas tiap potongan teksnya menghilangkan spasi di sekitar teks tebal
+        // dan placeholder (QA W11C-9). HTML pasangannya tetap dipangkas ujungnya.
+        $middleware->trimStrings(except: ['*_json.*']);
+
         // Legacy SSO POST datang dari domain aplikasi lama (cross-origin) —
         // tidak mungkin membawa CSRF token app ini. Diamankan lewat HMAC
         // signature + TTL + one-time jti di LegacySsoController, bukan CSRF.
@@ -138,6 +143,9 @@ return Application::configure(dirname(__DIR__))
             ) {
                 return $response;
             }
+
+            // `@routes` sesudah render pertama hanya menulis tambahan rute tanpa `const Ziggy`: halaman galat tampil putih (QA UIX-1).
+            BladeRouteGenerator::$generated = false;
 
             return Inertia::render('Error', [
                 'status'       => $response->getStatusCode(),

@@ -101,4 +101,25 @@ describe("NumberInput kurs dokumen (V-17)", () => {
     expect(onExchangeRate).toHaveBeenCalledTimes(1);
     expect(onExchangeRate).toHaveBeenLastCalledWith({ rate: 16500 });
   });
+
+  it("tidak menimpa kurs tersimpan saat dibuka; mengambil ulang saat tanggal diganti (W7-3)", async () => {
+    fetchCompanyRate.mockResolvedValue({ rate: 16000 });
+    const onExchangeRate = vi.fn();
+    const saved = (date) => (
+      <TooltipProvider>
+        <NumberInput
+          currencyCode="USD"
+          enableExchangeRate
+          value={16250.5}
+          exchangeRateDate={date}
+          onExchangeRate={onExchangeRate}
+        />
+      </TooltipProvider>
+    );
+    const { rerender } = render(saved(new Date(2026, 0, 2)));
+    expect(fetchCompanyRate).not.toHaveBeenCalled();
+
+    rerender(saved(new Date(2026, 0, 5)));
+    await waitFor(() => expect(onExchangeRate).toHaveBeenCalledTimes(1));
+  });
 });

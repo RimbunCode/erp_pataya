@@ -34,7 +34,13 @@ class ModuleSettingRequest extends FormRequest {
 
         abort_unless($modelClass && is_subclass_of($modelClass, ModuleSetting::class), 404);
 
-        $rules = $modelClass::rules();
+        // Halaman setting hanya mengirim isian yang diubah, jadi `required` berlaku bila kuncinya dikirim.
+        $rules = array_map(
+            fn (mixed $rule): mixed => is_array($rule) && in_array('required', $rule, true) && ! in_array('sometimes', $rule, true)
+                ? ['sometimes', ...$rule]
+                : $rule,
+            $modelClass::rules(),
+        );
         foreach ($modelClass::readonlyColumns() as $column) {
             $rules[$column] = ['prohibited'];
         }

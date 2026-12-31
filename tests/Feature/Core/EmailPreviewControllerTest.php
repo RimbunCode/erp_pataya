@@ -281,6 +281,49 @@ class EmailPreviewControllerTest extends TestCase {
         $response->assertJson(['subject' => '', 'body' => '', 'recipient' => null]);
     }
 
+    public function test_preview_without_choice_uses_the_default_template_and_decodes_editor_arrows(): void {
+        $document = $this->createDocument(['code' => 'DOC-9']);
+        EmailTemplate::create([
+            'name'       => 'Default',
+            'model'      => EmailPreviewTestDocument::class,
+            'name_model' => 'EmailPreviewTestDocument',
+            'subject'    => 'Halo',
+            'body_html'  => '<p>Kode: <span>{{ $doc-&gt;code }}</span></p>',
+            'is_default' => true,
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->withSession(['permissions' => $this->makePermissions()])
+            ->getJson(route('_test.emailPreviewDoc.email.preview', ['id' => $document->id]))
+            ->assertOk()
+            ->assertJson(['subject' => 'Halo', 'body' => '<p>Kode: <span>DOC-9</span></p>']);
+    }
+
+    public function test_preview_without_choice_uses_the_only_template_but_not_one_of_several(): void {
+        $document = $this->createDocument();
+        $template = fn (string $name): EmailTemplate => EmailTemplate::create([
+            'name'       => $name,
+            'model'      => EmailPreviewTestDocument::class,
+            'name_model' => 'EmailPreviewTestDocument',
+            'subject'    => $name,
+            'body_html'  => '<p>Isi</p>',
+            'is_default' => false,
+        ]);
+        $preview = fn () => $this->actingAs(User::factory()->create())
+            ->withSession(['permissions' => $this->makePermissions()])
+            ->getJson(route('_test.emailPreviewDoc.email.preview', ['id' => $document->id]))
+            ->assertOk();
+
+        // Template pertama otomatis menjadi bawaan; sesudah dihapus tidak ada bawaan lagi.
+        [$default, $second] = [$template('Satu'), $template('Dua')];
+        $template('Tiga');
+        $default->deleteQuietly();
+        $preview()->assertJson(['subject' => '']);
+
+        $second->deleteQuietly();
+        $preview()->assertJson(['subject' => 'Tiga']);
+    }
+
     public function test_preview_with_email_template_compiles_subject_and_body(): void {
         $user          = User::factory()->create();
         $document      = $this->createDocument(['code' => 'DOC-777']);

@@ -192,6 +192,20 @@ class OtherModulesSettingsPagesTest extends TestCase {
             ->assertForbidden();
     }
 
+    /** QA W5C-1: kunci `required` yang tidak diubah tidak dikirim. */
+    public function test_partial_sales_save_without_required_keys_keeps_them(): void {
+        $this->grantSalesPermission(['read' => true, 'write' => true]);
+        SalesSetting::current()->fill(['rate_change_action' => 'warn'])->save();
+
+        $this->actingAs($this->user)->withSession($this->sessionFor(SalesSetting::class, ['read' => true, 'write' => true]))
+            ->put(route('moduleSettings.sales.update'), ['quotation_validity_days' => 14])
+            ->assertSessionHasNoErrors();
+
+        $stored = SalesSetting::query()->firstOrFail();
+        $this->assertSame(14, $stored->quotation_validity_days);
+        $this->assertSame('warn', $stored->rate_change_action);
+    }
+
     public function test_quotation_validity_days_is_saved_from_the_sales_settings_page(): void {
         $this->grantSalesPermission(['read' => true, 'write' => true]);
         $session = $this->sessionFor(SalesSetting::class, ['read' => true, 'write' => true]);

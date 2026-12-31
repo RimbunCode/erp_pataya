@@ -7,14 +7,28 @@ use App\Http\Requests\Core\FormatingSeriesRequest;
 use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class FormatingSeriesController extends Controller {
     public function __construct(Request $request) {
         parent::__construct($request, FormatingSeries::class);
+    }
+
+    /**
+     * Semua seri adalah seri bawaan dan tidak bisa dibuat ulang dari layar; tanpa seri, dokumen jenis itu tidak bisa dibuat
+     * atau diajukan (QA W9A-3).
+     */
+    protected function beforeDestroy(Model $data): void {
+        throw ValidationException::withMessages(['delete' => __('core/errors.series_delete_forbidden')]);
+    }
+
+    protected function supportsBulkDestroy(): bool {
+        return false;
     }
 
     /**
