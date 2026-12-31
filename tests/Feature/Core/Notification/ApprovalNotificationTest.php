@@ -277,6 +277,32 @@ class ApprovalNotificationTest extends TestCase {
         Notification::assertSentTo($approverB2, ApprovalPendingNotification::class);
     }
 
+    /** Tingkat terlewat (0 lalu 2): belum APPROVED dan tanpa step berikutnya, jadi bukan keputusan akhir. */
+    public function test_approval_without_next_step_but_not_approved_does_not_notify_creator(): void {
+        Notification::fake();
+
+        $roleA     = $this->makeRole('GapARole');
+        $roleB     = $this->makeRole('GapBRole');
+        $approverA = $this->makeUser('GapAApprover');
+        $creator   = $this->makeUser('GapCreator');
+        $this->assignRole($approverA, $roleA);
+        $this->makeScheme('scheme-gap', [0 => $roleA, 2 => $roleB]);
+
+        $doc      = $this->makeDocument($creator);
+        $instance = ApprovalInstance::makeInstance($doc, [
+            'controller' => ApprovalNotificationTestDocumentController::class,
+            'parameters' => ['approvalNotificationTestDocument' => $doc->id],
+        ]);
+
+        $step = ApprovalInstanceStep::where('approval_instance_id', $instance->id)->where('sequence', 0)->first();
+        $this->decideViaHttp($approverA, $step, 'approve');
+
+        // Keputusan benar-benar tercatat, dan instance belum selesai.
+        $this->assertSame(FormStatus::APPROVED, $step->fresh()->status);
+        $this->assertNotSame(FormStatus::APPROVED, $instance->fresh()->status);
+        Notification::assertNotSentTo($creator, ApprovalDecidedNotification::class);
+    }
+
     /**
      * Regresi: pada auto-approve partial step awal SKIPPED/APPROVED, jadi approver step pending
      * berikutnya harus tetap dinotifikasi (dulu hanya step sequence 0 yang dinotifikasi).
