@@ -99,3 +99,25 @@ describe("sanitizeHTML: keluaran", () => {
     expect(result.removedAttributes).toContain("href");
   });
 });
+
+describe("sanitizeHTML: skema alamat", () => {
+  it.each([
+    "data:image/png;base64,AAAA",
+    "web+contoh://x",
+    "a-b.c:x",
+    "file:///x",
+  ])("membuang href berskema %s", (url) => {
+    expect(sanitizeHTML(`<a href="${url}">x</a>`).removedAttributes).toContain(
+      "href",
+    );
+  });
+
+  it.each(["HTTPS://contoh.test", "tel:123", "halaman?a=b:c", "#bagian"])(
+    "mempertahankan href %s",
+    (url) => {
+      expect(sanitizeHTML(`<a href="${url}">x</a>`).removedAttributes).toEqual(
+        [],
+      );
+    },
+  );
+});

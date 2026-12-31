@@ -73,31 +73,16 @@ function isValidUrl(url) {
     return true;
   }
 
-  // Browser mengabaikan spasi dan karakter kontrol di dalam nama skema, jadi dibuang dulu (sama dengan backend).
+  // Browser mengabaikan spasi dan karakter kontrol di dalam nama skema, jadi dibuang sebelum dicocokkan.
   // eslint-disable-next-line no-control-regex
-  url = url.replace(/[\x00-\x20]+/g, "");
+  const compact = url.replace(/[\x00-\x20]+/g, "");
 
-  // Check for javascript: protocol
-  if (/^\s*javascript:/i.test(url)) {
-    return false;
-  }
+  // Berskema: hanya http, https, mailto, dan tel. Tanpa skema berarti URL relatif.
+  const scheme = compact.match(/^([a-z][a-z0-9+.-]*):/i);
 
-  // Check for data: protocol with script content
-  if (/^\s*data:.*script/i.test(url)) {
-    return false;
-  }
-
-  // Allow relative URLs, http, https, mailto, tel
-  if (/^(https?:\/\/|mailto:|tel:|\/|\.\/|\.\.\/|#)/i.test(url)) {
-    return true;
-  }
-
-  // Allow URLs without protocol (relative paths)
-  if (!/^[a-z]+:/i.test(url)) {
-    return true;
-  }
-
-  return false;
+  return (
+    !scheme || ["http", "https", "mailto", "tel"].includes(scheme[1].toLowerCase())
+  );
 }
 
 /**

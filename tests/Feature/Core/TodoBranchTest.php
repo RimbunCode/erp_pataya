@@ -3,6 +3,8 @@
 namespace Tests\Feature\Core;
 
 use App\Http\Middleware\LanguageMiddleware;
+use App\Models\Asset\AssetService;
+use App\Models\Asset\AssetServiceActivity;
 use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\Tag;
@@ -105,9 +107,22 @@ class TodoBranchTest extends TestCase {
 
         $props = $this->asLimited()->get(route('todos.show', $todo))->assertOk()->inertiaProps('todo.reference');
 
-        $this->assertArrayHasKey('code', $props);
+        foreach (['id', 'code', 'route', 'thisModel', 'templateLink'] as $key) {
+            $this->assertArrayHasKey($key, $props);
+        }
         $this->assertArrayNotHasKey('branch_id', $props);
         $this->assertArrayNotHasKey('customer_id', $props);
+    }
+
+    public function test_reference_keeps_the_nested_values_its_label_names(): void {
+        $activity = (new AssetServiceActivity)->forceFill(['id' => 'a1', 'action_date' => '2026-01-02', 'description' => 'rahasia']);
+        $activity->setRelation('assetService', (new AssetService)->forceFill(['id' => 's1', 'code' => 'AS-1', 'notes' => 'rahasia']));
+        $todo = (new Todo)->setRelation('reference', $activity);
+
+        $reference = $todo->relationsToArray()['reference'];
+
+        $this->assertSame(['code' => 'AS-1'], $reference['asset_service']);
+        $this->assertArrayNotHasKey('description', $reference);
     }
 
     public function test_todo_on_a_document_of_an_unreachable_branch_is_not_found(): void {

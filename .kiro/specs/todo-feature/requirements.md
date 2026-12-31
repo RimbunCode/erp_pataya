@@ -70,7 +70,7 @@ Fitur ini dibangun di atas infrastruktur notifikasi (in-app bell, broadcast real
 5. THE sistem SHALL menyediakan halaman detail/edit ToDo yang menampilkan link ke dokumen reference-nya (jika ada).
 6. THE sistem SHALL mengizinkan pengguna menghapus record ToDo (soft-delete).
 7. Gambar pada isian editor SHALL berasal dari alamat aplikasi sendiri; gambar dari luar dan `data:` ditolak dengan galat validasi (`OwnImageGuard`; keputusan pemilik produk 28 Desember 2026, disetujui pemilik produk: membuka dokumen tidak boleh memuat sumber dari luar). Berlaku untuk deskripsi ToDo di semua jalur simpan.
-8. Dokumen rujukan pada data ToDo (rincian, daftar, lookup, log) SHALL hanya memuat identitasnya (id, kode, nama); isinya mengikuti izin dokumen itu sendiri.
+8. Dokumen rujukan pada data ToDo (rincian, daftar, lookup, log) SHALL hanya memuat yang dibutuhkan untuk menamai dan menautkannya (kunci, nilai yang disebut `templateLink`-nya, `route`, `thisModel`, dan `created_by_id` untuk izin "hanya milik sendiri"); isinya mengikuti izin dokumen itu sendiri.
 
 ### Requirement 5: Notifikasi assignment
 

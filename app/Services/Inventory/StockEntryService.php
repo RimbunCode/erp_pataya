@@ -16,6 +16,7 @@ use App\Models\Inventory\StockEntry;
 use App\Models\Inventory\StockEntryItem;
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Model;
+use App\Rules\UsableWarehouse;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalVoidGuard;
 use App\Services\Finances\Posting\PostingGateway;
@@ -276,6 +277,18 @@ class StockEntryService implements SubmitableService {
         $periods->assertDocumentDateCanBeSubmitted($periods->bookingDate($stockEntry->date ?? now()), Auth::user(), $stockEntry);
 
         DB::beginTransaction();
+
+        // Stock Entry tidak lewat penjaga status `Controller`: gudang diperiksa ulang di sini, di bawah kunci dokumen.
+        // `toBase`: tanpa eager load, supaya tidak ada pembacaan biasa sebelum dokumen sumber terkunci.
+        StockEntry::withoutGlobalScopes()->whereKey($stockEntry->getKey())->toBase()->lockForUpdate()->first();
+
+        try {
+            UsableWarehouse::assertDocument($stockEntry, locked: true);
+        } catch (ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
+        }
 
         $stockEntry->update([
             'code' => FormatingSeries::generate(StockEntry::class, $stockEntry),

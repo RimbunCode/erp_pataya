@@ -13,6 +13,7 @@ use App\Services\Core\BranchAccess;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Translation\PotentiallyTranslatedString;
 use Illuminate\Validation\ValidationException;
@@ -31,21 +32,30 @@ class UsableWarehouse implements ValidationRule {
      * @param  Closure(string, ?string=): PotentiallyTranslatedString  $fail
      */
     public function validate(string $attribute, mixed $value, Closure $fail): void {
-        $warehouse = \is_scalar($value) ? Warehouse::withoutBranch()->whereKey((string) $value) : null;
-        if ($warehouse === null || ! $warehouse->exists() || ! self::usable($warehouse->pluck('branch_id')->all())) {
+        $branchId = \is_scalar($value) ? Warehouse::withoutBranch()->whereKey((string) $value)->value('branch_id') : null;
+        if ($branchId === null || ! self::usable([$branchId])) {
             $fail('validation.exists')->translate();
         }
     }
 
-    /** @param  array<int, string>  $branchIds */
-    private static function usable(array $branchIds): bool {
+    /**
+     * Jawaban per cabang disimpan selama satu request, supaya pemeriksaan ulang di dalam transaksi tidak melakukan
+     * pembacaan biasa (pembacaan biasa membuat snapshot MariaDB sebelum dokumen sumber terkunci).
+     *
+     * @param  iterable<string>  $branchIds
+     */
+    private static function usable(iterable $branchIds): bool {
         $user = Auth::user();
-        if ($user === null || BranchAccess::isMainBranchUser($user)) {
+        if ($user === null) {
             return true;
         }
 
-        foreach (array_unique($branchIds) as $branchId) {
-            if (! BranchAccess::canSwitchTo($user, $branchId)) {
+        foreach ($branchIds as $branchId) {
+            $key = "usableWarehouseBranch.{$user->getKey()}.{$branchId}";
+            if (! request()->attributes->has($key)) {
+                request()->attributes->set($key, BranchAccess::isMainBranchUser($user) || BranchAccess::canSwitchTo($user, $branchId));
+            }
+            if (! request()->attributes->get($key)) {
                 return false;
             }
         }
@@ -53,20 +63,26 @@ class UsableWarehouse implements ValidationRule {
         return true;
     }
 
-    /** Diperiksa ulang saat ajukan: baris draft bisa disimpan pengguna lain atau mewarisi gudang dokumen sumber. */
-    public static function assertDocument(Model $document): void {
+    /**
+     * Diperiksa ulang saat ajukan: baris draft bisa disimpan pengguna lain atau mewarisi gudang dokumen sumber.
+     * `$locked` dipakai di dalam transaksi, sesudah dokumennya dikunci.
+     */
+    public static function assertDocument(Model $document, bool $locked = false): void {
         if (! \in_array($document::class, self::DOCUMENTS, true)) {
             return;
         }
 
-        $ids = $document->items()->get()
-            ->flatMap(fn (Model $row): array => [
-                $row->getAttributes()['source_warehouse_id'] ?? null,
-                $row->getAttributes()['target_warehouse_id'] ?? null,
-            ])->filter()->unique();
+        $rows = $document->items()->toBase()->when($locked, fn (Builder $query) => $query->lockForUpdate())->get();
+        $ids  = $rows->flatMap(fn (object $row): array => [$row->source_warehouse_id ?? null, $row->target_warehouse_id ?? null])
+            ->filter()->unique();
+        if ($ids->isEmpty()) {
+            return;
+        }
 
         // Gudang yang sudah dihapus tidak dinilai di sini; hanya cabangnya.
-        if ($ids->isNotEmpty() && ! self::usable(Warehouse::withTrashed()->withoutBranch()->whereKey($ids->all())->pluck('branch_id')->all())) {
+        $branches = Warehouse::withTrashed()->withoutBranch()->whereKey($ids->all())->toBase()
+            ->when($locked, fn (Builder $query) => $query->sharedLock())->pluck('branch_id')->unique();
+        if (! self::usable($branches)) {
             throw ValidationException::withMessages(['items' => __('validation.exists', ['attribute' => 'warehouse'])]);
         }
     }

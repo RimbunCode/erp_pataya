@@ -11,8 +11,11 @@ use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
 use App\Models\User\User;
+use App\Rules\UsableWarehouse;
 use App\Services\Core\BranchScopeCache;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\TestCase;
 
@@ -47,5 +50,9 @@ class WarehouseBranchSubmitTest extends TestCase {
             ->assertStatus(422)->assertJsonValidationErrors('items');
 
         $this->assertSame([FormStatus::DRAFT], $entry->fresh()->status);
+
+        // Pemeriksaan ulang di bawah kunci memakai aturan yang sama.
+        $this->expectException(ValidationException::class);
+        DB::transaction(fn () => UsableWarehouse::assertDocument($entry->fresh(), locked: true));
     }
 }

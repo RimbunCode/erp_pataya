@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 class Todo extends Model {
     use DataTable, HasFactory, HasUlids, SoftDeletes;
@@ -123,12 +124,26 @@ class Todo extends Model {
         $reference = $this->relationLoaded('reference') ? $this->getRelation('reference') : null;
 
         if ($reference !== null && \array_key_exists('reference', $data)) {
-            // Identitas saja: kunci tautan baris dan kolom yang dipakai `templateLink` untuk menamainya.
-            \preg_match_all('/\w+/', (string) ($data['reference']['templateLink'] ?? ''), $label);
-            $data['reference'] = \array_filter(
-                Arr::only($data['reference'], ['id', 'code', 'name', 'templateLink', 'thisModel', 'route', 'created_by_id', ...$label[0]]),
-                fn (mixed $value): bool => ! \is_array($value),
-            );
+            // Hanya yang dipakai sel tautan frontend: kunci, `route`, `thisModel`, `created_by_id` (izin "hanya
+            // milik sendiri"), `templateLink`, dan nilai yang disebut `templateLink`.
+            $full     = $data['reference'];
+            $identity = Arr::only($full, [$reference->getKeyName(), 'route', 'thisModel', 'created_by_id', 'templateLink']);
+            \preg_match_all('/:(\w+(?:\.\w+)*)/', (string) ($full['templateLink'] ?? ''), $tokens);
+
+            foreach ($tokens[1] as $token) {
+                $value = $full;
+                $path  = [];
+                // `templateLink` menulis nama relasi (`assetService`), JSON-nya snake_case (sama dengan `getValueObject`).
+                foreach (\explode('.', $token) as $segment) {
+                    $path[] = $key = isset($value[$segment]) ? $segment : Str::snake($segment);
+                    $value  = $value[$key] ?? null;
+                }
+                if (\is_scalar($value)) {
+                    data_set($identity, \implode('.', $path), $value);
+                }
+            }
+
+            $data['reference'] = $identity;
         }
 
         return $data;

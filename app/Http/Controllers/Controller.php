@@ -280,6 +280,10 @@ abstract class Controller {
             $locked = $this->model::query()->withoutGlobalScopes()->setEagerLoads([])->whereKey($id)->lockForUpdate()->first();
             if ($locked !== null) {
                 $this->assertStatusAllows($method, (array) $locked->status);
+                // Diulang di bawah kunci: baris bisa berubah sesudah pemeriksaan di atas.
+                if ($method === 'submit') {
+                    UsableWarehouse::assertDocument($locked, locked: true);
+                }
                 // Model hasil route binding dibaca sebelum kunci didapat. Disalin dari baris terkunci, bukan `refresh()`:
                 // pembacaan biasa di sini membuat snapshot MariaDB sebelum dokumen sumber terkunci.
                 if ($document instanceof Model) {
