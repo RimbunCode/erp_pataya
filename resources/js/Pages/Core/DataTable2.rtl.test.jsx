@@ -527,8 +527,10 @@ describe("DataTable2", () => {
     expect(props.options.show).toBe("50");
   });
 
-  it("options.show awal fallback ke cookie datatable_show jika query tidak ada", async () => {
-    document.cookie = "datatable_show=100";
+  it("options.show awal mengikuti per_page server jika query tidak ada (STK-56)", async () => {
+    usePageMock.mockReturnValue({
+      props: makePageProps({ data: { ...baseData, per_page: "100" } }),
+    });
     await renderDataTable2(<DataTable2 />);
     const props = table2Props.mock.calls.at(-1)[0];
     expect(props.options.show).toBe("100");

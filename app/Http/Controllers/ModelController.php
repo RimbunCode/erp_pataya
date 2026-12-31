@@ -8,6 +8,7 @@ use App\Models\Inventory\StockEntry;
 use App\Models\Inventory\Warehouse;
 use App\Models\Purchase\PurchaseSetting;
 use App\Models\Sales\SalesSetting;
+use App\Models\Scopes\DataTableScope;
 use App\Models\User\RolePermission;
 use App\Rules\UsableWarehouse;
 use App\Services\Core\BranchAccess;
@@ -572,6 +573,7 @@ class ModelController extends Controller {
             return;
         }
         LookupGuard::activate($request);
+        DataTableScope::assertRequestShape($request);
         $isCache = $request->boolean('cacheMode');
         $model   = $this->modelFromRequest($request->model);
         $this->enforceSelectForGuardedLookup($request, $model);
@@ -1182,6 +1184,7 @@ class ModelController extends Controller {
 
     public function selectData(Request $request) {
         LookupGuard::activate($request);
+        DataTableScope::assertRequestShape($request);
         $parent = $this->modelFromRequest(\is_string($request->model) ? \str_replace('/', '\\', $request->model) : null);
         // Izin model induk diperiksa sebelum nama relasi diresolusi: tanpa izin selalu 403.
         $this->enforceSelectForGuardedLookup($request, $parent);
@@ -1503,6 +1506,7 @@ class ModelController extends Controller {
 
     public function datatable(Request $request) {
         LookupGuard::activate($request);
+        DataTableScope::assertRequestShape($request);
         $model         = $this->modelFromRequest($request->model);
         $showedColumns = $request->showedColumns;
         $this->enforceSelectForGuardedLookup($request, $model);
