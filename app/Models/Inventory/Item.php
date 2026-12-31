@@ -219,10 +219,14 @@ class Item extends Model {
         return $this->belongsTo(Category::class);
     }
 
+    public function variantsHaveTransactions(): bool {
+        return $this->variants()->where('have_transactions', true)->exists();
+    }
+
     /** Varian yang sudah dipakai menahan penghapusan barangnya (rujukan anak sendiri tidak menandai barang). */
     protected static function booted(): void {
         static::deleting(function (self $item): void {
-            if ($item->variants()->where('have_transactions', true)->exists()) {
+            if ($item->variantsHaveTransactions()) {
                 throw ValidationException::withMessages(['delete' => __('inventory/item.variant_has_transactions')]);
             }
         });

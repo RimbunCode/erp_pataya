@@ -132,7 +132,8 @@ class ItemController extends Controller {
     public function update(ItemRequest $request, Item $item) {
         $data                = $request->validated();
         $data['category_id'] = $data['category']['id'];
-        if (! $item->have_transactions) {
+        // Transaksi menempel pada varian; penanda barang sendiri tidak ikut terisi (INV-5).
+        if (! $item->have_transactions && ! $item->variantsHaveTransactions()) {
             $data['default_unit_id'] = $data['default_unit']['id'];
         } else {
             $data['default_unit_id'] = $item->default_unit_id;
