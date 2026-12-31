@@ -1018,7 +1018,7 @@ class AssetDisposalGainLossPostingTest extends TestCase {
         $row                = ['item_id' => null, 'asset_id' => $asset->id, 'quantity' => 1, 'sales_order_item_id' => $this->salesOrderItemForBulkTest()->id];
         $original           = $this->makeSalesInvoice($this->receivable, $this->revenue, [], $row);
         app(SalesInvoiceService::class)->onApproved($original);
-        $return = $this->makeSalesInvoice($this->receivable, $this->revenue, ['return_against_id' => $original->id], [...$row, 'return_against_item_id' => $original->items()->sole()->id]);
+        $return  = $this->makeSalesInvoice($this->receivable, $this->revenue, ['return_against_id' => $original->id], [...$row, 'return_against_item_id' => $original->items()->sole()->id]);
         $execute = function (string $mode): void {
             app(SettingsService::class)->updateInternal(FinanceSetting::class, ['posting_executions' => array_fill_keys(PostingDocumentType::values(), $mode)]);
             PostingExecutionResolver::forget();

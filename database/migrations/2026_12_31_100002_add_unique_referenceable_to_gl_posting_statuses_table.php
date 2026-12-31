@@ -12,10 +12,10 @@ use Illuminate\Support\Facades\Schema;
  * atau berstatus sama dengan baris yang dipertahankan dihapus. Bila masih ada dokumen dengan status yang bertentangan,
  * tidak ada lagi yang dihapus dan indeks unik tidak dibuat.
  */
-return new class extends Migration {
+return new class extends Migration
+{
     private const UNIQUE = 'gl_posting_statuses_referenceable_unique';
-
-    private const INDEX = 'gl_posting_statuses_referenceable_type_referenceable_id_index';
+    private const INDEX  = 'gl_posting_statuses_referenceable_type_referenceable_id_index';
 
     public function up(): void {
         if (Schema::hasIndex('gl_posting_statuses', self::UNIQUE)) {
