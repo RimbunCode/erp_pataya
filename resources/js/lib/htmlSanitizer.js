@@ -81,7 +81,8 @@ function isValidUrl(url) {
   const scheme = compact.match(/^([a-z][a-z0-9+.-]*):/i);
 
   return (
-    !scheme || ["http", "https", "mailto", "tel"].includes(scheme[1].toLowerCase())
+    !scheme ||
+    ["http", "https", "mailto", "tel"].includes(scheme[1].toLowerCase())
   );
 }
 

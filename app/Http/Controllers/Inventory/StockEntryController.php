@@ -79,7 +79,7 @@ class StockEntryController extends Controller {
      * Store a newly created resource in storage.
      */
     public function store(StockEntryRequest $request) {
-        $data = $request->validated();
+        $data       = $request->validated();
         $stockEntry = DB::transaction(function () use ($data) {
             $stockEntry = $this->service->create($data);
             UsableWarehouse::assertDocument($stockEntry);

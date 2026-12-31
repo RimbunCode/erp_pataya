@@ -33,10 +33,10 @@ class TransferTargetWarehouseLookupTest extends TestCase {
         parent::setUp();
 
         $this->setUpFinanceFixtures([StockEntry::class, Unit::class, Warehouse::class, Item::class, ItemVariant::class, StockLedgerEntry::class]);
-        $this->active = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
-        $branches     = [Branch::create(['name' => 'Cabang B', 'code' => 'CB']), Branch::create(['name' => 'Cabang C', 'code' => 'CC']), Branch::create(['name' => 'Cabang D', 'code' => 'CD'])];
+        $this->active                                   = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
+        $branches                                       = [Branch::create(['name' => 'Cabang B', 'code' => 'CB']), Branch::create(['name' => 'Cabang C', 'code' => 'CC']), Branch::create(['name' => 'Cabang D', 'code' => 'CD'])];
         [$this->owned, $this->unowned, $this->disabled] = array_map(fn (Branch $branch) => WarehouseFactory::new()->create(['branch_id' => $branch->id]), $branches);
-        $this->limited = User::factory()->create();
+        $this->limited                                  = User::factory()->create();
         $this->limited->branches()->attach([$this->active->id, $branches[0]->id, $branches[2]->id]);
         $branches[2]->forceFill(['is_disabled' => true])->saveQuietly();
         BranchScopeCache::forget();

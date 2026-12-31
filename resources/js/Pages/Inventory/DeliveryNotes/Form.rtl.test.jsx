@@ -366,21 +366,26 @@ describe("Inventory DeliveryNotes Form.jsx", () => {
     [{ branch_id: "cabang-dokumen" }, "cabang-dokumen"],
     [{ referenceable: { branch: { id: "cabang-sumber" } } }, "cabang-sumber"],
     [{ return_against: { branch_id: "cabang-retur" } }, "cabang-retur"],
-  ])("pilihan gudang sumber disaring menurut cabang dokumen %j", (extra, branch) => {
-    renderForm({ data: { delivery_date: new Date("2026-01-01"), items: [], ...extra } });
+  ])(
+    "pilihan gudang sumber disaring menurut cabang dokumen %j",
+    (extra, branch) => {
+      renderForm({
+        data: { delivery_date: new Date("2026-01-01"), items: [], ...extra },
+      });
 
-    const column = captured.formTableProps.columns.find(
-      (c) => c?.name === "source_warehouse",
-    );
-    const cell = column.cell({
-      dataRow: {},
-      data: null,
-      setData: () => {},
-      attributes: {},
-    });
+      const column = captured.formTableProps.columns.find(
+        (c) => c?.name === "source_warehouse",
+      );
+      const cell = column.cell({
+        dataRow: {},
+        data: null,
+        setData: () => {},
+        attributes: {},
+      });
 
-    expect(cell.props.filters).toEqual({ branch_id: branch });
-  });
+      expect(cell.props.filters).toEqual({ branch_id: branch });
+    },
+  );
 
   // --------------------------------------------------------------------
   // reference_to (PermissionLinkModel): pilih model referensi

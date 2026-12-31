@@ -29,7 +29,6 @@ class UsableWarehouse implements ValidationRule {
         DeliveryNote::class, InternalOrder::class, PurchaseOrder::class,
         PurchaseReceipt::class, SalesOrder::class, StockEntry::class,
     ];
-
     private const SOURCE_IN_DOCUMENT_BRANCH = [DeliveryNote::class, InternalOrder::class, SalesOrder::class, StockEntry::class];
 
     /**
