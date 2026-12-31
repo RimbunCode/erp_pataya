@@ -15,7 +15,7 @@ class MarkAssetSoldFromDelivery {
     public function handle(AssetSoldViaDelivery $event): void {
         DB::transaction(function () use ($event): void {
             $line = $event->line;
-            // Urutan kunci sama dengan listener lain: aset, lalu baris Delivery Note.
+            // Urutan kunci: header SO, baris SO (keduanya sudah dikunci persetujuan Delivery Note), aset, baris DN.
             $asset = Asset::query()->whereKey($line->asset_id)->lockForUpdate()->firstOrFail();
             if (DeliveryNoteItem::query()->whereKey($line->getKey())->lockForUpdate()->value('processed_at') !== null) {
                 return;

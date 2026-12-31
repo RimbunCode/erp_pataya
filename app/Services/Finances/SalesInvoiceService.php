@@ -2,6 +2,7 @@
 
 namespace App\Services\Finances;
 
+use App\Exceptions\Finances\ClosedPeriodException;
 use App\Contracts\SubmitableService;
 use App\Enums\AccountRole;
 use App\Enums\FormStatus;
@@ -515,6 +516,8 @@ class SalesInvoiceService implements SubmitableService {
             if (! $returnAgainst) {
                 // Baris sewa tidak melepas aset (QA W5B-30), jadi tidak ikut kedua pemeriksaan pelepasan.
                 $soldAssetLines = $items->filter(fn (SalesInvoiceItem $item): bool => $item->asset_id !== null && ! \in_array($item->sales_order_item_id, $rentalOrderItemIds, true));
+                // Lebih dulu: retur yang belum terposting juga membuat pemeriksaan kuota di bawah gagal dengan pesan lain.
+                app(AssetSaleReturnService::class)->assertReturnsPosted($soldAssetLines);
                 $this->assertAssetNotInvoicedTwice($salesInvoice, $soldAssetLines);
                 $this->assertAssetDepreciationNotAfter($soldAssetLines, $bookingDate);
             }
@@ -730,6 +733,7 @@ class SalesInvoiceService implements SubmitableService {
             ->where('referenceable_type', SalesInvoiceItem::class)
             ->whereIn('referenceable_id', $lines->pluck('id'))
             ->where('status', FormStatus::POSTED->value)
+            ->sharedLock()
             ->pluck('referenceable_id');
 
         return $lines->whereIn('id', $posted->all())->values();
@@ -1087,9 +1091,13 @@ class SalesInvoiceService implements SubmitableService {
                     $line->forceFill(['resold_quantity' => 0])->save();
                 });
             // Aset terlepas lagi: hentikan penyusutan dan balik bulan yang dikejar sejak retur.
-            foreach (Asset::query()->whereIn('id', $reversedLines->pluck('asset_id'))->get() as $asset) {
+            foreach (Asset::query()->whereIn('id', $reversedLines->pluck('asset_id'))->orderBy('id')->lockForUpdate()->get() as $asset) {
                 if ($asset->isFullySold()) {
-                    $asset->reverseDepreciationPostedSince(Carbon::parse($reversedLines->where('asset_id', $asset->id)->min('processed_at')));
+                    try {
+                        $asset->reverseDepreciationPostedSince(Carbon::parse($reversedLines->where('asset_id', $asset->id)->min('processed_at')));
+                    } catch (ClosedPeriodException $e) {
+                        throw ValidationException::withMessages(['date' => __('finances/salesInvoice.validation.return_cancel_period_closed', ['reason' => $e->getMessage()])]);
+                    }
                     $asset->deleteUnpostedDepreciationSchedules();
                 }
             }

@@ -26,6 +26,7 @@ return [
     'validation.asset_not_available_for_resale'        => 'Aset yang diretur sudah tidak tersedia, jadi tidak bisa ditagih ulang.',
     'validation.asset_return_not_revertible'           => 'Retur tidak bisa dibatalkan: aset sudah dijual, disewakan, atau dihapus lagi.',
     'validation.return_cancel_period_closed'           => 'Retur tidak bisa dibatalkan karena jurnal balik penyusutan tidak bisa diposting: :reason',
+    'validation.asset_return_not_posted'               => 'Retur aset pada pesanan ini belum terposting. Tunggu sampai terposting, atau ulangi dari halaman Status Posting bila gagal, lalu setujui faktur ini lagi.',
     'validation.asset_already_invoiced'                => 'Aset ini sudah ditagih di faktur penjualan lain.',
     'validation.asset_already_delivered'               => 'Aset sudah dikirim lewat Delivery Note yang masih berlaku. Batalkan Delivery Note-nya lebih dulu sebelum membatalkan invoice ini.',
     'validation.branch_forbidden'                      => 'Anda tidak punya akses ke cabang sales invoice ini. Pilih cabang yang boleh Anda akses.',
