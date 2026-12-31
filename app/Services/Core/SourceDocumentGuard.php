@@ -463,7 +463,7 @@ final class SourceDocumentGuard {
                 PurchaseInvoice::class => [null, $refs([PurchaseRequestItem::class => $lineIds('purchase_request_items', 'purchase_request_id')])],
             ],
             $source instanceof SalesInvoice, $source instanceof PurchaseInvoice => $payment(),
-            default => [],
+            default                                                             => [],
         };
     }
 
