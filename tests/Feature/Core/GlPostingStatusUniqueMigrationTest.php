@@ -13,8 +13,7 @@ class GlPostingStatusUniqueMigrationTest extends TestCase {
     use RefreshDatabase;
 
     private const UNIQUE = 'gl_posting_statuses_referenceable_unique';
-
-    private const INDEX = 'gl_posting_statuses_referenceable_type_referenceable_id_index';
+    private const INDEX  = 'gl_posting_statuses_referenceable_type_referenceable_id_index';
 
     private function migration(): object {
         return require database_path('migrations/2026_12_31_100002_add_unique_referenceable_to_gl_posting_statuses_table.php');
