@@ -32,7 +32,7 @@ class DocumentSubmittedNotification extends Notification {
 
     public function toArray(object $notifiable): array {
         $label   = $this->document->code ?? $this->document->name ?? '';
-        $creator = $this->document->createdBy?->name ?? '';
+        $creator = $this->document->createdBy?->name ?? __('notification.document_submitted.system');
 
         return [
             'title'   => __('notification.document_submitted.title'),
@@ -47,7 +47,7 @@ class DocumentSubmittedNotification extends Notification {
 
     public function toMail(object $notifiable): MailMessage {
         $label   = $this->document->code ?? $this->document->name ?? '';
-        $creator = $this->document->createdBy?->name ?? '';
+        $creator = $this->document->createdBy?->name ?? __('notification.document_submitted.system');
 
         return (new MailMessage)
             ->subject(__('notification.document_submitted.title'))
