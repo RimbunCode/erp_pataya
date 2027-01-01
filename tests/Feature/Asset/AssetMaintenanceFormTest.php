@@ -74,10 +74,12 @@ class AssetMaintenanceFormTest extends TestCase {
         $this->assertSame('Oli mesin', $saved->description);
 
         // Kirim balik persis yang dikembalikan halaman rincian, dengan satu nama diubah.
-        $shown = $this->actingAs($this->user)
+        $props = $this->actingAs($this->user)
             ->withSession(['permissions' => [AssetMaintenance::class => [0 => [['model' => AssetMaintenance::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]]]])
             ->get(route('assetMaintenances.show', $maintenance), ['X-Inertia' => 'true'])
-            ->json('props.assetMaintenance');
+            ->json('props');
+        $shown = $props['assetMaintenance'];
+        $this->assertSame($asset->asset_name, $props['breadcrumbs'][1]['name']);
         $this->assertSame($team->id, $shown['maintenance_team']['id']);
         $shown['tasks'][0]['task_name'] = 'Ganti filter';
 

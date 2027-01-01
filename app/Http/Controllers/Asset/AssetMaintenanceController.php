@@ -55,9 +55,9 @@ class AssetMaintenanceController extends Controller {
     }
 
     public function show(AssetMaintenance $assetMaintenance) {
-        $this->setBreadcrumbs($assetMaintenance);
         $assetMaintenance->showDetail();
         $assetMaintenance->loadRelations();
+        $this->setBreadcrumbs((string) $assetMaintenance->asset?->asset_name);
 
         return $this->renderShow(
             'Asset/Maintenances/Show',
