@@ -27,7 +27,7 @@ vi.mock("axios", () => ({
 
 vi.mock("@/Pages/Core/FormPage", async () => {
   const React = await import("react");
-  const ctx = React.createContext();
+  const { FormPageContext: ctx } = await import("@/Pages/Core/formPageContext");
   return {
     FormPageContent: ({ title, children }) => (
       <section>

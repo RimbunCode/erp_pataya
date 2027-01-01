@@ -64,7 +64,7 @@ vi.mock("axios", () => ({
 // pohon) tidak error walau tanpa provider (default undefined -> boleh update).
 vi.mock("@/Pages/Core/FormPage", async () => {
   const React = await import("react");
-  const ctx = React.createContext();
+  const { FormPageContext: ctx } = await import("@/Pages/Core/formPageContext");
   return {
     // Props tiap section ditangkap per title.
     FormPageContent: (props) => {

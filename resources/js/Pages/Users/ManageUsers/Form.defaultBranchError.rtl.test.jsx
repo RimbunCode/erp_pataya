@@ -18,6 +18,10 @@ vi.mock("@inertiajs/react", () => ({
 }));
 
 const errors = {};
+vi.mock("@/Pages/Core/formPageContext", async (importOriginal) => ({
+  ...(await importOriginal()),
+  useFormPageMeta: () => ({ errors }),
+}));
 vi.mock("@/Pages/Core/FormPage", async () => {
   const { createContext } = await import("react");
   return {
