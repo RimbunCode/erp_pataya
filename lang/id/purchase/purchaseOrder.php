@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'reimport_kept_quantity' => 'Qty yang sudah Anda ubah dipertahankan; impor ulang tidak menimpanya.',
     'panel' => [
         'title'   => 'Info Purchase Order',
         'code'    => 'No Purchase Order',

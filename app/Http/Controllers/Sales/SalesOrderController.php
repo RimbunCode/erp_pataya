@@ -17,6 +17,7 @@ use App\Rules\UsableWarehouse;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Core\SourceQuantityGuard;
+use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Sales\RentalDurationService;
 use App\Services\Sales\SalesOrderService;
@@ -183,6 +184,7 @@ class SalesOrderController extends Controller {
         return Inertia::render('Sales/SalesOrders/Show', [
             'taxRuleVersions' => fn () => app(DocumentTaxRules::class)->versionsForClient(),
             'defaultData'     => $defaultData ?? null,
+            'rateSettings'    => app(InvoiceRateOverride::class)->pageProps(SalesOrder::class),
             'defaults'        => app(DocumentDefaultsResolver::class)->defaultsFor(DefaultsDocumentType::SalesOrder),
         ]);
     }
@@ -222,6 +224,7 @@ class SalesOrderController extends Controller {
 
         return Inertia::render('Sales/SalesOrders/Show', [
             'hasUnbilledRentalPeriod' => fn () => app(RentalDurationService::class)->hasUnbilledPeriod($salesOrder),
+            'rateSettings'            => app(InvoiceRateOverride::class)->pageProps(SalesOrder::class, $salesOrder),
             'invoicePrices'           => fn () => $this->service->invoicePriceDifferences($salesOrder),
             'taxRuleVersions'         => fn () => app(DocumentTaxRules::class)->versionsForClient(),
             'salesOrder'              => function () use ($salesOrder) {

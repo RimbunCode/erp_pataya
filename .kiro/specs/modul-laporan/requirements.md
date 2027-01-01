@@ -544,3 +544,7 @@ Keputusan 27 Desember 2026 (disetujui pemilik produk): ekspor CSV/PDF laporan me
 
 - Filter tanggal laporan berformat `Y-m-d` dan tanggal awal tidak boleh sesudah tanggal akhir (REP-A3).
 - Ekspor menulis KPI bilangan bulat tanpa desimal dan waktu dengan format `d-m-Y H:i` (W5D-17).
+
+## Keputusan 1 Januari 2027 (disetujui pemilik produk)
+
+- W5D-18 dan batas PDF: PDF memakai satu font tanpa huruf CJK dan emoji (keterbatasan yang diterima; CSV memuat teks utuh). PDF laporan tetap dibuat langsung, bukan lewat antrean, dengan batas 1.000 baris di atas. Alasan: font CJK berukuran besar dan belum ada data yang memerlukannya.

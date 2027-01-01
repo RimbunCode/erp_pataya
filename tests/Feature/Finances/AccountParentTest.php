@@ -3,6 +3,7 @@
 namespace Tests\Feature\Finances;
 
 use App\Models\Finances\Account;
+use App\Models\Finances\PaymentMethod;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\BuildsFinanceFixtures;
@@ -137,5 +138,18 @@ class AccountParentTest extends TestCase {
         $this->http()->post(route('accounts.store'), [...$this->payload('1103', $this->fixedAssetGroup), 'account_type' => 'bukan_jenis'])
             ->assertSessionHasErrors('account_type');
         $this->http()->post(route('accounts.store'), $this->payload('1104', $this->fixedAssetGroup))->assertSessionHasNoErrors();
+    }
+
+    #[Test]
+    public function the_default_account_of_a_payment_method_cannot_be_disabled(): void {
+        $account = Account::create([
+            'account_name' => 'Kas', 'account_number' => '1120', 'parent_id' => $this->fixedAssetGroup->id,
+            'root_type'    => 'asset', 'report_type' => 'balance_sheet',
+        ]);
+        PaymentMethod::create(['name' => 'Tunai', 'default_account_id' => $account->id]);
+
+        $this->http()->put(route('accounts.update', $account), ['id' => $account->id, ...$this->payload('1120', $this->fixedAssetGroup), 'is_disabled' => true])
+            ->assertSessionHasErrors('is_disabled');
+        $this->assertFalse($account->fresh()->is_disabled);
     }
 }

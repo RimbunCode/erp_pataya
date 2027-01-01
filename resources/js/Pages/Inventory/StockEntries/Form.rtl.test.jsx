@@ -26,8 +26,7 @@ import { useState } from "react";
 //   5. additional_costs FormTable onValueChange -- recompute SEMUA items lewat
 //      mappingItem dengan totalCost baru (bukan totalAdditionalCost lama dari
 //      closure, tapi dihitung ulang dari payload v yang baru).
-//   6. Visibility using_transit checkbox (hanya type item_transfer) dan
-//      section additional_costs (disembunyikan utk type null/item_issue/
+//   6. Visibility section additional_costs (disembunyikan utk type null/item_issue/
 //      item_consumption).
 // FormTable (2000+ baris, sudah ada test sendiri) dan semua *LinkModel/Select/
 // DatetimePicker/Textarea (dialog/popover berat) di-stub. FormInput dan
@@ -420,23 +419,14 @@ describe("Inventory/StockEntries Form", () => {
       ).not.toBeInTheDocument();
     });
 
-    it("checkbox using_transit TIDAK tampil ketika type != item_transfer", () => {
-      formPageSeed = { type: "item_receipt", items: [] };
+    // Disembunyikan sampai alur transit ada (W10A-10).
+    it("checkbox using_transit tidak ditampilkan, termasuk pada item_transfer", () => {
+      formPageSeed = { type: "item_transfer", items: [] };
       render(<Form />);
 
       expect(
         screen.queryByText("inventory.stockEntry.columns.using_transit"),
       ).not.toBeInTheDocument();
-    });
-
-    it("checkbox using_transit tampil saat type item_transfer", () => {
-      formPageSeed = { type: "item_transfer", items: [] };
-      render(<Form />);
-
-      expect(
-        screen.getByText("inventory.stockEntry.columns.using_transit"),
-      ).toBeInTheDocument();
-      expect(document.querySelector("[data-forminput]")).toBeInTheDocument();
     });
 
     it("section additional_costs disembunyikan ketika type null", () => {

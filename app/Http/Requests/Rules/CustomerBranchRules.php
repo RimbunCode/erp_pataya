@@ -27,6 +27,18 @@ final class CustomerBranchRules {
     }
 
     /**
+     * Dokumen internal (tanpa pelanggan): tujuannya cabang perusahaan yang aktif (K-b5), dengan pengecualian tersimpan yang sama.
+     *
+     * @param  array<string, array<int, mixed>>  $sources
+     * @return list<Exists>
+     */
+    public static function company(mixed $branchId, array $sources): array {
+        $rule = Rule::exists('branches', 'id')->whereNull('branchable_type');
+
+        return [self::isStored($branchId, $sources) ? $rule : $rule->where('is_disabled', 0)];
+    }
+
+    /**
      * @param  array<string, array<int, mixed>>  $sources
      */
     private static function isStored(mixed $branchId, array $sources): bool {

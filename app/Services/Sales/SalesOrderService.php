@@ -30,8 +30,10 @@ use App\Services\Core\LocaleNumberFormat;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Core\SourceQuantityGuard;
+use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use App\Services\Finances\PaymentTermAmounts;
 use App\Services\Finances\Settlement\FinancePermission;
+use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use App\Services\Finances\Tax\OrderTaxApplier;
@@ -48,7 +50,7 @@ use Symfony\Component\Uid\Ulid;
 class SalesOrderService implements SubmitableService {
     use HasDefaultDelete;
 
-    private function fillRelations(array $data) {
+    private function fillRelations(array $data, ?SalesOrder $existing = null) {
         $data['customer_id']          = $data['customer']['id'];
         $data['customer_name']        = Customer::find($data['customer']['id'])?->name;
         $data['customer_branch_id']   = $data['customer_branch']['id'];
@@ -63,6 +65,14 @@ class SalesOrderService implements SubmitableService {
         }
 
         $data['exchange_rate'] = $data['currency_code'] == $defaultCurrency ? 1 : $data['exchange_rate'];
+
+        $trace                                 = app(DocumentExchangeRateResolver::class)->resolve($data['currency_code'], $data['date'] ?? null, $data['exchange_rate']);
+        $data['exchange_rate_source']          = $trace['exchange_rate_source'];
+        $data['exchange_rate_date']            = $trace['exchange_rate_date'];
+        $reason                                = trim((string) ($data['exchange_rate_override_reason'] ?? ''));
+        $data['exchange_rate_override_reason'] = $trace['exchange_rate_source'] === DocumentExchangeRateResolver::SOURCE_MANUAL_INPUT && $reason !== '' ? $reason : null;
+        // Pelaku selalu ditentukan server; nilai kiriman ditimpa.
+        $data['exchange_rate_override_by_id'] = app(InvoiceRateOverride::class)->recordedActor($existing, SalesOrder::class, $data);
 
         return $data;
     }
@@ -109,7 +119,7 @@ class SalesOrderService implements SubmitableService {
      * @return array{basic_amount: float, tax_amount: float}
      */
     private function applyDiscountToItems(SalesOrder $salesOrder, Collection $items, array $taxes, array $taxRules, array $itemTaxIds, mixed $date): array {
-        $totals = app(OrderTaxApplier::class)->apply($salesOrder, $items, $taxes, $taxRules, $itemTaxIds, $date, $salesOrder->currency_code);
+        $totals = app(OrderTaxApplier::class)->apply($salesOrder, $items, $taxes, $taxRules, $itemTaxIds, $date, $salesOrder->currency_code, amountFromRate: true);
 
         return ['basic_amount' => $totals['net'], 'tax_amount' => $totals['tax']];
     }
@@ -171,7 +181,7 @@ class SalesOrderService implements SubmitableService {
         $taxes    = $applier->loadTaxes($data['items']);
         $taxRules = $applier->resolveRules($data['items'], $taxes, $data['date'] ?? null);
 
-        $salesOrder->fillForUpdate($this->fillRelations($data), true);
+        $salesOrder->fillForUpdate($this->fillRelations($data, $salesOrder), true);
 
         $salesOrder->items()
             ->whereNotIn('id', array_column($data['items'], 'id'))
@@ -263,6 +273,8 @@ class SalesOrderService implements SubmitableService {
     }
 
     public function submit(Model $salesOrder): mixed {
+        PaymentTermAmounts::assertDueDates($salesOrder);
+        app(InvoiceRateOverride::class)->assertRecorded($salesOrder);
         DB::beginTransaction();
 
         // Sama dengan Purchase Order: termin yang diisi harus genap 100% (SAL-U3).
@@ -371,6 +383,7 @@ class SalesOrderService implements SubmitableService {
     }
 
     public function onApproved(Model $salesOrder): mixed {
+        app(InvoiceRateOverride::class)->assertRecorded($salesOrder);
         // Dokumen sumber bisa dibatalkan selagi Sales Order menunggu persetujuan.
         $problem = SourceDocumentGuard::headerProblem($salesOrder->referenceable_type, $salesOrder->referenceable_id, $salesOrder->customer_id, SourceDocumentGuard::VOIDED, lock: true);
         if ($problem !== null) {

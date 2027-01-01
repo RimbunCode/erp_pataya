@@ -245,3 +245,10 @@ Berlaku juga untuk Purchase Invoice. Data lama tidak dimigrasikan.
 - Cabang pelanggan pada Sales Order dan Sales Invoice harus milik pelanggan itu; cabang nonaktif hanya ditolak sebagai pilihan baru, sedangkan cabang yang sudah tersimpan pada dokumen itu, faktur yang diretur, atau pesanan sumbernya tetap boleh (W5A-18).
 - Termin Sales Order yang diisi harus genap 100% saat diajukan (SAL-U3).
 - Satuan baris harus satuan milik barangnya (CRM-14).
+
+## Keputusan 1 Januari 2027 (disetujui pemilik produk)
+
+- SAL-U3: termin yang jatuh temponya sebelum tanggal Sales Order ditolak saat simpan dan saat ajukan (dibandingkan per hari perusahaan).
+- GAPB-11: saat tanggal dokumen diubah di form SO, PO, Sales Invoice, atau Purchase Invoice, semua jatuh tempo termin (termasuk tanggal diskonnya) digeser sebesar selisih hari; yang kosong tetap kosong.
+- K-b5: Delivery Note dari Internal Order dan Work Order internal hanya menerima cabang tujuan yang merupakan cabang perusahaan aktif; cabang yang sudah tersimpan pada dokumen atau Delivery Note yang diretur tetap boleh.
+- W10A-10: centang "Using Transit" di Stock Entry disembunyikan dan nilai kiriman diabaikan sampai alur transit ada.

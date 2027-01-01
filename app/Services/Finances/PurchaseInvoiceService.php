@@ -47,6 +47,7 @@ use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Settlement\PaymentAllocationService;
+use App\Services\Finances\Settlement\PaymentStatusResolver;
 use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Finances\Tax\DocumentTaxSnapshot;
 use App\Services\Finances\Tax\InvoiceItemTaxCalculator;
@@ -204,6 +205,7 @@ class PurchaseInvoiceService implements SubmitableService {
      */
     private function applyItemTaxes(array $data, PurchaseInvoice $purchaseInvoice, Collection $items, array $taxRules, array $itemTaxIds = []): float {
         $lineRules = app(DocumentTaxRules::class)->lineParameters($taxRules, $this->batchLoadTaxes($data));
+        DocumentDiscountCalculator::setAmountFromRate($purchaseInvoice, $items, $lineRules, $itemTaxIds);
         $discounts = DocumentDiscountCalculator::invoiceItemDiscounts($purchaseInvoice, $items, $lineRules, $itemTaxIds);
         $minorUnit = DocumentTaxSnapshot::minorUnitFor($purchaseInvoice->currency_code);
         $totals    = app(InvoiceItemTaxCalculator::class)->apply(
@@ -762,7 +764,8 @@ class PurchaseInvoiceService implements SubmitableService {
                     $status = Utils::replaceStatus(
                         $returnAgainst->status,
                         FormStatus::UNPAID,
-                        $returnAgainst->outstanding_amount <= 0 ? FormStatus::PAID : FormStatus::PARTIALLY_PAID,
+                        // Retur sebagian tanpa pembayaran atau kredit tetap belum dibayar (PUR-12).
+                        PaymentStatusResolver::resolve(PaymentStatusResolver::settled($returnAgainst->paid_amount, $returnAgainst->credited_amount), $returnAgainst->amount),
                     );
                 } else {
                     $status = $returnAgainst->status;

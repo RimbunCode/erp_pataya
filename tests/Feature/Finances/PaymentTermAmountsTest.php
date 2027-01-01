@@ -25,4 +25,10 @@ class PaymentTermAmountsTest extends TestCase {
         $amounts = $invoice->paymentSchedules()->orderBy('due_date')->pluck('payment_amount')->map(fn ($amount): float => (float) $amount)->all();
         $this->assertEqualsWithDelta([33.33, 33.33, 33.35], $amounts, 0.00001);
     }
+
+    public function test_a_due_date_before_the_document_day_is_rejected(): void {
+        $this->assertTrue(PaymentTermAmounts::isDueBefore('2027-01-01', '2027-01-02'));
+        $this->assertFalse(PaymentTermAmounts::isDueBefore('2027-01-02', '2027-01-02'));
+        $this->assertFalse(PaymentTermAmounts::isDueBefore(null, '2027-01-02'));
+    }
 }

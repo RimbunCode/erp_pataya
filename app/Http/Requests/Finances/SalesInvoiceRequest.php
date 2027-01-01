@@ -311,8 +311,8 @@ class SalesInvoiceRequest extends BaseFormRequest {
             $this->input('discount_rate'),
             $this->input('discount_amount'),
             $this->input('date'),
-            // Sama dengan service: dari SO berdiskon persen, nominal kiriman klien tidak dipakai.
-            (float) $this->input('discount_rate') > 0 && filled($this->input('sales_order.id')) ? 'discount_rate' : 'discount_amount',
+            // Sama dengan service: pada diskon berpersen nominal kiriman klien tidak dipakai.
+            (float) $this->input('discount_rate') > 0 ? 'discount_rate' : 'discount_amount',
         );
         $currencies = app(CurrencyMatcher::class);
 

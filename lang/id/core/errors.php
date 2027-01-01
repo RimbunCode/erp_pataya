@@ -55,5 +55,6 @@ return [
     'discount_over_basis'             => 'Diskon tidak boleh melebihi basisnya (:basis).',
     'discount_net_total'              => 'Total Bersih',
     'discount_grand_total'            => 'Total Keseluruhan',
+    'due_before_document'             => 'Jatuh tempo tidak boleh sebelum tanggal dokumen.',
     'invoice_portion_total'           => 'Total porsi termin harus 100%.',
 ];

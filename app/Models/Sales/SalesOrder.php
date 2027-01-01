@@ -121,6 +121,16 @@ class SalesOrder extends Model {
      */
     protected static array $searchScope = ['code', 'external_note', 'customer.name'];
 
+    /** `override_exchange_rate`: menyimpan kurs yang berbeda dari kurs master, dengan alasan (SAL-19). */
+    protected static function extraPermissions(): array {
+        return ['override_exchange_rate'];
+    }
+
+    /** Persetujuan kurs tidak ikut disalin ke revisi, sama dengan faktur. */
+    protected function amendExcludedColumns(): array {
+        return ['exchange_rate_override_reason', 'exchange_rate_override_by_id'];
+    }
+
     /*
      * Kolom `billed_percent` / `delivered_percent` (type progress) memakai `expression`: subquery
      * berkorelasi ke sales_order_items yang dihitung di database sehingga bisa ditampilkan,
@@ -128,7 +138,11 @@ class SalesOrder extends Model {
      * -> NULL (sel menampilkan "-").
      */
     protected array $configColumns = [
-        'code' => [
+        'exchange_rate_date'            => ['ignore' => true],
+        'exchange_rate_source'          => ['ignore' => true],
+        'exchange_rate_override_reason' => ['ignore' => true],
+        'exchange_rate_override_by_id'  => ['ignore' => true],
+        'code'                          => [
             'isLink' => true,
             'show'   => true,
             'order'  => 0,

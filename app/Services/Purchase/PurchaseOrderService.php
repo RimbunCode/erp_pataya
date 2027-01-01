@@ -98,7 +98,7 @@ class PurchaseOrderService implements SubmitableService {
      * @return array{basic_amount: float, tax_amount: float}
      */
     private function applyDiscountToItems(PurchaseOrder $purchaseOrder, Collection $items, array $taxes, array $taxRules, array $itemTaxIds, mixed $date): array {
-        $totals = app(OrderTaxApplier::class)->apply($purchaseOrder, $items, $taxes, $taxRules, $itemTaxIds, $date, $purchaseOrder->currency_code);
+        $totals = app(OrderTaxApplier::class)->apply($purchaseOrder, $items, $taxes, $taxRules, $itemTaxIds, $date, $purchaseOrder->currency_code, amountFromRate: true);
 
         return ['basic_amount' => $totals['net'], 'tax_amount' => $totals['tax']];
     }
@@ -323,6 +323,7 @@ class PurchaseOrderService implements SubmitableService {
     }
 
     public function submit(Model $purchaseOrder): mixed {
+        PaymentTermAmounts::assertDueDates($purchaseOrder);
         DB::beginTransaction();
 
         // Lebih dulu dari tulisan apa pun: urutan kunci PR lalu barisnya sama dengan pembatalan PR.

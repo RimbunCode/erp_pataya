@@ -34,9 +34,9 @@ class WorkOrderRequest extends BaseFormRequest {
             'for_internal'       => ['nullable', 'boolean'],
             'customer.id'        => [Rule::requiredIf(! $this->for_internal ?? false), new ExistsExcludingTrashed('customers')],
             'customer.*'         => ['nullable'],
-            'customer_branch.id' => ['required', new ExistsExcludingTrashed('branches'), ...($this->for_internal ? [] : CustomerBranchRules::make($this->input('customer.id'), $this->input('customer_branch.id'), [
-                'work_orders' => [$this->route('workOrder')?->id],
-            ]))],
+            'customer_branch.id' => ['required', new ExistsExcludingTrashed('branches'), ...($this->for_internal
+                ? CustomerBranchRules::company($this->input('customer_branch.id'), ['work_orders' => [$this->route('workOrder')?->id]])
+                : CustomerBranchRules::make($this->input('customer.id'), $this->input('customer_branch.id'), ['work_orders' => [$this->route('workOrder')?->id]]))],
             'customer_branch.*'   => ['nullable'],
             'item_service.id'     => ['required', new ExistsExcludingTrashed('item_variants')],
             'item_service.*'      => ['nullable'],

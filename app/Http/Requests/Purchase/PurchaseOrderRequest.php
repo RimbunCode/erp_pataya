@@ -50,6 +50,7 @@ class PurchaseOrderRequest extends BaseFormRequest {
             }
 
             $this->validateSourceLines($validator);
+            PaymentSchedulesRules::validateDueDates($validator, $this->input('date'), $this->input('payment_schedules'));
             $this->validateRowTaxCombinations($validator, (array) $this->input('items', []));
             InputBounds::assertWholeFixedAssets($validator, (array) $this->input('items', []));
             RowUnitRules::validate($validator, RowUnitRules::rows($this->input('items')));

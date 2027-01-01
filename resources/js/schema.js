@@ -307,7 +307,6 @@ export const UnitRequest = z.object({
 export const StockEntryRequest = z.object({
   date: z.date(),
   type: z.string(),
-  in_transit: z.boolean().nullable().optional(),
   received_date: z.date().nullable().optional(),
   notes: z.string().nullable().optional(),
   difference_account: z.object({

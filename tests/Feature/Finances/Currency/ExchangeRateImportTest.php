@@ -539,4 +539,10 @@ class ExchangeRateImportTest extends TestCase {
         $this->assertSame([2], array_column($report->errors, 'line'));
         $this->assertSame(0, ExchangeRate::query()->count());
     }
+
+    public function test_a_rate_dated_more_than_a_year_ahead_is_refused(): void {
+        $this->expectException(InvalidExchangeRateException::class);
+
+        $this->manual()->store($this->row(['rate_date' => now()->addYear()->addDay()->toDateString()]));
+    }
 }

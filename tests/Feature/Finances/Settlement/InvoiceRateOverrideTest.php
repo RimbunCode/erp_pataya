@@ -159,6 +159,18 @@ class InvoiceRateOverrideTest extends TestCase {
         ]);
     }
 
+    public function test_a_sales_order_typed_rate_follows_the_same_rule(): void {
+        $this->enableSettlement();
+        $overrider = app(InvoiceRateOverride::class);
+        $check     = fn (int $rate): ?array => $overrider->check(null, SalesOrder::class, 'USD', now()->toDateString(), $rate, 'Kurs bank', ['customer_id' => $this->customerId]);
+
+        $this->assertNull($check(15600));
+        $this->assertSame('exchange_rate', $check(9000)[0] ?? null);
+
+        $this->expectException(ValidationException::class);
+        $overrider->assertRecorded(new SalesOrder(['currency_code' => 'USD', 'exchange_rate' => 9000, 'exchange_rate_source' => 'manual_input']));
+    }
+
     /**
      * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
      */

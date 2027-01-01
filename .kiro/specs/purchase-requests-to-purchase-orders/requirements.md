@@ -88,3 +88,7 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 - Tanggal dibutuhkan header rancangan mengikuti baris paling awal bila belum diisi; pajak wajib di langkah tinjau; galat menyebut nomor baris dan nama isian terjemahan (W5B-40, W13-2, W13-3).
 - Penyaring impor Purchase Request dan Work Order pada Purchase Order menyembunyikan sumber draft, menunggu persetujuan, ditolak, batal, ditutup, nonaktif, dan terhapus (sama dengan `SourceDocumentGuard`).
+
+## Keputusan 1 Januari 2027 (disetujui pemilik produk)
+
+- W11A-1: impor ulang Purchase Request ke Purchase Order tidak menimpa baris yang sudah ada, termasuk kuantitas dan satuannya; pengguna diberi pemberitahuan bila ada yang berbeda dari sumber. Hapus barisnya lalu impor lagi untuk mengambil nilai sumber.

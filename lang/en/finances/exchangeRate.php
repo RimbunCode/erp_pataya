@@ -68,6 +68,7 @@ return [
         'unknown_currency'     => 'Currency code ":code" was not found.',
         'invalid_type'         => 'Unknown rate type ":type".',
         'invalid_date'         => 'Rate date ":date" is invalid; use the YYYY-MM-DD format.',
+        'date_too_far'         => 'The rate date cannot be more than 1 year ahead.',
         'missing_field'        => 'The ":field" column is required.',
         'duplicate_in_file'    => 'The same pair, type, and date appears more than once in the file (line :first).',
         'referenced_conflict'  => 'A rate for this pair, type, and date already exists, is used by transactions, and has a different value; it cannot be changed.',
