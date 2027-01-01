@@ -456,7 +456,7 @@ class PrintTemplateRenderService {
                 'numeric' => str_ends_with((string) $key, 'quantity') && (float) $value !== 0.0
                     ? $this->formatNumericValue($value, $col, $data, $opts)
                     : $value,
-                default                    => $value,
+                default => $value,
             };
         }
 
