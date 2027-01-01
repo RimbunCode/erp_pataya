@@ -6,6 +6,7 @@ use App\Http\Middleware\AppMiddleware;
 use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\LanguageMiddleware;
 use App\Models\User\User;
+use App\Services\Core\Notification\NotificationText;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Schema;
@@ -53,6 +54,23 @@ class NotificationControllerTest extends TestCase {
         $response->assertOk();
         $this->assertCount(1, $response->json('notifications'));
         $this->assertSame(1, $response->json('unread_count'));
+    }
+
+    /** W9B-4: kunci diterjemahkan menurut bahasa permintaan; notifikasi lama tampil apa adanya. */
+    public function test_index_translates_stored_keys_and_keeps_old_text(): void {
+        $user = User::factory()->create();
+        $this->createNotificationFor($user);
+        $new = $this->createNotificationFor($user);
+        $new->forceFill(['data' => [
+            ...NotificationText::make('notification.todo_assigned.title', 'notification.todo_assigned.message', ['document' => 'DOC-1', 'assigner' => 'Budi']),
+            'title' => 'teks lama',
+        ]])->save();
+        app()->setLocale('id');
+
+        $titles = collect($this->actingWithoutExtraMiddleware($user)->getJson(route('notifications.index'))->json('notifications'))
+            ->pluck('data.title');
+
+        $this->assertEqualsCanonicalizing(['Test', __('notification.todo_assigned.title', [], 'id')], $titles->all());
     }
 
     public function test_mark_as_read_updates_read_at_without_affecting_other_users(): void {

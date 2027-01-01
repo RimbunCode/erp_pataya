@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Core\ApprovalInstance;
+use App\Services\Core\Notification\NotificationText;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\BroadcastMessage;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -35,8 +36,7 @@ class ApprovalDecidedNotification extends Notification {
         $label    = $document->code ?? $document->name ?? '';
 
         return [
-            'title'        => __("notification.approval.{$this->decision}.title"),
-            'message'      => __("notification.approval.{$this->decision}.message", ['document' => $label]),
+            ...NotificationText::make("notification.approval.{$this->decision}.title", "notification.approval.{$this->decision}.message", ['document' => $label]),
             'documentType' => $document::class,
             'documentId'   => $document->getKey(),
             'notes'        => $this->notes,

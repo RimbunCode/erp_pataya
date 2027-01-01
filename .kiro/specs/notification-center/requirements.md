@@ -116,7 +116,7 @@ Di luar scope: verifikasi email (`MustVerifyEmail` sengaja nonaktif, diabaikan p
 #### Acceptance Criteria
 
 1. THE system SHALL menyediakan satu queued mail-dispatch mechanism generik (pengganti `MyMailChannel`/`SendEmailNotificationJob` lama) yang bisa dipakai oleh notification class manapun tanpa bergantung pada property domain-spesifik.
-2. EACH notification class SHALL mengimplementasikan `toArray()`/`toDatabase()` untuk representasi in-app (minimal: `title`, `message`, `url`) DAN `toMail()` untuk representasi email, dari satu constructor/data yang sama — tidak ada duplikasi data antara representasi database dan mail.
+2. EACH notification class SHALL mengimplementasikan `toArray()`/`toDatabase()` untuk representasi in-app (minimal: `title`, `message`, `url`) DAN `toMail()` untuk representasi email, dari satu constructor/data yang sama — tidak ada duplikasi data antara representasi database dan mail. Representasi in-app menyimpan kunci terjemahan dan parameter (`i18n`) dan diterjemahkan saat tampil menurut bahasa penerima; notifikasi lama tanpa kunci tampil apa adanya; siaran langsung membuat klien memuat ulang daftar (1 Januari 2027, disetujui pemilik produk; alasan: pengirim dan penerima bisa berbeda bahasa).
 3. THE system SHALL menyediakan minimal satu contoh test (feature test) yang membuktikan: notifikasi tersimpan ke `database` segera (assertable lewat `Notification::fake()` atau query langsung), DAN email ter-dispatch ke queue (assertable lewat `Queue::fake()`), dalam satu pemicu event yang sama.
 
 ## Out of Scope (iterasi ini)

@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Helpdesk\Ticket;
+use App\Services\Core\Notification\NotificationText;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\BroadcastMessage;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -32,8 +33,7 @@ class ReportIssueNotification extends Notification {
      */
     public function toArray(object $notifiable): array {
         return [
-            'title'   => __('report.notification.title'),
-            'message' => __('report.notification.message', [
+            ...NotificationText::make('report.notification.title', 'report.notification.message', [
                 'ticket' => $this->ticket->code,
                 'report' => $this->reportName,
             ]),

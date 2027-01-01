@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Core\Todo;
 use App\Notifications\Concerns\FormatsNotificationText;
+use App\Services\Core\Notification\NotificationText;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\BroadcastMessage;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -33,8 +34,7 @@ class TodoAssignedNotification extends Notification {
 
     public function toArray(object $notifiable): array {
         return [
-            'title'   => __('notification.todo_assigned.title'),
-            'message' => __('notification.todo_assigned.message', [
+            ...NotificationText::make('notification.todo_assigned.title', 'notification.todo_assigned.message', [
                 'document' => $this->todoLabel($this->todo),
                 'assigner' => $this->todo->assignedBy?->name ?? '',
             ]),
