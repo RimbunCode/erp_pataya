@@ -22,6 +22,7 @@ use App\Models\User\Permission;
 use App\Models\User\User;
 use App\Services\Core\BranchScopeCache;
 use App\Services\Core\CommandBranchScope;
+use App\Services\Core\CommandSearchIndexService;
 use App\Services\Core\SchemaColumnCache;
 use Database\Factories\Sales\SalesOrderFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -367,6 +368,14 @@ class LogBranchScopeTest extends TestCase {
             $this->assertNotContains($command->id, $found);
             $this->assertFalse($scope->canSee($command));
         }
+
+        config()->set('command_search.enabled', true);
+        $permissions = [SalesOrder::class => [0 => [['model' => SalesOrder::class, 'level' => 0, 'permissions' => ['read' => true]]]]];
+        $documents   = app(CommandSearchIndexService::class)->search($permissions, 'ZQX', 50)['documents'];
+        $this->assertEqualsCanonicalizing(
+            array_map(fn (Command $command) => (string) $command->target_model_id, $seen),
+            array_map('strval', array_column($documents, 'target_model_id')),
+        );
     }
 
     /** Baris indeks command yang sumbernya data `$source` dan tujuannya sebuah SO cabang sendiri. */
@@ -374,7 +383,7 @@ class LogBranchScopeTest extends TestCase {
         return Command::create([
             'signature'         => "record:{$source}:{$id}",
             'type'              => 'record',
-            'title'             => $id,
+            'title'             => 'ZQX ' . $id,
             'target_model_type' => SalesOrder::class,
             'target_model_id'   => SalesOrderFactory::new()->create(['branch_id' => $this->branchA->id])->id,
             'source_model_type' => $source,

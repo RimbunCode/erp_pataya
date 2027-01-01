@@ -35,6 +35,16 @@ class PrintTemplateGuardTest extends TestCase {
             'URL di cabang else'    => ['<img src="{{#if a}}x{{else}}//luar.test/x{{/if}}">', '', null],
             'URL aktif di cabang'   => ['<a href="{{#if a}}x{{else}}javascript:a(){{/if}}">x</a>', '', null],
             'url() di cabang else'  => ['', '.a{background:url({{#if a}}x{{else}}//luar.test/a{{/if}})}', null],
+            'komentar sangat besar' => [str_repeat('{{!--x', 200000) . '--}}<script>a()</script>', '', null],
+            'komentar CSS besar'    => ['', '/*' . str_repeat('a', 3000000) . '*/@import "//luar.test/a.css";', null],
+            'kurung di argumen'     => ["<img src=\"http:/{{#if '{'}}{{/if}}/luar.test/x\">", '', null],
+            'penutup di argumen'    => ["<img src=\"http:/{{#if '}}'}}{{/if}}/luar.test/x\">", '', null],
+            'nilai kosong di URL'   => ['<img src="http:{{x}}//luar.test/x?d={{doc.name}}">', '', null],
+            'nilai kosong di CSS'   => ['', '.a{background:url(http:{{x}}//luar.test/a)}', null],
+            'nilai sebelum kutip'   => ['<img src={{x}}"//luar.test/x">', '', null],
+            'tag dicetak harfiah'   => ['\{{!--<script>a()</script>--}}', '', null],
+            'blok mentah'           => ['{{{{doc}}}}{{!--<script>a()</script>--}}{{{{/doc}}}}', '', null],
+            'tag tidak ditutup'     => ['<img src="x" {{#if a>', '', null],
             'di balik komentar'     => ['{{#if a}}<!--{{/if}}<img src="//luar.test/x">{{#if a}}-->{{/if}}', '', null],
         ];
     }
@@ -54,7 +64,8 @@ class PrintTemplateGuardTest extends TestCase {
     public function test_keeps_handlebars_blocks_around_attributes(): void {
         $html = '<td {{#if doc.bold}}class="b"{{else}}class="n"{{/if}} {{!-- catatan --}}><img src="{{logo}}"></td>'
             . '<div{{#if a}} hidden{{/if}}>{{{doc.note}}}</div>'
-            . '<img src="{{#if logo}}{{logo}}{{else}}/img/x.png{{/if}}">';
+            . '<img src="{{#if logo}}{{logo}}{{else}}/img/x.png{{/if}}">'
+            . '<img src="{{lookup company "logo"}}" title="{{#if (eq a "}")}}x{{/if}}">';
 
         $this->assertSame([], (new PrintTemplateGuard('localhost'))->violations($html));
     }

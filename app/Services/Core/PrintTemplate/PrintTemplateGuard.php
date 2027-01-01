@@ -7,7 +7,7 @@ use Dom\HTMLDocument;
  * Isi templat cetak yang ditolak saat simpan: skrip, handler event, elemen yang memuat konten lain, URL aktif, dan sumber
  * daya dari luar aplikasi. HTML, CSS, dan data proyek editor diperiksa. Isi tidak ditulis ulang, supaya templat yang sah
  * tersimpan persis (parser HTML memindahkan atau meng-encode sintaks Handlebars). Yang diperiksa adalah bentuk sesudah
- * komentar dan tag blok Handlebars hilang, seperti saat dirender.
+ * komentar dan tag blok Handlebars hilang, seperti saat dirender. Yang tidak bisa dibaca penjaga ini ditolak.
  */
 class PrintTemplateGuard {
     private const array ELEMENTS = [
@@ -23,11 +23,25 @@ class PrintTemplateGuard {
     /** Elemen SVG yang memuat isi `href`-nya sendiri. */
     private const array HREF_RESOURCE_ELEMENTS = ['use', 'image', 'feimage'];
 
-    private const string HANDLEBARS_COMMENT = '/\{\{~?!--.*?--~?\}\}|\{\{~?!.*?\}\}/s';
-    private const string HANDLEBARS_BLOCK   = '/\{\{~?\s*(?:[#\/^]|else\b)[^{}]*\}\}/';
+    /** Aturan string dan `[...]` sama dengan lexer Handlebars, jadi kurung kurawal dan `}}` di dalamnya ikut terbaca. */
+    private const string HANDLEBARS = <<<'REGEX'
+        ~(?<comment>\{\{\~?!--.*?--\~?\}\}|\{\{\~?!.*?\}\})
+        |\{\{\~?\{(?&body)\}\~?\}\}
+        |(?<block>\{\{\~?\s*(?:[#/^]|else\b)(?&body)\}\})
+        |\{\{(?&body)\}\}
+        (?(DEFINE)(?<body>(?:"(?:\\"|[^"])*+"|'(?:\\'|[^'])*+'|\[(?:\\\]|[^\]])*+\]|[^"'\[{}])*+))~xs
+        REGEX;
+
+    /** Tag Handlebars yang dicetak apa adanya (`\{{`) atau blok mentah (`{{{{`). */
+    private const string LITERAL_HANDLEBARS = '/\\\\\{\{|\{{4}/';
+
+    /** Pengganti tag nilai (`{{x}}`) dan tag blok selama pemeriksaan. */
+    private const string VALUE_MARK = "\u{E000}";
+
+    private const string BLOCK_MARK = "\u{E001}";
 
     /** Nama tag yang dirangkai Handlebars. */
-    private const string SPLICED_TAG = '#</?\{\{|</?[a-z][a-z0-9:\-]*(?:\{\{\{?[^{}]*\}\}\}?)+[a-z0-9]#i';
+    private const string SPLICED_TAG = '#</?\x{E000}|</?[a-z][a-z0-9:\-]*(?:\x{E000}|\x{E001})*\x{E000}(?:\x{E000}|\x{E001})*[a-z0-9]#iu';
 
     /** Kunci data proyek editor yang tidak pernah dirender. */
     private const array UNRENDERED_KEYS = ['assets'];
@@ -49,48 +63,75 @@ class PrintTemplateGuard {
         return array_keys($this->found);
     }
 
+    /** Komentar hilang, tag nilai dan tag blok diganti penanda. */
+    private function marked(string $source): string {
+        if (! str_contains($source, '{{')) {
+            return $source;
+        }
+        $marked = preg_replace_callback(
+            self::HANDLEBARS,
+            static fn (array $match): string => match (true) {
+                ($match['comment'] ?? '') !== '' => '',
+                ($match['block'] ?? '') !== ''   => self::BLOCK_MARK,
+                default                          => self::VALUE_MARK,
+            },
+            $source,
+        );
+        if ($marked === null || str_contains($marked, '{{') || preg_match(self::LITERAL_HANDLEBARS, $source) !== 0) {
+            $this->found['{{'] = true;
+        }
+
+        return (string) $marked;
+    }
+
     /**
-     * Komentar Handlebars hilang saat dirender; tag blok bisa menyambung (`''`) atau memisahkan (`"\f"`) teks di kiri dan
-     * kanannya, jadi keduanya diperiksa. `\f` tetap spasi di antara atribut dan bertahan di dalam nilai atribut.
+     * Tag blok bisa menyambung (`''`) atau memisahkan (`"\f"`) teks di kiri dan kanannya, jadi keduanya diperiksa. `\f`
+     * tetap spasi di antara atribut dan bertahan di dalam nilai atribut.
      *
      * @return list<string>
      */
     private function rendered(string $source): array {
-        $source = (string) preg_replace(self::HANDLEBARS_COMMENT, '', $source);
+        $marked = $this->marked($source);
 
         return array_values(array_unique([
-            (string) preg_replace(self::HANDLEBARS_BLOCK, '', $source),
-            (string) preg_replace(self::HANDLEBARS_BLOCK, "\f", $source),
+            str_replace(self::BLOCK_MARK, '', $marked),
+            str_replace(self::BLOCK_MARK, "\f", $marked),
         ]));
     }
 
     /**
-     * Tiap cabang blok di dalam satu alamat dinilai sendiri.
+     * Tiap cabang blok di dalam satu alamat dinilai sendiri, dengan tag nilai dianggap kosong.
      *
      * @return list<string>
      */
     private function urlSegments(string $value): array {
-        return array_merge(...array_map(fn (string $variant): array => explode("\f", $variant), $this->rendered($value)));
+        return array_merge(...array_map(
+            static fn (string $variant): array => explode("\f", str_replace(self::VALUE_MARK, '', $variant)),
+            $this->rendered($value),
+        ));
     }
 
     private function checkHtml(string $html): void {
         if (! str_contains($html, '<')) {
             return;
         }
-        $source = (string) preg_replace(self::HANDLEBARS_COMMENT, '', $html);
-        if (preg_match(self::SPLICED_TAG, $source) === 1) {
+        $marked = $this->marked($html);
+        if (preg_match(self::SPLICED_TAG, $marked) !== 0) {
             $this->found['{{'] = true;
         }
 
         // Tiap potongan antar tag blok juga sendiri: cabang blok tidak boleh tertutup komentar HTML milik cabang lain.
-        foreach ([...$this->rendered($html), ...(preg_split(self::HANDLEBARS_BLOCK, $source) ?: [])] as $variant) {
+        $variants = [...$this->rendered($html), ...explode(self::BLOCK_MARK, $marked)];
+        // Tag nilai yang kosong saat dirender bisa mengubah letak kutip atribut (`src={{x}}"..."`).
+        $variants = [...$variants, ...str_replace(self::VALUE_MARK, '', $variants)];
+        foreach (array_unique($variants) as $variant) {
             $document = HTMLDocument::createFromString('<!DOCTYPE html><body>' . $variant, \LIBXML_NOERROR, 'UTF-8');
             foreach ($document->getElementsByTagName('*') as $element) {
                 $tag = strtolower($element->localName);
                 if (\in_array($tag, self::ELEMENTS, true)) {
                     $this->found[$tag] = true;
                 }
-                if (str_contains($tag, '{{')) {
+                if (str_contains($tag, self::VALUE_MARK)) {
                     $this->found['{{'] = true;
                 }
                 if ($tag === 'style') {
@@ -104,7 +145,7 @@ class PrintTemplateGuard {
     }
 
     private function checkAttribute(string $name, mixed $value, string $tag = ''): void {
-        if (str_contains($name, '{{') || str_contains($name, '}}')) {
+        if (str_contains($name, '{{') || str_contains($name, '}}') || str_contains($name, self::VALUE_MARK)) {
             $this->found['{{'] = true;
 
             return;
@@ -146,12 +187,18 @@ class PrintTemplateGuard {
     }
 
     private function checkRenderedCss(string $css): void {
+        $uncommented = preg_replace('#/\*.*?\*/#s', '', str_replace(self::VALUE_MARK, '', $css));
         // Escape CSS (`\75rl(`) dibuka dulu supaya nama fungsi terbaca.
-        $plain = (string) preg_replace_callback(
+        $plain = preg_replace_callback(
             '/\\\\([0-9a-f]{1,6})\s?/i',
             static fn (array $match) => mb_chr((int) hexdec($match[1]), 'UTF-8') ?: '',
-            (string) preg_replace('#/\*.*?\*/#s', '', $css),
+            (string) $uncommented,
         );
+        if ($uncommented === null || $plain === null) {
+            $this->found['css'] = true;
+
+            return;
+        }
         if (stripos($plain, '</style') !== false) {
             $this->found['</style>'] = true;
         }
@@ -161,7 +208,9 @@ class PrintTemplateGuard {
         preg_match_all('/(?:url\(\s*|@import\s+)([\'"]?)([^\'") \t\r\n;]*)\1/i', $plain, $matches);
         $urls = $matches[2];
         // `image-set()` juga menerima alamat berupa string tanpa `url()`.
-        preg_match_all('/image-set\((?:[^()]|\([^()]*\))*\)/i', $plain, $sets);
+        if (preg_match_all('/image-set\((?:[^()]|\([^()]*\))*\)/i', $plain, $sets) === false) {
+            $this->found['css'] = true;
+        }
         foreach ($sets[0] as $set) {
             preg_match_all('/([\'"])(.*?)\1/s', $set, $strings);
             $urls = [...$urls, ...$strings[2]];
