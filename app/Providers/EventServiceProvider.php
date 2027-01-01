@@ -52,6 +52,7 @@ use App\Listeners\Core\Approval\NotifyApprovalDecision;
 use App\Listeners\Core\Approval\NotifyNextApprover;
 use App\Listeners\Core\Audit\RecordAuditLog;
 use App\Listeners\Core\Desk\ClearDefaultDeskForUsers;
+use App\Listeners\Core\Desk\DeleteDeskDashboard;
 use App\Listeners\Core\Desk\DetachDeskAssignments;
 use App\Listeners\Core\Submission\CreateDocumentConnection;
 use App\Listeners\Core\Submission\NotifyRoleOnStatusChange;
@@ -84,6 +85,7 @@ class EventServiceProvider extends ServiceProvider {
         DeskDeleted::class => [
             ClearDefaultDeskForUsers::class,
             DetachDeskAssignments::class,
+            DeleteDeskDashboard::class,
         ],
         DocumentCanceled::class => [
             CancelPendingApprovalSteps::class,
