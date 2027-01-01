@@ -51,14 +51,13 @@ function Notifications() {
     if (!user?.id || !window.Echo) return;
 
     const channel = window.Echo.private(`App.Models.User.User.${user.id}`);
-    channel.notification((notification) => {
-      setNotifications((prev) =>
-        [
-          { id: notification.id, data: notification, read_at: null },
-          ...prev,
-        ].slice(0, 20),
-      );
+    channel.notification(() => {
       setUnreadCount((prev) => prev + 1);
+      // Teks siaran memakai bahasa pengirim; daftar dimuat ulang supaya diterjemahkan menurut bahasa penerima (W9B-4).
+      axios
+        .get(route("notifications.index"))
+        .then((res) => setNotifications(res.data?.notifications ?? []))
+        .catch(() => {});
     });
 
     return () => {

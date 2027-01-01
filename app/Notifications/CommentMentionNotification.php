@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\User\User;
 use App\Notifications\Concerns\FormatsNotificationText;
+use App\Services\Core\Notification\NotificationText;
 use Illuminate\Bus\Queueable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Notifications\Messages\BroadcastMessage;
@@ -36,8 +37,7 @@ class CommentMentionNotification extends Notification {
 
     public function toArray(object $notifiable): array {
         return [
-            'title'   => __('notification.mention.title'),
-            'message' => __('notification.mention.message', [
+            ...NotificationText::make('notification.mention.title', 'notification.mention.message', [
                 'commenter' => $this->commenter->name ?? '',
                 'document'  => $this->documentLabel(),
             ]),

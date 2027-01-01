@@ -94,3 +94,4 @@ Belum ada halaman yang menampilkan **seluruh log lintas semua modul** dalam satu
 - Menurut Aturan Cabang butir 1 (31 Desember 2026): pencarian command dan "terakhir dibuka" menampilkan log hanya bila lolos aturan daftar `/logs`.
 
 - 1 Januari 2027: filter modul (`loggable_type`) tersedia, kotak pencarian mencari isi aktivitas dan nama pengguna, filter Document juga menemukan dokumen yang sudah dihapus, dan jam pada kode log memakai zona waktu perusahaan (W9B-A8, GAPC-R3, W9B-A9, W9B-A10).
+- Melepas lampiran, tag, dan penugasan (termasuk menghapus ToDo yang merujuk dokumen) dicatat di log dokumennya (1 Januari 2027, disetujui pemilik produk; alasan: jejak perubahan dokumen harus lengkap).

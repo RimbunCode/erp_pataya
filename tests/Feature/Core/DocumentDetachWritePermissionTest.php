@@ -6,6 +6,7 @@ use App\Models\Core\Country;
 use App\Models\Core\File;
 use App\Models\Core\Fileable;
 use App\Models\Core\FormatingSeries;
+use App\Models\Core\Log;
 use App\Models\Core\Tag;
 use App\Models\Core\Taggable;
 use App\Models\Core\Todo;
@@ -101,6 +102,8 @@ class DocumentDetachWritePermissionTest extends TestCase {
         $this->assertSoftDeleted('fileables', ['fileable_id' => $country->getKey(), 'file_id' => $file->id]);
         $this->assertSoftDeleted('taggables', ['taggable_id' => $country->getKey(), 'tag_id' => $tag->id]);
         $this->assertSoftDeleted('todos', ['id' => $todo->id]);
+        // W9B-A3: ketiga pelepasan tercatat di log dokumennya.
+        $this->assertSame(3, Log::where('loggable_type', Country::class)->where('loggable_id', $country->getKey())->where('activity', 'like', '%removed the%')->count());
     }
 
     public function test_read_only_user_can_still_add_a_tag(): void {

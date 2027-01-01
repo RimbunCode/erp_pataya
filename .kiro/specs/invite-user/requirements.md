@@ -88,3 +88,8 @@ _(Ditambahkan 2026-12-06, SEC-12 di `docs/prd/finance-decision-log.md`, 2026-12-
 
 - Pengguna berstatus nonaktif SHALL ditolak (422) untuk pilihan baru di semua form yang memilih pengguna: CRM (Lead, aktivitasnya, Opportunity), PIC gudang, kustodian aset dan mutasi aset, manajer dan anggota tim perawatan, penanggung jawab tugas perawatan, PIC aktivitas servis, penyetuju skema persetujuan, penerima ToDo dan tiket, serta pembagian Chart dan Number Card. Alasan: pengguna nonaktif tidak bisa masuk untuk menindaklanjuti.
 - Nilai yang sudah tersimpan pada dokumen itu tetap diterima. Pengguna berstatus diundang tidak terpengaruh. Satu aturan bersama: `App\Rules\NotInactiveUser`.
+
+## System Manager dan peran pengguna terhapus (1 Januari 2027)
+
+- Disetujui pemilik produk (alasan: aplikasi tidak boleh kehilangan pengelolanya). Perubahan peran, penonaktifan, atau penghapusan pengguna yang membuat tidak ada lagi System Manager aktif ditolak. Peran bawaan System Manager tidak bisa dihapus, dinonaktifkan, atau diganti namanya. Aktif berarti tidak terhapus dan bukan berstatus nonaktif, diundang, atau pra-daftar.
+- Disetujui pemilik produk. Peran yang hanya dirujuk pengguna terhapus boleh dihapus; rujukannya di `user_role` ikut dilepas sehingga pemulihan pengguna tidak galat.

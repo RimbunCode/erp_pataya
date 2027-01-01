@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Finances\FiscalPeriod;
 use App\Models\User\User;
+use App\Services\Core\Notification\NotificationText;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\BroadcastMessage;
 use Illuminate\Notifications\Notification;
@@ -35,12 +36,11 @@ class PeriodReopenedNotification extends Notification {
      */
     public function toArray(object $notifiable): array {
         return [
-            'title'   => __('notification.period_reopened.title'),
-            'message' => __('notification.period_reopened.message', [
+            ...NotificationText::make('notification.period_reopened.title', 'notification.period_reopened.message', [
                 'period' => $this->period->name,
                 'user'   => $this->by?->name ?? '-',
-                'from'   => FiscalPeriod::statusLabel($this->from),
-                'to'     => FiscalPeriod::statusLabel($this->to),
+                'from'   => ['key' => "finances/fiscalPeriod.status_labels.{$this->from}"],
+                'to'     => ['key' => "finances/fiscalPeriod.status_labels.{$this->to}"],
                 'reason' => $this->reason,
             ]),
             'documentType' => FiscalPeriod::class,

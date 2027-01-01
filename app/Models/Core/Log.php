@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Auth;
 
 class Log extends Model {
     use DataTable, HasUlids, SoftDeletes;
@@ -101,6 +102,19 @@ class Log extends Model {
             return self::$loggableTypeLabelCache[$this->loggable_type] ??= Permission::where('model', $this->loggable_type)->value('name')
                 ?? class_basename($this->loggable_type);
         });
+    }
+
+    /** Lampiran, tag, atau penugasan dilepas: dicatat di log dokumennya (W9B-A3). */
+    public static function recordRemoval(string $type, string $id, string $en, string $idText, string $name): void {
+        $name = '<strong>' . e($name) . '</strong>';
+
+        self::create([
+            'user_id'       => Auth::id(),
+            'loggable_type' => $type,
+            'loggable_id'   => $id,
+            'action'        => 'updated',
+            'activity'      => ['en' => "{$en} {$name}", 'id' => "{$idText} {$name}"],
+        ]);
     }
 
     protected static function permissions(): array {

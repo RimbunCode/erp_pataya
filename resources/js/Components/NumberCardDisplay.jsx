@@ -45,6 +45,7 @@ function NumberCardDisplay({ numberCard, filters = {} }) {
         .then((res) => ({
           value: res.data?.value ?? 0,
           percentage: res.data?.percentage ?? null,
+          interval: res.data?.interval ?? null,
         })),
     enabled: isInView,
   });
@@ -139,7 +140,7 @@ function NumberCardDisplay({ numberCard, filters = {} }) {
                 <Separator />
                 <div className="text-muted-foreground text-xs">
                   {t(
-                    `settings.number_card.stats_time_intervals.${numberCard.stats_time_interval ?? "daily"}`,
+                    `settings.number_card.stats_time_intervals.${data?.interval ?? numberCard.stats_time_interval ?? "daily"}`,
                   )}
                 </div>
               </>
