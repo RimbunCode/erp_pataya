@@ -98,5 +98,6 @@ _(Ditambahkan 2026-12-06, SEC-12 di `docs/prd/finance-decision-log.md`, 2026-12-
 
 - Rincian pengguna menyediakan tombol "Nonaktifkan" atau "Aktifkan" dengan konfirmasi (`PUT /users/{user}/active`, `UserController::setActive`). Alasan: akses karyawan yang keluar harus bisa ditutup tanpa menghapus datanya.
 - Pelaku wajib punya izin `write` pengguna. Akun sendiri, akun yang masih menunggu aktivasi undangan, dan System Manager aktif terakhir ditolak (422).
-- Saat dinonaktifkan, semua sesi pengguna itu diakhiri, `remember_token` diputar, dan tautan reset kata sandi dihapus (`UserSessionService`). Login dengan kata sandi, Google, dan SSO aplikasi lama ditolak selama nonaktif.
+- Saat dinonaktifkan, semua sesi pengguna itu diakhiri, `remember_token` diputar, dan tautan reset kata sandi dihapus (`UserSessionService`). Login dengan kata sandi, Google, dan SSO aplikasi lama ditolak selama nonaktif. Sesi yang masih tersisa (mis. login tepat saat penonaktifan, atau driver sesi selain database) dikeluarkan pada permintaan berikutnya (`EnsureUserIsActive`).
+- Mengaktifkan hanya membatalkan penonaktifan; akun yang belum menyelesaikan `/setup` tidak berubah statusnya.
 - Kata sandi, peran, cabang, dan data pengguna tidak berubah, sehingga pengguna yang diaktifkan kembali langsung bisa masuk.

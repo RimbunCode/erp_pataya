@@ -59,7 +59,7 @@ export default function Show({ user, hasPassword = true }) {
         preserveState: true,
         onStart: () => setSavingActive(true),
         onSuccess: () => toast.success(t(`user.user.active.${activeAction}d`)),
-        onError: (errors) => toast.error(errors.status),
+        onError: (errors) => toast.error(Object.values(errors)[0]),
         onFinish: () => {
           setSavingActive(false);
           setConfirmActive(false);

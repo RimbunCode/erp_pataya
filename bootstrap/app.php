@@ -9,6 +9,7 @@ use App\Exceptions\Finances\UnresolvedAccountRoleException;
 use App\Http\Middleware\AppMiddleware;
 use App\Http\Middleware\EncryptCookies;
 use App\Http\Middleware\EnsureUserHasUsableBranch;
+use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\HandleTheme;
@@ -64,6 +65,7 @@ return Application::configure(dirname(__DIR__))
             SecurityHeaders::class,
             AddLinkHeadersForPreloadedAssets::class,
             HandleInertiaRequests::class,
+            EnsureUserIsActive::class,
         ]);
         $middleware->alias([
             'app'           => AppMiddleware::class,
@@ -90,6 +92,11 @@ return Application::configure(dirname(__DIR__))
         $middleware->prependToPriorityList(
             before: AppMiddleware::class,
             prepend: HandleInertiaRequests::class,
+        );
+        // Pengguna nonaktif dikeluarkan sebelum cabang, izin, dan dokumennya dibaca.
+        $middleware->prependToPriorityList(
+            before: AppMiddleware::class,
+            prepend: EnsureUserIsActive::class,
         );
 
         // Isi editor Tiptap disimpan sebagai JSON; memangkas tiap potongan teksnya menghilangkan spasi di sekitar teks tebal

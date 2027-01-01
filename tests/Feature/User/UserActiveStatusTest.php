@@ -85,6 +85,25 @@ class UserActiveStatusTest extends TestCase {
         $this->assertSame(FormStatus::ACTIVE, $user->fresh()->status);
     }
 
+    public function test_activating_only_undoes_a_deactivation(): void {
+        $user = User::factory()->create(['status' => FormStatus::PRE_REGISTERED]);
+
+        $this->setActive($user, true)->assertSessionHasNoErrors();
+
+        $this->assertSame(FormStatus::PRE_REGISTERED, $user->fresh()->status);
+    }
+
+    /** Sesi yang tertulis tepat saat penonaktifan tidak memberi akses. */
+    public function test_a_leftover_session_of_an_inactive_user_is_signed_out(): void {
+        $user = User::factory()->create(['status' => FormStatus::INACTIVE]);
+
+        $this->actingAs($user)->getJson(route('desks.index'))->assertUnauthorized();
+        $this->assertGuest('web');
+
+        $this->actingAs($user)->get(route('desks.index'))->assertRedirect(route('login'))->assertSessionHasErrors('status');
+        $this->assertGuest('web');
+    }
+
     public function test_the_last_active_system_manager_cannot_be_deactivated(): void {
         $role    = Role::create(['name' => Role::SYSTEM_MANAGER]);
         $manager = User::factory()->create(['status' => FormStatus::ACTIVE]);

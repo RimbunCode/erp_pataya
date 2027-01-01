@@ -499,6 +499,11 @@ class UserController extends Controller {
                 throw ValidationException::withMessages(['status' => __('user/user.active.awaiting_activation')]);
             }
 
+            // Mengaktifkan hanya membatalkan penonaktifan: akun yang belum menyelesaikan `/setup` tidak dilewatkan.
+            if ($active && $locked->status !== FormStatus::INACTIVE) {
+                return;
+            }
+
             $locked->fillForUpdate(['status' => $active ? FormStatus::ACTIVE : FormStatus::INACTIVE]);
             if (! $active) {
                 $sessions->endSessions($locked);
