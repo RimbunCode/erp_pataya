@@ -11,6 +11,7 @@ return [
     'cancel'             => 'Batal',
     'filterTemplate'     => 'Template Filter',
     'columns'            => [
+        'model_label'       => 'Modul',
         'name'              => 'Nama',
         'model'             => 'Model',
         'model.placeholder' => 'Pilih model',

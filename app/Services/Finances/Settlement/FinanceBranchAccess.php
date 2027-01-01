@@ -333,7 +333,8 @@ final class FinanceBranchAccess {
      */
     public function assertDocumentsAccessible(string $class, array $ids): void {
         $allowed = $this->allowedBranchIds();
-        if ($allowed === null) {
+        // Aksi ubah: pengguna cabang utama tidak dibatasi cabang aktifnya (Aturan Cabang butir 3).
+        if ($allowed === null || $this->isUnrestricted()) {
             return;
         }
 
@@ -623,7 +624,7 @@ final class FinanceBranchAccess {
      * @throws ValidationException pada `$field`
      */
     public function assertCanActOn(Model $document, string $field, string $message): void {
-        if (! $this->canAccess($document->getAttribute('branch_id'))) {
+        if (! $this->isUnrestricted() && ! $this->canAccess($document->getAttribute('branch_id'))) {
             throw ValidationException::withMessages([$field => $message]);
         }
     }

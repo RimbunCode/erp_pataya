@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Core;
 
 use App\Http\Controllers\Controller;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
 class NotificationController extends Controller {
     public function __construct(Request $request) {
@@ -36,7 +38,18 @@ class NotificationController extends Controller {
         return response()->json([
             'documentType' => $data['documentType'] ?? null,
             'documentId'   => $data['documentId'] ?? null,
+            'url'          => $this->documentUrl($data['documentType'] ?? null, $data['documentId'] ?? null),
         ]);
+    }
+
+    /** Halaman rincian dokumen; cabang dan izinnya diperiksa halaman tujuan. */
+    private function documentUrl(mixed $type, mixed $id): ?string {
+        if (! \is_string($type) || ! \is_string($id) || ! is_subclass_of($type, Model::class)) {
+            return null;
+        }
+        $name = ((new $type)->route ?? null) . '.show';
+
+        return Route::has($name) ? route($name, $id) : null;
     }
 
     public function markAllAsRead(Request $request): JsonResponse {

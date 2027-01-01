@@ -98,3 +98,4 @@ Semua terjawab di `design.md`:
 ### Perbaikan temuan QA (1 Januari 2027)
 
 - Nama filter tersimpan unik per pengguna dan model, dan isian urutan maksimum 255 karakter (STK-58, STK-57).
+- Filter sementara tidak dicatat di log aktivitas; daftar Filter Templates menampilkan nama modul; preview hanya memuat kolom tabel (GAPC-R2, W5D-29, GAPA-403).

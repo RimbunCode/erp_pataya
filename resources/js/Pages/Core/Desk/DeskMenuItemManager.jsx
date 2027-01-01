@@ -806,7 +806,7 @@ export default function DeskMenuItemManager({ value, onChange, disabled }) {
           disabled={disabled}
           onClick={addVirtualGroup}
         >
-          <PlusIcon className="size-4" /> Grup Custom
+          <PlusIcon className="size-4" /> {t("core.dashboard.add_custom_group")}
         </Button>
       </div>
 

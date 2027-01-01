@@ -47,6 +47,7 @@ class HaveTransactionsSyncService {
         ];
 
         $affectedRows = $this->markReferences($references, $trackedTables);
+        $this->releaseDroppedReferences($model, $childTable, $trackedTables);
 
         if ($this->shouldDispatchAsyncReplay() && $references !== []) {
             try {
@@ -86,6 +87,86 @@ class HaveTransactionsSyncService {
         }
 
         return $this->markReferences($references, $trackedTables);
+    }
+
+    /** Master yang penandanya hanya berasal dari rujukan; `accounts` dan `units` juga ditandai manual, jadi tidak dilepas. */
+    private const array RELEASABLE_TABLES = ['warehouses', 'taxes', 'roles', 'number_cards', 'charts'];
+
+    /** Sebelum hapus: penanda disamakan dengan rujukan yang benar-benar ada sekarang. */
+    public function refreshFlag(EloquentModel $model): void {
+        $table = $this->normalizeTableName($model->getTable());
+        if (! in_array($table, self::RELEASABLE_TABLES, true)) {
+            return;
+        }
+
+        $referenced = $this->isReferenced($table, (string) $model->getKey());
+        DB::table($table)->where('id', $model->getKey())->update(['have_transactions' => $referenced]);
+        $model->setAttribute('have_transactions', $referenced);
+        $model->syncOriginalAttribute('have_transactions');
+    }
+
+    /**
+     * Untuk rujukan yang dihapus lewat query (tanpa event model).
+     *
+     * @param  iterable<mixed>  $ids
+     */
+    public function releaseIds(string $table, iterable $ids): void {
+        foreach (collect($ids)->filter()->unique() as $id) {
+            $this->release($table, (string) $id);
+        }
+    }
+
+    /** Rujukan yang baru diganti atau ikut terhapus bersama barisnya. */
+    private function releaseDroppedReferences(EloquentModel $model, string $childTable, array $trackedTables): void {
+        $gone = ! $model->exists || $model->getAttribute('deleted_at') !== null;
+
+        foreach ($this->getBelongsToDescriptors($childTable, $trackedTables) as $descriptor) {
+            $old = $model->getOriginal($descriptor['child_column']);
+            if (\is_string($old) && $old !== '' && ($gone || $old !== $model->getAttribute($descriptor['child_column']))) {
+                $this->release($descriptor['parent_table'], $old);
+            }
+        }
+    }
+
+    private function release(string $table, string $id): void {
+        if (in_array($table, self::RELEASABLE_TABLES, true) && ! $this->isReferenced($table, $id)) {
+            DB::table($table)->where('id', $id)->update(['have_transactions' => false]);
+        }
+    }
+
+    /** Aturan rujukannya sama dengan `recalculate()`, untuk satu record. */
+    private function isReferenced(string $table, string $id): bool {
+        $this->primeModelMaps();
+        $types = array_keys($this->modelTableMap, $table, true);
+        // Desk, kartu, grafik, ToDo, dan tiket menyimpan peran sebagai alias.
+        if ($table === 'roles') {
+            $types[] = 'role';
+        }
+        foreach ($this->resolveScannableChildTables() as $childTable) {
+            $queries = [];
+            foreach ($this->getBelongsToDescriptors($childTable, $this->resolveTrackedTables()) as $descriptor) {
+                if ($descriptor['parent_table'] === $table && ! $this->isOwnChild($childTable, $table)) {
+                    $queries[] = DB::table($childTable)->where($descriptor['child_column'], $id);
+                }
+            }
+            foreach ($this->getMorphPairs($childTable) as $pair) {
+                if (! $this->isExcludedMorphRelation($pair['name'])) {
+                    $queries[] = DB::table($childTable)->whereIn($pair['type_column'], $types)->where($pair['id_column'], $id);
+                }
+            }
+
+            $needsStatus = $this->isSubmitableTable($childTable) && $this->hasColumn($childTable, 'status');
+            foreach ($queries as $query) {
+                if ($this->hasColumn($childTable, 'deleted_at')) {
+                    $query->whereNull('deleted_at');
+                }
+                if ($needsStatus ? $query->pluck('status')->contains(fn ($status) => $this->isActiveByStatus($status, true)) : $query->exists()) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

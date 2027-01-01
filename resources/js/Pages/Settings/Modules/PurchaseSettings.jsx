@@ -192,6 +192,7 @@ export default function PurchaseSettings({
                 value={data.over_receipt_tolerance_percent ?? ""}
                 decimalScale={2}
                 suffix="%"
+                allowNegativeValue
                 min={0}
                 max={100}
                 onValueChange={(value) =>
@@ -211,6 +212,7 @@ export default function PurchaseSettings({
                 value={data.over_billing_tolerance_percent ?? ""}
                 decimalScale={2}
                 suffix="%"
+                allowNegativeValue
                 min={0}
                 max={100}
                 onValueChange={(value) =>

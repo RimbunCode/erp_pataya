@@ -153,6 +153,11 @@ class ItemVariantController extends Controller {
         return back();
     }
 
+    /** Tidak dibuat lewat halaman. */
+    public function store() {
+        abort(405);
+    }
+
     public function create() {
         // Varian dibuat dari halaman Item, sama seperti index().
         return redirect()->route('items.index');

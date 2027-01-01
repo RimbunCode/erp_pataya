@@ -130,6 +130,12 @@ class Branch extends Model {
         ],
         'billingCountry',
         'shippingCountry',
+        // 1 = cabang perusahaan (bukan alamat pelanggan/pemasok); dipakai kartu dashboard.
+        'is_company' => [
+            'type'       => 'number',
+            'expression' => 'CASE WHEN branches.branchable_type IS NULL THEN 1 ELSE 0 END',
+            'show'       => false,
+        ],
         'branchable' => [
             'ignore' => true,
         ],

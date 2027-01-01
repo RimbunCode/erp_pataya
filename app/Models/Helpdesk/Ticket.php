@@ -71,6 +71,7 @@ class Ticket extends Model {
         ],
         'priority' => [
             'valueTrans' => 'helpdesk.ticket.priority.options',
+            'options'    => ['low', 'medium', 'high', 'critical'],
             'show'       => true,
             'order'      => 5,
             'groupable'  => true,

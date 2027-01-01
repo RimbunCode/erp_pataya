@@ -123,6 +123,7 @@ class ResolveActiveDesk {
                 $withMenuRevision ? $menuRevision : '',
                 $request->session()->get('permissions_version'),
                 $request->session()->get('shared_user_role_ids_version'),
+                app()->getLocale(),
             ]));
         };
 
@@ -267,7 +268,12 @@ class ResolveActiveDesk {
      */
     private function mandatoryMenuItem(array $def): array {
         return [
-            'title'     => $def['title'],
+            'title' => match ($def['title']) {
+                'Approvals'   => __('core/form.approvals'),
+                'ToDo'        => __('core/todo.title'),
+                'Manual Book' => __('core/manualBook.title'),
+                default       => $def['title'],
+            },
             'icon'      => $def['icon'],
             'url'       => $this->urlResolver->resolve(new MenuItem(['route_name' => $def['routeName']])),
             'routeName' => $def['routeName'],

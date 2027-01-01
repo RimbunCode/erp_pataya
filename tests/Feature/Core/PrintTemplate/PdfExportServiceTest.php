@@ -113,4 +113,16 @@ class PdfExportServiceTest extends TestCase {
         $this->assertStringContainsString('https://erp.example.com/storage/bg.png', $result);
         $this->assertStringContainsString('color:red', $result);
     }
+
+    public function test_column_widths_and_non_latin_text_are_adapted_for_dompdf(): void {
+        $adapt = new \ReflectionMethod(PdfExportService::class, 'forDompdf');
+        $adapt->setAccessible(true);
+        $table = '<table><colgroup><col style="width:80%;"><col></colgroup><tr><th>A</th><th>B</th></tr></table>';
+
+        $result = $adapt->invoke(new PdfExportService, "<body>{$table}<p>漢</p></body>");
+
+        $this->assertStringContainsString('<th style="width:80%;">A</th><th>B</th>', $result);
+        $this->assertStringContainsString('DejaVu Sans', $result);
+        $this->assertStringNotContainsString('DejaVu Sans', $adapt->invoke(new PdfExportService, '<body><p>café</p></body>'));
+    }
 }

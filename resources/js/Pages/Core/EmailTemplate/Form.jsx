@@ -83,8 +83,12 @@ export default function Form() {
       {
         preserveScroll: true,
         preserveState: true,
-        onSuccess: () =>
-          gooeyToast.success(t("core.emailTemplate.testSend.success")),
+        // Kegagalan dijawab redirect dengan flash.alert, bukan galat.
+        onSuccess: (page) => {
+          const message = page?.props?.flash?.alert?.message;
+          if (message) gooeyToast.error(message);
+          else gooeyToast.success(t("core.emailTemplate.testSend.success"));
+        },
       },
     );
   }, [data?.id, t]);

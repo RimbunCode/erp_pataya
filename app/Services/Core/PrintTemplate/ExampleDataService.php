@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 /**
  * Service for managing example data retrieval and generation for template preview
@@ -236,6 +237,9 @@ class ExampleDataService {
         $currentModel = $model;
 
         foreach ($parts as $relation) {
+            // Jalur memakai nama kolom (snake_case); method relasinya camelCase.
+            $relation = Str::camel($relation);
+
             // Check if method exists on current model
             if (! LookupRelations::isDeclared($currentModel::class, $relation) || ! \method_exists($currentModel, $relation)) {
                 return false;

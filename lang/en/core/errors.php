@@ -20,6 +20,7 @@ return [
     'page_title' => [
         403 => 'Forbidden',
         404 => 'Page Not Found',
+        'back_home' => 'Back to home',
         500 => 'Server Error',
         503 => 'Service Unavailable',
     ],
@@ -46,4 +47,8 @@ return [
     'record_stale'                    => 'This data was changed in another tab or by another user. Reload the page, then repeat your change.',
     'update_not_draft'                => 'Only a draft document can be changed.',
     'amend_not_allowed'               => 'Only a canceled or rejected document can be amended.',
+    'comment_edit_failed'             => 'Failed to edit the comment.',
+    'comment_remove_failed'           => 'Failed to delete the comment.',
+    'print_template_missing'          => 'No print template is available for this document. Create one first.',
+    'series_unknown_token'            => 'The token :token is not available for this document.',
 ];

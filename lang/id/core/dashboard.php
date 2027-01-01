@@ -56,6 +56,7 @@ return [
     'eject_from_section'      => 'Keluarkan dari Section',
     'delete_block_confirm'    => 'Hapus block ini beserta seluruh isinya?',
     'add_menu'                => 'Tambah Menu',
+    'add_custom_group'        => 'Grup Custom',
     'search_menu'             => 'Cari menu ...',
     'no_menu_available'       => 'Tidak ada menu tersedia.',
     'add_count'               => 'Tambah (:count)',

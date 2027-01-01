@@ -161,7 +161,7 @@ class Utils {
         return $newValue;
     }
 
-    public static function convertTemplateLink($value) {
+    public static function convertTemplateLink($value, bool $keepAngles = false) {
         if (! $value) {
             return null;
         }
@@ -192,6 +192,11 @@ class Utils {
 
             return $newValue ?: $match[0];
         }, $template);
+
+        // Hanya untuk pemanggil yang menampilkannya sebagai teks (breadcrumb): nilai yang memuat "<" tidak dipotong.
+        if ($keepAngles && ! str_contains($template, '<')) {
+            return trim($item) !== '' ? trim($item) : null;
+        }
 
         preg_match('/<title(.*?)>(.*?)<\/title>/i', $item, $titleMatch);
         preg_match('/^[^<]+/', $item, $plainTextMatch);

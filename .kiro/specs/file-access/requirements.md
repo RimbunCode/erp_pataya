@@ -39,3 +39,7 @@ Keputusan pemilik produk 28 Desember 2026 (disetujui pemilik produk): lampiran d
 - **Disengaja:** pencarian command tidak memuat log berkas sama sekali. Alasan: menilai per berkas terlalu mahal untuk tiap pencarian, dan hasilnya lebih ketat.
 - **Disengaja:** gambar template cetak dan kop terlihat oleh yang boleh mencetak. Alasan: gambar itu bagian dari hasil cetak mereka.
 - **Disengaja:** gambar dashboard, chart, dan number card mengikuti pelihat Desk. Alasan: di sanalah isian itu ditampilkan.
+
+## Pembaruan 1 Januari 2027
+
+- Halaman daftar, rincian, dan hapus langsung `/files` tidak tersedia; menu Files dibuang (AUTH-2, UIX-22).

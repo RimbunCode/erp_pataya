@@ -18,7 +18,7 @@ class CountryRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'code'        => ['required', 'string', 'max:2', Rule::unique('countries', 'code')->ignore($this->route('country'), 'code')],
+            'code'        => ['required', 'string', 'size:2', 'alpha:ascii', Rule::unique('countries', 'code')->ignore($this->route('country'), 'code')],
             'name'        => ['required', 'string', 'max:255'],
             'lang_code'   => ['nullable', 'string', 'max:20'],
             'url_flag'    => ['nullable', 'string', 'max:500'],

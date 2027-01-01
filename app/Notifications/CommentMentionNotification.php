@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\User\User;
+use App\Notifications\Concerns\FormatsNotificationText;
 use Illuminate\Bus\Queueable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Notifications\Messages\BroadcastMessage;
@@ -19,7 +20,7 @@ use Illuminate\Notifications\Notification;
  * document the person was mentioned on.
  */
 class CommentMentionNotification extends Notification {
-    use Queueable;
+    use FormatsNotificationText, Queueable;
 
     public function __construct(
         public Model $document,
@@ -52,24 +53,6 @@ class CommentMentionNotification extends Notification {
                 'commenter' => $this->escapeMarkdown($this->commenter->name ?? ''),
                 'document'  => $this->escapeMarkdown($this->documentLabel()),
             ]));
-    }
-
-    /**
-     * Nilai dari pengguna (nama komentator, kode dokumen) disisipkan ke teks email Markdown.
-     * Tanpa escape, `[teks](url)` atau HTML di sana menjadi tautan atau markup di email.
-     */
-    private function escapeMarkdown(string $value): string {
-        return strtr(e($value), [
-            '\\' => '\\\\',
-            '*'  => '\\*',
-            '_'  => '\\_',
-            '`'  => '\\`',
-            '['  => '\\[',
-            ']'  => '\\]',
-            '#'  => '\\#',
-            '|'  => '\\|',
-            '~'  => '\\~',
-        ]);
     }
 
     public function toBroadcast(object $notifiable): BroadcastMessage {

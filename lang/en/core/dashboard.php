@@ -56,6 +56,7 @@ return [
     'eject_from_section'      => 'Move out of Section',
     'delete_block_confirm'    => 'Delete this block and all its contents?',
     'add_menu'                => 'Add Menu',
+    'add_custom_group'        => 'Custom Group',
     'search_menu'             => 'Search menu ...',
     'no_menu_available'       => 'No menu available.',
     'add_count'               => 'Add (:count)',

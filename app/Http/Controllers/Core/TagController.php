@@ -39,38 +39,24 @@ class TagController extends Controller {
         return redirect()->route('dashboard');
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
+    // Tag dikelola lewat dokumennya (`addTag`); tidak ada halaman atau aksi atas satu tag.
     public function store(Request $request) {
-        //
+        abort(405);
     }
 
-    /**
-     * Display the specified resource.
-     */
     public function show(string $id) {
-        //
+        return redirect()->route('dashboard');
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
     public function edit(string $id) {
-        //
+        return redirect()->route('dashboard');
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
     public function update(Request $request, string $id) {
-        //
+        abort(405);
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
     public function destroy(mixed $id) {
-        //
+        abort(405);
     }
 }

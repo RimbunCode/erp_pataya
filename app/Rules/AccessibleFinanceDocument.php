@@ -23,7 +23,8 @@ class AccessibleFinanceDocument implements ValidationRule {
      * @param  Closure(string, ?string=): PotentiallyTranslatedString  $fail
      */
     public function validate(string $attribute, mixed $value, Closure $fail): void {
-        if (! app(FinanceBranchAccess::class)->canAccessDocument($this->class, $value)) {
+        $access = app(FinanceBranchAccess::class);
+        if (! $access->isUnrestricted() && ! $access->canAccessDocument($this->class, $value)) {
             $fail('validation.exists')->translate();
         }
     }

@@ -151,18 +151,18 @@ class ModuleDefaultRulesService {
             if ($attributes['document_type'] === null && $attributes['item_type'] === null
                 && $attributes['is_stock_item'] === null && $attributes['item_category_id'] === null) {
                 throw ValidationException::withMessages([
-                    "{$field}.{$index}.item_type" => __("{$module}.setting.rules.server.condition_required"),
+                    "{$field}.{$index}.item_type" => __("{$module}/setting.rules.server.condition_required"),
                 ]);
             }
             if ($hasTax && ($attributes['tax_id'] ?? null) === null
                 && DefaultsDocumentType::tryFrom((string) $attributes['document_type'])?->supportsNoTaxRule() !== true) {
                 throw ValidationException::withMessages([
-                    "{$field}.{$index}.tax_id" => __("{$module}.setting.rules.server.no_tax_not_allowed"),
+                    "{$field}.{$index}.tax_id" => __("{$module}/setting.rules.server.no_tax_not_allowed"),
                 ]);
             }
             if (! $hasTax && ($attributes['is_stock_item'] ?? null) === false) {
                 throw ValidationException::withMessages([
-                    "{$field}.{$index}.is_stock_item" => __("{$module}.setting.rules.server.warehouse_non_stock"),
+                    "{$field}.{$index}.is_stock_item" => __("{$module}/setting.rules.server.warehouse_non_stock"),
                 ]);
             }
 
@@ -174,7 +174,7 @@ class ModuleDefaultRulesService {
             ], JSON_THROW_ON_ERROR);
             if (isset($seenConditions[$condition])) {
                 throw ValidationException::withMessages([
-                    "{$field}.{$index}.item_category_id" => __("{$module}.setting.rules.server.duplicate"),
+                    "{$field}.{$index}.item_category_id" => __("{$module}/setting.rules.server.duplicate"),
                 ]);
             }
             $seenConditions[$condition] = true;
@@ -185,7 +185,7 @@ class ModuleDefaultRulesService {
                 $record = $existing->get($id);
                 if ($record === null) {
                     throw ValidationException::withMessages([
-                        "{$field}.{$index}.id" => __("{$module}.setting.rules.server.invalid_id"),
+                        "{$field}.{$index}.id" => __("{$module}/setting.rules.server.invalid_id"),
                     ]);
                 }
                 $retainedIds[] = $id;

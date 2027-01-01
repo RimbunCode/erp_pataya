@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Enums\TodoReminderStage;
 use App\Models\Core\Todo;
+use App\Notifications\Concerns\FormatsNotificationText;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\BroadcastMessage;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -16,7 +17,7 @@ use Illuminate\Notifications\Notification;
  * empat-key tidak menyisakan ruang untuk data khusus per stage.
  */
 class TodoReminderNotification extends Notification {
-    use Queueable;
+    use FormatsNotificationText, Queueable;
 
     public function __construct(
         public Todo $todo,
@@ -43,7 +44,7 @@ class TodoReminderNotification extends Notification {
     public function toMail(object $notifiable): MailMessage {
         return (new MailMessage)
             ->subject($this->title())
-            ->line($this->message());
+            ->line($this->message($this->escapeMarkdown($this->todoLabel($this->todo))));
     }
 
     public function toBroadcast(object $notifiable): BroadcastMessage {
@@ -54,17 +55,11 @@ class TodoReminderNotification extends Notification {
         return __("notification.todo_reminder.{$this->stage->value}.title");
     }
 
-    private function message(): string {
+    private function message(?string $label = null): string {
         return __("notification.todo_reminder.{$this->stage->value}.message", [
-            'document' => $this->documentLabel(),
+            'document' => $label ?? $this->todoLabel($this->todo),
             'days'     => abs($this->offsetDays),
             'due_date' => $this->todo->due_date?->format('d/m/Y H:i') ?? '',
         ]);
-    }
-
-    private function documentLabel(): string {
-        $reference = $this->todo->reference;
-
-        return $reference?->code ?? $reference?->name ?? $this->todo->description ?? '';
     }
 }

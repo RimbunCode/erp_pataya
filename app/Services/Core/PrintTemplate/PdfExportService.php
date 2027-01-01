@@ -211,12 +211,12 @@ class PdfExportService {
                 '--disable-local-file-access',
                 '--disable-javascript',
                 '--disable-external-links',
-                '--page-width', $this->toMillimeters($template->width, $template), 'mm',
-                '--page-height', $this->toMillimeters($template->height, $template), 'mm',
-                '--margin-top', $this->toMillimeters($template->margin_top, $template), 'mm',
-                '--margin-bottom', $this->toMillimeters($template->margin_bottom, $template), 'mm',
-                '--margin-left', $this->toMillimeters($template->margin_left, $template), 'mm',
-                '--margin-right', $this->toMillimeters($template->margin_right, $template), 'mm',
+                '--page-width', $this->toMillimeters($template->width, $template) . 'mm',
+                '--page-height', $this->toMillimeters($template->height, $template) . 'mm',
+                '--margin-top', $this->toMillimeters($template->margin_top, $template) . 'mm',
+                '--margin-bottom', $this->toMillimeters($template->margin_bottom, $template) . 'mm',
+                '--margin-left', $this->toMillimeters($template->margin_left, $template) . 'mm',
+                '--margin-right', $this->toMillimeters($template->margin_right, $template) . 'mm',
                 $htmlPath,
                 $pdfPath,
             ]);
@@ -245,13 +245,42 @@ class PdfExportService {
         $options->setIsHtml5ParserEnabled(true);
 
         $dompdf = new Dompdf($options);
-        $dompdf->loadHtml($this->ensureBodyElement($html));
+        $dompdf->loadHtml($this->forDompdf($this->ensureBodyElement($html)));
         $dompdf->setPaper(
             [0, 0, $this->toPoints($template->width, $template), $this->toPoints($template->height, $template)],
         );
         $dompdf->render();
 
         return $dompdf->output();
+    }
+
+    /**
+     * Penyesuaian untuk keterbatasan dompdf: font bawaannya hanya memuat huruf Latin Barat, dan lebar pada `<col>`
+     * diabaikan sehingga disalin ke sel baris pertama.
+     */
+    protected function forDompdf(string $html): string {
+        $html = preg_replace_callback('#<colgroup[^>]*>(.*?)</colgroup>(.*?<tr\b[^>]*>)(.*?)</tr>#is', static function (array $table): string {
+            preg_match_all('#<col\b[^>]*>#i', $table[1], $columns);
+            if (stripos($table[3], 'colspan') !== false) {
+                return $table[0];
+            }
+            $index = 0;
+            $row   = preg_replace_callback('#<(th|td)\b([^>]*)>#i', static function (array $cell) use ($columns, &$index): string {
+                if (! preg_match('#(?<![-\w])width\s*:\s*([\d.]+(?:%|px|mm|cm|pt))#i', $columns[0][$index++] ?? '', $width)) {
+                    return $cell[0];
+                }
+                $attributes = preg_replace('#\bstyle\s*=\s*(["\'])#i', "style=$1width:{$width[1]};", $cell[2], 1, $styled);
+
+                return "<{$cell[1]}" . ($styled ? $attributes : "{$cell[2]} style=\"width:{$width[1]};\"") . '>';
+            }, $table[3]);
+
+            return "<colgroup>{$table[1]}</colgroup>{$table[2]}{$row}</tr>";
+        }, $html) ?? $html;
+
+        $latin = mb_convert_encoding(mb_convert_encoding($html, 'Windows-1252', 'UTF-8'), 'UTF-8', 'Windows-1252');
+
+        // shortcut: DejaVu Sans tidak memuat aksara CJK; tambahkan font-nya bila dibutuhkan.
+        return $latin === $html ? $html : str_ireplace('</body>', '<style>* { font-family: "DejaVu Sans" !important; }</style></body>', $html);
     }
 
     /**

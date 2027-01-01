@@ -92,3 +92,5 @@ Belum ada halaman yang menampilkan **seluruh log lintas semua modul** dalam satu
 - Komentar hanya menyimpan dan menampilkan atribut yang ditulis editor komentar: `class` mention dan tautan, `style` perataan teks, `href`, `src`, `alt`, `title`; tanpa `id`. Server menentukan (`CommentHtmlSanitizer`), klien mengikuti (`sanitizeCommentHTML`). Komentar lama tetap tampil.
 - Disetujui pemilik produk 31 Desember 2026 (alasan: log harus sama ketatnya dengan halamannya). Log kartu stok mengikuti cabang gudang barisnya, bukan cabang dokumen sumbernya (daftar, rincian, dashboard).
 - Menurut Aturan Cabang butir 1 (31 Desember 2026): pencarian command dan "terakhir dibuka" menampilkan log hanya bila lolos aturan daftar `/logs`.
+
+- 1 Januari 2027: filter modul (`loggable_type`) tersedia, kotak pencarian mencari isi aktivitas dan nama pengguna, filter Document juga menemukan dokumen yang sudah dihapus, dan jam pada kode log memakai zona waktu perusahaan (W9B-A8, GAPC-R3, W9B-A9, W9B-A10).

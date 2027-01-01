@@ -97,6 +97,12 @@ class TodoReminderService {
             return null;
         }
 
+        // Paling banyak satu pengingat terlambat per hari per tenggat, juga saat mengejar ketertinggalan.
+        $tz = config('app.schedule_timezone', 'Asia/Jakarta');
+        if ($todo->reminders->contains(fn (TodoReminder $reminder) => $reminder->stage === TodoReminderStage::OVERDUE && $reminder->due_date_snapshot->eq($todo->due_date) && $reminder->sent_at->copy()->setTimezone($tz)->isSameDay(CarbonImmutable::now($tz)))) {
+            return null;
+        }
+
         $schedule = $todo->type->overdueSchedule();
 
         $n = $todo->reminders

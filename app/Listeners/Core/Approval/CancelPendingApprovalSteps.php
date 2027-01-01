@@ -23,6 +23,10 @@ class CancelPendingApprovalSteps {
             }
         }
 
+        if ($event->approvalInstance->status === FormStatus::PENDING) {
+            $event->approvalInstance->update(['status' => FormStatus::CANCELED->value]);
+        }
+
         $candidates = $steps
             ->flatMap(fn ($step) => $step->resolveCandidateUsers())
             ->unique('id')
