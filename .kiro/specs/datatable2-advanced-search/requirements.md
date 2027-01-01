@@ -846,3 +846,9 @@ Konteks: setelah Revisi 6 (feedback), search box mencerminkan centangan sebagai 
 ### Judul kolom tanpa terjemahan (1 Januari 2027)
 
 - Panel cari, pilihan kolom, dan header tidak pernah menampilkan kunci terjemahan mentah. Kolom `id` dan `position` memakai label umum `core.form.*`; kolom lain yang belum punya terjemahan memakai namanya yang dirapikan (`LinkModel::computeColumnsFlat`). Temuan QA W5B-23.
+
+### Angka berformat pengguna pada filter kolom (1 Januari 2027, QA Y1-3)
+
+- Ketikan pada kolom angka/mata uang (nilai tunggal, `!`, `>`/`>=`/`<`/`<=`, `a..b`, dan chip banyak nilai) SHALL dibaca menurut `preferences.default_number_format`: `#.###,##` menerima `1.109.999,99` dan `1109999,99`, dan `222.000` berarti 222000. Bentuk `1109999.99` tetap diterima. Teks berhuruf tetap ditolak.
+- Leaf, filter tersimpan, dan URL tetap menyimpan number biasa; prefill saat chip diedit memakai pemisah desimal pengguna.
+- `SearchBar` tetap tidak memakai `usePage`: formatnya dipasang `MasterLayout` lewat `setSearchNumberFormat`.
