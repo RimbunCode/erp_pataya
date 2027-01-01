@@ -7,6 +7,7 @@ use App\Models\User\Role;
 use App\Models\User\User;
 use App\Services\Core\HaveTransactionsSyncService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -16,6 +17,10 @@ class HaveTransactionsReleaseTest extends TestCase {
     protected function setUp(): void {
         parent::setUp();
         Role::initPermissions();
+        // Pada test pertama sebuah proses, migrasi sudah mengisi cache skema service ini sebelum kolom
+        // `have_transactions` ada.
+        Cache::flush();
+        $this->app->forgetInstance(HaveTransactionsSyncService::class);
     }
 
     public function test_a_stale_flag_is_released_only_when_nothing_refers_to_the_record(): void {
