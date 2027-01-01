@@ -473,6 +473,40 @@ describe("CRM Quotations Form", () => {
     expect(amountInput).toHaveValue("0.00");
   });
 
+  it("pajak potong tampil terpisah dan tidak mengurangi total", () => {
+    usePageMock.mockReturnValue({
+      props: {
+        preferences: {},
+        taxRuleVersions: [
+          ["ppn", "standard", 11],
+          ["pph", "withholding", 2],
+        ].map(([id, behavior, rate]) => ({
+          id: `v-${id}`,
+          tax_id: id,
+          behavior,
+          rate,
+          status: "active",
+          effective_from: "2025-01-01",
+        })),
+      },
+    });
+    formPageSeed = {
+      date: "2026-06-01",
+      items: [
+        { quantity: 1, price: 1000000, taxes: [{ id: "ppn" }, { id: "pph" }] },
+      ],
+    };
+    renderForm(<Form />);
+
+    const value = (name) =>
+      screen
+        .getByTestId(`forminput-crm.quotation.columns.${name}`)
+        .querySelector("input");
+    expect(value("tax_amount")).toHaveValue("110,000.00");
+    expect(value("withholding_amount")).toHaveValue("20,000.00");
+    expect(value("amount")).toHaveValue("1,110,000.00");
+  });
+
   it("opportunity TIDAK disabled saat tidak ada referenceable", () => {
     formPageSeed = { referenceable: null };
     renderForm(<Form />);

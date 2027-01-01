@@ -55,6 +55,29 @@ describe("FormTable setelan kolom", () => {
     expect(container.querySelector('input[name="note"]')).not.toBeNull();
   });
 
+  it.each([
+    [false, null],
+    [true, "input"],
+  ])("F-6: kolom bawaan tersembunyi mengikuti shown=%s", (shown, tag) => {
+    const data = JSON.stringify([{ name: "note", shown }]);
+    localStorage.setItem(
+      "formtable-columns_Shown",
+      JSON.stringify({ data: Buffer.from(data).toString("base64") }),
+    );
+
+    const { container } = render(
+      <FormTable
+        name="Shown"
+        columns={[columns[0], { name: "note", title: "Note", show: false }]}
+        value={[]}
+      />,
+    );
+
+    expect(
+      container.querySelector('input[name="note"]')?.localName ?? null,
+    ).toBe(tag);
+  });
+
   it("GAPB-41: galat server tampil di selnya", () => {
     const { container } = render(
       <FormTable name="CellError" columns={columns} value={[]} />,

@@ -752,6 +752,7 @@ export function PurchaseOrderFields({
           <div className="col-span-full">
             <FormTable
               name="PurchaseOrderItems"
+              errorKey="items"
               fixedRows={sourceLocked}
               readOnly={disabled}
               columns={sourceColumns}

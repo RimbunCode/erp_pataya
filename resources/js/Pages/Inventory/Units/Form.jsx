@@ -237,7 +237,6 @@ export default function Form() {
               label={t("inventory.unit.columns.conversion_factor")}
             >
               <NumberInput
-                decimalScale={10}
                 minDecimalScale={0}
                 value={data.conversion_factor}
                 onValueChange={(val) => setData("conversion_factor", val)}

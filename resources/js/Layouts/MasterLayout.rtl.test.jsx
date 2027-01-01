@@ -463,6 +463,17 @@ describe("MasterLayout", () => {
 
       expect(saveAsDraft).toHaveBeenCalledTimes(1);
     });
+
+    it("tombol save as draft disembunyikan bila tidak ada draf (dashboard)", () => {
+      setDirtyFormStore({ showAlert: true, saveAsDraft: null });
+      render(<MasterLayout>child</MasterLayout>);
+
+      expect(
+        screen.queryByRole("button", {
+          name: "core.form.leave.save_as_draft",
+        }),
+      ).not.toBeInTheDocument();
+    });
   });
 
   describe("AlertDialogs: alert draft belum selesai (unfinished)", () => {

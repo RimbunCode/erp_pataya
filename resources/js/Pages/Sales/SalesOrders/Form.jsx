@@ -1012,6 +1012,7 @@ export default memo(function Form() {
           </FormInput>
           <FormTable
             name="SalesOrderItems"
+            errorKey="items"
             form={<ItemForm />}
             className="col-start-1 col-span-full"
             classNameDialog="max-w-(--breakpoint-lg)! w-full!"

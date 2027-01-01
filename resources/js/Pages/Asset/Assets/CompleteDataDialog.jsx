@@ -82,6 +82,8 @@ export default function CompleteDataDialog({
         cell({ dataRow, setData, attributes }) {
           return (
             <NumberInput
+              decimalScale={4}
+              minDecimalScale={2}
               value={dataRow.quantity ?? ""}
               onValueChange={(val) => setData("quantity", val)}
               min={0.0001}

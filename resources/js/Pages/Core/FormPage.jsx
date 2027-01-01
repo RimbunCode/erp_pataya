@@ -903,12 +903,13 @@ const FormPage = memo(
         if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "s") return;
         if (e.defaultPrevented) return;
         e.preventDefault();
-        if (
-          document.querySelector(
+        // Popover (daftar LinkModel, Select) juga ber-role dialog tetapi bukan modal.
+        const hasModal = Array.from(
+          document.querySelectorAll(
             '[role="dialog"][data-state="open"],[role="alertdialog"][data-state="open"]',
-          )
-        )
-          return;
+          ),
+        ).some((el) => !el.closest("[data-radix-popper-content-wrapper]"));
+        if (hasModal) return;
         if (submitable && !isCreate && !isDirty) {
           if (inArray(defaultData?.status, "draft"))
             setShowAlertBeforeSubmit(true);
