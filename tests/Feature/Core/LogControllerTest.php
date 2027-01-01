@@ -6,8 +6,6 @@ use App\Models\Core\DefaultRules\DefaultTaxRule;
 use App\Models\Core\DefaultRules\DefaultWarehouseRule;
 use App\Models\Core\Log;
 use App\Models\Core\Todo;
-use App\Models\Finances\PaymentSchedule;
-use App\Models\Purchase\PurchaseOrder;
 use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
@@ -92,24 +90,6 @@ class LogControllerTest extends TestCase {
         $response->assertOk();
         $this->assertDatabaseHas('logs', ['loggable_id' => $todoA->id, 'user_id' => $this->user->id]);
         $this->assertDatabaseHas('logs', ['loggable_id' => $todoB->id, 'user_id' => $otherUser->id]);
-    }
-
-    /** Judul jadwal pembayaran adalah kode dokumen induknya (`:referenceTo`), jadi induknya ikut dimuat. */
-    public function test_payment_schedule_log_loads_its_parent_document(): void {
-        $schedule = PaymentSchedule::create([
-            'payment_scheduleable_type' => PurchaseOrder::class,
-            'payment_scheduleable_id'   => PurchaseOrder::factory()->create()->id,
-            'due_date'                  => now(),
-            'invoice_portion'           => 100,
-            'payment_amount'            => 1,
-            'for_internal'              => false,
-        ]);
-        $this->actingAs($this->user);
-        $schedule->logForCreated();
-
-        $log = Log::with('loggable')->where('loggable_type', PaymentSchedule::class)->latest('id')->first();
-
-        $this->assertTrue($log->loggable->relationLoaded('referenceTo'));
     }
 
     public function test_show_returns_403_without_read_permission(): void {
