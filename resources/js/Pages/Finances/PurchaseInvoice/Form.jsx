@@ -560,6 +560,7 @@ export default function Form() {
   }, [
     applyToNewLine,
     data,
+    fixedAssets,
     markFieldEdited,
     poVariantIdsKey,
     resolveForNewLine,
