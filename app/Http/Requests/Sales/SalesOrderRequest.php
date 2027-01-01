@@ -53,6 +53,7 @@ class SalesOrderRequest extends BaseFormRequest {
             'rent_date.to'       => [
                 Rule::requiredIf($this->is_rent ?? false),
                 Rule::date()->afterOrEqual($this->start_date ?? now()),
+                'after_or_equal:rent_date.from',
                 'date',
                 ...InputBounds::DATE,
                 'nullable',

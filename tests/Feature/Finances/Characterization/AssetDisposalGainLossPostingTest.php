@@ -543,7 +543,7 @@ class AssetDisposalGainLossPostingTest extends TestCase {
             app(DeliveryNoteService::class)->cancel($note->fresh());
             $this->fail('Pengiriman tidak boleh dibatalkan selagi fakturnya berlaku.');
         } catch (ValidationException $e) {
-            $this->assertSame(__('inventory/deliveryNote.cancel_blocked_by_invoice'), $e->errors()['status'][0]);
+            $this->assertSame(__('inventory/deliveryNote.cancel_blocked_by_invoice', ['invoices' => $invoice->code]), $e->errors()['status'][0]);
         }
 
         app(SalesInvoiceService::class)->cancel($invoice);

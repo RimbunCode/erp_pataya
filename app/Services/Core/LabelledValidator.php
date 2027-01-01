@@ -2,14 +2,29 @@
 
 namespace App\Services\Core;
 
+use App\Services\Finances\Ledger\FiscalPeriodService;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Validator;
 
 /**
  * Validator aplikasi: field tanpa label di `validation.attributes` memakai label segmen terakhirnya
- * (mis. `items.0.unit.id` memakai label `unit`), sehingga pesan tidak memuat nama field mentah.
+ * (mis. `items.0.unit.id` memakai label `unit`), sehingga pesan tidak memuat nama field mentah. Batas tanggal yang
+ * memuat jam ditulis menurut zona waktu perusahaan, bukan cap waktu mentah.
  */
 class LabelledValidator extends Validator {
+    /** Dipakai semua aturan `before*` dan `after*`. */
+    protected function replaceBefore($message, $attribute, $rule, $parameters): string {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/', (string) $parameters[0]) === 1 && strtotime((string) $parameters[0]) !== false) {
+            $limit = CarbonImmutable::parse($parameters[0], (string) config('app.timezone'))
+                ->setTimezone(app(FiscalPeriodService::class)->companyTimezone());
+
+            return str_replace(':date', $limit->format('d-m-Y H:i'), $message);
+        }
+
+        return parent::replaceBefore($message, $attribute, $rule, $parameters);
+    }
+
     /**
      * @param  string  $attribute
      */

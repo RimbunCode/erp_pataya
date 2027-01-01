@@ -48,30 +48,36 @@ final class PurchaseReceiptCancellation {
 
     public function __construct(private readonly StockReturnApplications $applications) {}
 
-    /** Ada retur aktif (bukan draft/ditolak/dibatalkan) atas dokumen ini. */
-    public function hasActiveReturn(PurchaseReceipt $receipt): bool {
+    /**
+     * Nomor retur aktif (bukan draft/ditolak/dibatalkan) atas dokumen ini.
+     *
+     * @return list<string>
+     */
+    public function activeReturns(PurchaseReceipt $receipt): array {
         return DB::table('purchase_receipts')
             ->where('return_against_id', $receipt->getKey())
             ->whereNull('deleted_at')
             ->whereNull('canceled_at')
             ->where(fn ($query) => $this->excludeInactiveStatuses($query, 'status'))
-            ->exists();
+            ->orderBy('code')->limit(5)->pluck('code')->all();
     }
 
     /**
-     * Ada Purchase Invoice aktif (bukan draft/ditolak/dibatalkan, bukan retur; termasuk yang masih menunggu persetujuan) yang
+     * Nomor Purchase Invoice aktif (bukan draft/ditolak/dibatalkan, bukan retur; termasuk yang masih menunggu persetujuan) yang
      * menyentuh PO Item atau baris receipt dokumen ini, atau, untuk baris receipt berdiri sendiri, invoice item bebas pada PO
      * yang sama untuk barang yang sama yang sudah mengalokasikan kuantitas. Pembatalan faktur mengembalikan penilaian queue
      * (`PurchaseInvoiceService::revertStockValuation`), sehingga faktur yang sudah dibatalkan tidak lagi memblokir. Dipanggil di bawah kunci stok receipt, supaya
      * persetujuan faktur yang bersamaan menunggu (atau sudah terlihat) sebelum pembatalan berjalan.
+     *
+     * @return list<string>
      */
-    public function hasActiveInvoice(PurchaseReceipt $receipt): bool {
+    public function activeInvoices(PurchaseReceipt $receipt): array {
         $rows = DB::table('purchase_receipt_items')
             ->where('purchase_receipt_id', $receipt->getKey())
             ->whereNull('deleted_at')
             ->get(['id', 'item_id', 'purchase_order_item_id', 'replaces_purchase_order_item_id']);
         if ($rows->isEmpty()) {
-            return false;
+            return [];
         }
 
         $orderItemIds = $rows->pluck('purchase_order_item_id')->merge($rows->pluck('replaces_purchase_order_item_id'))->filter()->unique()->values()->all();
@@ -102,7 +108,7 @@ final class PurchaseReceiptCancellation {
                 }
             });
 
-        return $query->exists();
+        return $query->distinct()->orderBy('invoices.code')->limit(5)->pluck('invoices.code')->all();
     }
 
     /**
@@ -167,11 +173,11 @@ final class PurchaseReceiptCancellation {
         if (! $isReturn) {
             // Kunci stok dulu, baru periksa faktur: persetujuan faktur menilai queue di bawah kunci stok yang sama.
             $stocks = $this->lockStocks($items);
-            if ($this->hasActiveReturn($receipt)) {
-                throw ValidationException::withMessages(['status' => __('purchase/purchaseReceipt.validation.cancel_blocked_by_return')]);
+            if (($returns = $this->activeReturns($receipt)) !== []) {
+                throw ValidationException::withMessages(['status' => __('purchase/purchaseReceipt.validation.cancel_blocked_by_return', ['returns' => implode(', ', $returns)])]);
             }
-            if ($this->hasActiveInvoice($receipt)) {
-                throw ValidationException::withMessages(['status' => __('purchase/purchaseReceipt.validation.cancel_blocked_by_invoice')]);
+            if (($invoices = $this->activeInvoices($receipt)) !== []) {
+                throw ValidationException::withMessages(['status' => __('purchase/purchaseReceipt.validation.cancel_blocked_by_invoice', ['invoices' => implode(', ', $invoices)])]);
             }
             if ($this->hasActiveFixedAsset($receipt)) {
                 throw ValidationException::withMessages(['status' => __('purchase/purchaseReceipt.validation.cancel_blocked_by_fixed_asset')]);
