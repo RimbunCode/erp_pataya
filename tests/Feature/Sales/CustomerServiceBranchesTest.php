@@ -95,6 +95,15 @@ class CustomerServiceBranchesTest extends TestCase {
         $this->assertSame(1, $customer->branches()->where('is_main_branch', true)->count());
     }
 
+    public function test_two_branches_with_the_same_name_can_be_removed_together(): void {
+        $customer = $this->customer();
+        $twins    = collect(['TWIN-1', 'TWIN-2'])->map(fn (string $code) => $customer->branches()->create($this->row(null, $code, ['name' => 'Kembar', 'is_main_branch' => false])));
+
+        app(CustomerService::class)->removeMissingBranches($customer, []);
+
+        $twins->each(fn ($branch) => $this->assertSoftDeleted($branch));
+    }
+
     public function test_used_branch_cannot_be_removed(): void {
         $customer = $this->customer();
         $used     = $customer->branches()->create($this->row(null, 'USED', ['is_main_branch' => false]));
