@@ -14,6 +14,7 @@ use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
 use App\Rules\ExistsExcludingTrashed;
+use App\Rules\NotInactiveUser;
 use App\Services\Asset\AssetPurchaseReturn;
 use App\Services\Asset\AssetPurchaseValuation;
 use App\Services\Asset\Depreciation\DepreciationMethodFactory;
@@ -70,7 +71,7 @@ class AssetRequest extends FormRequest {
             'ownership_type'                   => ['string', Rule::in(['company', 'supplier', 'customer'])],
             'ownership_id'                     => ['nullable', 'string'],
             'ownership_customer_branch_id'     => ['nullable', 'string'],
-            'custodian_id'                     => ['nullable', 'string', new ExistsExcludingTrashed('users')],
+            'custodian_id'                     => ['nullable', 'string', new ExistsExcludingTrashed('users'), new NotInactiveUser([$this->route('asset')?->custodian_id])],
             'purchase_date'                    => ['nullable', 'date', ...InputBounds::DATE],
             'available_for_use_date'           => ['nullable', 'date', ...InputBounds::DATE],
             'net_purchase_amount'              => ['numeric', 'min:0', InputBounds::MONEY],

@@ -6,6 +6,7 @@ use App\Enums\TodoType;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Inventory\InputBounds;
 use App\Rules\ExistsExcludingTrashed;
+use App\Rules\NotInactiveUser;
 use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Validation\Rule;
 
@@ -22,7 +23,7 @@ class AssigneeRequest extends BaseFormRequest {
     public function rules(): array {
         return [
             'allocated_to'         => ['nullable', 'array'],
-            'allocated_to.id'      => ['required_with:allocated_to', 'string', new ExistsExcludingTrashed('assignables')],
+            'allocated_to.id'      => ['required_with:allocated_to', 'string', new ExistsExcludingTrashed('assignables'), new NotInactiveUser],
             'allocated_to.type'    => ['nullable', 'string', 'in:user,role'],
             'type'                 => ['nullable', 'string', Rule::in(TodoType::values())],
             'reminder_lead_days'   => ['nullable', 'array'],

@@ -16,6 +16,7 @@ use App\Models\Core\MenuItem;
 use App\Models\Core\NumberCard;
 use App\Models\DashboardWidget;
 use App\Models\User\Permission as PermissionModel;
+use App\Rules\NotInactiveUser;
 use App\Services\Core\Desk\DeskResolverService;
 use App\Services\Core\Desk\HiddenDashboardWidgets;
 use App\Services\Core\Desk\MenuItemUrlResolver;
@@ -267,7 +268,7 @@ class DeskController extends Controller {
             'assignables'                   => ['sometimes', 'array'],
             'assignables.*.assignable'      => ['required_with:assignables', 'array'],
             'assignables.*.assignable.type' => ['required_with:assignables', 'string', 'in:role,user'],
-            'assignables.*.assignable.id'   => ['required_with:assignables', 'string'],
+            'assignables.*.assignable.id'   => ['required_with:assignables', 'string', new NotInactiveUser],
             ...$this->menuItemsValidationRules(),
         ]);
 
@@ -365,7 +366,7 @@ class DeskController extends Controller {
             'assignables'                   => ['sometimes', 'array'],
             'assignables.*.assignable'      => ['required_with:assignables', 'array'],
             'assignables.*.assignable.type' => ['required_with:assignables', 'string', 'in:role,user'],
-            'assignables.*.assignable.id'   => ['required_with:assignables', 'string'],
+            'assignables.*.assignable.id'   => ['required_with:assignables', 'string', new NotInactiveUser($desk->assignables()->pluck('assignable_id')->all())],
             ...$this->menuItemsValidationRules(),
         ]);
 

@@ -5,6 +5,7 @@ namespace App\Http\Requests\Asset;
 use App\Enums\FormStatus;
 use App\Http\Requests\Inventory\InputBounds;
 use App\Rules\ExistsExcludingTrashed;
+use App\Rules\NotInactiveUser;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -12,8 +13,9 @@ use Illuminate\Validation\Validator;
 class AssetServiceActivityRequest extends FormRequest {
     public function rules(): array {
         return [
-            'action_date' => ['required', 'date', ...InputBounds::DATE],
-            'pic_id'      => ['nullable', 'string', new ExistsExcludingTrashed('users')],
+            // Aktivitas mencatat kejadian: tidak boleh di masa depan (longgar 5 menit untuk jam perangkat yang sedikit maju).
+            'action_date' => ['required', 'date', ...InputBounds::DATE, 'before_or_equal:' . now()->addMinutes(5)->toDateTimeString()],
+            'pic_id'      => ['nullable', 'string', new ExistsExcludingTrashed('users'), new NotInactiveUser([($this->route('activity'))?->pic_id])],
             'description' => ['required', 'string', 'max:16000'],
             'status'      => ['required', Rule::in([
                 FormStatus::IN_PROGRESS->value,
@@ -23,6 +25,10 @@ class AssetServiceActivityRequest extends FormRequest {
                 FormStatus::COMPLETED->value,
             ])],
         ];
+    }
+
+    public function messages(): array {
+        return ['action_date.before_or_equal' => __('asset/service.action_date_in_future')];
     }
 
     /**

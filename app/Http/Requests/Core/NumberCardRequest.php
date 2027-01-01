@@ -4,6 +4,7 @@ namespace App\Http\Requests\Core;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Rules\ExistsExcludingTrashed;
+use App\Rules\NotInactiveUser;
 use App\Services\Core\CustomChartSource\CustomChartSourceRegistry;
 use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -48,7 +49,7 @@ class NumberCardRequest extends BaseFormRequest {
             'assignables'                   => ['nullable', 'array'],
             'assignables.*.assignable'      => ['required_with:assignables', 'array'],
             'assignables.*.assignable.type' => ['required_with:assignables', 'string', 'in:role,user'],
-            'assignables.*.assignable.id'   => ['required_with:assignables', 'string'],
+            'assignables.*.assignable.id'   => ['required_with:assignables', 'string', new NotInactiveUser($this->route('numberCard')?->assignables()->pluck('assignable_id')->all() ?? [])],
         ];
     }
 

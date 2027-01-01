@@ -60,6 +60,7 @@ return [
     'image'     => 'Isian :attribute harus berupa gambar.',
     'in'        => 'Nilai :attribute yang dipilih tidak valid.',
     'in_array'  => 'Isian :attribute tidak ada di dalam :other.',
+    'inactive_user' => 'Pengguna yang dipilih sudah nonaktif.',
     'integer'   => 'Isian :attribute harus berupa bilangan bulat.',
     'ip'        => 'Isian :attribute harus berupa alamat IP yang valid.',
     'ipv4'      => 'Isian :attribute harus berupa alamat IPv4 yang valid.',
