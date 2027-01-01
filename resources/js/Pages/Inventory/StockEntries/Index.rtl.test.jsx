@@ -37,12 +37,12 @@ describe("Inventory/StockEntries/Index", () => {
     const { container: withType } = render(
       templateItem({ dataRow: { id: 1, code: "SE-0002", type: "item_issue" } }),
     );
-    expect(withType.querySelectorAll("p")).toHaveLength(2);
+    expect(withType.querySelectorAll("p")).toHaveLength(3);
 
     const { container: withoutType } = render(
       templateItem({ dataRow: { id: 2, code: "SE-0003" } }),
     );
-    expect(withoutType.querySelectorAll("p")).toHaveLength(1);
+    expect(withoutType.querySelectorAll("p")).toHaveLength(2);
   });
 
   it("templateItem tidak merender tombol hapus manual (hapus lewat ⋯ menu DataTable2)", () => {

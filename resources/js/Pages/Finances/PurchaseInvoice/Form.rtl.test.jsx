@@ -211,7 +211,6 @@ vi.mock("@/Components/ui/checkbox", () => ({
       {label}
       <input
         type="checkbox"
-        role="forminput"
         checked={!!checked}
         onChange={(e) => onCheckedChange?.(e.target.checked)}
       />

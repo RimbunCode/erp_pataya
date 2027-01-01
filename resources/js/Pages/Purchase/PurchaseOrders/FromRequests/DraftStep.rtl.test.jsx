@@ -196,7 +196,10 @@ describe("draft workspace", () => {
     const initial = seededState();
     for (const allocation of Object.values(initial.allocationsById)) {
       if (allocation.draft_id === initial.draftOrder[0]) {
-        allocation.data = { target_warehouse: { id: "warehouse-1" } };
+        allocation.data = {
+          target_warehouse: { id: "warehouse-1" },
+          taxes: [{ id: "tax-1" }],
+        };
       }
     }
     render(<Fixture initial={initial} />);
@@ -223,7 +226,10 @@ describe("draft workspace", () => {
     const initial = seededState();
     for (const allocation of Object.values(initial.allocationsById)) {
       if (allocation.draft_id === initial.draftOrder[0]) {
-        allocation.data = { target_warehouse: { id: "warehouse-1" } };
+        allocation.data = {
+          target_warehouse: { id: "warehouse-1" },
+          taxes: [{ id: "tax-1" }],
+        };
       }
     }
     render(<Fixture initial={initial} onContinue={onContinue} />);
@@ -246,7 +252,10 @@ describe("draft workspace", () => {
     const onContinue = vi.fn();
     const initial = seededState();
     for (const allocation of Object.values(initial.allocationsById)) {
-      allocation.data = { target_warehouse: { id: "warehouse-1" } };
+      allocation.data = {
+        target_warehouse: { id: "warehouse-1" },
+        taxes: [{ id: "tax-1" }],
+      };
     }
     render(<Fixture initial={initial} onContinue={onContinue} />);
 

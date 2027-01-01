@@ -217,7 +217,12 @@ describe("LinkModel", () => {
     await render(
       <LinkModel
         model="AppModelsItem"
-        value={{ id: 1, templateLink: ":name", name: "Widget" }}
+        value={{
+          id: 1,
+          templateLink: ":name",
+          name: "Widget",
+          thisModel: "AppModelsItem",
+        }}
         onValueChange={onValueChange}
       />,
     );
