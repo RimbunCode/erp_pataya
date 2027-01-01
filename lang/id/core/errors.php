@@ -20,6 +20,7 @@ return [
     'page_title' => [
         403 => 'Akses Ditolak',
         404 => 'Halaman Tidak Ditemukan',
+        'back_home' => 'Kembali ke beranda',
         500 => 'Kesalahan Server',
         503 => 'Layanan Tidak Tersedia',
     ],
@@ -46,4 +47,8 @@ return [
     'record_stale'                    => 'Data ini sudah diubah di tab lain atau oleh pengguna lain. Muat ulang halaman, lalu ulangi perubahan Anda.',
     'update_not_draft'                => 'Dokumen yang bukan draft tidak dapat diubah.',
     'amend_not_allowed'               => 'Hanya dokumen yang dibatalkan atau ditolak yang dapat direvisi.',
+    'comment_edit_failed'             => 'Komentar gagal diubah.',
+    'comment_remove_failed'           => 'Komentar gagal dihapus.',
+    'print_template_missing'          => 'Belum ada templat cetak untuk dokumen ini. Buat templat dulu.',
+    'series_unknown_token'            => 'Token :token tidak tersedia untuk dokumen ini.',
 ];

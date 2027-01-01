@@ -143,6 +143,9 @@ class File extends Model {
                 'filesId.*' => ['required', 'string', 'exists:files,id'],
             ]);
             $files = File::whereIn('id', $validatedData['filesId'])->get();
+            if ($files->contains(fn (File $file): bool => $file->mime_type === 'folder')) {
+                throw ValidationException::withMessages(['filesId' => __('validation.upload_folder')]);
+            }
             if ($imageOnly && $files->contains(fn (File $file): bool => ! \in_array($file->mime_type, self::IMAGE_MIME_TYPES, true))) {
                 throw ValidationException::withMessages(['filesId' => __('validation.upload_image')]);
             }
@@ -166,14 +169,20 @@ class File extends Model {
                 'isPublic'   => ['required', 'array'],
                 'isPublic.*' => ['required'],
                 'name'       => ['required', 'array'],
-                'name.*'     => ['required', 'string'],
+                'name.*'     => ['required', 'string', 'max:255'],
             ], [
                 // Berkas di atas `upload_max_filesize` PHP tidak sampai ke aplikasi; pesan bawaan "gagal diunggah" tidak menjelaskan sebabnya.
                 'files.*.uploaded' => __('core/form.upload_dialog.too_large', [
                     'name' => ':attribute',
-                    'max'  => Number::fileSize(UploadedFile::getMaxFilesize()),
+                    'max'  => Number::fileSize(min(10240 * 1024, UploadedFile::getMaxFilesize())),
                 ]),
             ]);
+            // `name` dan `isPublic` dibaca menurut indeks berkas; diperiksa sebelum satu berkas pun disimpan.
+            foreach (array_keys($validatedData['files']) as $key) {
+                if (! isset($validatedData['name'][$key], $validatedData['isPublic'][$key])) {
+                    throw ValidationException::withMessages(['files' => __('validation.upload_incomplete')]);
+                }
+            }
             // Folder = parent nested-set. Insert ke parent ber-rgt rendah
             // meng-shift seluruh subtree kanan (O(n) update) → lambat untuk
             // tabel besar. Draft upload pakai $useFolder=false agar file

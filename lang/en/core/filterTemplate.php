@@ -11,6 +11,7 @@ return [
     'cancel'             => 'Cancel',
     'filterTemplate'     => 'Filter Template',
     'columns'            => [
+        'model_label'       => 'Module',
         'name'              => 'Name',
         'model'             => 'Model',
         'model.placeholder' => 'Select a model',

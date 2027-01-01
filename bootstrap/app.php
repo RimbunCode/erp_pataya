@@ -24,6 +24,7 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tighten\Ziggy\BladeRouteGenerator;
 
 $temporaryPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'framework' . DIRECTORY_SEPARATOR . 'temp';
@@ -132,6 +133,10 @@ return Application::configure(dirname(__DIR__))
             ? ($request->expectsJson() || $request->hasHeader('X-Inertia')
                 ? response()->json(['message' => __('core/errors.http.409')], 409)
                 : response(__('core/errors.http.409'), 409))
+            : null);
+        // Jawaban 404 JSON seragam: tanpa pesan asli yang bisa menyebut kelas atau id.
+        $exceptions->render(fn (NotFoundHttpException $e, Request $request): ?Response => $request->expectsJson()
+            ? response()->json(['message' => __('core/errors.http.404')], 404)
             : null);
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
             if (

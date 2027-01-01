@@ -183,6 +183,14 @@ class FormatingSeries extends Model {
         }
     }
 
+    /** @return list<string> token `@[...]` pada format yang tidak dikenal model */
+    public static function unknownTokens(string $model, string $format): array {
+        preg_match_all('/@\[(.*?)\]/', $format, $matches);
+        $known = static::getCodeRelations($model);
+
+        return array_values(array_filter($matches[1], fn (string $token): bool => ! preg_match('/^(i+|yyyy|yy|mmmm|mmm|mm)$/', $token) && ! isset($known[$token])));
+    }
+
     public static function generateKeyLogsForInit(string $model, string $format) {
         $codeRelations = static::getCodeRelations($model);
         $key           = [];
@@ -289,6 +297,11 @@ class FormatingSeries extends Model {
                         'format' => ["Relation field '@[{$token}]' is not defined in codeRelations() for model {$model}."],
                     ]);
                 }
+            }
+
+            // Dokumen turunan disimpan di cabang asalnya: kode nomor mengikuti `branch_id`, bukan cabang sesi yang ditempel request.
+            if (\is_array($data) && isset($data['branch_id']) && ($data['branch']['id'] ?? null) !== $data['branch_id']) {
+                $data['branch'] = Branch::withTrashed()->find($data['branch_id'])?->toArray();
             }
 
             if (! \is_array($data)) {

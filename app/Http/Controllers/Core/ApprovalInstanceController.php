@@ -11,6 +11,7 @@ use App\Models\Core\ApprovalInstanceStep;
 use App\Models\Model;
 use App\Services\Core\Approval\ApprovalAccessService;
 use App\Services\Core\BranchAccess;
+use App\Services\Core\CommandBranchScope;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -75,6 +76,10 @@ class ApprovalInstanceController extends Controller {
             });
         // Langkah dokumen finance cabang lain tidak tampil bagi pengguna yang dibatasi cabang (P3).
         app(FinanceBranchAccess::class)->scopeApprovalSteps($steps);
+        // Daftar mengikuti cabang aktif (Aturan Cabang butir 1); dokumen cabang lain tidak tampil.
+        $visible = ApprovalInstance::query()->withoutGlobalScopes()->select('id');
+        app(CommandBranchScope::class)->constrainMorphed($visible, 'document_type', 'document_id');
+        $steps->whereIn('approval_instance_id', $visible);
         $steps->dataTable($request);
 
         return Inertia::render('Core/ApprovalInstanceIndex');

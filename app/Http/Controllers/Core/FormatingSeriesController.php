@@ -149,6 +149,8 @@ class FormatingSeriesController extends Controller {
         $data = $request->validated();
         DB::beginTransaction();
 
+        // Dibaca ulang dengan kunci baris: penomoran yang sedang berjalan tidak boleh tertimpa `logs` lama.
+        $formatingSeries         = FormatingSeries::lockForUpdate()->findOrFail($formatingSeries->getKey());
         $logs                    = (array) $formatingSeries->logs;
         $formatingSeries->format = $data['format'];
         $keys                    = $formatingSeries->getKeyLogs();
@@ -165,6 +167,11 @@ class FormatingSeriesController extends Controller {
         DB::commit();
 
         return back();
+    }
+
+    /** Tidak dibuat lewat halaman. */
+    public function store() {
+        abort(405);
     }
 
     public function create() {

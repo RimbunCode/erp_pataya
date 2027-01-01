@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Core;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 
@@ -26,11 +27,9 @@ class TagRequest extends BaseFormRequest {
                 'string',
                 'max:255',
                 'min:3',
-                Rule::unique('tags')->where(function ($query) {
-                    return $query->where('name', $this->input('user_id'))
-                        ->where('deleted_at', null);
-                }),
             ],
+            // Memasang tag lama wajib menunjuk tag yang ada; nama tag baru yang sudah dipakai memakai tag itu.
+            'id'    => [Rule::excludeIf(fn (): bool => $this->boolean('isNew') || $this->boolean('new')), 'required', 'string', new ExistsExcludingTrashed('tags')],
             'isNew' => ['nullable', 'boolean'],
         ];
     }

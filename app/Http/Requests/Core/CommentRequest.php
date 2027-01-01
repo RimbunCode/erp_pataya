@@ -27,7 +27,14 @@ class CommentRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'comment'      => ['required', 'string', 'min:3'],
+            'comment' => ['required', 'string', 'min:3', function (string $attribute, mixed $value, \Closure $fail): void {
+                // Dinilai tanpa tag dan isi skrip: komentar harus berisi teks atau gambar.
+                $visible = preg_replace('#<(script|style)\b[^>]*>.*?</\1\s*>#is', '', (string) $value);
+                $text    = str_replace("\u{00A0}", ' ', html_entity_decode(strip_tags((string) $visible, '<img>')));
+                if (trim($text) === '') {
+                    $fail(__('validation.required', ['attribute' => $attribute]));
+                }
+            }],
             'comment_json' => ['nullable', 'array'],
         ];
     }

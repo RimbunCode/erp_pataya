@@ -19,6 +19,7 @@ use App\Models\User\Permission as PermissionModel;
 use App\Services\Core\Desk\DeskResolverService;
 use App\Services\Core\Desk\HiddenDashboardWidgets;
 use App\Services\Core\Desk\MenuItemUrlResolver;
+use App\Services\Core\HaveTransactionsSyncService;
 use App\Services\Core\PermissionChecker;
 use App\Services\Core\PrintTemplate\HTMLSanitizerService;
 use App\Services\Core\WidgetSource\WidgetSourceAccess;
@@ -32,6 +33,8 @@ use Inertia\Inertia;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 
 class DeskController extends Controller {
+    private const string COLOR_PATTERN = '/^(#[0-9a-fA-F]{3,8}|(rgb|hsl|oklch)a?\([\d\s.,%\/\-]+\)|[a-z]+(-\d{2,3})?)$/';
+
     public function __construct(Request $request, private DeskResolverService $resolver) {
         parent::__construct($request, Desk::class);
     }
@@ -255,9 +258,9 @@ class DeskController extends Controller {
     public function store(Request $request) {
         $request->validate([
             'name'                          => ['required', 'string', 'max:255'],
-            'icon'                          => ['required', 'string'],
-            'background_color'              => ['nullable', 'string'],
-            'foreground_color'              => ['nullable', 'string'],
+            'icon'                          => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9_:\-]+$/'],
+            'background_color'              => ['nullable', 'string', 'max:64', 'regex:' . self::COLOR_PATTERN],
+            'foreground_color'              => ['nullable', 'string', 'max:64', 'regex:' . self::COLOR_PATTERN],
             'is_default'                    => ['sometimes', 'boolean'],
             'is_personal_only'              => ['sometimes', 'boolean'],
             'is_shared_all'                 => ['sometimes', 'boolean'],
@@ -273,36 +276,38 @@ class DeskController extends Controller {
         $isPersonal  = ! $canShare || $request->boolean('is_personal_only', true);
         $isSharedAll = $canShare && ! $isPersonal && $request->boolean('is_shared_all');
 
-        $desk = Desk::create([
-            'name'             => $request->name,
-            'icon'             => $request->icon,
-            'background_color' => $request->background_color,
-            'foreground_color' => $request->foreground_color,
-            'type'             => DeskType::Custom,
-            'owner_id'         => $request->user()->id,
-            'is_personal_only' => $isPersonal,
-            'is_shared_all'    => $isSharedAll,
-            // Desk baru selalu ditaruh di akhir grid /desks, bukan awal
-            // (default kolom order=0 akan menaruhnya paling depan).
-            'order' => Desk::max('order') + 1,
-        ]);
+        DB::transaction(function () use ($request, $isPersonal, $isSharedAll) {
+            $desk = Desk::create([
+                'name'             => $request->name,
+                'icon'             => $request->icon,
+                'background_color' => $request->background_color,
+                'foreground_color' => $request->foreground_color,
+                'type'             => DeskType::Custom,
+                'owner_id'         => $request->user()->id,
+                'is_personal_only' => $isPersonal,
+                'is_shared_all'    => $isSharedAll,
+                // Desk baru selalu ditaruh di akhir grid /desks, bukan awal
+                // (default kolom order=0 akan menaruhnya paling depan).
+                'order' => Desk::max('order') + 1,
+            ]);
 
-        if ($isPersonal) {
-            $desk->assignables()->create(['assignable_type' => 'user', 'assignable_id' => $request->user()->id]);
-        } elseif (! $isSharedAll) {
-            foreach ($request->input('assignables', []) as $row) {
-                $desk->assignables()->create([
-                    'assignable_type' => $row['assignable']['type'],
-                    'assignable_id'   => $row['assignable']['id'],
-                ]);
+            if ($isPersonal) {
+                $desk->assignables()->create(['assignable_type' => 'user', 'assignable_id' => $request->user()->id]);
+            } elseif (! $isSharedAll) {
+                foreach ($request->input('assignables', []) as $row) {
+                    $desk->assignables()->create([
+                        'assignable_type' => $row['assignable']['type'],
+                        'assignable_id'   => $row['assignable']['id'],
+                    ]);
+                }
             }
-        }
 
-        $this->saveMenuItems($desk, $request->input('menu_items', []));
+            $this->saveMenuItems($desk, $request->input('menu_items', []));
 
-        if ($request->boolean('is_default')) {
-            $request->user()->update(['default_desk_id' => $desk->id]);
-        }
+            if ($request->boolean('is_default')) {
+                $request->user()->update(['default_desk_id' => $desk->id]);
+            }
+        });
 
         return redirect()->route('desks.index');
     }
@@ -323,6 +328,9 @@ class DeskController extends Controller {
                 ['name' => $desk->name],
             ],
         ]);
+
+        // Panel komentar, tag, lampiran, dan aktivitas form menunggu prop tertunda ini.
+        $desk->showDetail();
 
         return Inertia::render('Core/Desk/Show', [
             'desk' => [
@@ -347,9 +355,9 @@ class DeskController extends Controller {
     public function update(Request $request, Desk $desk) {
         $request->validate([
             'name'                          => ['required', 'string', 'max:255'],
-            'icon'                          => ['required', 'string'],
-            'background_color'              => ['nullable', 'string'],
-            'foreground_color'              => ['nullable', 'string'],
+            'icon'                          => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9_:\-]+$/'],
+            'background_color'              => ['nullable', 'string', 'max:64', 'regex:' . self::COLOR_PATTERN],
+            'foreground_color'              => ['nullable', 'string', 'max:64', 'regex:' . self::COLOR_PATTERN],
             'is_default'                    => ['sometimes', 'boolean'],
             'is_personal_only'              => ['sometimes', 'boolean'],
             'is_shared_all'                 => ['sometimes', 'boolean'],
@@ -367,44 +375,46 @@ class DeskController extends Controller {
         $isPersonal         = $desk->type === DeskType::System ? false : (! $canShare || $request->boolean('is_personal_only', true));
         $isSharedAll        = $canShare && ! $isPersonal && $request->boolean('is_shared_all');
 
-        $desk->update([
-            'name'             => $request->name,
-            'icon'             => $request->icon,
-            'background_color' => $request->background_color,
-            'foreground_color' => $request->foreground_color,
-            'is_personal_only' => $isPersonal,
-            'is_shared_all'    => $isSharedAll,
-            // Requirement 8 AC 6: nonaktifkan Desk HANYA boleh diubah pemegang
-            // Permission Desk Write — owner tanpa permission formal tidak
-            // boleh nonaktifkan desk-nya sendiri (beda dari edit field lain).
-            'is_disabled' => $hasWritePermission ? $request->boolean('is_disabled') : $desk->is_disabled,
-        ]);
+        DB::transaction(function () use ($request, $desk, $hasWritePermission, $isPersonal, $isSharedAll) {
+            $desk->update([
+                'name'             => $request->name,
+                'icon'             => $request->icon,
+                'background_color' => $request->background_color,
+                'foreground_color' => $request->foreground_color,
+                'is_personal_only' => $isPersonal,
+                'is_shared_all'    => $isSharedAll,
+                // Requirement 8 AC 6: nonaktifkan Desk HANYA boleh diubah pemegang
+                // Permission Desk Write — owner tanpa permission formal tidak
+                // boleh nonaktifkan desk-nya sendiri (beda dari edit field lain).
+                'is_disabled' => $hasWritePermission ? $request->boolean('is_disabled') : $desk->is_disabled,
+            ]);
 
-        if ($desk->type !== DeskType::System) {
-            if ($isPersonal) {
-                $desk->assignables()->delete();
-                $desk->assignables()->create([
-                    'assignable_type' => 'user',
-                    'assignable_id'   => $desk->owner_id ?? $request->user()->id,
-                ]);
-            } elseif (! $isSharedAll) {
-                $desk->assignables()->delete();
-                foreach ($request->input('assignables', []) as $row) {
+            if ($desk->type !== DeskType::System) {
+                if ($isPersonal) {
+                    $desk->assignables()->delete();
                     $desk->assignables()->create([
-                        'assignable_type' => $row['assignable']['type'],
-                        'assignable_id'   => $row['assignable']['id'],
+                        'assignable_type' => 'user',
+                        'assignable_id'   => $desk->owner_id ?? $request->user()->id,
                     ]);
+                } elseif (! $isSharedAll) {
+                    $desk->assignables()->delete();
+                    foreach ($request->input('assignables', []) as $row) {
+                        $desk->assignables()->create([
+                            'assignable_type' => $row['assignable']['type'],
+                            'assignable_id'   => $row['assignable']['id'],
+                        ]);
+                    }
+                } else {
+                    $desk->assignables()->delete();
                 }
-            } else {
-                $desk->assignables()->delete();
             }
-        }
 
-        $this->saveMenuItems($desk, $request->input('menu_items', []));
+            $this->saveMenuItems($desk, $request->input('menu_items', []));
 
-        if ($request->boolean('is_default')) {
-            $request->user()->update(['default_desk_id' => $desk->id]);
-        }
+            if ($request->boolean('is_default')) {
+                $request->user()->update(['default_desk_id' => $desk->id]);
+            }
+        });
 
         return redirect()->route('desks.show', $desk);
     }
@@ -656,9 +666,12 @@ class DeskController extends Controller {
             }
 
             // Widget terlihat yang tidak dikirim lagi dihapus; widget tersembunyi tidak disentuh.
-            $dashboard->widgets()
-                ->whereNotIn('id', [...$hiddenIds, ...array_column($created, 'id')])
-                ->delete();
+            $removed = $dashboard->widgets()
+                ->whereNotIn('id', [...$hiddenIds, ...array_column($created, 'id')]);
+            $sources = (clone $removed)->get(['number_card_id', 'chart_id']);
+            $removed->delete();
+            app(HaveTransactionsSyncService::class)->releaseIds('number_cards', $sources->pluck('number_card_id'));
+            app(HaveTransactionsSyncService::class)->releaseIds('charts', $sources->pluck('chart_id'));
 
             // Widget tersembunyi kembali ke section pada urutannya semula; bila section lamanya dibuang pengguna,
             // widget itu pindah ke tingkat atas.
@@ -783,7 +796,7 @@ class DeskController extends Controller {
 
         $permissionIds = $quickLists
             ->map(fn (DashboardWidget $row) => $row->config['model_id'] ?? null)
-            ->filter()
+            ->filter(fn (mixed $id) => \is_string($id) && $id !== '')
             ->unique();
 
         if ($permissionIds->isEmpty()) {
@@ -793,7 +806,8 @@ class DeskController extends Controller {
         $permissions = PermissionModel::query()->whereKey($permissionIds)->get()->keyBy('id');
 
         foreach ($quickLists as $row) {
-            $permission = $permissions->get($row->config['model_id'] ?? null);
+            $id         = $row->config['model_id'] ?? null;
+            $permission = \is_string($id) ? $permissions->get($id) : null;
             if (! $permission) {
                 continue;
             }

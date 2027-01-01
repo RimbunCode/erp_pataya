@@ -151,6 +151,8 @@ return [
 
     'upload_empty'     => 'Isian :attribute tidak boleh berkas kosong.',
     'upload_dangerous' => 'Tipe :attribute tidak diizinkan demi keamanan.',
+    'upload_folder'     => 'Folder tidak bisa dilampirkan. Pilih berkas.',
+    'upload_incomplete' => 'Setiap berkas harus punya nama dan pengaturan visibilitas.',
     'upload_image'     => 'Berkas harus berupa gambar PNG, JPG, GIF, atau WebP.',
     'own_image'        => 'Gambar dari situs lain tidak diizinkan. Hapus gambarnya, atau pakai gambar yang tersimpan di aplikasi ini.',
 

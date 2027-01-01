@@ -6,8 +6,10 @@ use App\Http\Middleware\AppMiddleware;
 use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LanguageMiddleware;
+use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\Todo;
+use App\Models\Inventory\DeliveryNote;
 use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
@@ -54,5 +56,18 @@ class FormatingSeriesNumberingTest extends TestCase {
             ->assertJsonValidationErrors(['delete']);
 
         $this->assertDatabaseHas('formating_series', ['id' => $series->id]);
+    }
+
+    public function test_branch_code_follows_the_document_branch(): void {
+        $this->series()->update(['model' => DeliveryNote::class, 'format' => '@[branch_code]/DN-@[iiii]']);
+        [$session, $document] = [Branch::factory()->create(['code' => 'AAA']), Branch::factory()->create(['code' => 'BBB'])];
+
+        $code = FormatingSeries::generate(DeliveryNote::class, ['branch' => $session->toArray(), 'branch_id' => $document->id]);
+
+        $this->assertStringStartsWith('BBB/', $code);
+    }
+
+    public function test_unknown_token_is_detected(): void {
+        $this->assertSame(['FOO'], FormatingSeries::unknownTokens(Todo::class, 'TD/@[FOO]-@[iiii]/@[yy]'));
     }
 }

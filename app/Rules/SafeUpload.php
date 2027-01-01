@@ -40,6 +40,13 @@ class SafeUpload implements ValidationRule {
         // Titik dan spasi di ujung nama dibuang Windows saat diunduh, jadi "a.php." tetap dianggap php.
         $extension = strtolower(pathinfo(rtrim($value->getClientOriginalName(), '. '), PATHINFO_EXTENSION));
 
+        // Kolom `files.extension` 255 karakter.
+        if (mb_strlen($value->getClientOriginalExtension()) > 255) {
+            $fail('validation.upload_dangerous')->translate();
+
+            return;
+        }
+
         if (\in_array($extension, self::BLOCKED_EXTENSIONS, true) || \in_array($value->getMimeType(), self::BLOCKED_MIME_TYPES, true)) {
             $fail('validation.upload_dangerous')->translate();
         }

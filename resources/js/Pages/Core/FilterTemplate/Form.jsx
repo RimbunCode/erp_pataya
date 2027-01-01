@@ -13,12 +13,13 @@ import useNestedFilters, {
 import PermissionLinkModel from "../PermissionLinkModel";
 import Select from "@/Components/Select";
 import axios from "axios";
+import { gooeyToast } from "@/lib/gooeyToast";
 import { usePage } from "@inertiajs/react";
 import { Button } from "@/Components/ui/button";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 export default function Form() {
-  const { data, setData } = useFormPage();
+  const { data, setData, setDefaults } = useFormPage();
   const { t } = useLaravelReactI18n();
   const [columns, setColumns] = useState([]);
   const [loadingColumns, setLoadingColumns] = useState(false);
@@ -36,10 +37,14 @@ export default function Form() {
     setSavingDefault(true);
     axios
       .post(route("filterTemplates.setDefault", data.id))
-      .then(() => setData((prev) => ({ ...prev, is_default: true })))
-      .catch(() => {})
+      .then(() => {
+        setData((prev) => ({ ...prev, is_default: true }));
+        // Sudah tersimpan di server: jangan membuat form dianggap berubah.
+        setDefaults?.("is_default", true);
+      })
+      .catch(() => gooeyToast.error(t("core.errors.fetch_failed")))
       .finally(() => setSavingDefault(false));
-  }, [data?.id, data?.is_default, savingDefault, setData]);
+  }, [data?.id, data?.is_default, savingDefault, setData, setDefaults, t]);
 
   useEffect(() => {
     if (!modelClass) {
@@ -248,7 +253,10 @@ function BuilderSection({
           sort: data.sort ?? null,
         })
         .then((res) => setPreview(res.data))
-        .catch(() => setPreview(null))
+        .catch(() => {
+          setPreview(null);
+          gooeyToast.error(t("core.errors.fetch_failed"));
+        })
         .finally(() => setPreviewLoading(false));
     }, 500);
     return () => clearTimeout(timer);

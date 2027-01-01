@@ -88,6 +88,9 @@ class CompanyController extends Controller {
                 );
             }
 
+            // Nama perusahaan juga menjadi nama cabang utama.
+            $request->validate(['company_name' => ['sometimes', 'required', 'string']]);
+
             $attributes = $request->only($allowedFields);
             if (array_key_exists('mail_password', $attributes) && ($attributes['mail_password'] === null || $attributes['mail_password'] === '')) {
                 unset($attributes['mail_password']);
