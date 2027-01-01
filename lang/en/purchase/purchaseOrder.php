@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'reimport_kept_quantity' => 'Quantities you already set were kept; re-importing does not overwrite them.',
     'panel' => [
         'title'   => 'Purchase Order Info',
         'code'    => 'Purchase Order No',

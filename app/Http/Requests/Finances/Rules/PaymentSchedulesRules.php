@@ -4,6 +4,8 @@ namespace App\Http\Requests\Finances\Rules;
 
 use App\Http\Requests\Inventory\InputBounds;
 use App\Rules\ExistsExcludingTrashed;
+use App\Services\Finances\PaymentTermAmounts;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Http\Request;
 
 class PaymentSchedulesRules {
@@ -37,5 +39,14 @@ class PaymentSchedulesRules {
             'payment_schedules.*.description'     => ['nullable', 'string'],
             'payment_schedules.*.invoice_portion' => ['required', 'numeric', 'min:0', 'max:100'],
         ];
+    }
+
+    /** Jatuh tempo termin sebelum tanggal dokumen ditolak (SAL-U3; Sales Order dan Purchase Order). */
+    public static function validateDueDates(Validator $validator, mixed $documentDate, mixed $rows, string $prefix = ''): void {
+        foreach ((array) $rows as $index => $row) {
+            if (PaymentTermAmounts::isDueBefore($row['due_date'] ?? null, $documentDate)) {
+                $validator->errors()->add("{$prefix}payment_schedules.{$index}.due_date", __('core/errors.due_before_document'));
+            }
+        }
     }
 }

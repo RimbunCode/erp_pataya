@@ -4,6 +4,7 @@ namespace App\Services\Finances\Settlement;
 
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Sales\SalesOrder;
 use App\Services\Finances\Currency\Decimal;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
 use Illuminate\Database\Eloquent\Model;
@@ -13,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
- * Pembatasan kurs ketikan pada Sales Invoice dan Purchase Invoice (Finance Fase 4, usulan U-10-2), mengikuti
+ * Pembatasan kurs ketikan pada Sales Invoice, Purchase Invoice, dan Sales Order (Finance Fase 4, usulan U-10-2; SAL-19), mengikuti
  * `PaymentRateOverride` pada Payment Entry: kurs yang berbeda dari kurs master pada tanggal dokumen, atau diketik saat
  * master tidak ada (`source = manual_input`), hanya diterima dari pengguna berizin `override_exchange_rate` pada
  * dokumen itu beserta alasan. Draft yang override-nya sudah tercatat dan tidak berubah sama sekali boleh disimpan ulang
@@ -36,7 +37,7 @@ final class InvoiceRateOverride {
     /**
      * Argumen berasal dari input pengguna yang sudah lolos aturan format.
      *
-     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     * @param  class-string<SalesInvoice|PurchaseInvoice|SalesOrder>  $class
      * @param  array<string, mixed>  $transaction  pihak, dokumen asal, dan faktur yang diretur yang akan disimpan
      * @return array{0: string, 1: string}|null [field, pesan] bila ditolak
      */
@@ -75,7 +76,7 @@ final class InvoiceRateOverride {
      * override dan transaksinya tidak berubah. Null selain itu, termasuk selagi sakelar mati. Nilai dari input tidak
      * pernah dibaca.
      *
-     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     * @param  class-string<SalesInvoice|PurchaseInvoice|SalesOrder>  $class
      * @param  array<string, mixed>  $attributes  hasil `DocumentExchangeRateResolver` beserta mata uang, alasan, pihak,
      *                                            dokumen asal, dan faktur yang diretur
      */
@@ -116,7 +117,7 @@ final class InvoiceRateOverride {
      * Prop form: kolom alasan hanya ditampilkan selagi aturan berlaku dan pengguna berizin pada dokumennya. Server tetap
      * memeriksa ulang saat simpan (`check`).
      *
-     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     * @param  class-string<SalesInvoice|PurchaseInvoice|SalesOrder>  $class
      * @return array{canOverrideRate: bool}
      */
     public function pageProps(string $class, ?Model $document = null): array {
@@ -124,7 +125,7 @@ final class InvoiceRateOverride {
     }
 
     /**
-     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     * @param  class-string<SalesInvoice|PurchaseInvoice|SalesOrder>  $class
      */
     private function mayOverride(string $class, ?Model $existing): bool {
         return Auth::id() !== null && FinancePermission::allows($class, self::PERMISSION, $existing);
@@ -134,13 +135,17 @@ final class InvoiceRateOverride {
      * @param  class-string  $class
      */
     private function message(string $class, string $key): string {
-        $file = $class === SalesInvoice::class ? 'salesInvoice' : 'purchaseInvoice';
+        $file = match ($class) {
+            SalesInvoice::class => 'finances/salesInvoice',
+            SalesOrder::class   => 'sales/salesOrder',
+            default             => 'finances/purchaseInvoice',
+        };
 
-        return __("finances/{$file}.validation.{$key}");
+        return __("{$file}.validation.{$key}");
     }
 
     /**
-     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     * @param  class-string<SalesInvoice|PurchaseInvoice|SalesOrder>  $class
      * @param  array{exchange_rate: string|int, exchange_rate_date: ?string}  $resolved
      * @param  array<string, mixed>  $transaction
      */
@@ -171,11 +176,12 @@ final class InvoiceRateOverride {
      *   dihapus lunak, dan cabangnya dapat dijangkau pengguna yang bertindak (`FinanceBranchAccess::canReach`, bukan cabang
      *   aktif; keputusan pemilik produk 11 Desember 2026).
      *
-     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     * @param  class-string<SalesInvoice|PurchaseInvoice|SalesOrder>  $class
      * @param  array<string, mixed>  $transaction
      */
     private function inheritsSourceRate(string $class, string $currency, mixed $rate, array $transaction): bool {
-        if ($currency === '' || ! (\is_string($rate) || \is_int($rate) || \is_float($rate))) {
+        // Sales Order tidak punya dokumen sumber berkurs.
+        if ($class === SalesOrder::class || $currency === '' || ! (\is_string($rate) || \is_int($rate) || \is_float($rate))) {
             return false;
         }
 
@@ -220,17 +226,19 @@ final class InvoiceRateOverride {
     }
 
     /**
-     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     * @param  class-string<SalesInvoice|PurchaseInvoice|SalesOrder>  $class
      * @return list<string>
      */
     private function transactionFields(string $class): array {
-        return $class === SalesInvoice::class
-            ? ['customer_id', 'return_against_id', 'sales_order_id']
-            : ['supplier_id', 'return_against_id', 'purchase_order_id'];
+        return match ($class) {
+            SalesOrder::class   => ['customer_id'],
+            SalesInvoice::class => ['customer_id', 'return_against_id', 'sales_order_id'],
+            default             => ['supplier_id', 'return_against_id', 'purchase_order_id'],
+        };
     }
 
     /**
-     * @param  class-string<SalesInvoice|PurchaseInvoice>  $class
+     * @param  class-string<SalesInvoice|PurchaseInvoice|SalesOrder>  $class
      * @param  array<string, mixed>  $attributes
      * @return list<string>
      */

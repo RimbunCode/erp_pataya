@@ -1,4 +1,6 @@
 import { FormPageContent, useFormPage } from "@/Pages/Core/FormPage";
+import { gooeyToast } from "@/lib/gooeyToast";
+import { shiftTermDates } from "@/lib/shiftTermDates";
 import React, { useCallback, useEffect, useRef } from "react";
 import SelectModel, { loadFromModel } from "@/Components/SelectModel";
 import { generateRandom } from "@/lib/utils";
@@ -154,8 +156,29 @@ export function PurchaseOrderFields({
   );
   const taxSummary = useMemo(() => summarizeTaxLines(previews), [previews]);
 
+  const itemsRef = useRef(data.items);
+  itemsRef.current = data.items;
+
   const mergeItems = useCallback(
     ({ items, model }) => {
+      // Di luar updater `setData` supaya pemberitahuan tidak muncul dua kali.
+      const keptEdits = items.some((item) => {
+        const existing = (itemsRef.current ?? []).find(
+          (row) =>
+            row.referenceable_type === model &&
+            row.referenceable_id === item.id,
+        );
+        return (
+          existing &&
+          item.unordered_quantity > 0 &&
+          (Number(existing.quantity) !== Number(item.unordered_quantity) ||
+            existing.unit?.id !== item.unit?.id)
+        );
+      });
+      if (keptEdits) {
+        gooeyToast.info(t("purchase.purchaseOrder.reimport_kept_quantity"));
+      }
+
       setData((prev) => {
         const oldItems = prev.items ?? [];
 
@@ -186,18 +209,8 @@ export function PurchaseOrderFields({
             return;
           }
           const existing = itemMap.get(key);
-          // Impor ulang hanya menyegarkan kuantitas dan satuannya; isian lain milik pengguna tetap (W11A-1).
-          itemMap.set(
-            key,
-            existing
-              ? {
-                  ...newItem,
-                  ...existing,
-                  quantity: newItem.quantity,
-                  unit: newItem.unit,
-                }
-              : newItem,
-          );
+          // Impor ulang tidak menimpa isian baris yang sudah ada, termasuk kuantitas dan satuannya (W11A-1).
+          itemMap.set(key, existing ? { ...newItem, ...existing } : newItem);
         });
 
         return {
@@ -206,7 +219,7 @@ export function PurchaseOrderFields({
         };
       });
     },
-    [setData],
+    [setData, t],
   );
   useEffect(() => {
     if (sourceLocked || !loadFrom) return;
@@ -543,7 +556,9 @@ export function PurchaseOrderFields({
               <DatetimePicker
                 type="datetime"
                 value={data.date}
-                onValueChange={(val) => setData("date", val)}
+                onValueChange={(val) =>
+                  setData((prev) => shiftTermDates(prev, val))
+                }
               />
             </FormInput>
             <FormInput

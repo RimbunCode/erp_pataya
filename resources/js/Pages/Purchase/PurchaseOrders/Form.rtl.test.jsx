@@ -10,6 +10,8 @@ import { useState } from "react";
 import axios from "axios";
 
 vi.mock("axios", () => ({ default: { post: vi.fn() } }));
+const toastInfo = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/gooeyToast", () => ({ gooeyToast: { info: toastInfo } }));
 
 // ============================================================================
 // Form.jsx (PurchaseOrders) adalah halaman transaksi (749 baris) yang men-
@@ -608,7 +610,7 @@ describe("PurchaseOrders Form", () => {
       expect(itemCell).toHaveTextContent("item:Item Import");
     });
 
-    it("import item dengan referenceable yang sudah ada meng-update quantity baris existing (bukan duplikat)", async () => {
+    it("import ulang mempertahankan quantity baris yang sudah ada (bukan duplikat)", async () => {
       const user = userEvent.setup({ delay: null });
       formPageSeed = {
         items: [
@@ -625,10 +627,12 @@ describe("PurchaseOrders Form", () => {
 
       await user.click(screen.getByTestId("select-model-import"));
 
-      // Tetap 1 baris (update, bukan tambah baris baru) dengan quantity dari
-      // unordered_quantity (3) hasil merge.
+      // Tetap 1 baris, dan quantity pengguna (1) tidak ditimpa unordered_quantity (3) (W11A-1).
+      expect(toastInfo).toHaveBeenCalledTimes(1);
       expect(screen.queryByTestId("row-1")).not.toBeInTheDocument();
-      expect(screen.getByTestId("row-0")).toBeInTheDocument();
+      expect(
+        screen.getByTestId("cell-quantity-0").querySelector("input"),
+      ).toHaveValue("1.00");
     });
   });
 

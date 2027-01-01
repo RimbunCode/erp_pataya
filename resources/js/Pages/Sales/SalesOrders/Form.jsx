@@ -1,4 +1,5 @@
 import { FormPageContent, useFormPage } from "@/Pages/Core/FormPage";
+import { shiftTermDates } from "@/lib/shiftTermDates";
 import React, { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import SelectModel, { loadFromModel } from "@/Components/SelectModel";
 import { calculateArray, generateRandom } from "@/lib/utils";
@@ -785,9 +786,9 @@ export default memo(function Form() {
             <DatetimePicker
               type="datetime"
               value={data?.date}
-              onValueChange={(val) => {
-                setData("date", val);
-              }}
+              onValueChange={(val) =>
+                setData((prev) => shiftTermDates(prev, val))
+              }
             />
           </FormInput>
           {data.referenceable && (
@@ -906,6 +907,27 @@ export default memo(function Form() {
                   onValueChange={(value) => {
                     setData("exchange_rate", value);
                   }}
+                />
+              </FormInput>
+            )}
+          {/* Alasan kurs ketikan: hanya untuk pengguna berizin selagi sakelar pelunasan nyala; server yang memutuskan. */}
+          {pageProps.rateSettings?.canOverrideRate &&
+            data?.currency?.code &&
+            data.currency.code !== default_currency_id && (
+              <FormInput
+                label={t("sales.salesOrder.exchange_rate_override_reason")}
+                name="exchange_rate_override_reason"
+              >
+                <Textarea
+                  aria-label={t(
+                    "sales.salesOrder.exchange_rate_override_reason",
+                  )}
+                  rows={2}
+                  maxLength={500}
+                  value={data.exchange_rate_override_reason ?? ""}
+                  onChange={(event) =>
+                    setData("exchange_rate_override_reason", event.target.value)
+                  }
                 />
               </FormInput>
             )}

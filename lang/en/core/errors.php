@@ -55,5 +55,6 @@ return [
     'discount_over_basis'             => 'The discount cannot exceed its basis (:basis).',
     'discount_net_total'              => 'Net Total',
     'discount_grand_total'            => 'Grand Total',
+    'due_before_document'             => 'The due date cannot be before the document date.',
     'invoice_portion_total'           => 'Total invoice portion must be 100%.',
 ];
