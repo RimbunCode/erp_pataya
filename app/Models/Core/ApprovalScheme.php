@@ -63,8 +63,10 @@ class ApprovalScheme extends Model {
             'isLink' => true,
         ],
         'name_model' => [
-            'show'  => true,
-            'order' => 1,
+            // Nama model diterjemahkan saat ditampilkan (`resources/js/lib/defaultLabel.js`).
+            'defaultLabel' => true,
+            'show'         => true,
+            'order'        => 1,
         ],
         'status' => [
             'type'      => 'formStatus',

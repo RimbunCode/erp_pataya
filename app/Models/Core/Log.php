@@ -159,9 +159,11 @@ class Log extends Model {
             'dependsOn' => ['activity', 'user.name'],
         ],
         'loggable_type_label' => [
-            'show'      => true,
-            'order'     => 4,
-            'dependsOn' => ['loggable_type'],
+            // Nama modul diterjemahkan saat ditampilkan (`resources/js/lib/defaultLabel.js`).
+            'defaultLabel' => true,
+            'show'         => true,
+            'order'        => 4,
+            'dependsOn'    => ['loggable_type'],
         ],
         'type' => [
             'valueTrans' => 'core.log.type.options',
