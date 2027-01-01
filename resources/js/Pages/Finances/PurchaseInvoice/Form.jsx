@@ -183,7 +183,7 @@ export default function Form() {
       grossAmounts: rawLines.map((line) => line.basic_amount),
       entriesList,
       discount: { on: null },
-    }).reduce((sum, line) => sum + line.tax_amount, 0);
+    }).reduce((sum, line) => sum + line.allocated_tax_amount, 0);
   }, [rawLines, entriesList]);
 
   const previews = useMemo(

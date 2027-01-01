@@ -252,3 +252,4 @@ Spek ini adalah kelanjutan kait D-28 dan Requirement 13.6 spek `finance-p3-tax-e
 
 - Retur yang menghabiskan sisa qty sebuah baris memakai pajak baris asal dikurangi pajak retur sebelumnya, sehingga jumlah seluruh retur sama dengan faktur asal (CLS-1).
 - Total faktur dibulatkan ke satuan terkecil mata uang; pembayaran yang membulat menjadi nol ditolak (CLS-8). Pada faktur valas, jejak valas di jurnal tetap sampai 4 desimal, jadi bisa berselisih kurang dari setengah satuan terkecil dari total faktur.
+- Pratinjau form PO, SO, Quotation, Sales Invoice, dan Purchase Invoice membulatkan pajak per pajak per baris seperti `TaxEngine` (versi `per_document` tetap dibulatkan pada total), sehingga total di form sama dengan yang tersimpan. Dasar diskon `grand_total` tetap memakai pajak versi alokasi diskon, sama dengan server.

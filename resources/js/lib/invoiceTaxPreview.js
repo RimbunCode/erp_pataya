@@ -7,7 +7,15 @@
 import { allocateDiscount } from "./discountAllocation";
 import { dppSourceOf } from "./taxRules";
 
-const round2 = (value) => Math.round(value * 100) / 100;
+// Setengah ke atas menjauhi nol, sama dengan `TaxEngine`; 1e-6 menutup sisa pecahan biner (mis. 5,4999999 = 5,5).
+const round2 = (value) =>
+  (Math.sign(value) * Math.round(Math.abs(value) * 100 + 1e-6)) / 100;
+
+/** Pajak satu baris. Versi `per_document` dibulatkan server sekali untuk seluruh dokumen, jadi di sini tidak dibulatkan. */
+const lineTax = (net, rule, rate) => {
+  const tax = (round2(net) * rule.dppFactor * rate) / 100;
+  return rule.roundsPerDocument ? tax : round2(tax);
+};
 
 /**
  * Baris masukan `allocateDiscount`. Baris dengan 0 atau 1 pajak memakai bentuk satu pajak lama persis (hasil
@@ -52,12 +60,13 @@ export function discountKeyOf(data) {
 }
 
 /**
- * Pratinjau SEMUA baris setelah alokasi diskon dokumen (satu kali alokasi).
+ * Pratinjau SEMUA baris setelah alokasi diskon dokumen (satu kali alokasi). `tax_amount` dibulatkan per pajak per baris
+ * seperti `TaxEngine`; `allocated_tax_amount` adalah pajak versi alokasi diskon, dasar diskon `grand_total`.
  * @param {object} params
  * @param {number[]} params.grossAmounts nilai kotor semua baris tabel
  * @param {Array<ReturnType<import("./taxRules").rulesOf>>} params.entriesList pajak berversi tiap baris
  * @param {{on?: string|null, rate?: number, amount?: number, latestKey?: string}} params.discount diskon dokumen
- * @returns {Array<{discount_amount: number, dpp_amount: number, tax_amount: number, withholding_amount: number, net_amount: number, tax_lines: Array<{id: string, name: string, rate: number, additive: boolean, tax_amount: number}>}>}
+ * @returns {Array<{discount_amount: number, dpp_amount: number, tax_amount: number, allocated_tax_amount: number, withholding_amount: number, net_amount: number, tax_lines: Array<{id: string, name: string, rate: number, additive: boolean, tax_amount: number}>}>}
  */
 export function previewInvoiceLines({ grossAmounts, entriesList, discount }) {
   const lines = grossAmounts.map((gross, i) =>
@@ -73,7 +82,10 @@ export function previewInvoiceLines({ grossAmounts, entriesList, discount }) {
 
   return lines.map((line, index) => {
     const result = allocated[index];
-    const net = result?.basic_amount ?? 0;
+    const discountAmount = round2(
+      (grossAmounts[index] ?? 0) - (result?.basic_amount ?? 0),
+    );
+    const net = (grossAmounts[index] ?? 0) - discountAmount;
     const entries = entriesList[index] ?? [];
 
     const taxLines = entries.map((entry, i) => {
@@ -85,19 +97,24 @@ export function previewInvoiceLines({ grossAmounts, entriesList, discount }) {
         name: entry.tax?.name,
         rate,
         additive,
-        tax_amount: entry.rule ? (net * entry.rule.dppFactor * rate) / 100 : 0,
+        tax_amount: entry.rule ? lineTax(net, entry.rule, rate) : 0,
       };
     });
-    const withholding = taxLines
-      .filter((taxLine) => !taxLine.additive)
-      .reduce((sum, taxLine) => sum + taxLine.tax_amount, 0);
+    const sumTax = (additive) =>
+      taxLines
+        .filter((taxLine) => taxLine.additive === additive)
+        .reduce((sum, taxLine) => sum + taxLine.tax_amount, 0);
+    const allocatedTax = result?.tax_amount ?? 0;
     const dppSource = dppSourceOf(entries);
 
     return {
-      discount_amount: round2((grossAmounts[index] ?? 0) - net),
+      discount_amount: discountAmount,
       dpp_amount: dppSource ? net * dppSource.rule.dppFactor : 0,
-      tax_amount: result?.tax_amount ?? 0,
-      withholding_amount: withholding,
+      tax_amount: entries.every((entry) => entry.rule)
+        ? sumTax(true)
+        : allocatedTax,
+      allocated_tax_amount: allocatedTax,
+      withholding_amount: sumTax(false),
       net_amount: net,
       tax_lines: taxLines,
     };

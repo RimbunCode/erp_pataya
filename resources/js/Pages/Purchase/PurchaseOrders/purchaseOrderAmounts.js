@@ -22,7 +22,7 @@ export function calculatePurchaseOrderAmounts(data, taxRuleVersions = []) {
     grossAmounts,
     entriesList,
     discount: { on: null },
-  }).reduce((sum, line) => sum + line.tax_amount, 0);
+  }).reduce((sum, line) => sum + line.allocated_tax_amount, 0);
   const previews = previewInvoiceLines({
     grossAmounts,
     entriesList,
