@@ -42,8 +42,10 @@ export function buildDndAccessibility(t, { getItemLabel, getPosition } = {}) {
     return t("core.common.dnd.item_generic");
   };
 
-  const describeTarget = (over) => {
-    const label = cleanLabel(getItemLabel?.(over));
+  const describeTarget = (active, over) => {
+    // Daftar yang berurut ulang langsung saat digeser membuat target = item itu sendiri: sebut posisinya, bukan namanya.
+    const label =
+      active?.id === over?.id ? "" : cleanLabel(getItemLabel?.(over));
     if (label) {
       return label;
     }
@@ -64,7 +66,7 @@ export function buildDndAccessibility(t, { getItemLabel, getPosition } = {}) {
       },
       onDragOver({ active, over }) {
         const item = describeItem(active);
-        const target = over ? describeTarget(over) : null;
+        const target = over ? describeTarget(active, over) : null;
         if (target) {
           return t("core.common.dnd.moved_over", { item, target });
         }
@@ -72,7 +74,7 @@ export function buildDndAccessibility(t, { getItemLabel, getPosition } = {}) {
       },
       onDragEnd({ active, over }) {
         const item = describeItem(active);
-        const target = over ? describeTarget(over) : null;
+        const target = over ? describeTarget(active, over) : null;
         if (target) {
           return t("core.common.dnd.dropped_over", { item, target });
         }

@@ -583,7 +583,7 @@ class MultiTaxOrderTest extends TestCase {
 
         $queries = 0;
         DB::listen(function ($query) use (&$queries): void {
-            $queries += str_contains($query->sql, 'from "purchase_order_item_taxes"') ? 1 : 0;
+            $queries += preg_match('/from \W?purchase_order_item_taxes\b/', $query->sql);
         });
         PurchaseOrder::preloadAppends($orders, ['withholding_amount']);
         $amounts = $orders->map->withholding_amount;

@@ -73,6 +73,21 @@ describe("buildDndAccessibility", () => {
     expect(endMsg).not.toContain("01jrandomulid");
   });
 
+  it("menyebut posisi, bukan nama sendiri, saat daftar berurut ulang langsung ketika digeser", () => {
+    const a11y = buildDndAccessibility(t, { getItemLabel: () => "Kuantitas" });
+    const active = {
+      id: "quantity",
+      data: { current: { sortable: { index: 2 } } },
+    };
+
+    expect(a11y.announcements.onDragOver({ active, over: active })).toBe(
+      "Menggeser Kuantitas ke posisi ke-3.",
+    );
+    expect(a11y.announcements.onDragEnd({ active, over: active })).toBe(
+      "Meletakkan Kuantitas di posisi ke-3.",
+    );
+  });
+
   it("memakai teks generik saat nama maupun posisi tidak ada serta saat dilepas di luar area target", () => {
     const a11y = buildDndAccessibility(t);
     const active = { id: "local-999" };
