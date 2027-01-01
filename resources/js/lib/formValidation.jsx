@@ -42,7 +42,11 @@ export function useFieldValidity(name, label) {
         once: true,
       });
       setMessage(
-        t(`core.form.validation.${messageKey(validity)}`, { min, max }),
+        // <select>/<textarea> tidak punya `min`/`max`; pengganti `undefined` membuat `t()` melempar.
+        t(`core.form.validation.${messageKey(validity)}`, {
+          min: min ?? "",
+          max: max ?? "",
+        }),
       );
     },
     [t],

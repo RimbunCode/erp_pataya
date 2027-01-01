@@ -1,11 +1,17 @@
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { useFieldValidity, useRevealFirstError } from "./formValidation";
 
 vi.mock("laravel-react-i18n", () => ({
-  useLaravelReactI18n: () => ({ t: (key) => key }),
+  useLaravelReactI18n: () => ({
+    // Seperti pustaka aslinya: nilai pengganti `undefined` melempar.
+    t: (key, params = {}) => {
+      Object.values(params).forEach((value) => value.toString());
+      return key;
+    },
+  }),
 }));
 
 const menus = [{ value: "detail" }];
@@ -67,5 +73,34 @@ describe("useRevealFirstError pada sel tabel", () => {
         "The Gudang Tujuan field is required.",
       ),
     );
+  });
+});
+
+describe("useFieldValidity pada kontrol tanpa min/max", () => {
+  it.each([
+    [
+      "select",
+      <select key="s" required aria-label="x">
+        <option value="" />
+      </select>,
+    ],
+    ["textarea", <textarea key="t" required aria-label="x" />],
+  ])("%s wajib yang kosong menampilkan pesan", (name, control) => {
+    function Field() {
+      const { message, fieldProps } = useFieldValidity(name, name);
+      return (
+        <div {...fieldProps}>
+          {control}
+          <p>{message}</p>
+        </div>
+      );
+    }
+    render(<Field />);
+
+    fireEvent.invalid(screen.getByLabelText("x"));
+
+    expect(
+      screen.getByText("core.form.validation.required"),
+    ).toBeInTheDocument();
   });
 });
