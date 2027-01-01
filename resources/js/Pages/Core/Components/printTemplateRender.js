@@ -2,7 +2,7 @@ import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 
 import { formatNumber } from "@/Components/NumberInput/formatNumber";
-import { separatorsForLocale } from "@/lib/initHandlebar";
+import { separatorsForLocale } from "@/lib/numberSeparators";
 import { getLocaleDate, getSafePrintFontFamily } from "@/lib/utils";
 
 export const PRINT_TEMPLATE_SCOPES = {

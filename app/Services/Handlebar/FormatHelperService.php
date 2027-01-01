@@ -128,7 +128,7 @@ class FormatHelperService {
         ]);
     }
 
-    /** Kembaran JS: `separatorsForLocale` di initHandlebar.js. */
+    /** Kembaran JS: `separatorsForLocale` di numberSeparators.js. */
     private static function usesEnglishSeparators(?string $lang): bool {
         return $lang !== null && ! str_starts_with(strtolower($lang), 'id');
     }

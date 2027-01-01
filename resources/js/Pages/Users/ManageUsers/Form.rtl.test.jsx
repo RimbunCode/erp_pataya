@@ -281,7 +281,6 @@ describe("Form (Users/ManageUsers)", () => {
     });
 
     it("mode edit, user lain tanpa izin write: input email & name disabled", () => {
-      canUserMock.mockReturnValue(false);
       renderForm({
         authUser: { id: 1 },
         isCreate: false,
@@ -295,8 +294,8 @@ describe("Form (Users/ManageUsers)", () => {
     });
 
     it("mode edit, user lain dengan izin write: email bisa dibetulkan, name tetap disabled", () => {
-      canUserMock.mockReturnValue(true);
       renderForm({
+        permissions: { user: { write: true } },
         authUser: { id: 1 },
         isCreate: false,
         initialData: { id: 2, email: "other@a.com", name: "Other" },

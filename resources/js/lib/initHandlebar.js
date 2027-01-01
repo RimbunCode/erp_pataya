@@ -3,6 +3,7 @@ import { format as dateFnsFormat } from "date-fns";
 import { enUS, id as idLocale } from "date-fns/locale";
 import { TZDate } from "@date-fns/tz";
 import { formatNumber as formatNumberValue } from "@/Components/NumberInput/formatNumber";
+import { separatorsForLocale } from "./numberSeparators";
 import { convertTemplateLink } from "./linkModelUtils";
 import { resolveLabel } from "@/Pages/Core/PrintTemplate/utils/variableTokenUtils";
 import {
@@ -11,13 +12,6 @@ import {
   EXAMPLE_SIGNATURE,
 } from "./signatureSlot";
 import { CURRENCY_SYMBOLS } from "./currencySymbols";
-
-// Pemisah angka menurut bahasa templat. Kembaran PHP: `FormatHelperService::usesEnglishSeparators`.
-export function separatorsForLocale(lang) {
-  return typeof lang === "string" && lang.toLowerCase().startsWith("id")
-    ? { groupSeparator: ".", decimalSeparator: "," }
-    : { groupSeparator: ",", decimalSeparator: "." };
-}
 
 const ID_MONTH_MAP = {
   Januari: "January",
