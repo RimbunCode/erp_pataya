@@ -10,6 +10,9 @@
         table { width: 100%; border-collapse: collapse; margin-top: 6px; }
         th, td { border: 1px solid #999; padding: 3px 4px; text-align: left; vertical-align: top; }
         th { background: #eee; }
+        .rows { table-layout: fixed; }
+        .rows + .rows { margin-top: 0; }
+        .rows th, .rows td { word-wrap: break-word; }
         .kpi td { border: none; padding: 2px 6px 2px 0; }
         .kpi .value { font-weight: bold; }
         .note { font-weight: bold; }
@@ -34,11 +37,12 @@
         </table>
     @endif
 
-    <table>
+    @foreach ($chunks as $rows)
+    <table class="rows">
         <thead>
             <tr>
                 @foreach ($columns as $column)
-                    <th>{{ $column }}</th>
+                    <th style="width: {{ $widths[$loop->index] }}%">{{ $column }}</th>
                 @endforeach
             </tr>
         </thead>
@@ -52,5 +56,6 @@
             @endforeach
         </tbody>
     </table>
+    @endforeach
 </body>
 </html>

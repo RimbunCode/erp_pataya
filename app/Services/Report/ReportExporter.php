@@ -22,8 +22,11 @@ use Illuminate\Support\Str;
  * aktif, dan waktu pembuatan di bagian atas (Req 7.3), serta seluruh baris hasil filter (Req 7.2).
  */
 final class ReportExporter {
-    /** dompdf menahan seluruh tabel di memori: sekitar 0,3 sampai 0,45 MB per baris (diukur 1 Januari 2027). */
+    /** dompdf menahan seluruh isi di memori: sekitar 0,3 sampai 0,45 MB per baris (diukur 1 Januari 2027). */
     private const string PDF_MEMORY = '512M';
+
+    /** Baris per tabel di PDF. Satu tabel besar disalin dompdf tiap ganti halaman, jadi memorinya naik jauh lebih cepat. */
+    private const int PDF_TABLE_ROWS = 50;
 
     private ?string $companyTimezone = null;
 
@@ -86,6 +89,7 @@ final class ReportExporter {
 
         $instants = $this->columnsOfType($definition, 'datetime');
         $numbers  = $this->columnsOfType($definition, 'numeric', 'number', 'currency');
+        $cells    = $rows->map(fn ($row) => $this->cells($definition, $row, csv: false, instants: $instants, numbers: $numbers))->all();
         $html     = view('reports.export', [
             'title'       => $definition->title,
             'generatedAt' => $this->companyNow()->format('d-m-Y H:i'),
@@ -93,7 +97,8 @@ final class ReportExporter {
             'notes'       => $notes,
             'kpi'         => collect($kpi)->map(fn ($value) => $value instanceof ExportValue ? $value->forExport(false) : $this->number((float) $value))->all(),
             'columns'     => array_values($definition->columns),
-            'rows'        => $rows->map(fn ($row) => $this->cells($definition, $row, csv: false, instants: $instants, numbers: $numbers))->all(),
+            'widths'      => $this->columnWidths(array_values($definition->columns), $cells),
+            'chunks'      => array_chunk($cells, self::PDF_TABLE_ROWS) ?: [[]],
         ])->render();
 
         $options = new Options;
@@ -106,6 +111,23 @@ final class ReportExporter {
         $dompdf->render();
 
         return $dompdf->output();
+    }
+
+    /**
+     * Lebar kolom (persen) menurut isi terpanjang, supaya kolom semua potongan tabel sejajar.
+     *
+     * @param  list<string>  $columns
+     * @param  list<list<string>>  $rows
+     * @return list<float>
+     */
+    private function columnWidths(array $columns, array $rows): array {
+        $lengths = array_map(
+            static fn (int $index): int => min(30, max(6, mb_strlen($columns[$index]), ...array_map(mb_strlen(...), array_column($rows, $index)))),
+            array_keys($columns),
+        );
+        $total = array_sum($lengths) ?: 1;
+
+        return array_map(static fn (int $length): float => round($length / $total * 100, 2), $lengths);
     }
 
     public function filename(ReportDefinition $definition, string $extension): string {
