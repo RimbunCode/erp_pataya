@@ -235,6 +235,39 @@ describe("DeleteDialog — submit (onDelete -> router.delete)", () => {
     expect(useDeleteModal.getState().isOpen).toBe(false);
   });
 
+  it("penolakan server tampil di dialog dan hilang saat dicoba lagi atau dibuka ulang", async () => {
+    const user = userEvent.setup();
+    act(() => {
+      useDeleteModal.getState().deleteItem("items.destroy", 5);
+    });
+    render(<DeleteDialog />);
+    const confirm = screen.getByRole("button", {
+      name: "TR:items.delete.confirm",
+    });
+    await user.click(confirm);
+
+    const { onStart, onError, onFinish } = routerDelete.mock.calls[0][1];
+    act(() => onStart());
+    expect(confirm).toBeDisabled();
+    act(() => {
+      onError({ delete: "Data masih dipakai" });
+      onFinish();
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Data masih dipakai");
+    expect(confirm).toBeEnabled();
+
+    act(() => onStart());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    act(() => {
+      onError({ delete: "Data masih dipakai" });
+      onFinish();
+      useDeleteModal.getState().close();
+    });
+    act(() => useDeleteModal.getState().deleteItem("items.destroy", 6));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("dialog TETAP terbuka setelah tombol Confirm diklik, sampai onSuccess/onError dari router.delete direspons", async () => {
     const user = userEvent.setup();
     act(() => {
