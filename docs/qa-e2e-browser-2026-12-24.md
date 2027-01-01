@@ -667,6 +667,9 @@ Uji browser sesudah perbaikan (dua lane) menemukan masalah berikut, semuanya sud
 | Y2-6 | 2 | Pengguna tanpa peran tidak bisa mention di tiket | Mengikuti aturan tiket yang terbuka |
 | Y2-7 | 2 | Saran mention di dialog kirim email berupa kunci mentah | Diterjemahkan |
 | Y2-8, Y2-9 | 1 | Editor templat: gambar rusak tanpa pesan; label blok tidak ikut bahasa | Pesan tampil; label diterjemahkan |
+| Y2-10 | 2 | Penolakan hapus hanya tampil sebagai toast 5 detik di belakang dialog hapus | Pesan menetap di dialog, tombol mati selama permintaan berjalan |
+| Y2-11 | 1 | Fokus hilang sesudah "Abaikan" draf dan sesudah dialog bertumpuk ditutup | Fokus ke isian pertama, atau kembali ke isian pembuka |
+| Y2-12 | 1 | Saran mention memuat kolom internal; kategori blok editor templat tetap Inggris | Kolom internal disaring; kategori diterjemahkan |
 
 Yang belum selesai di PR #441:
 
