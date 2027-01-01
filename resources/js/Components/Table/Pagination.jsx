@@ -64,7 +64,7 @@ function Pagination({ currentPage = 1, totalPages, onPageChanged, ...props }) {
         {currentPage > 1 && (
           <PaginationItem>
             <PaginationButton
-              aria-label="Go to previous page"
+              aria-label={t("core.datatable.previous_page")}
               size="md"
               className={cn("gap-1 pl-2.5")}
               onClick={() => changePage(currentPage - 1)}
@@ -78,7 +78,7 @@ function Pagination({ currentPage = 1, totalPages, onPageChanged, ...props }) {
         {currentPage < totalPages && (
           <PaginationItem>
             <PaginationButton
-              aria-label="Go to next page"
+              aria-label={t("core.datatable.next_page")}
               size="md"
               className={cn("gap-1 pr-2.5")}
               onClick={() => changePage(currentPage + 1)}

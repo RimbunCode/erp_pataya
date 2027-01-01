@@ -144,6 +144,7 @@ const getOperators = (
       break;
 
     case "number":
+    case "numeric":
     case "currency":
       operators = {
         "=": op("=", "currency"),

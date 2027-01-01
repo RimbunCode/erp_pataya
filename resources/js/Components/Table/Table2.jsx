@@ -142,15 +142,15 @@ export const createHeaders = (headers, ignoreCookie = false) => {
         getCookieByName(datatableColumnsCookieKey(window.location.pathname)) ||
           "null",
       );
-  // const newHeaders = { ...headers };
-  Object.values(headers).forEach((col) => {
+  // Tanpa mutasi `headers`: hasil cookie yang menempel di prop membuat Reset tidak berefek.
+  return Object.values(headers).map((col) => {
     const colFromCookie = ignoreCookie ? null : columnsFromCookie?.[col.name];
     const show = colFromCookie
       ? true
       : columnsFromCookie && Object.keys(columnsFromCookie).length > 0
         ? false
         : (col.show ?? true);
-    headers[col.name] = {
+    return {
       ...col,
       sort: null,
       show: show,
@@ -158,7 +158,6 @@ export const createHeaders = (headers, ignoreCookie = false) => {
       size: colFromCookie?.size ?? convertColWidth(col.width),
     };
   });
-  return Object.values(headers);
 };
 export const Cell = memo(
   ({
@@ -303,12 +302,19 @@ export const Cell = memo(
         if (!value) {
           valueCell = null;
         } else {
-          valueCell = format(
-            new TZDate(value),
-            type == "date" ? "PPP" : type == "time" ? "pp" : "PPPpp",
-            {
+          const formatAs = (pattern) =>
+            format(new TZDate(value), pattern, {
               locale: getLocaleDate(lang),
-            },
+            });
+          // Sel memakai format ringkas agar tanggal tidak terpotong; bentuk lengkap ada di `title` (UIX-3).
+          valueCell = (
+            <span
+              title={formatAs(
+                type == "date" ? "PPP" : type == "time" ? "pp" : "PPPpp",
+              )}
+            >
+              {formatAs(type == "date" ? "PP" : type == "time" ? "p" : "PP p")}
+            </span>
           );
         }
         break;
@@ -1164,6 +1170,8 @@ const Table2 = forwardRef(function Table2(
                   "/",
                 );
               }
+              // `router.reload` tidak memasang ulang tabel, jadi susunan kolom dihitung ulang di sini (STK-77).
+              setColumns(createHeaders(headers, skipCookie));
               router.reload();
               setOpenColumnsFilter(false);
             }}

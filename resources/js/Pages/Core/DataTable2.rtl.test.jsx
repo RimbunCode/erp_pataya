@@ -802,6 +802,7 @@ describe("DataTable2", () => {
 
       expect(deleteItemSpy).toHaveBeenCalledWith("suppliers.destroy", 1, {
         usePasswordConfirmation: undefined,
+        itemName: "S1",
       });
     });
 
@@ -872,6 +873,7 @@ describe("DataTable2", () => {
 
       expect(deleteItemSpy).toHaveBeenCalledWith("suppliers.destroy", 1, {
         usePasswordConfirmation: true,
+        itemName: "S1",
       });
     });
 

@@ -3,6 +3,8 @@
 return [
     'reload'                      => 'Muat Ulang',
     'show'                        => 'Tampilkan',
+    'previous_page'               => 'Ke halaman sebelumnya',
+    'next_page'                   => 'Ke halaman berikutnya',
     'previous'                    => 'Sebelumnya',
     'next'                        => 'Selanjutnya',
     'total'                       => 'Total',
@@ -158,6 +160,7 @@ return [
             ],
         ],
         'saved' => [
+            'delete_confirm'   => 'Hapus filter tersimpan ini? Tindakan ini tidak bisa dibatalkan.',
             'save'             => 'Simpan Filter',
             'overwrite'        => 'Timpa ":name"',
             'update'           => 'Perbarui ":name"',
