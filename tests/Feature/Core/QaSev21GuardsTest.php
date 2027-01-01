@@ -6,7 +6,6 @@ use App\Exceptions\Core\BusinessRuleException;
 use App\Models\Asset\Maintenance\AssetMaintenance;
 use App\Models\Asset\Maintenance\AssetMaintenanceTeam;
 use App\Models\Helpdesk\Ticket;
-use App\Services\Asset\Maintenance\AssetMaintenanceTeamService;
 use App\Services\Helpdesk\TicketService;
 use App\Utils;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -20,7 +19,8 @@ class QaSev21GuardsTest extends TestCase {
         AssetMaintenance::factory()->create(['maintenance_team_id' => $team->id]);
 
         $this->expectException(BusinessRuleException::class);
-        app(AssetMaintenanceTeamService::class)->delete($team);
+        // Halaman daftar dan rincian menghapus lewat model (`Controller::destroyRecord`), bukan lewat service.
+        $team->delete();
     }
 
     public function test_a_done_ticket_cannot_be_changed(): void {

@@ -3,8 +3,6 @@
 namespace App\Services\Asset\Maintenance;
 
 use App\Contracts\CrudService;
-use App\Exceptions\Core\BusinessRuleException;
-use App\Models\Asset\Maintenance\AssetMaintenance;
 use App\Models\Asset\Maintenance\AssetMaintenanceTeam;
 use App\Models\Model;
 use Illuminate\Support\Arr;
@@ -39,11 +37,6 @@ class AssetMaintenanceTeamService implements CrudService {
     }
 
     public function delete(Model $model): void {
-        // Tanpa scope cabang: tim yang dipakai jadwal cabang lain juga tidak boleh hilang.
-        if (AssetMaintenance::withoutGlobalScope('branch')->where('maintenance_team_id', $model->getKey())->exists()) {
-            throw new BusinessRuleException(__('asset/maintenance.team_in_use'));
-        }
-
         $model->delete();
     }
 

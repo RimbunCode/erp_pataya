@@ -2,6 +2,7 @@
 
 namespace App\Models\Asset\Maintenance;
 
+use App\Exceptions\Core\BusinessRuleException;
 use App\Models\Core\Branch;
 use App\Models\Model;
 use App\Models\User\User;
@@ -20,6 +21,15 @@ class AssetMaintenanceTeam extends Model {
     public string $formComponent = 'Asset/MaintenanceTeams/Form';
     public string $translateKey  = 'asset.maintenance.team';
     protected $guarded           = ['id'];
+
+    protected static function booted(): void {
+        // Tanpa scope cabang: tim yang dipakai jadwal cabang lain juga tidak boleh hilang (AST-14).
+        static::deleting(function (self $team): void {
+            if (AssetMaintenance::withoutGlobalScope('branch')->where('maintenance_team_id', $team->getKey())->exists()) {
+                throw new BusinessRuleException(__('asset/maintenance.team_in_use'));
+            }
+        });
+    }
 
     public static function templateLink() {
         return ':team_name';
