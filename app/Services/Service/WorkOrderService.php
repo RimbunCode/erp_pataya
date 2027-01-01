@@ -37,11 +37,11 @@ class WorkOrderService implements SubmitableService {
         return $data;
     }
 
-    private function fillItemRelations(array $data, array $units = []) {
+    private function fillItemRelations(array $data, array $units = [], array $variantCodes = []) {
         $unit                    = $units[$data['unit']['id']] ?? null;
         $data['item_variant_id'] = $data['item']['id'];
         // Nama diambil dari master, bukan dari kiriman klien (PUR-8).
-        $data['item_name']         = ItemVariant::query()->whereKey($data['item']['id'])->value('code');
+        $data['item_name']         = $variantCodes[$data['item']['id']] ?? null;
         $data['item_unit_id']      = $data['unit']['id'];
         $data['unit_name']         = $unit?->unit?->name ?? null;
         $data['conversion_factor'] = $unit?->conversion_factor ?? 1;
@@ -55,14 +55,20 @@ class WorkOrderService implements SubmitableService {
         return ItemUnit::with('unit')->whereIn('item_units.id', $unitIds)->get()->keyBy('id')->all();
     }
 
+    /** @return array<string, string> */
+    private function batchLoadVariantCodes(array $data): array {
+        return ItemVariant::query()->whereKey(collect($data['items'])->pluck('item.id')->filter()->unique()->values())->pluck('code', 'id')->all();
+    }
+
     public function create(array $data): Model {
         $data['code'] = FormatingSeries::generate(WorkOrder::class, $data, true);
         $wo           = WorkOrder::create($this->fillRelations($data));
         $units        = $this->batchLoadUnits($data);
+        $variantCodes = $this->batchLoadVariantCodes($data);
 
         $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
-            $item = $this->fillItemRelations($item, $units);
+            $item = $this->fillItemRelations($item, $units, $variantCodes);
             $wo->items()->create($item);
         }
 
@@ -85,11 +91,12 @@ class WorkOrderService implements SubmitableService {
             ->get()
             ->keyBy('id');
 
-        $units = $this->batchLoadUnits($data);
+        $units        = $this->batchLoadUnits($data);
+        $variantCodes = $this->batchLoadVariantCodes($data);
 
         $data['items'] = Utils::numberRows($data['items']);
         foreach ($data['items'] as $item) {
-            $item = $this->fillItemRelations($item, $units);
+            $item = $this->fillItemRelations($item, $units, $variantCodes);
 
             if (Ulid::isValid($item['id'])) {
                 unset($item['item']);
