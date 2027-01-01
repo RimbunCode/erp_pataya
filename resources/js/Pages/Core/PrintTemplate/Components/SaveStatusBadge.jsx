@@ -64,30 +64,26 @@ function SaveStatusBadge() {
       onSaved();
     };
 
-    const onSaveError = (error) => {
-      const message =
-        typeof error === "string"
-          ? error
-          : error?.message || t("core.printTemplate.editor.save_error_message");
-
+    // Alasannya ditampilkan Editor.jsx.
+    const onSaveError = () => {
       setStatus("error");
-      toast.error(message);
     };
 
     editor.on("update", onDirty);
     editor.on("template:save-start", onSaving);
-    editor.on("template:save-finish", onSaved);
     editor.on("template:save-success", onSaveSuccess);
     editor.on("template:save-error", onSaveError);
-    editor.on("storage:end:store", onSaved);
+    // Bukan `storage:end:store`, yang juga terpicu sesudah gagal.
+    editor.on("storage:after:store", onSaved);
+    editor.on("storage:error:store", onSaveError);
 
     return () => {
       editor.off("update", onDirty);
       editor.off("template:save-start", onSaving);
-      editor.off("template:save-finish", onSaved);
       editor.off("template:save-success", onSaveSuccess);
       editor.off("template:save-error", onSaveError);
-      editor.off("storage:end:store", onSaved);
+      editor.off("storage:after:store", onSaved);
+      editor.off("storage:error:store", onSaveError);
     };
   }, [editor]);
 

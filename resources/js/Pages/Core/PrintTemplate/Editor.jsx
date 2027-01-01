@@ -20,6 +20,7 @@ import Sidebar from "./Components/Sidebar";
 import StaticHTMLComponent from "./Components/StaticHTMLComponent";
 import TopBar from "./Components/TopBar";
 import { templateRejectionMessage } from "@/lib/templateSaveError";
+import gjsTemplateStorage, { storeTemplate } from "@/lib/templateStorage";
 import { editorFlattenMediaPlugin } from "@/lib/flattenMediaPlugin";
 import { generateRandom, getSafePrintFontFamily } from "@/lib/utils";
 import * as gjsBlockBasicModule from "grapesjs-blocks-basic";
@@ -515,6 +516,7 @@ function PrintTemplate({
 
     const saveTemplate = async () => {
       editor.trigger("template:save-start");
+      let storing = false;
 
       try {
         const currentTemplate = getCurrentTemplateFromEditor(editor, {
@@ -530,10 +532,15 @@ function PrintTemplate({
           return;
         }
 
-        await editor.store();
+        storing = true;
+        await storeTemplate(editor);
         editor.trigger("template:save-success");
       } catch (error) {
         console.error("Failed to save template", error);
+        // Galat penyimpanan sudah ditampilkan oleh `storage:error:store`.
+        if (!storing) {
+          toast.error(t("core.printTemplate.editor.save_error_message"));
+        }
         editor.trigger("template:save-error", error);
       } finally {
         editor.trigger("template:save-finish");
@@ -680,6 +687,7 @@ function PrintTemplate({
           },
         }}
         plugins={[
+          gjsTemplateStorage,
           gjsTable,
           gjsDocHeader,
           (editor) =>
