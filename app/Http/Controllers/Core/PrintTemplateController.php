@@ -69,7 +69,7 @@ class PrintTemplateController extends Controller {
             );
 
             $printTemplate->update([
-                'template'       => $templateData,
+                'template'       => \is_array($templateData) ? $this->templateGuard()->withoutExternalAssets($templateData) : $templateData,
                 'html'           => $html,
                 'css'            => $request->pagesHtml[0]['css'],
                 'used_relations' => $usedRelations,
@@ -95,10 +95,13 @@ class PrintTemplateController extends Controller {
         return redirect()->route('printTemplates.show', $printTemplate)->with('id', $printTemplate->id);
     }
 
+    private function templateGuard(): PrintTemplateGuard {
+        return new PrintTemplateGuard(parse_url((string) config('app.url'), PHP_URL_HOST) ?: null);
+    }
+
     /** Skrip, handler event, URL aktif, dan sumber daya luar ditolak sebelum disimpan. */
     private function assertSafeTemplate(mixed $html, mixed $css, mixed $project): void {
-        $guard = new PrintTemplateGuard(parse_url((string) config('app.url'), PHP_URL_HOST) ?: null);
-        $found = $guard->violations(\is_string($html) ? $html : '', \is_string($css) ? $css : '', $project);
+        $found = $this->templateGuard()->violations(\is_string($html) ? $html : '', \is_string($css) ? $css : '', $project);
         if ($found !== []) {
             throw ValidationException::withMessages([
                 'html' => __('core/printTemplate.unsafe_content', ['items' => implode(', ', $found)]),

@@ -67,6 +67,24 @@ class PrintTemplateGuard {
         return array_keys($this->found);
     }
 
+    /**
+     * Pustaka gambar editor ikut dikirim bersama templat; alamat luar yang ditolak tidak ikut disimpan.
+     *
+     * @param  array<string, mixed>  $project
+     * @return array<string, mixed>
+     */
+    public function withoutExternalAssets(array $project): array {
+        if (\is_array($project['assets'] ?? null)) {
+            $project['assets'] = array_values(array_filter($project['assets'], function (mixed $asset): bool {
+                $url = \is_array($asset) ? ($asset['src'] ?? '') : $asset;
+
+                return \is_string($url) && ! $this->isActiveUrl($url) && ! $this->isExternalUrl($url);
+            }));
+        }
+
+        return $project;
+    }
+
     /** Komentar hilang, tag nilai dan tag blok diganti penanda. */
     private function marked(string $source): string {
         if (! str_contains($source, '{{')) {
