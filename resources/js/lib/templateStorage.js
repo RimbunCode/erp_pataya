@@ -32,5 +32,8 @@ export async function storeTemplate(editor, waitMs = 200, maxAttempts = 150) {
     if ((await editor.store()) !== undefined) return;
     await new Promise((resolve) => setTimeout(resolve, waitMs));
   }
-  throw new Error("Previous template save never finished");
+  const error = new Error("Previous template save never finished");
+  // Jalur galat yang sama dengan simpan gagal: pesannya tampil dan penandanya dilepas, jadi simpan berikutnya terkirim.
+  editor.trigger("storage:error:store", error);
+  throw error;
 }

@@ -19,7 +19,9 @@ class ArithmeticHelperServiceTest extends TestCase {
 
     public function test_reads_values_already_formatted_for_print(): void {
         $this->assertSame(25000.0, $this->service->multiply('2,5', 'Rp 10.000'));
+        $this->assertSame(2000.0, $this->service->multiply('₹ 1.000', 2));
         $this->assertSame(500.0, $this->service->divide('1.000', 2));
+        $this->assertSame(44400.0, $this->service->multiply('22,200', 2, 'en'));
     }
 
     public function test_multiply_returns_zero_for_non_numeric_input(): void {

@@ -45,7 +45,7 @@ function normalizeNumericInput(value, lang) {
   if (cleaned === "") {
     return NaN;
   }
-  cleaned = cleaned.replace(/^[A-Za-z$€£¥]+\s+/u, "");
+  cleaned = cleaned.replace(/^[^\d\s-]+\s+/u, "");
   // Template berbahasa selain "id": formatData() memakai "," untuk ribuan dan "." untuk desimal, jadi "22,200"
   // tidak boleh dibaca sebagai desimal gaya Indonesia.
   if (

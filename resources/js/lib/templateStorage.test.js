@@ -68,7 +68,13 @@ describe("templateStorage", () => {
   it("gagal bila simpan sebelumnya tidak pernah selesai", async () => {
     const store = vi.fn().mockResolvedValue(undefined);
 
-    await expect(storeTemplate({ store }, 0, 3)).rejects.toThrow();
+    const trigger = vi.fn();
+
+    await expect(storeTemplate({ store, trigger }, 0, 3)).rejects.toThrow();
+    expect(trigger).toHaveBeenCalledWith(
+      "storage:error:store",
+      expect.any(Error),
+    );
     expect(store).toHaveBeenCalledTimes(3);
   });
 });

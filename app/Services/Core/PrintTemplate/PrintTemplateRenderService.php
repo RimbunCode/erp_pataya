@@ -262,26 +262,26 @@ class PrintTemplateRenderService {
 
                 return app('App\Services\Handlebar\FormatHelperService')->formatDate($value, $format, $lang);
             },
-            'formatCurrency' => function ($value, $currency) {
-                return app('App\Services\Handlebar\FormatHelperService')->formatCurrency($value, $currency);
+            'formatCurrency' => function ($value, $currency, $options = null) {
+                return app('App\Services\Handlebar\FormatHelperService')->formatCurrency($value, $currency, $options['data']['root']['lang'] ?? null);
             },
-            'formatNumber' => function ($value, $decimals) {
-                return app('App\Services\Handlebar\FormatHelperService')->formatNumber($value, (int) $decimals);
+            'formatNumber' => function ($value, $decimals, $options = null) {
+                return app('App\Services\Handlebar\FormatHelperService')->formatNumber($value, (int) $decimals, $options['data']['root']['lang'] ?? null);
             },
             'uppercase' => function ($value) {
                 return is_string($value) ? mb_strtoupper($value) : '';
             },
-            'multiply' => function ($a, $b) {
-                return app('App\Services\Handlebar\ArithmeticHelperService')->multiply($a, $b);
+            'multiply' => function ($a, $b, $options = null) {
+                return app('App\Services\Handlebar\ArithmeticHelperService')->multiply($a, $b, $options['data']['root']['lang'] ?? null);
             },
-            'subtract' => function ($a, $b) {
-                return app('App\Services\Handlebar\ArithmeticHelperService')->subtract($a, $b);
+            'subtract' => function ($a, $b, $options = null) {
+                return app('App\Services\Handlebar\ArithmeticHelperService')->subtract($a, $b, $options['data']['root']['lang'] ?? null);
             },
-            'add' => function ($a, $b) {
-                return app('App\Services\Handlebar\ArithmeticHelperService')->add($a, $b);
+            'add' => function ($a, $b, $options = null) {
+                return app('App\Services\Handlebar\ArithmeticHelperService')->add($a, $b, $options['data']['root']['lang'] ?? null);
             },
-            'divide' => function ($a, $b) {
-                return app('App\Services\Handlebar\ArithmeticHelperService')->divide($a, $b);
+            'divide' => function ($a, $b, $options = null) {
+                return app('App\Services\Handlebar\ArithmeticHelperService')->divide($a, $b, $options['data']['root']['lang'] ?? null);
             },
             // Kode closure ini disalin apa adanya ke keluaran ter-compile yang
             // dijalankan lewat eval() di luar konteks objek ini, sehingga
@@ -515,7 +515,7 @@ class PrintTemplateRenderService {
 
         $scale = (int) ($col['decimalScale'] ?? $this->naturalScale($number, ($col['type'] ?? null) === 'currency'));
 
-        return $prefix . $this->formatHelper->formatNumber($number, $scale);
+        return $prefix . $this->formatHelper->formatForLanguage($number, $scale, $opts['lang'] ?? null);
     }
 
     /**

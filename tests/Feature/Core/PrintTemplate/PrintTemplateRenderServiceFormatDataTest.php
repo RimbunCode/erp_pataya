@@ -99,6 +99,17 @@ class PrintTemplateRenderServiceFormatDataTest extends TestCase {
         $this->assertSame('IDR', $result['currency_code']);
     }
 
+    public function test_separators_follow_the_template_language(): void {
+        $columns = ['SalesOrder' => ['quantity' => ['type' => 'number'], 'amount' => ['type' => 'currency', 'decimalScale' => 2, 'currencyCode' => 'USD']]];
+        $opts    = ['model' => 'SalesOrder', 'currencySymbols' => ['USD' => '$']];
+
+        $english = $this->formatData(['quantity' => 1234.5, 'amount' => 10000.33], $columns, [...$opts, 'lang' => 'en']);
+        $this->assertSame(['1,234.5', '$ 10,000.33'], [$english['quantity'], $english['amount']]);
+
+        $indonesian = $this->formatData(['quantity' => 1234.5, 'amount' => 10000.33], $columns, [...$opts, 'lang' => 'id']);
+        $this->assertSame(['1.234,5', '$ 10.000,33'], [$indonesian['quantity'], $indonesian['amount']]);
+    }
+
     public function test_formats_number_column_without_symbol(): void {
         $result = $this->formatData(
             ['quantity' => 1234.5],

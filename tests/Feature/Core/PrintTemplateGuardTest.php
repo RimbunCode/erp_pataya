@@ -67,7 +67,7 @@ class PrintTemplateGuardTest extends TestCase {
     }
 
     public function test_keeps_handlebars_blocks_around_attributes(): void {
-        $html = '<td {{#if doc.bold}}class="b"{{else}}class="n"{{/if}} {{!-- catatan --}}><img src="{{logo}}"></td>'
+        $html = '<td {{#if doc.bold}}class="b"{{else}}class="n"{{/if}} {{!-- catatan --}}><img src="{{logo}}">{{! pendek }}</td>'
             . '<div{{#if a}} hidden{{/if}}>{{{doc.note}}}</div>'
             . '<img src="{{#if logo}}{{logo}}{{else}}/img/x.png{{/if}}">'
             . '<img src="{{lookup company "logo"}}" title="{{#if (eq a "}")}}x{{/if}}">';

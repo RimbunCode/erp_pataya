@@ -9,9 +9,9 @@ namespace App\Services\Handlebar;
  * (e.g. `{{multiply this.quantity this.price}}`).
  */
 class ArithmeticHelperService {
-    public function multiply(mixed $a, mixed $b): float {
-        $numA = $this->toFloat($a);
-        $numB = $this->toFloat($b);
+    public function multiply(mixed $a, mixed $b, ?string $lang = null): float {
+        $numA = $this->toFloat($a, $lang);
+        $numB = $this->toFloat($b, $lang);
 
         if ($numA === null || $numB === null) {
             return 0;
@@ -20,9 +20,9 @@ class ArithmeticHelperService {
         return $numA * $numB;
     }
 
-    public function subtract(mixed $a, mixed $b): float {
-        $numA = $this->toFloat($a);
-        $numB = $this->toFloat($b);
+    public function subtract(mixed $a, mixed $b, ?string $lang = null): float {
+        $numA = $this->toFloat($a, $lang);
+        $numB = $this->toFloat($b, $lang);
 
         if ($numA === null) {
             return 0;
@@ -34,9 +34,9 @@ class ArithmeticHelperService {
         return $numA - $numB;
     }
 
-    public function add(mixed $a, mixed $b): float {
-        $numA = $this->toFloat($a);
-        $numB = $this->toFloat($b);
+    public function add(mixed $a, mixed $b, ?string $lang = null): float {
+        $numA = $this->toFloat($a, $lang);
+        $numB = $this->toFloat($b, $lang);
 
         if ($numA === null) {
             return $numB ?? 0;
@@ -48,9 +48,9 @@ class ArithmeticHelperService {
         return $numA + $numB;
     }
 
-    public function divide(mixed $a, mixed $b): float {
-        $numA = $this->toFloat($a);
-        $numB = $this->toFloat($b);
+    public function divide(mixed $a, mixed $b, ?string $lang = null): float {
+        $numA = $this->toFloat($a, $lang);
+        $numB = $this->toFloat($b, $lang);
 
         if ($numA === null) {
             return 0;
@@ -63,7 +63,7 @@ class ArithmeticHelperService {
     }
 
     /** Nilai dokumen sudah diformat `formatData()` (mis. "2,5", "Rp 10.000"), jadi dibaca dengan pembaca angka yang sama. */
-    protected function toFloat(mixed $value): ?float {
-        return FormatHelperService::normalizeNumericValue($value);
+    protected function toFloat(mixed $value, ?string $lang): ?float {
+        return FormatHelperService::normalizeNumericValue($value, $lang);
     }
 }
