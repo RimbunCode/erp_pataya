@@ -112,9 +112,10 @@ function isDangerousAttributeValue(attrValue) {
  * Uses a whitelist approach for tags and attributes, removes dangerous
  * event handlers and validates URLs in href/src attributes.
  * @param {string} html - Raw HTML content to sanitize
+ * @param {{ tags?: string[], attributes?: string[] }} [rules] - tag dan atribut tambahan
  * @returns {{ sanitizedHTML: string, warnings: string[], removedTags: string[], removedAttributes: string[] }}
  */
-export function sanitizeHTML(html) {
+export function sanitizeHTML(html, rules = {}) {
   const removedTags = [];
   const removedAttributes = [];
   const warnings = [];
@@ -134,7 +135,10 @@ export function sanitizeHTML(html) {
   const wrapper = doc.body.firstChild;
 
   if (wrapper) {
-    processNode(wrapper, removedTags, removedAttributes);
+    processNode(wrapper, removedTags, removedAttributes, {
+      tags: [...ALLOWED_TAGS, ...(rules.tags ?? [])],
+      attributes: [...ALLOWED_ATTRIBUTES, ...(rules.attributes ?? [])],
+    });
   }
 
   // Serialisasi oleh browser: simpul teks tetap di-escape.
@@ -162,14 +166,58 @@ export function sanitizeHTML(html) {
   };
 }
 
+// Sama dengan `CommentHtmlSanitizer` di server.
+const EDITOR_RULES = {
+  tags: ["blockquote", "pre", "code", "s", "u", "hr"],
+  attributes: ["start"],
+};
+const COMMENT_CLASSES = ["mention", "tiptap-link"];
+const COMMENT_STYLE = /^\s*text-align:\s*(left|center|right|justify)\s*;?\s*$/i;
+
+/**
+ * HTML komentar dan isi tiket: hanya tag dan atribut yang ditulis editor teks, sama dengan server.
+ * Dipakai juga saat menampilkan isi lama.
+ * @param {string} html
+ * @returns {string}
+ */
+export function sanitizeCommentHTML(html) {
+  const doc = new DOMParser().parseFromString(
+    sanitizeHTML(html, EDITOR_RULES).sanitizedHTML,
+    "text/html",
+  );
+
+  for (const element of doc.body.querySelectorAll("*")) {
+    element.removeAttribute("id");
+
+    const classes = [...element.classList].filter((name) =>
+      COMMENT_CLASSES.includes(name),
+    );
+    if (classes.length > 0) {
+      element.setAttribute("class", classes.join(" "));
+    } else {
+      element.removeAttribute("class");
+    }
+
+    const align = element.getAttribute("style")?.match(COMMENT_STYLE);
+    if (align) {
+      element.setAttribute("style", `text-align: ${align[1].toLowerCase()}`);
+    } else {
+      element.removeAttribute("style");
+    }
+  }
+
+  return doc.body.innerHTML;
+}
+
 /**
  * Process a DOM node and its children recursively.
  * Removes dangerous tags and attributes from the node tree.
  * @param {Node} node
  * @param {string[]} removedTags
  * @param {string[]} removedAttributes
+ * @param {{ tags: string[], attributes: string[] }} allowed
  */
-function processNode(node, removedTags, removedAttributes) {
+function processNode(node, removedTags, removedAttributes, allowed) {
   if (!node) {
     return;
   }
@@ -178,7 +226,7 @@ function processNode(node, removedTags, removedAttributes) {
     const tagName = node.nodeName.toLowerCase();
 
     // Check if tag is dangerous or not allowed
-    if (DANGEROUS_TAGS.includes(tagName) || !ALLOWED_TAGS.includes(tagName)) {
+    if (DANGEROUS_TAGS.includes(tagName) || !allowed.tags.includes(tagName)) {
       removedTags.push(tagName);
       node.parentNode?.removeChild(node);
       return;
@@ -193,7 +241,7 @@ function processNode(node, removedTags, removedAttributes) {
         const attrValue = attribute.value;
 
         // Check if attribute is allowed
-        if (!ALLOWED_ATTRIBUTES.includes(attrName)) {
+        if (!allowed.attributes.includes(attrName)) {
           attributesToRemove.push(attrName);
           removedAttributes.push(attrName);
           continue;
@@ -234,7 +282,7 @@ function processNode(node, removedTags, removedAttributes) {
   if (node.hasChildNodes()) {
     const children = [...node.childNodes];
     for (const child of children) {
-      processNode(child, removedTags, removedAttributes);
+      processNode(child, removedTags, removedAttributes, allowed);
     }
   }
 }

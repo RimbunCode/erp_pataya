@@ -407,7 +407,7 @@ class QuotationPrintTemplateTest extends QuotationTestCase {
         $newUnitHtml = $this->render($newUnit, $this->template('new_unit'));
         $this->assertStringContainsString('Surabaya, 22 September 2026', $newUnitHtml);
         $this->assertStringContainsString('22 October 2026', $newUnitHtml);
-        $this->assertStringContainsString('Rp 5.000.000,00', $newUnitHtml);
+        $this->assertStringContainsString('Rp 5,000,000.00', $newUnitHtml);
 
         $rental = $this->quotationOfType('rental', [
             'date'        => '2026-09-22',
@@ -425,7 +425,7 @@ class QuotationPrintTemplateTest extends QuotationTestCase {
         $rentalHtml = $this->render($rental, $this->template('rental'));
         $this->assertStringContainsString('Surabaya, 22 September 2026', $rentalHtml);
         $this->assertStringContainsString('22 October 2026', $rentalHtml);
-        $this->assertStringContainsString('Rp 172.000.000,00 / month / unit', $rentalHtml);
+        $this->assertStringContainsString('Rp 172,000,000.00 / month / unit', $rentalHtml);
         $this->assertStringNotContainsString('Rp. ', $rentalHtml);
         $this->assertStringNotContainsString(',- / month / unit', $rentalHtml);
     }

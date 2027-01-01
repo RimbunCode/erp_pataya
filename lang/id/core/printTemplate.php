@@ -206,7 +206,6 @@ return [
         'close'                    => 'Tutup',
         'print'                    => 'Cetak',
         'export_pdf'               => 'Ekspor PDF',
-        'popup_blocked'            => 'Popup diblokir browser. Izinkan popup untuk print/export.',
         'example_data_success'     => 'Example data berhasil dibuat. Preview dimuat ulang.',
         'example_data_error'       => 'Gagal membuat example data otomatis. Jalankan seeder lalu coba lagi.',
         'template_invalid_preview' => 'Template tidak valid untuk preview.',
@@ -275,4 +274,5 @@ return [
         // TokenConfigurationManager
         'loading_latest_columns' => 'Memuat kolom terbaru...',
     ],
+    'unsafe_content' => 'Templat tidak bisa disimpan karena memuat isi yang tidak diizinkan: :items.',
 ];

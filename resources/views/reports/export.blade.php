@@ -4,12 +4,18 @@
     <meta charset="utf-8">
     <title>{{ $title }}</title>
     <style>
+        /* Margin atas mulai halaman kedua memuat judul tabel yang digambar `ReportExporter::drawPdfHeader`. */
+        @page { margin: {{ 34 + $layout['headerHeight'] }}pt 34pt 34pt 34pt; }
+        @page :first { margin-top: 34pt; }
         body { font-family: DejaVu Sans, sans-serif; font-size: 9px; color: #111; }
-        h1 { font-size: 14px; margin: 0 0 4px 0; }
+        h1 { font-size: 14px; margin: 3pt 0 4px 0; }
         p { margin: 2px 0; }
-        table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+        table { width: 100%; border-collapse: collapse; }
         th, td { border: 1px solid #999; padding: 3px 4px; text-align: left; vertical-align: top; }
         th { background: #eee; }
+        .rows { table-layout: fixed; font-size: {{ $layout['fontSize'] }}pt; line-height: 1.2; }
+        .rows th, .rows td { word-wrap: break-word; }
+        .kpi { margin: 6px 0; }
         .kpi td { border: none; padding: 2px 6px 2px 0; }
         .kpi .value { font-weight: bold; }
         .note { font-weight: bold; }
@@ -34,23 +40,23 @@
         </table>
     @endif
 
-    <table>
-        <thead>
-            <tr>
-                @foreach ($columns as $column)
-                    <th>{{ $column }}</th>
-                @endforeach
-            </tr>
-        </thead>
-        <tbody>
-            @foreach ($rows as $row)
+    <table class="rows">
+        <tr>
+            @foreach ($columns as $column)
+                <th style="width: {{ $layout['widths'][$loop->index] }}%">{{ $column }}</th>
+            @endforeach
+        </tr>
+    </table>
+    @foreach (array_chunk($rows, $tableRows) as $tablePart)
+        <table class="rows">
+            @foreach ($tablePart as $row)
                 <tr>
                     @foreach ($row as $cell)
-                        <td>{{ $cell }}</td>
+                        <td @if ($loop->parent->first) style="width: {{ $layout['widths'][$loop->index] }}%" @endif>{{ $cell }}</td>
                     @endforeach
                 </tr>
             @endforeach
-        </tbody>
-    </table>
+        </table>
+    @endforeach
 </body>
 </html>

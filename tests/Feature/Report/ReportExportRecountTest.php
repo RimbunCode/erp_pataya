@@ -4,9 +4,12 @@ namespace Tests\Feature\Report;
 
 use App\Models\Inventory\StockLedgerEntry;
 use App\Models\User\User;
+use App\Services\Report\Finance\FinanceReportExport;
 use App\Services\Report\ReportCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\InsertsReportData;
 use Tests\TestCase;
@@ -68,7 +71,7 @@ class ReportExportRecountTest extends TestCase {
      */
     private function csvTableRows(string $content): array {
         $lines = array_values(array_filter(explode("\n", ltrim($content, "\xEF\xBB\xBF"))));
-        $rows  = array_map('str_getcsv', $lines);
+        $rows  = array_map(fn (string $line) => str_getcsv($line, escape: ''), $lines);
 
         $headerIndex = null;
         foreach ($rows as $index => $row) {
@@ -132,6 +135,26 @@ class ReportExportRecountTest extends TestCase {
         $response->assertOk();
         $response->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF', $response->getContent());
+    }
+
+    #[Test]
+    public function export_pdf_di_atas_batas_baris_ditolak_dengan_pesan(): void {
+        $this->reportLedgerEntry(['quantity_change' => 1]);
+        $line = (array) DB::table('stock_ledger_entries')->first();
+        $rows = [];
+        for ($i = 0; $i < FinanceReportExport::MAX_PDF_ROWS; $i++) {
+            $rows[] = [...$line, 'id' => (string) Str::ulid()];
+        }
+        foreach (array_chunk($rows, 50) as $batch) {
+            DB::table('stock_ledger_entries')->insert($batch);
+        }
+
+        $this->actingAs($this->user)->withStockSession(admin: false)
+            ->get(route('reports.export', ['report' => 'stock_mutation', 'format' => 'pdf']))
+            ->assertSessionHasErrors('export');
+        $this->actingAs($this->user)->withStockSession(admin: false)
+            ->get(route('reports.export', ['report' => 'stock_mutation', 'format' => 'csv']))
+            ->assertOk();
     }
 
     #[Test]

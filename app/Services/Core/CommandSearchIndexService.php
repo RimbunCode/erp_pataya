@@ -144,20 +144,22 @@ class CommandSearchIndexService {
         $searchQuery = trim($query);
         $intent      = $this->resolveSearchIntent($allowedModels, $searchQuery);
 
-        $builder = Command::query()
+        $matches = Command::query()
             ->whereNull('deleted_at')
             ->where(function ($nested) use ($allowedModels) {
                 $nested->whereIn('target_model_type', $allowedModels)
                     ->orWhereIn('source_model_type', $allowedModels)
                     ->orWhereNull('target_model_type');
             });
+        if ($searchQuery !== '') {
+            $this->applySearchConstraint($matches, $searchQuery, (array) ($intent['search_tokens'] ?? []));
+        }
 
+        // Pencocokan teks dijalankan lebih dulu; `limit` mencegah MariaDB meleburnya kembali, supaya puluhan syarat cabang di
+        // bawah hanya dinilai untuk baris yang cocok, bukan untuk seluruh indeks.
+        $builder = Command::query()->withoutGlobalScopes()->fromSub($matches->limit(PHP_INT_MAX), (new Command)->getTable());
         // Dokumen dari model ber-cabang hanya yang lolos aturan daftar (cabang aktif); lanjutan SEC-10.
         $this->branchScope->constrainRecords($builder);
-
-        if ($searchQuery !== '') {
-            $this->applySearchConstraint($builder, $searchQuery, (array) ($intent['search_tokens'] ?? []));
-        }
 
         $candidateLimit = $searchQuery === '' ? $limit : max(120, $limit * 8);
         $rows           = $builder

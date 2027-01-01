@@ -2,6 +2,8 @@
 
 Kode yang diuji: `origin/feat/finance-engine` (`4ccd67e4`, sesudah PR #425). Atas persetujuan pemilik produk (25 Desember 2026), tiga bug penghalang diperbaiki dan komponen HTML bawaan diganti di branch lokal `test/e2e-browser-modules`, lalu diuji ulang (bagian 2.5). Tanda (✓) sesudah sebuah ID berarti temuan itu sudah diperbaiki di branch tersebut.
 
+> **Status 1 Januari 2027:** semua temuan severity 4 dan 3 di laporan ini sudah ditangani (bagian 13). Bagian 1 sampai 12 adalah keadaan saat pengujian 24 sampai 31 Desember 2026 dan tidak diubah.
+
 ## 1. Ringkasan
 
 Belum layak dipakai untuk data produksi. Alur lurus (buat, ajukan, kirim, tagih, bayar) berjalan dan jurnalnya seimbang. Masalah besar muncul begitu pengguna keluar dari alur lurus: membatalkan, meretur, mengirim ulang, memakai satuan selain satuan dasar, atau membuka dokumen dari dua tab.
@@ -606,6 +608,33 @@ Test sudah ditulis, belum dijalankan; belum diulang di browser.
 | W5D-1 | Diperbaiki (cetak di browser) | Helper browser membaca angka menurut bahasa template. Render server sudah membaca dengan benar, karena angkanya selalu diformat gaya `id` di semua bahasa. |
 | RT30D-3 | Diperbaiki | Lihat tabel di atas. |
 | RT34-1 | Tidak diubah | Bawaan `goey-toast` 0.5.0: toast berisi rincian menutup rinciannya sekitar 3 detik sesudah tampil (`displayDuration` bawaan 4 detik), lalu animasi tutup 0,9 detik sebelum hilang. |
+
+## 13. Status akhir severity 4 dan 3 (1 Januari 2027)
+
+Severity 4 selesai lewat PR #431, #432, dan #433; severity 3 lewat PR #434, #435, #437, #438, #439, dan PR lanjutannya. Semua keputusan pemilik produk dicatat di spec masing-masing.
+
+Dasar penilaian severity 3: 160 temuan terbuka dicocokkan dengan kode pada 31 Desember 2026 (43 sudah beres, 117 belum, sebagian, atau perlu diuji), lalu dikerjakan. Pada 1 Januari 2027, 40 temuan yang tidak disebut di commit atau PR diperiksa ulang di kode oleh reviewer independen: 39 selesai, satu sebagian (W5C-A17) dan langsung diperbaiki.
+
+Uji ulang browser 1 Januari 2027 (dua lane, 19 butir, lalu 10 butir atas perbaikannya) menemukan 14 masalah baru, semua sudah diperbaiki:
+
+| ID | Severity | Temuan | Perbaikan |
+|---|---|---|---|
+| Z1-1 | 1 | Pesan Required Date di PO memuat cap waktu mentah | Batas tanggal ditulis `d-m-Y` menurut zona perusahaan |
+| Z1-2 | 3 | Cetak Quotation tersimpan masih membulatkan harga | Migrasi `2027_01_01_000002` |
+| Z1-3 | 2 | Qty pecahan pada cetakan berbahasa Indonesia memakai titik | Pemisah angka mengikuti bahasa templat, sama di pratinjau dan PDF server |
+| Z1-4 | 1 | Pesan tolak batal DN dan PR tidak menyebut dokumennya | Nomor faktur atau retur disebut |
+| Z1-5 | 2 | PDF server berbahasa Inggris memakai pemisah angka Indonesia | Mengikuti bahasa templat |
+| Z1-6 | 1 | Pesan tanggal sewa menyebut "tujuan"/"recipient" | Label awal dan akhir tanggal sewa; pesan tampil di bawah isiannya |
+| Z1-7 | 3 | Rentang sewa Sales Order draft tidak bisa dimajukan | Tanggal akhir cukup tidak sebelum tanggal mulai; sewa yang terlambat dicatat boleh |
+| Z2-1 | 2 | PDF laporan berbaris banyak menjawab 500 | Batas 1.000 baris dengan pesan; tabel dipecah supaya hemat memori |
+| Z2-2 | 3 | Ringkasan penyusutan di dashboard tidak mengikuti Aturan Cabang | Mengikuti cabang aset |
+| Z2-3 | 2 | Grafik General Ledger per Bulan selalu kosong | Kolom tanggal diperbaiki (migrasi `2027_01_01_000001`) |
+| Z2-4 | 3 | Editor templat tidak mengirim simpan lagi sesudah satu simpan gagal | Adapter simpan sendiri (`templateStorage.js`) |
+| Z2-5 | 2 | PDF laporan berkolom banyak memotong angka | Kolom memuat angka terpanjangnya; huruf mengecil bila perlu |
+| Z2-6 | 1 | Judul tabel muncul di tengah halaman PDF | Judul digambar di atas tiap halaman |
+| Z2-7 | 2 | Perubahan selagi simpan otomatis berjalan tidak tersimpan di editor templat | Dikirim sesudah simpan pertama selesai |
+
+Belum dikerjakan: temuan severity 2 dan 1 di lampiran, kecuali yang ikut beres bersama akarnya atau bertanda ✓; statusnya belum dicocokkan satu per satu.
 
 ## Lampiran: semua temuan
 

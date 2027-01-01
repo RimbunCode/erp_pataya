@@ -1,9 +1,9 @@
 import { Alert, AlertDescription, AlertTitle } from "@/Components/ui/alert";
 import { Badge } from "@/Components/ui/badge";
-import { Button } from "@/Components/ui/button";
 import { AlertCircle, CheckCircle } from "lucide-react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { useState } from "react";
+import CompleteDataButton from "./CompleteDataButton";
 import CompleteDataDialog from "./CompleteDataDialog";
 
 /**
@@ -56,14 +56,10 @@ export default function AssetCompletionAlert({
                   <Badge variant="outline" className="text-xs">
                     {t("asset.asset.needs_completion")}
                   </Badge>
-                  <Button
-                    size="sm"
-                    variant="link"
-                    className="h-auto p-0 text-xs"
+                  <CompleteDataButton
+                    asset={asset}
                     onClick={() => setOpenAssetId(asset.id)}
-                  >
-                    {t("asset.asset.complete_now")}
-                  </Button>
+                  />
                   {openAssetId === asset.id && (
                     <CompleteDataDialog
                       asset={asset}

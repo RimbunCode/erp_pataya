@@ -8,9 +8,8 @@ use Throwable;
 /**
  * PHP port of the formatting Handlebars helpers registered in
  * `resources/js/lib/initHandlebar.js` (formatDate, formatCurrency,
- * formatNumber). Number formatting always uses Indonesian-style separators
- * (group ".", decimal ","), matching the JS implementation, which is
- * hardcoded to the same locale for these particular helpers.
+ * formatNumber). Number separators follow the template language; without a
+ * language they are Indonesian-style (group ".", decimal ","), like the JS.
  */
 class FormatHelperService {
     protected const GROUP_SEPARATOR   = '.';
@@ -107,11 +106,11 @@ class FormatHelperService {
     /**
      * Usage: {{formatCurrency amount "IDR"}}
      */
-    public function formatCurrency(mixed $value, mixed $currency): string {
+    public function formatCurrency(mixed $value, mixed $currency, ?string $lang = null): string {
         if ($value === null || $value === '') {
             return '';
         }
-        $numeric = $this->normalizeNumericValue($value);
+        $numeric = self::normalizeNumericValue($value, $lang);
         if ($numeric === null) {
             return '[formatCurrency: value must be a number or numeric string]';
         }
@@ -125,17 +124,23 @@ class FormatHelperService {
         return $this->formatNumberValue($numeric, [
             'decimalScale' => 2,
             'prefix'       => "{$symbol} ",
+            'english'      => self::usesEnglishSeparators($lang),
         ]);
+    }
+
+    /** Kembaran JS: `separatorsForLocale` di numberSeparators.js. */
+    private static function usesEnglishSeparators(?string $lang): bool {
+        return $lang !== null && ! str_starts_with(strtolower($lang), 'id');
     }
 
     /**
      * Usage: {{formatNumber value 2}}
      */
-    public function formatNumber(mixed $value, mixed $decimals): string {
+    public function formatNumber(mixed $value, mixed $decimals, ?string $lang = null): string {
         if ($value === null || $value === '') {
             return '';
         }
-        $numeric = $this->normalizeNumericValue($value);
+        $numeric = self::normalizeNumericValue($value, $lang);
         if ($numeric === null) {
             return '[formatNumber: value must be a number or numeric string]';
         }
@@ -143,7 +148,7 @@ class FormatHelperService {
             return '[formatNumber: decimals parameter must be an integer]';
         }
 
-        return $this->formatNumberValue($numeric, ['decimalScale' => $decimals]);
+        return $this->formatNumberValue($numeric, ['decimalScale' => $decimals, 'english' => self::usesEnglishSeparators($lang)]);
     }
 
     /**
@@ -152,7 +157,7 @@ class FormatHelperService {
      * "Rp 50.000") kembali ke float supaya helper `formatNumber` dan
      * `formatCurrency` tidak gagal atau salah baca pemisah ribuan sebagai desimal.
      */
-    protected function normalizeNumericValue(mixed $value): ?float {
+    public static function normalizeNumericValue(mixed $value, ?string $lang = null): ?float {
         if (is_int($value) || is_float($value)) {
             return (float) $value;
         }
@@ -167,7 +172,12 @@ class FormatHelperService {
 
         // Buang prefix simbol/kode mata uang bila kolom bertipe `currency` sudah
         // diformat lebih dulu oleh formatData() (mis. "Rp 50.000" atau "S$ 1.000").
-        $cleaned = (string) preg_replace('/^[A-Za-z$€£¥]+\s+/u', '', $cleaned);
+        $cleaned = (string) preg_replace('/^[^\d\s-]+\s+/u', '', $cleaned);
+
+        // Templat berbahasa selain "id": `formatData()` memakai "," untuk ribuan, jadi "22,200" bukan desimal Indonesia.
+        if (self::usesEnglishSeparators($lang) && preg_match('/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/', $cleaned)) {
+            return (float) str_replace(',', '', $cleaned);
+        }
 
         // Format Indonesia dengan koma desimal (mis. "1.234,56" atau "100,5").
         if (preg_match('/^-?\d{1,3}(?:\.\d{3})*,\d+$/', $cleaned) || preg_match('/^-?\d+,\d+$/', $cleaned)) {
@@ -237,10 +247,11 @@ class FormatHelperService {
             [$integerStr, $fractionStr] = array_pad(explode('.', $plain, 2), 2, '');
         }
 
-        $integerStr = (string) preg_replace('/\B(?=(\d{3})+(?!\d))/', self::GROUP_SEPARATOR, $integerStr);
+        [$group, $decimal] = ($options['english'] ?? false) ? [',', '.'] : [self::GROUP_SEPARATOR, self::DECIMAL_SEPARATOR];
+        $integerStr        = (string) preg_replace('/\B(?=(\d{3})+(?!\d))/', $group, $integerStr);
 
         $sign        = $isNegative ? '-' : '';
-        $decimalPart = $fractionStr !== '' ? self::DECIMAL_SEPARATOR . $fractionStr : '';
+        $decimalPart = $fractionStr !== '' ? $decimal . $fractionStr : '';
 
         return "{$prefix}{$sign}{$integerStr}{$decimalPart}";
     }

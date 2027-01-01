@@ -24,10 +24,14 @@ vi.mock("laravel-react-i18n", () => ({
 }));
 
 const routerReload = vi.fn();
+const routerPost = vi.fn();
 const usePageMock = vi.fn();
 vi.mock("@inertiajs/react", () => ({
   usePage: () => usePageMock(),
-  router: { reload: (...a) => routerReload(...a) },
+  router: {
+    reload: (...a) => routerReload(...a),
+    post: (...a) => routerPost(...a),
+  },
   WhenVisible: ({ children, fallback }) => children ?? fallback ?? null,
 }));
 
@@ -258,7 +262,25 @@ describe("Form (Users/ManageUsers)", () => {
       ).toBeInTheDocument();
     });
 
-    it("mode edit, user lain (bukan diri sendiri): input email & name disabled", () => {
+    it("tombol verifikasi email mengirim ulang tautan verifikasi", async () => {
+      renderForm({
+        authUser: { id: 1 },
+        isCreate: false,
+        initialData: { id: 1, email: "me@a.com", email_verified_at: null },
+      });
+
+      await userEvent.click(
+        screen.getByRole("button", { name: "user.user.columns.email.verify" }),
+      );
+
+      expect(routerPost).toHaveBeenCalledWith(
+        "verification.send",
+        {},
+        expect.objectContaining({ preserveScroll: true }),
+      );
+    });
+
+    it("mode edit, user lain tanpa izin write: input email & name disabled", () => {
       renderForm({
         authUser: { id: 1 },
         isCreate: false,
@@ -269,6 +291,18 @@ describe("Form (Users/ManageUsers)", () => {
       const nameInput = screen.getByDisplayValue("Other");
       expect(emailInput).toBeDisabled();
       expect(nameInput).toBeDisabled();
+    });
+
+    it("mode edit, user lain dengan izin write: email bisa dibetulkan, name tetap disabled", () => {
+      renderForm({
+        permissions: { user: { write: true } },
+        authUser: { id: 1 },
+        isCreate: false,
+        initialData: { id: 2, email: "other@a.com", name: "Other" },
+      });
+
+      expect(screen.getByDisplayValue("other@a.com")).not.toBeDisabled();
+      expect(screen.getByDisplayValue("Other")).toBeDisabled();
     });
 
     it("mode edit, diri sendiri: input email & name TIDAK disabled", () => {

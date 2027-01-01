@@ -104,6 +104,17 @@ class QaStockInputBoundsTest extends TestCase {
         $this->assertTrue(Validator::make(['decision' => 'approve', 'notes' => null], $rules)->passes());
     }
 
+    public function test_rent_cannot_end_before_it_starts(): void {
+        $rent = fn (int $to): array => ['rent_date' => ['from' => now()->addDays(10)->toDateString(), 'to' => now()->addDays($to)->toDateString()]];
+
+        $this->assertTrue($this->failsOn(SalesOrderRequest::class, $rent(9), 'rent_date.to'));
+        $this->assertFalse($this->failsOn(SalesOrderRequest::class, $rent(10), 'rent_date.to'));
+
+        // Sewa yang terlambat dicatat (keputusan pemilik produk 1 Januari 2027).
+        $past = ['rent_date' => ['from' => now()->subDays(12)->toDateString(), 'to' => now()->subDays(7)->toDateString()]];
+        $this->assertFalse($this->failsOn(SalesOrderRequest::class, $past, 'rent_date.to'));
+    }
+
     public function test_extreme_prices_and_document_totals_are_validation_errors(): void {
         $this->assertTrue($this->failsOn(PurchaseOrderRequest::class, ['items' => [['rate' => 1e20]]], 'items.*.rate'));
         $this->assertTrue($this->failsOn(SalesOrderRequest::class, ['items' => [['price' => 1e20]]], 'items.*.price'));

@@ -55,6 +55,12 @@ return [
         'title'   => 'ToDo Ditutup Otomatis',
         'message' => 'ToDo :document ditutup otomatis karena tenggatnya sudah lewat.',
     ],
+    'email_changed' => [
+        'subject'  => 'Email akun Anda diganti',
+        'greeting' => 'Halo :name,',
+        'line'     => 'Alamat email akun Anda baru saja diganti, sehingga alamat ini tidak lagi dipakai untuk akun tersebut.',
+        'action'   => 'Bila Anda tidak meminta perubahan ini, segera hubungi admin.',
+    ],
     'user_invited' => [
         'subject'  => 'Anda Diundang ke Sistem',
         'greeting' => 'Halo :name,',

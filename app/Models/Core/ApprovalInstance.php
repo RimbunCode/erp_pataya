@@ -173,7 +173,7 @@ class ApprovalInstance extends Model {
         if (! $requesterId) {
             return null;
         }
-        $requesterRoleIds = User::find($requesterId)?->roles()->pluck('roles.id') ?? collect();
+        $requesterRoleIds = User::find($requesterId)?->activeRoles()->pluck('roles.id') ?? collect();
 
         $matchedSeq = null;
         foreach ($steps->sortBy('sequence') as $step) {
@@ -220,7 +220,7 @@ class ApprovalInstance extends Model {
         if (! $requesterId) {
             return;
         }
-        $requesterRoleIds = User::find($requesterId)?->roles()->pluck('roles.id') ?? collect();
+        $requesterRoleIds = User::find($requesterId)?->activeRoles()->pluck('roles.id') ?? collect();
 
         $matchedSeq = static::requesterMatchedSequence($steps, $data);
 

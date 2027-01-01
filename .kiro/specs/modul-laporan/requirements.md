@@ -215,7 +215,8 @@ supaya bisa saya lampirkan ke email atau olah lebih lanjut.
 1. WHEN pengguna membuka laporan THEN sistem SHALL menyediakan tombol unduh PDF
    dan tombol unduh CSV.
 2. WHEN pengguna mengunduh THEN sistem SHALL menyertakan seluruh baris hasil
-   filter, bukan hanya baris pada halaman yang sedang ditampilkan.
+   filter, bukan hanya baris pada halaman yang sedang ditampilkan (PDF paling banyak
+   1.000 baris, lihat aturan tambahan 31 Desember 2026).
 3. WHEN berkas diunduh THEN sistem SHALL mencantumkan nama laporan, filter yang
    aktif, dan waktu pembuatan di bagian atas berkas.
 4. WHEN PDF dibuat THEN sistem SHALL memakai mekanisme PDF yang sudah ada di
@@ -530,5 +531,11 @@ Keputusan 27 Desember 2026 (disetujui pemilik produk): ekspor CSV/PDF laporan me
 2. THE retur faktur SHALL mengurangi total, DPP, PPN, diskon, pelunasan, dan sisa piutang/hutang (bertanda negatif). Invoice terkait dan status bayar pada Laporan Penjualan tidak memperhitungkan retur.
 3. THE kuantitas Laporan Penjualan dan Pembelian (mengubah Requirement 10.3, 10.4, 12.3, 12.4) SHALL dalam satuan dasar barang. Total per baris hanya tampil bila semua item barisnya bersatuan dasar sama; KPI Total Kuantitas hanya tampil bila semua baris hasil filter bersatuan dasar sama. Keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk (alasan: menjumlah lusin dengan buah tidak bermakna).
 4. THE kartu stok barang lewat tagih dari Faktur Pembelian SHALL tampil pada Mutasi Stok dengan perubahan kuantitas 0, karena stoknya tidak bergerak.
-5. THE Monitoring Work Order SHALL menampilkan aset dan tanggal servis perawatan: aset dari jadwalnya; tanggal = tanggal kerusakan, bila kosong tanggal mulai, bila kosong tanggal dibuat.
+5. THE Monitoring Work Order SHALL menampilkan aset dan tanggal servis perawatan (asetnya juga pada Pemakaian Sparepart dan Aktivitas Tim): aset dari jadwalnya; tanggal = tanggal kerusakan, bila kosong tanggal mulai, bila kosong tanggal dibuat.
 6. THE ekspor CSV/PDF SHALL memakai filter tabel (`fid`, atau filter bawaan bersama) dan urutan tabel yang sedang berlaku di layar, selain filter laporan. Bila filter tabel dipakai, angka ringkasan di berkas dihitung dari baris yang diekspor dan berkas diberi keterangan. Mengikuti pola ERP lazim, 31 Desember 2026.
+
+## Aturan tambahan, 31 Desember 2026
+
+- Laporan Penjualan, Pembelian, Faktur Penjualan, Faktur Pembelian, Monitoring Work Order, Pemakaian Sparepart, dan Aktivitas Tim mengikuti Aturan Cabang butir 1 (tabel, angka ringkasan, grafik, ekspor, dashboard, dan lookup atas model baris laporan). Cabang baris = cabang dokumennya (servis aset: cabang dokumen servis); dokumen tanpa cabang hanya tampil bagi pengguna cabang utama. View memuat `branch_id` (migrasi `2026_12_31_200006`); penyaringnya `ScopesReportRowsByBranch`. Laporan faktur tetap diiris juga dengan cabang yang boleh diakses pengguna.
+- Ekspor CSV memakai aturan kutip standar (RFC 4180, tanpa karakter escape); teks yang bisa dibaca sebagai rumus tetap dinetralkan.
+- PDF laporan berbaris dokumen dibatasi 1.000 baris (batas yang sama dengan Buku Besar, U-5-5); selebihnya ditolak dengan pesan di halaman laporan, CSV tanpa batas. Neraca Saldo, Laba Rugi, Neraca, Arus Kas, dan Rekap Pajak tidak dibatasi, karena barisnya mengikuti jumlah akun atau pajak dan mempersempit periode tidak menguranginya. Mengubah Requirement 7.2 untuk PDF. Batas memori saat membuat PDF dinaikkan ke 512 MB karena 1.000 baris melebihi bawaan PHP 128 MB (laporan 14 kolom: 355 MB), dan tabelnya dipecah per 50 baris; judul kolom dicetak di atas tiap halaman, dan angka tidak dipotong (huruf mengecil bila kolomnya banyak) (temuan uji browser 1 Januari 2027).

@@ -48,10 +48,15 @@ use Illuminate\Validation\ValidationException;
 final class DeliveryNoteCancellation {
     public function __construct(private readonly StockReturnApplications $applications) {}
 
-    /** Ada Sales Invoice aktif (bukan draft/ditolak/dibatalkan, bukan retur) yang menagih salah satu baris Sales Order dokumen ini. */
-    public function hasActiveInvoice(DeliveryNote $deliveryNote): bool {
+    /**
+     * Nomor Sales Invoice aktif (bukan draft/ditolak/dibatalkan, bukan retur) yang menagih salah satu baris Sales Order
+     * dokumen ini.
+     *
+     * @return list<string>
+     */
+    public function activeInvoices(DeliveryNote $deliveryNote): array {
         if ($deliveryNote->return_against_id !== null || $deliveryNote->referenceable_type !== SalesOrder::class) {
-            return false;
+            return [];
         }
 
         $orderItemIds = DB::table('delivery_note_items')
@@ -63,7 +68,7 @@ final class DeliveryNoteCancellation {
             ->unique()
             ->all();
         if ($orderItemIds === []) {
-            return false;
+            return [];
         }
 
         return DB::table('sales_invoice_items as items')
@@ -74,17 +79,21 @@ final class DeliveryNoteCancellation {
             ->whereNull('invoices.canceled_at')
             ->whereNull('invoices.return_against_id')
             ->where(fn ($query) => $this->excludeInactiveStatuses($query, 'invoices.status'))
-            ->exists();
+            ->distinct()->orderBy('invoices.code')->limit(5)->pluck('invoices.code')->all();
     }
 
-    /** Ada retur aktif (bukan draft/ditolak/dibatalkan) atas dokumen ini. */
-    public function hasActiveReturn(DeliveryNote $deliveryNote): bool {
+    /**
+     * Nomor retur aktif (bukan draft/ditolak/dibatalkan) atas dokumen ini.
+     *
+     * @return list<string>
+     */
+    public function activeReturns(DeliveryNote $deliveryNote): array {
         return DB::table('delivery_notes')
             ->where('return_against_id', $deliveryNote->getKey())
             ->whereNull('deleted_at')
             ->whereNull('canceled_at')
             ->where(fn ($query) => $this->excludeInactiveStatuses($query, 'status'))
-            ->exists();
+            ->orderBy('code')->limit(5)->pluck('code')->all();
     }
 
     /**
@@ -111,11 +120,11 @@ final class DeliveryNoteCancellation {
         app(JournalVoidGuard::class)->assertDocumentMayBeCanceled(app(FiscalPeriodService::class)->bookingDate($deliveryNote->delivery_date ?? now()));
 
         if (! $isReturn) {
-            if ($this->hasActiveReturn($deliveryNote)) {
-                throw ValidationException::withMessages(['status' => __('inventory/deliveryNote.cancel_blocked_by_return')]);
+            if (($returns = $this->activeReturns($deliveryNote)) !== []) {
+                throw ValidationException::withMessages(['status' => __('inventory/deliveryNote.cancel_blocked_by_return', ['returns' => implode(', ', $returns)])]);
             }
-            if ($this->hasActiveInvoice($deliveryNote)) {
-                throw ValidationException::withMessages(['status' => __('inventory/deliveryNote.cancel_blocked_by_invoice')]);
+            if (($invoices = $this->activeInvoices($deliveryNote)) !== []) {
+                throw ValidationException::withMessages(['status' => __('inventory/deliveryNote.cancel_blocked_by_invoice', ['invoices' => implode(', ', $invoices)])]);
             }
         }
 

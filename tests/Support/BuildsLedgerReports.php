@@ -154,6 +154,6 @@ trait BuildsLedgerReports {
      * @return list<list<string>> baris CSV
      */
     protected function csvRows(string $content): array {
-        return array_map(fn (string $line) => str_getcsv($line, escape: '\\'), explode("\n", trim($content)));
+        return array_map(fn (string $line) => str_getcsv($line, escape: ''), explode("\n", trim($content)));
     }
 }

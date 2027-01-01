@@ -15,6 +15,7 @@ use App\Models\Core\FormatingSeries;
 use App\Models\Model as BaseModel;
 use App\Models\Purchase\PurchaseReceipt;
 use App\Models\User\User;
+use App\Services\Core\BranchScopeCache;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -59,6 +60,15 @@ class AssetCompleteDataControllerTest extends TestCase {
         ]);
     }
 
+    private function grantAsset(array $permissions = ['select', 'read', 'write']): static {
+        return $this->withSession([
+            'permissions' => [
+                Asset::class => [0 => [['model' => Asset::class, 'level' => 0, 'only_creator' => false, 'permissions' => array_fill_keys($permissions, true)]]],
+            ],
+            'permissions_version' => '0|0|0|0',
+        ]);
+    }
+
     protected function tearDown(): void {
         while (DB::transactionLevel() > 0) {
             DB::rollBack();
@@ -91,7 +101,7 @@ class AssetCompleteDataControllerTest extends TestCase {
             'purchase_receipt_id' => $receipt->id,
         ]);
 
-        $this->actingAs($user)
+        $this->grantAsset()->actingAs($user)
             ->putJson(route('assets.completeData', $asset), [
                 'mode'                 => 'single',
                 'source_document_type' => 'purchase_receipt',
@@ -120,7 +130,7 @@ class AssetCompleteDataControllerTest extends TestCase {
             'purchase_receipt_id' => $receipt->id,
         ]);
 
-        $this->actingAs($user)
+        $this->grantAsset()->actingAs($user)
             ->putJson(route('assets.completeData', $asset), [
                 'mode'                 => 'split',
                 'source_document_type' => 'purchase_receipt',
@@ -149,7 +159,7 @@ class AssetCompleteDataControllerTest extends TestCase {
             'purchase_receipt_id' => $receipt->id,
         ]);
 
-        $this->actingAs($user)
+        $this->grantAsset()->actingAs($user)
             ->putJson(route('assets.completeData', $asset), [
                 'mode'                 => 'single',
                 'source_document_type' => 'purchase_receipt',
@@ -173,7 +183,7 @@ class AssetCompleteDataControllerTest extends TestCase {
             'purchase_receipt_id' => $receipt->id,
         ]);
 
-        $this->actingAs($user)
+        $this->grantAsset()->actingAs($user)
             ->putJson(route('assets.completeData', $asset), [
                 'mode'                 => 'split',
                 'source_document_type' => 'purchase_receipt',
@@ -193,7 +203,7 @@ class AssetCompleteDataControllerTest extends TestCase {
             'asset_location_id' => null,
         ]);
 
-        $this->actingAs($user)
+        $this->grantAsset()->actingAs($user)
             ->putJson(route('assets.completeData', $asset), ['mode' => 'single'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['asset_category_id', 'asset_location_id', 'source_document_type', 'source_document_id']);
@@ -216,7 +226,7 @@ class AssetCompleteDataControllerTest extends TestCase {
             'purchase_receipt_id' => $receipt->id,
         ]);
 
-        $this->actingAs($user)
+        $this->grantAsset()->actingAs($user)
             ->putJson(route('assets.completeData', $asset), [
                 'mode'                 => 'single',
                 'source_document_type' => 'purchase_receipt',
@@ -229,5 +239,51 @@ class AssetCompleteDataControllerTest extends TestCase {
 
         $asset->refresh();
         $this->assertNull($asset->asset_category_id, 'Asset tidak boleh berubah kalau source document tidak cocok.');
+    }
+
+    public function test_completion_requires_write_permission(): void {
+        $asset = Asset::factory()->create(['asset_category_id' => null, 'asset_location_id' => null]);
+
+        $this->grantAsset(['select', 'read'])->actingAs(User::factory()->create())
+            ->putJson(route('assets.completeData', $asset), ['mode' => 'single'])
+            ->assertForbidden();
+    }
+
+    public function test_split_rejects_fractional_quantities(): void {
+        $user     = User::factory()->create();
+        $category = AssetCategory::factory()->create();
+        $location = AssetLocation::factory()->create();
+        $receipt  = $this->makePurchaseReceipt($user);
+        $asset    = Asset::factory()->bulkQuantity()->create([
+            'asset_category_id'   => null,
+            'asset_location_id'   => null,
+            'asset_quantity'      => 1,
+            'purchase_receipt_id' => $receipt->id,
+        ]);
+        $row = ['asset_category' => ['id' => $category->id], 'asset_location' => ['id' => $location->id], 'quantity' => 0.5];
+
+        $this->grantAsset()->actingAs($user)
+            ->putJson(route('assets.completeData', $asset), [
+                'mode'                 => 'split',
+                'source_document_type' => 'purchase_receipt',
+                'source_document_id'   => $receipt->id,
+                'rows'                 => [$row, $row],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['rows.0.quantity', 'rows.1.quantity']);
+    }
+
+    public function test_user_of_another_branch_cannot_complete(): void {
+        $own   = Branch::create(['name' => 'Cabang A', 'code' => 'CBA', 'is_main_branch' => false]);
+        $other = Branch::create(['name' => 'Cabang B', 'code' => 'CBB', 'is_main_branch' => false]);
+        $asset = Asset::factory()->create(['asset_location_id' => AssetLocation::factory()->create(['branch_id' => $other->id])->id]);
+
+        $user = User::factory()->create();
+        $user->branches()->sync([$own->id]);
+        BranchScopeCache::forget();
+
+        $this->grantAsset()->withSession(['currentBranch' => $own->id])->actingAs($user)
+            ->putJson(route('assets.completeData', $asset), ['mode' => 'single'])
+            ->assertNotFound();
     }
 }

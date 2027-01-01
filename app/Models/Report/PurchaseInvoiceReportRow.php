@@ -6,6 +6,7 @@ use App\Models\Finances\PurchaseInvoice;
 use App\Models\Model;
 use App\Traits\DataTable;
 use App\Traits\GuardsGenericLookup;
+use App\Traits\ScopesReportRowsByBranch;
 
 /**
  * Baris Laporan Invoice Pembelian: pembacaan read-only atas view report_purchase_invoices,
@@ -14,6 +15,7 @@ use App\Traits\GuardsGenericLookup;
 class PurchaseInvoiceReportRow extends Model {
     use DataTable;
     use GuardsGenericLookup;
+    use ScopesReportRowsByBranch;
 
     protected $table                        = 'report_purchase_invoices';
     protected $guarded                      = ['*'];
@@ -23,6 +25,9 @@ class PurchaseInvoiceReportRow extends Model {
     public $translateKey                    = 'report_rows.purchase_invoice';
     protected static bool $ignorePermission = true;
     protected $configColumns                = [
+        'branch_id' => [
+            'ignore' => true,
+        ],
         'id' => [
             'ignore' => true,
         ],

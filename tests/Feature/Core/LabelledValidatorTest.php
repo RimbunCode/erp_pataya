@@ -2,11 +2,14 @@
 
 namespace Tests\Feature\Core;
 
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class LabelledValidatorTest extends TestCase {
+    use RefreshDatabase;
+
     /**
      * @return array<string, array{string, array<string, mixed>, string}>
      */
@@ -45,5 +48,14 @@ class LabelledValidatorTest extends TestCase {
 
         $this->assertSame('Isian kurs harus lebih besar dari 0.', Validator::make(['exchange_rate' => -1], ['exchange_rate' => 'numeric|gt:0'])->errors()->first());
         $this->assertSame('Isian kurs harus kurang dari 100.5.', Validator::make(['exchange_rate' => 200], ['exchange_rate' => 'numeric|lt:100.5'])->errors()->first());
+    }
+
+    /** Zona bawaan perusahaan: Asia/Jakarta. */
+    public function test_date_limit_with_time_uses_the_company_timezone(): void {
+        app()->setLocale('id');
+
+        $errors = Validator::make(['due' => '2026-01-01'], ['due' => ['date', 'after_or_equal:2027-01-01T00:19:28.136Z']])->errors();
+
+        $this->assertStringContainsString('01-01-2027 07:19', $errors->first());
     }
 }

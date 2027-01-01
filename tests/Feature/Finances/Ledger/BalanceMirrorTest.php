@@ -229,8 +229,8 @@ class BalanceMirrorTest extends TestCase {
         $handle = fopen('php://temp', 'w+');
         (new BalanceSnapshotService)->write($handle);
         rewind($handle);
-        $header = fgetcsv($handle);
-        while (($line = fgetcsv($handle)) !== false) {
+        $header = fgetcsv($handle, escape: '');
+        while (($line = fgetcsv($handle, escape: '')) !== false) {
             $row = array_combine($header, $line);
             $this->assertSame('0.0000', $row['difference'], "Akun {$row['account_number']} tidak boleh berselisih dengan cermin.");
         }

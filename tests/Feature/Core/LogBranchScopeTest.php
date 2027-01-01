@@ -8,6 +8,7 @@ use App\Models\Core\ApprovalInstanceStep;
 use App\Models\Core\ApprovalScheme;
 use App\Models\Core\Branch;
 use App\Models\Core\Chart;
+use App\Models\Core\Command;
 use App\Models\Core\Log;
 use App\Models\Core\NumberCard;
 use App\Models\Core\SavedFilter;
@@ -15,24 +16,28 @@ use App\Models\Core\Todo;
 use App\Models\Finances\PaymentAllocation;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PaymentSchedule;
+use App\Models\Inventory\StockLedgerEntry;
+use App\Models\Inventory\Warehouse;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\Permission;
 use App\Models\User\User;
 use App\Services\Core\BranchScopeCache;
 use App\Services\Core\CommandBranchScope;
+use App\Services\Core\CommandSearchIndexService;
 use App\Services\Core\SchemaColumnCache;
 use Database\Factories\Sales\SalesOrderFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Tests\Support\InsertsReportData;
 use Tests\TestCase;
 
 /**
  * Log aktivitas mengikuti aturan daftar cabang: log dokumen cabang lain tidak tampil dan rinciannya dijawab 404.
  */
 class LogBranchScopeTest extends TestCase {
-    use RefreshDatabase;
+    use InsertsReportData, RefreshDatabase;
 
     private Branch $branchA;
     private Branch $branchB;
@@ -51,7 +56,7 @@ class LogBranchScopeTest extends TestCase {
                 Schema::table($table, fn ($t) => $t->boolean('is_example')->default(false));
             }
         }
-        foreach ([User::class, SalesOrder::class, Log::class] as $model) {
+        foreach ([User::class, SalesOrder::class, Log::class, Warehouse::class] as $model) {
             $model::initPermissions();
         }
 
@@ -299,5 +304,91 @@ class LogBranchScopeTest extends TestCase {
         $response = $this->get(route('logs.show', $logB));
         $response->assertStatus(409);
         $response->assertSee('BranchConfirm', false);
+    }
+
+    public function test_log_kartu_stok_mengikuti_cabang_gudang(): void {
+        $inOwn   = $this->ledger($this->branchB->id, $this->branchA->id);
+        $inOther = $this->ledger($this->branchA->id, $this->branchB->id);
+        $ownLog  = $this->makeLog(StockLedgerEntry::class, $inOwn);
+        $othLog  = $this->makeLog(StockLedgerEntry::class, $inOther);
+
+        $this->actAs($this->limited, $this->branchA->id);
+        $visible = $this->visibleLogIds();
+
+        $this->assertContains((string) $ownLog->id, $visible);
+        $this->assertNotContains((string) $othLog->id, $visible);
+        $scope = app(CommandBranchScope::class);
+        $this->assertFalse($scope->canSeeDocument(...$scope->loggedDocument(StockLedgerEntry::class, $inOther)));
+    }
+
+    /** Baris kartu stok di gudang `$warehouseBranch` dari dokumen cabang `$documentBranch`. */
+    private function ledger(string $documentBranch, string $warehouseBranch): string {
+        $id      = (string) Str::ulid();
+        $variant = $this->reportItemVariant();
+        $this->reportInsertRow('stock_ledger_entries', [
+            'id'                         => $id,
+            'code'                       => 'SLE-' . $id,
+            'referenceable_type'         => SalesOrder::class,
+            'referenceable_id'           => SalesOrderFactory::new()->create(['branch_id' => $documentBranch])->id,
+            'item_id'                    => $variant,
+            'warehouse_id'               => $this->reportWarehouse($warehouseBranch),
+            'item_unit_id'               => $this->reportItemUnit($variant),
+            'quantity_change'            => 1,
+            'quantity_after_transaction' => 1,
+            'transaction_date'           => now(),
+        ]);
+
+        return $id;
+    }
+
+    public function test_pencarian_command_mengikuti_daftar_induk(): void {
+        $other = SalesOrderFactory::new()->create(['branch_id' => $this->branchB->id]);
+        $own   = SalesOrderFactory::new()->create(['branch_id' => $this->branchA->id]);
+        $seen  = [
+            $this->indexed(StockLedgerEntry::class, $this->ledger($this->branchB->id, $this->branchA->id)),
+            $this->indexed(Log::class, (string) $this->makeLog(SalesOrder::class, (string) $own->id)->id),
+            $this->indexed(Todo::class, (string) Todo::factory()->create(['reference_type' => SalesOrder::class, 'reference_id' => $own->id])->id),
+        ];
+        $hidden = [
+            $this->indexed(StockLedgerEntry::class, $this->ledger($this->branchA->id, $this->branchB->id)),
+            $this->indexed(Log::class, (string) $this->makeLog(SalesOrder::class, (string) $other->id)->id),
+            $this->indexed(Todo::class, (string) Todo::factory()->create(['reference_type' => SalesOrder::class, 'reference_id' => $other->id])->id),
+        ];
+
+        $this->actAs($this->limited, $this->branchA->id);
+        $scope   = app(CommandBranchScope::class);
+        $records = Command::query();
+        $scope->constrainRecords($records);
+        $found = $records->pluck('id')->all();
+
+        foreach ($seen as $command) {
+            $this->assertContains($command->id, $found);
+            $this->assertTrue($scope->canSee($command));
+        }
+        foreach ($hidden as $command) {
+            $this->assertNotContains($command->id, $found);
+            $this->assertFalse($scope->canSee($command));
+        }
+
+        config()->set('command_search.enabled', true);
+        $permissions = [SalesOrder::class => [0 => [['model' => SalesOrder::class, 'level' => 0, 'permissions' => ['read' => true]]]]];
+        $documents   = app(CommandSearchIndexService::class)->search($permissions, 'ZQX', 50)['documents'];
+        $this->assertEqualsCanonicalizing(
+            array_map(fn (Command $command) => (string) $command->target_model_id, $seen),
+            array_map('strval', array_column($documents, 'target_model_id')),
+        );
+    }
+
+    /** Baris indeks command yang sumbernya data `$source` dan tujuannya sebuah SO cabang sendiri. */
+    private function indexed(string $source, string $id): Command {
+        return Command::create([
+            'signature'         => "record:{$source}:{$id}",
+            'type'              => 'record',
+            'title'             => 'ZQX ' . $id,
+            'target_model_type' => SalesOrder::class,
+            'target_model_id'   => SalesOrderFactory::new()->create(['branch_id' => $this->branchA->id])->id,
+            'source_model_type' => $source,
+            'source_model_id'   => $id,
+        ]);
     }
 }

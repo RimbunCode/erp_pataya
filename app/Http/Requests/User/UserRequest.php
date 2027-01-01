@@ -12,6 +12,7 @@ use App\Rules\PhoneNumber;
 use App\Services\Core\PermissionChecker;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Unique;
 
 class UserRequest extends BaseFormRequest {
     /**
@@ -30,7 +31,7 @@ class UserRequest extends BaseFormRequest {
         if ($this->isMethod('post')) {
             return [
                 'name'              => ['required', 'string', 'min:3', 'max:255'],
-                'email'             => ['required', 'string', 'email:rfc', Rule::unique('users', 'email')->where(fn ($query) => $query->whereNull('deleted_at'))],
+                'email'             => ['required', 'string', 'email:rfc', 'max:255', $this->uniqueEmailRule()],
                 'roles'             => ['nullable', 'array'],
                 'roles.*'           => ['required', 'string', new ExistsExcludingTrashed('roles')],
                 'branches'          => ['nullable', 'array', 'min:1'],
@@ -41,7 +42,7 @@ class UserRequest extends BaseFormRequest {
 
         return [
             'name'      => ['required', 'string', 'min:3', 'max:255'],
-            'email'     => ['required', 'string', 'email:rfc'],
+            'email'     => ['required', 'string', 'email:rfc', 'max:255', $this->uniqueEmailRule()->ignore($this->editedUser())],
             'username'  => ['nullable', Rule::requiredIf(fn () => $this->id == $this->user()->id), 'string', 'regex:/^[\w\-\.]*$/'],
             'gender'    => ['nullable', 'string', 'in:male,female'],
             'birthdate' => ['nullable', 'date'],
@@ -53,6 +54,11 @@ class UserRequest extends BaseFormRequest {
             'branches.*'        => ['nullable', Rule::requiredIf(fn () => $this->id != $this->user()->id), 'string', new ExistsExcludingTrashed('branches'), new AssignableUserBranch($this->editedUser())],
             'default_branch_id' => ['nullable', Rule::requiredIf(fn () => $this->id != $this->user()->id), 'string', ...$this->defaultBranchRules()],
         ];
+    }
+
+    /** Pengguna terhapus tidak dihitung; huruf besar/kecil mengikuti collation kolom. */
+    private function uniqueEmailRule(): Unique {
+        return Rule::unique('users', 'email')->where(fn ($query) => $query->whereNull('deleted_at'));
     }
 
     /** Diambil dari route, bukan `id` di body yang bisa dipalsukan; null untuk pengguna baru. */

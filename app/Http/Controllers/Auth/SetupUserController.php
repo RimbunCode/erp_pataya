@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Auth;
 use App\Enums\FormStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\SetupUserRequest;
+use App\Services\User\EmailChangeService;
+use App\Services\User\UserSessionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -32,7 +34,7 @@ class SetupUserController extends Controller {
         ]);
     }
 
-    public function update(SetupUserRequest $request) {
+    public function update(SetupUserRequest $request, EmailChangeService $emailChange, UserSessionService $sessions) {
         // Akun undangan hanya mendapat kredensial lewat tautan undangan (SEC-12).
         abort_if($request->user()->isAwaitingActivation(), 403);
 
@@ -41,10 +43,15 @@ class SetupUserController extends Controller {
         $user        = $request->user();
         $hasPassword = $user->password != null;
 
-        $data['password'] = isset($data['password']) && (isset($data['current_password']) || ! $hasPassword)
-            ? Hash::make($data['password']) : $user->password;
+        $passwordChanged  = isset($data['password']) && (isset($data['current_password']) || ! $hasPassword);
+        $data['password'] = $passwordChanged ? Hash::make($data['password']) : $user->password;
 
+        $oldEmail = $user->email;
         $user->fillForUpdate($data);
+        $emailChange->handle($user, $oldEmail, $request->session()->getId(), false);
+        if ($passwordChanged) {
+            $sessions->endSessions($user, $request->session()->getId());
+        }
         DB::commit();
 
         return back();

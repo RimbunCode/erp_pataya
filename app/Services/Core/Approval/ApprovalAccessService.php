@@ -29,7 +29,7 @@ class ApprovalAccessService {
             return false;
         }
 
-        $roleIds = $user->roles->pluck('id');
+        $roleIds = $user->activeRoles->pluck('id');
 
         return $approvalInstance->steps()
             ->where(function (Builder $query) use ($user, $roleIds) {
@@ -55,7 +55,7 @@ class ApprovalAccessService {
             return true;
         }
 
-        $roleIds = $viewer->roles->pluck('id');
+        $roleIds = $viewer->activeRoles->pluck('id');
 
         return ApprovalInstance::query()
             // Instance yang memuat tanda tangan $owner.
@@ -78,7 +78,7 @@ class ApprovalAccessService {
      * @return Builder<ApprovalInstanceStep>
      */
     public function visibleSignerIds(User $viewer): Builder {
-        $roleIds = $viewer->roles->pluck('id');
+        $roleIds = $viewer->activeRoles->pluck('id');
 
         return ApprovalInstanceStep::query()->select('acted_by_id')->whereNotNull('acted_by_id')->whereIn(
             'approval_instance_id',

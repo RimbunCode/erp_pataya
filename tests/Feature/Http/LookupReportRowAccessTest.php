@@ -10,7 +10,10 @@ use App\Models\Report\SalesReportRow;
 use App\Models\Report\StockMutationRow;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
+use App\Services\Core\BranchScopeCache;
 use App\Services\Report\ReportCatalog;
+use App\Services\Report\Sales\SalesFilter;
+use App\Services\Report\Sales\SalesKpiBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
@@ -39,6 +42,7 @@ class LookupReportRowAccessTest extends TestCase {
         }
 
         $this->user = User::factory()->create();
+        $this->affiliateWithBranch($this->user);
         $this->withCookie('lang', 'en');
     }
 
@@ -149,5 +153,25 @@ class LookupReportRowAccessTest extends TestCase {
         $this->assertNull($this->actingWith($grant, $own)
             ->postJson(route('model'), ['model' => StockMutationRow::class, 'id' => $foreign])
             ->assertOk()->json('id'));
+    }
+
+    /** Laporan penjualan: pengguna cabang terbatas hanya melihat dokumen cabang aktifnya (tabel, lookup, KPI). */
+    public function test_report_rows_follow_the_document_branch(): void {
+        $own     = $this->reportBranch(false);
+        $other   = $this->reportBranch(false);
+        $ownRow  = $this->reportSalesOrder(['branch_id' => $own], [['quantity' => 1, 'price' => 100]]);
+        $foreign = $this->reportSalesOrder(['branch_id' => $other], [['quantity' => 1, 'price' => 900]]);
+        $this->user->branches()->sync([$own]);
+        BranchScopeCache::forget();
+
+        $grant = [SalesOrder::class => [false]];
+        foreach (['model.datatable' => 'data.data', 'model.selectData' => 'data.data', 'model' => 'data'] as $route => $path) {
+            $response = $this->actingWith($grant, $own)->postJson(route($route), ['model' => SalesReportRow::class])->assertOk();
+            $this->assertSame([$ownRow], array_column($response->json($path), 'id'), $route);
+        }
+        $this->assertNull($this->actingWith($grant, $own)
+            ->postJson(route('model'), ['model' => SalesReportRow::class, 'id' => $foreign])
+            ->assertOk()->json('id'));
+        $this->assertSame(1, app(SalesKpiBuilder::class)->build(SalesFilter::fromValues([]))->rowCount);
     }
 }

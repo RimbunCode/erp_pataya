@@ -169,3 +169,7 @@ Disetujui pemilik produk. Berlaku untuk tiket dan balasan tiket (Requirement 7).
 | Keputusan | Alasan | Status |
 |---|---|---|
 | Gambar pada isian editor hanya boleh dari alamat aplikasi sendiri (`APP_URL` atau path relatif, termasuk berkas unggahan). Gambar dari domain lain, `data:`, dan bentuk yang menyamarkan host ditolak dengan galat validasi (`OwnImageGuard`, HTML dan `content_json`), dan editor menolaknya saat tempel, jatuhkan, atau sisip. | Membuka dokumen tidak boleh memuat sumber dari luar | Selesai |
+
+## Aturan tambahan, 31 Desember 2026
+
+- Disetujui pemilik produk 31 Desember 2026 (alasan: isi tiket dirender sebagai HTML). Isi tiket dan balasannya memakai aturan yang sama dengan komentar (`CommentHtmlSanitizer`, di klien `sanitizeCommentHTML`), untuk HTML dan JSON editor: hanya tag dan atribut yang ditulis editor (heading, daftar, kutipan, blok kode, garis, tebal, miring, garis bawah, coret, tautan, gambar, perataan); `class` hanya mention dan tautan, `style` hanya perataan teks, tanpa `id`. Komentar ikut mempertahankan format editor yang sama. JSON editor yang sudah tersimpan tidak ditulis ulang.

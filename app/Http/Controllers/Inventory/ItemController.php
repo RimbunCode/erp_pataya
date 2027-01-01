@@ -9,6 +9,7 @@ use App\Models\Inventory\Category;
 use App\Models\Inventory\Item;
 use App\Models\Inventory\ItemVariant;
 use App\Services\Inventory\ItemServices;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -110,18 +111,12 @@ class ItemController extends Controller {
                 return $itemArray;
             },
             'variants' => Inertia::defer(function () use ($item) {
-                return ItemVariant::with(['stocks'])
+                // Hanya totalnya yang dikirim, bukan baris stok per gudang.
+                return ItemVariant::withSum(['stocks as total_stock' => fn (Builder $stocks) => $stocks->inActiveBranch()], 'quantity')
                     ->where('item_id', $item->id)
                     ->orderBy('format_variant', 'asc')
                     ->get()
-                    ->map(function (ItemVariant $variant) {
-                        $totalStock = $variant->stocks->sum('quantity');
-
-                        return [
-                            ...$variant->toArray(),
-                            'total_stock' => $totalStock,
-                        ];
-                    });
+                    ->map(fn (ItemVariant $variant) => [...$variant->toArray(), 'total_stock' => (float) $variant->total_stock]);
             }),
         ]);
     }

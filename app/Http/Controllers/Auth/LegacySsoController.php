@@ -49,7 +49,7 @@ class LegacySsoController extends Controller {
         $user = User::where('email', $email)->first();
 
         // Akun undangan hanya aktif lewat tautan undangan (SEC-12), jadi SSO tidak boleh memasukkannya.
-        if (! $user || \in_array($user->status, [FormStatus::INACTIVE, FormStatus::INVITED], true)) {
+        if (! $user || \in_array($user->status, [FormStatus::INACTIVE, FormStatus::INVITED], true) || $user->hasUnverifiedEmailChange()) {
             return redirect()->route('login')->withErrors([
                 'status' => __('auth.failed'),
             ]);

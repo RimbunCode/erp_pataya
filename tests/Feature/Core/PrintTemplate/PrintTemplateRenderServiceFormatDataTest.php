@@ -99,6 +99,17 @@ class PrintTemplateRenderServiceFormatDataTest extends TestCase {
         $this->assertSame('IDR', $result['currency_code']);
     }
 
+    public function test_separators_follow_the_template_language(): void {
+        $columns = ['SalesOrder' => ['quantity' => ['type' => 'number'], 'amount' => ['type' => 'currency', 'decimalScale' => 2, 'currencyCode' => 'USD']]];
+        $opts    = ['model' => 'SalesOrder', 'currencySymbols' => ['USD' => '$']];
+
+        $english = $this->formatData(['quantity' => 1234.5, 'amount' => 10000.33], $columns, [...$opts, 'lang' => 'en']);
+        $this->assertSame(['1,234.5', '$ 10,000.33'], [$english['quantity'], $english['amount']]);
+
+        $indonesian = $this->formatData(['quantity' => 1234.5, 'amount' => 10000.33], $columns, [...$opts, 'lang' => 'id']);
+        $this->assertSame(['1.234,5', '$ 10.000,33'], [$indonesian['quantity'], $indonesian['amount']]);
+    }
+
     public function test_formats_number_column_without_symbol(): void {
         $result = $this->formatData(
             ['quantity' => 1234.5],
@@ -121,6 +132,17 @@ class PrintTemplateRenderServiceFormatDataTest extends TestCase {
         );
 
         $this->assertSame(['quantity' => '2,5', 'price' => 'Rp 10.000,33', 'total' => 'Rp 1.000'], $result);
+    }
+
+    /** Kolom desimal dari database bertipe `numeric`; hanya kuantitas yang diformat, tahun dan angka lain tetap. */
+    public function test_formats_decimal_quantity_and_leaves_zero_and_other_numbers(): void {
+        $result = $this->formatData(
+            ['quantity' => 2.5, 'returned_quantity' => 0, 'year' => 2026],
+            ['SalesOrder' => ['quantity' => ['type' => 'numeric'], 'returned_quantity' => ['type' => 'numeric'], 'year' => ['type' => 'numeric']]],
+            ['model' => 'SalesOrder'],
+        );
+
+        $this->assertSame(['quantity' => '2,5', 'returned_quantity' => 0, 'year' => 2026], $result);
     }
 
     public function test_applies_absolute_number_when_requested(): void {

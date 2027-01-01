@@ -32,7 +32,7 @@ class ApprovalInstanceController extends Controller {
     public function index(Request $request) {
         $this->setBreadcrumbs();
         $user    = $request->user();
-        $roleIds = $user->roles->pluck('id');
+        $roleIds = $user->activeRoles->pluck('id');
 
         $steps = ApprovalInstanceStep::query()
             ->whereNot('status', 'waiting')
@@ -233,7 +233,7 @@ class ApprovalInstanceController extends Controller {
 
     private function recordApproverChildDecision(ApprovalInstanceStep $step, FormStatus $status): void {
         $user    = Auth::user();
-        $roleIds = $user->roles->pluck('id');
+        $roleIds = $user->activeRoles->pluck('id');
 
         $matched = $step->approvers()
             ->where(function ($q) use ($user, $roleIds) {

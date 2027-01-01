@@ -19,6 +19,8 @@ Sumber: Minutes of Meeting (MoM) Demo Aplikasi PTPSN 2.0 — 10.07.2026, bagian 
 
 Spec ini menambahkan kalkulasi durasi sewa aktual (dari tanggal `DeliveryNote` pengiriman sampai tanggal `DeliveryNote` pengembalian, atau sampai tanggal cut-off billing bila belum kembali), dan memakainya untuk membantu pembuatan Sales Invoice dari SO rental.
 
+**Keputusan 1 Januari 2027 (disetujui pemilik produk):** Sales Order sewa yang seluruh masanya sudah lewat boleh dibuat dan diubah, karena sewa bisa terlambat dicatat (pola ERP lazim). Syarat tanggalnya hanya akhir sewa tidak sebelum awal sewa; periode yang sudah ditutup tetap dijaga saat jurnal dibuat. Sebelumnya akhir sewa dibandingkan dengan hari ini atau tanggal mulai lama, sehingga draft tidak bisa dimajukan.
+
 **Di luar scope (sesuai plan MoM):**
 - Recurring billing otomatis (tagihan periode berikutnya berdasarkan due date) — fitur baru terpisah, di-skip.
 - Perubahan pada Purchase Order/Purchase Invoice — rental hanya berlaku di sisi Sales.

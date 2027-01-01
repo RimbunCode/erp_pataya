@@ -1,4 +1,4 @@
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import axios from "axios";
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -74,5 +74,32 @@ describe("PreviewModal", () => {
         frame.contentDocument.head.querySelector("style").innerHTML,
       ).toContain(".pt-scope--template span");
     });
+  });
+
+  it("mencetak iframe pratinjau tanpa membuka jendela baru", async () => {
+    const open = vi.spyOn(window, "open");
+    await act(async () => {
+      render(
+        <PreviewModal
+          open
+          onOpenChange={vi.fn()}
+          printTemplate={template}
+          template={template}
+        />,
+      );
+    });
+    const button = screen.getByRole("button", {
+      name: "core.printTemplate.editor.print",
+    });
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    const print = vi.fn();
+    const frame = document.querySelector("iframe").contentWindow;
+    frame.print = print;
+    frame.focus = vi.fn();
+
+    fireEvent.click(button);
+
+    expect(print).toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
   });
 });

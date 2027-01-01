@@ -2,6 +2,7 @@ import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 
 import { formatNumber } from "@/Components/NumberInput/formatNumber";
+import { separatorsForLocale } from "@/lib/numberSeparators";
 import { getLocaleDate, getSafePrintFontFamily } from "@/lib/utils";
 
 export const PRINT_TEMPLATE_SCOPES = {
@@ -20,12 +21,6 @@ export const PRINT_WRAPPER_OVERRIDES = `
   display: none !important;
 }
 `;
-
-function separatorsForLocale(lang) {
-  return typeof lang === "string" && lang.toLowerCase().startsWith("id")
-    ? { groupSeparator: ".", decimalSeparator: "," }
-    : { groupSeparator: ",", decimalSeparator: "." };
-}
 
 function replaceBodySelector(selector, scope) {
   let result = "";
@@ -296,7 +291,13 @@ export function formatData(data, columns, opts = {}) {
               : rawValue,
         ];
       }
-      if (["currency", "number"].includes(column.type)) {
+      // Kuantitas berkolom desimal; nol dibiarkan angka supaya `{{#if}}` tetap membacanya kosong.
+      // Kembaran PHP: `PrintTemplateRenderService::formatData`.
+      const isQuantity =
+        column.type === "numeric" &&
+        key.endsWith("quantity") &&
+        Number(rawValue) !== 0;
+      if (["currency", "number"].includes(column.type) || isQuantity) {
         const value = opts.absoluteNumber ? Math.abs(rawValue) : rawValue;
         try {
           const { groupSeparator, decimalSeparator } = separatorsForLocale(

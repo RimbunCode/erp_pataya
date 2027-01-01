@@ -110,6 +110,15 @@ describe("PrintPreview", () => {
     expect(iframe).toBeInTheDocument();
   });
 
+  it("iframe di-sandbox tanpa allow-scripts, tetapi tetap bisa mencetak", async () => {
+    const { container } = await renderPrintPreview();
+    expect(
+      container
+        .querySelector('iframe[data-role="print-preview"]')
+        .getAttribute("sandbox"),
+    ).toBe("allow-same-origin allow-modals");
+  });
+
   it("memanggil setLocale sesuai template.default_language", async () => {
     await renderPrintPreview({ ...baseTemplate, default_language: "id" });
     expect(setLocaleMock).toHaveBeenCalledWith("id");

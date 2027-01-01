@@ -3,8 +3,8 @@
 namespace App\Console\Commands\User;
 
 use App\Models\User\User;
+use App\Services\User\UserSessionService;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -27,7 +27,7 @@ class SetUserPasswordCommand extends Command {
                             {--generate : Buat sandi acak dan tampilkan sekali di terminal ini}';
     protected $description = 'Atur sandi pengguna dari terminal server (prompt tersembunyi atau sandi acak)';
 
-    public function handle(): int {
+    public function handle(UserSessionService $sessions): int {
         $user = User::query()
             ->withoutGlobalScope('exclude_example_data')
             ->where('username', $this->argument('username'))
@@ -63,15 +63,9 @@ class SetUserPasswordCommand extends Command {
             }
         }
 
-        $user->forceFill([
-            'password'       => Hash::make($password),
-            'remember_token' => Str::random(10),
-        ])->save();
-
-        // Cabut sesi aktif (driver sesi database) supaya sesi lama tidak tetap berlaku setelah sandi diganti.
-        if (config('session.driver') === 'database') {
-            DB::table(config('session.table', 'sessions'))->where('user_id', $user->id)->delete();
-        }
+        $user->forceFill(['password' => Hash::make($password)])->save();
+        // Sesi lama tidak tetap berlaku setelah sandi diganti.
+        $sessions->endSessions($user);
         // Jejak audit sederhana tanpa nilai sandi.
         Log::info('Sandi pengguna diatur lewat artisan users:set-password', ['user_id' => $user->id, 'username' => $user->username, 'generated' => $generated]);
 

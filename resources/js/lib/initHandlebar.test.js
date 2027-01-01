@@ -197,6 +197,15 @@ describe("helper aritmatika: multiply/subtract/add/divide", () => {
     expect(render("{{multiply a b}}", { a: 3, b: 4 })).toBe("12");
   });
 
+  it("membaca nilai yang sudah diformat menurut bahasa templat", () => {
+    expect(
+      render("{{multiply a b}}", { lang: "id", a: "2,5", b: "Rp 10.000" }),
+    ).toBe("25000");
+    expect(render("{{divide a b}}", { lang: "en", a: "1,000", b: "2.5" })).toBe(
+      "400",
+    );
+  });
+
   it("multiply return 0 untuk nilai non-numeric", () => {
     expect(render("{{multiply a b}}", { a: "x", b: 4 })).toBe("0");
   });
@@ -300,10 +309,10 @@ describe("helper: approvalSignature", () => {
 
 describe("helper: formatNumber/formatCurrency mengikuti bahasa template", () => {
   // W5D-1: nilai sudah diformat formatData() menurut bahasa template; "22,200" (en) bukan 22,2.
-  it("membaca ribuan gaya Inggris pada template en", () => {
+  it("membaca dan menulis angka gaya Inggris pada template en", () => {
     const data = { lang: "en", total: "22,200", qty: "1.125" };
-    expect(render('{{formatCurrency total "IDR"}}', data)).toBe("Rp 22.200,00");
-    expect(render("{{formatNumber qty 3}}", data)).toBe("1,125");
+    expect(render('{{formatCurrency total "IDR"}}', data)).toBe("Rp 22,200.00");
+    expect(render("{{formatNumber qty 3}}", data)).toBe("1.125");
   });
 
   it("tetap membaca koma sebagai desimal pada template id", () => {

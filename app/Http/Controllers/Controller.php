@@ -36,7 +36,7 @@ use App\Services\Core\FileAccess;
 use App\Services\Core\Lookup\LookupValue;
 use App\Services\Core\Mention\MentionService;
 use App\Services\Core\PermissionChecker;
-use App\Services\Core\PrintTemplate\HTMLSanitizerService;
+use App\Services\Core\PrintTemplate\CommentHtmlSanitizer;
 use App\Services\Core\PrintTemplate\PdfAttachmentService;
 use App\Services\Core\PrintTemplate\PdfExportService;
 use App\Services\Core\PrintTemplate\PrintTemplateRenderService;
@@ -489,7 +489,7 @@ abstract class Controller {
         return $request->header('X-Inertia') == 'true' || $request->header('X-Inertia-Partial') == 'true';
     }
 
-    public function addComment(CommentRequest $request, $param, HTMLSanitizerService $sanitizer, MentionService $mentions) {
+    public function addComment(CommentRequest $request, $param, CommentHtmlSanitizer $sanitizer, MentionService $mentions) {
         $request->validated();
 
         $mentionedIds = $mentions->mentionedUserIds($request->comment_json, $request->comment);
@@ -508,7 +508,7 @@ abstract class Controller {
         return back();
     }
 
-    public function editComment(CommentRequest $request, $param, Log $id, HTMLSanitizerService $sanitizer, MentionService $mentions) {
+    public function editComment(CommentRequest $request, $param, Log $id, CommentHtmlSanitizer $sanitizer, MentionService $mentions) {
         if ($id->user_id != $request->user()->id || $id->type != 'comment') {
             return back()->with('alert', [
                 'message' => 'Failed to edit comment',

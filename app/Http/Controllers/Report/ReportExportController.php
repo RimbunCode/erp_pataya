@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Report;
 
 use App\Http\Controllers\Controller;
 use App\Models\Report\StockBalanceRow;
+use App\Services\Report\Finance\FinanceReportExport;
 use App\Services\Report\ReportAccess;
 use App\Services\Report\ReportCatalog;
 use App\Services\Report\ReportExporter;
@@ -57,7 +58,10 @@ class ReportExportController extends Controller {
         }
 
         // Ekspor mengikuti filter dan urutan tabel di layar (pola ERP lazim, 31 Desember 2026).
-        $rows    = $definition->rows($filter, $request);
+        $rows = $definition->rows($filter, $request);
+        if ($format === 'pdf' && $rows->count() > FinanceReportExport::MAX_PDF_ROWS) {
+            throw ValidationException::withMessages(['export' => __('report.finance.export.pdf_too_large', ['limit' => FinanceReportExport::MAX_PDF_ROWS])]);
+        }
         $summary = $filter->toSummary();
         $saved   = $definition->tableFilter($request);
         if ($saved !== null && ! empty($saved->filter)) {

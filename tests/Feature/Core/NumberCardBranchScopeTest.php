@@ -2,6 +2,9 @@
 
 namespace Tests\Feature\Core;
 
+use App\Models\Asset\Asset;
+use App\Models\Asset\AssetDepreciationSchedule;
+use App\Models\Asset\AssetLocation;
 use App\Models\Core\Branch;
 use App\Models\Core\Chart;
 use App\Models\Core\NumberCard;
@@ -26,7 +29,7 @@ class NumberCardBranchScopeTest extends TestCase {
     protected function setUp(): void {
         parent::setUp();
 
-        $this->setUpFinanceFixtures([StockEntry::class]);
+        $this->setUpFinanceFixtures([StockEntry::class, Asset::class]);
         $this->allowLegacyLedgerRows();
         $this->useUnaffiliatedUser();
         $this->withoutVite();
@@ -57,7 +60,7 @@ class NumberCardBranchScopeTest extends TestCase {
 
     private function actingInBranch(string $branchId): static {
         $permissions = [];
-        foreach ([NumberCard::class, Chart::class, GeneralLedger::class] as $model) {
+        foreach ([NumberCard::class, Chart::class, GeneralLedger::class, AssetDepreciationSchedule::class] as $model) {
             $permissions[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]];
         }
 
@@ -81,6 +84,26 @@ class NumberCardBranchScopeTest extends TestCase {
         $this->assertSame(111.0, (float) $own->json('value'));
         $this->assertSame(222.0, (float) $other->json('value'));
         $this->assertSame(111.0, (float) $own2->json('value'));
+    }
+
+    /** Jadwal penyusutan tidak punya kolom cabang: mengikuti cabang asetnya, termasuk hasil yang tersimpan di cache. */
+    public function test_depreciation_card_follows_the_branch_of_its_asset(): void {
+        foreach ([[$this->branch->id, 10], [$this->otherBranch->id, 30]] as [$branchId, $amount]) {
+            AssetDepreciationSchedule::factory()->create([
+                'asset_id'            => Asset::factory()->create(['asset_location_id' => AssetLocation::factory()->create(['branch_id' => $branchId])->id])->id,
+                'depreciation_amount' => $amount,
+            ]);
+        }
+        $card = NumberCard::create([
+            'label'                       => 'Penyusutan', 'model_class' => AssetDepreciationSchedule::class, 'function' => 'sum',
+            'aggregate_function_based_on' => 'depreciation_amount', 'is_shared_all' => true,
+        ]);
+
+        $own   = $this->actingInBranch($this->branch->id)->post(route('numberCards.getValue', $card));
+        $other = $this->actingInBranch($this->otherBranch->id)->post(route('numberCards.getValue', $card));
+
+        $this->assertSame(10.0, (float) $own->json('value'));
+        $this->assertSame(30.0, (float) $other->json('value'));
     }
 
     public function test_ledger_chart_is_limited_to_the_active_branch_and_cache_follows_branch_switch(): void {

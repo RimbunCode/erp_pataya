@@ -13,15 +13,17 @@ use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
 use App\Models\User\User;
+use App\Services\Core\BranchScopeCache;
 use BeyondCode\QueryDetector\QueryDetectorMiddleware;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\AffiliatesWithMainBranch;
 use Tests\TestCase;
 
 class StockLedgerControllerTest extends TestCase {
-    use RefreshDatabase;
+    use AffiliatesWithMainBranch, RefreshDatabase;
 
     private User $user;
     private Branch $branch;
@@ -58,7 +60,9 @@ class StockLedgerControllerTest extends TestCase {
             'updated_at' => now(),
         ]);
 
-        $this->user      = User::factory()->create();
+        $this->user = User::factory()->create();
+        // Kartu stok mengikuti cabang gudang; skenario umum memakai pengguna cabang utama.
+        $this->affiliateWithMainBranch($this->user);
         $this->branch    = Branch::create(['name' => 'Main Branch', 'code' => 'MB']);
         $this->warehouse = Warehouse::create([
             'branch_id' => $this->branch->id,
@@ -207,5 +211,53 @@ class StockLedgerControllerTest extends TestCase {
 
         $response->assertOk();
         $response->assertInertia(fn ($page) => $page->where('name', 'stockLedger'));
+    }
+
+    /** Pengguna terbatas pada cabang lain; `$affiliations` menambah cabang lain yang boleh ia pakai. */
+    private function restrictedUser(string ...$affiliations): array {
+        $own  = Branch::create(['name' => 'Cabang Sendiri', 'code' => 'CS']);
+        $user = User::factory()->create();
+        $user->branches()->sync([$own->id, ...$affiliations]);
+        BranchScopeCache::forget();
+
+        return [$user, $own];
+    }
+
+    private function asRestricted(User $user, Branch $active): static {
+        return $this
+            ->withSession([...$this->sessionWithPermission(['select' => true, 'read' => true]), 'currentBranch' => $active->id])
+            ->withCookie('lang', 'en')
+            ->actingAs($user);
+    }
+
+    public function test_index_lists_only_warehouses_of_the_active_branch(): void {
+        [$user, $own] = $this->restrictedUser();
+
+        $this->asRestricted($user, $own)->get(route('stockLedgers.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('data.total', 0));
+    }
+
+    public function test_show_of_an_unreachable_branch_is_not_found(): void {
+        [$user, $own] = $this->restrictedUser();
+
+        $this->asRestricted($user, $own)->get(route('stockLedgers.show', $this->stockLedger))->assertNotFound();
+    }
+
+    public function test_show_of_another_usable_branch_asks_for_confirmation(): void {
+        [$user, $own] = $this->restrictedUser($this->branch->id);
+
+        $this->asRestricted($user, $own)->get(route('stockLedgers.show', $this->stockLedger))->assertStatus(409);
+    }
+
+    public function test_single_and_bulk_delete_are_refused(): void {
+        $session = $this->sessionWithPermission(['select' => true, 'read' => true, 'delete' => true]);
+
+        $this->withSession($session)->actingAs($this->user)
+            ->deleteJson(route('stockLedgers.destroy', $this->stockLedger))->assertStatus(405);
+        $this->withSession($session)->actingAs($this->user)
+            ->deleteJson(route('stockLedgers.destroyMany'), ['ids' => [$this->stockLedger->id]])->assertStatus(405);
+
+        $this->assertNotSoftDeleted($this->stockLedger);
     }
 }

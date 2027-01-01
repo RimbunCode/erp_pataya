@@ -114,10 +114,7 @@ class AuthenticatedSessionController extends Controller {
                     'user_id'     => $authUser->id,
                 ], $payload);
 
-                if (! $authUser->email_verified_at) {
-                    $authUser->forceFill(['email_verified_at' => now()])->save();
-                }
-
+                $this->verifyEmailFromProvider($authUser, $user->getEmail());
                 $this->syncAvatarFromProvider($authUser);
             });
 
@@ -137,6 +134,11 @@ class AuthenticatedSessionController extends Controller {
                 throw ValidationException::withMessages([
                     'status' => trans('auth.failed'),
                 ])->redirectTo(route('login'));
+            } elseif (! $provider && $authUser->hasUnverifiedEmailChange()) {
+                // Akun yang dicocokkan lewat email, bukan akun Google yang sudah terhubung.
+                throw ValidationException::withMessages([
+                    'status' => trans('auth.email_unverified'),
+                ])->redirectTo(route('login'));
             } elseif ($authUser->status == FormStatus::INACTIVE) {
                 throw ValidationException::withMessages([
                     'status' => trans('auth.disabled'),
@@ -155,10 +157,7 @@ class AuthenticatedSessionController extends Controller {
                     ]);
                 }
 
-                if (! $authUser->email_verified_at) {
-                    $authUser->forceFill(['email_verified_at' => now()])->save();
-                }
-
+                $this->verifyEmailFromProvider($authUser, $user->getEmail());
                 $this->syncAvatarFromProvider($authUser);
             });
 
@@ -171,6 +170,16 @@ class AuthenticatedSessionController extends Controller {
 
             return redirect()->intended($this->postLoginRedirectUrl($authUser));
         }
+    }
+
+    /** Email yang baru diganti hanya terverifikasi lewat provider bila alamat provider sama. */
+    private function verifyEmailFromProvider(User $user, ?string $providerEmail): void {
+        if ($user->email_verified_at
+            || ($user->hasUnverifiedEmailChange() && mb_strtolower((string) $providerEmail) !== mb_strtolower($user->email))) {
+            return;
+        }
+
+        $user->forceFill(['email_verified_at' => now()])->save();
     }
 
     /**

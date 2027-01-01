@@ -118,6 +118,8 @@ describe("formatData: angka dan tanggal tanpa konfigurasi desimal", () => {
       quantity: { type: "number" },
       price: { type: "currency" },
       at: { type: "datetime" },
+      returned_quantity: { type: "numeric" },
+      year: { type: "numeric" },
     },
   };
   const format = (data) =>
@@ -133,6 +135,14 @@ describe("formatData: angka dan tanggal tanpa konfigurasi desimal", () => {
       quantity: "2,5",
       price: "Rp 10.000,33",
     });
+  });
+
+  it("kolom desimal: hanya kuantitas yang diformat, nol dan angka lain tetap", () => {
+    expect(format({ returned_quantity: 2.5, year: 2026 })).toEqual({
+      returned_quantity: "2,5",
+      year: 2026,
+    });
+    expect(format({ returned_quantity: 0 }).returned_quantity).toBe(0);
   });
 
   it("nominal bulat tetap tanpa desimal", () => {

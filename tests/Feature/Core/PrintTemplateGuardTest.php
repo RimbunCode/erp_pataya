@@ -1,0 +1,89 @@
+<?php
+
+namespace Tests\Feature\Core;
+
+use App\Models\Core\PrintTemplate;
+use App\Services\Core\PrintTemplate\PrintTemplateGuard;
+use Database\Seeders\StandardPrintTemplateSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+class PrintTemplateGuardTest extends TestCase {
+    use RefreshDatabase;
+
+    public static function rejected(): array {
+        return [
+            'handler event'             => ['<img src="x" onerror="a()">', '', null],
+            'komentar tertutup sendiri' => ['<p>{{!--}} <img src="//luar.test/x"> --}}</p>', '', null],
+            'komentar tilde di depan'   => ['<p>{{~!--}} <script>a()</script> --}}</p>', '', null],
+            'komentar tilde, pendek'    => ['<p>{{~!-- }} <img src="//luar.test/x"> --}}</p>', '', null],
+            'komentar tilde di akhir'   => ['<p>{{!-- }} <img src="//luar.test/x"> --~}}</p>', '', null],
+            'komentar tiga strip'       => ['<p>{{!---}} <img src="//luar.test/x"> --}}</p>', '', null],
+            'skrip'                     => ['<script>a()</script>', '', null],
+            'URL aktif'                 => ['<a href=" java&#9;script:a()">x</a>', '', null],
+            'gambar luar'               => ['<img src="//luar.test/x.png">', '', null],
+            'url() luar'                => ['', '.a{background:url(http://luar.test/a)}', null],
+            '@import luar'              => ['', "@import 'http://luar.test/a.css';", null],
+            'data editor'               => ['', '', ['pages' => [['component' => ['components' => [['tagName' => 'img', 'attributes' => ['onload' => 'a()']]]]]]]],
+            'skrip komponen'            => ['', '', ['pages' => [['component' => ['script' => 'a()']]]]],
+            'nama tag terpecah'         => ['<scr{{!}}ipt>a()</scr{{!-- x --}}ipt>', '', null],
+            'nama atribut terpecah'     => ['<img src="x" o{{!}}nerror="a()">', '', null],
+            'URL terpecah'              => ['<img src="{{!}}//luar.test/x">', '', null],
+            'URL di dalam blok'         => ['<img src="{{#if a}}{{else}}//luar.test/x{{/if}}">', '', null],
+            'atribut di dalam blok'     => ['<img {{#if a}}x{{else}}onerror="a()"{{/if}}>', '', null],
+            'tag dari variabel'         => ['<{{doc.tag}} src="x">', '', null],
+            'atribut dari variabel'     => ['<img {{doc.attr}}="x">', '', null],
+            'use SVG luar'              => ['<svg><use href="//luar.test/a.svg#b"></use></svg>', '', null],
+            'image SVG luar'            => ['<svg><image xlink:href="http://luar.test/a.png"></image></svg>', '', null],
+            'image-set luar'            => ['', '.a{background:image-set("//luar.test/a.png" 1x)}', null],
+            'URL di cabang else'        => ['<img src="{{#if a}}x{{else}}//luar.test/x{{/if}}">', '', null],
+            'URL aktif di cabang'       => ['<a href="{{#if a}}x{{else}}javascript:a(){{/if}}">x</a>', '', null],
+            'url() di cabang else'      => ['', '.a{background:url({{#if a}}x{{else}}//luar.test/a{{/if}})}', null],
+            'komentar sangat besar'     => [str_repeat('{{!--x', 200000) . '--}}<script>a()</script>', '', null],
+            'komentar CSS besar'        => ['', '/*' . str_repeat('a', 3000000) . '*/@import "//luar.test/a.css";', null],
+            'kurung di argumen'         => ["<img src=\"http:/{{#if '{'}}{{/if}}/luar.test/x\">", '', null],
+            'penutup di argumen'        => ["<img src=\"http:/{{#if '}}'}}{{/if}}/luar.test/x\">", '', null],
+            'nilai kosong di URL'       => ['<img src="http:{{x}}//luar.test/x?d={{doc.name}}">', '', null],
+            'nilai kosong di CSS'       => ['', '.a{background:url(http:{{x}}//luar.test/a)}', null],
+            'nilai sebelum kutip'       => ['<img src={{x}}"//luar.test/x">', '', null],
+            'tag dicetak harfiah'       => ['\{{!--<script>a()</script>--}}', '', null],
+            'blok mentah'               => ['{{{{doc}}}}{{!--<script>a()</script>--}}{{{{/doc}}}}', '', null],
+            'tag tidak ditutup'         => ['<img src="x" {{#if a>', '', null],
+            'di balik komentar'         => ['{{#if a}}<!--{{/if}}<img src="//luar.test/x">{{#if a}}-->{{/if}}', '', null],
+        ];
+    }
+
+    #[DataProvider('rejected')]
+    public function test_rejects_unsafe_content(string $html, string $css, ?array $project): void {
+        $this->assertNotSame([], (new PrintTemplateGuard('localhost'))->violations($html, $css, $project));
+    }
+
+    public function test_keeps_handlebars_and_own_resources(): void {
+        $html = '<table><tbody><!--{{#each doc.items}}--><tr><td>{{qty}}</td></tr><!--{{/each}}--></tbody></table>'
+            . '<img src="{{company.logo}}"><img src="http://localhost/files/1"><a href="https://contoh.test">x</a>';
+
+        $this->assertSame([], (new PrintTemplateGuard('localhost'))->violations($html));
+    }
+
+    public function test_keeps_handlebars_blocks_around_attributes(): void {
+        $html = '<td {{#if doc.bold}}class="b"{{else}}class="n"{{/if}} {{!-- catatan --}}><img src="{{logo}}">{{! pendek }}</td>'
+            . '<div{{#if a}} hidden{{/if}}>{{{doc.note}}}</div>'
+            . '<img src="{{#if logo}}{{logo}}{{else}}/img/x.png{{/if}}">'
+            . '<img src="{{lookup company "logo"}}" title="{{#if (eq a "}")}}x{{/if}}">';
+
+        $this->assertSame([], (new PrintTemplateGuard('localhost'))->violations($html));
+    }
+
+    public function test_seeded_templates_pass(): void {
+        $this->seed(StandardPrintTemplateSeeder::class);
+        $guard = new PrintTemplateGuard('localhost');
+
+        $templates = PrintTemplate::query()->get();
+        $this->assertNotEmpty($templates);
+        foreach ($templates as $template) {
+            $project = \is_string($template->template) ? json_decode($template->template, true) : $template->template;
+            $this->assertSame([], $guard->violations($template->html, $template->css, $project), $template->name);
+        }
+    }
+}

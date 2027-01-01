@@ -3,6 +3,7 @@ import { format as dateFnsFormat } from "date-fns";
 import { enUS, id as idLocale } from "date-fns/locale";
 import { TZDate } from "@date-fns/tz";
 import { formatNumber as formatNumberValue } from "@/Components/NumberInput/formatNumber";
+import { separatorsForLocale } from "./numberSeparators";
 import { convertTemplateLink } from "./linkModelUtils";
 import { resolveLabel } from "@/Pages/Core/PrintTemplate/utils/variableTokenUtils";
 import {
@@ -11,10 +12,6 @@ import {
   EXAMPLE_SIGNATURE,
 } from "./signatureSlot";
 import { CURRENCY_SYMBOLS } from "./currencySymbols";
-
-// Format angka gaya Indonesia (locale "id"): pemisah ribuan "." dan desimal ",".
-const ID_GROUP_SEPARATOR = ".";
-const ID_DECIMAL_SEPARATOR = ",";
 
 const ID_MONTH_MAP = {
   Januari: "January",
@@ -45,7 +42,7 @@ function normalizeNumericInput(value, lang) {
   if (cleaned === "") {
     return NaN;
   }
-  cleaned = cleaned.replace(/^[A-Za-z$€£¥]+\s+/u, "");
+  cleaned = cleaned.replace(/^[^\d\s-]+\s+/u, "");
   // Template berbahasa selain "id": formatData() memakai "," untuk ribuan dan "." untuk desimal, jadi "22,200"
   // tidak boleh dibaca sebagai desimal gaya Indonesia.
   if (
@@ -71,6 +68,13 @@ function normalizeNumericInput(value, lang) {
     return Number(cleaned);
   }
   return parseFloat(cleaned);
+}
+
+// Nilai dokumen sudah diformat `formatData()` (mis. "2,5", "Rp 10.000"). Kembaran PHP: `ArithmeticHelperService::toFloat`.
+function arithmeticValue(value, options) {
+  return typeof value === "string"
+    ? normalizeNumericInput(value, options?.data?.root?.lang)
+    : value;
 }
 
 function normalizeDateInput(value) {
@@ -269,7 +273,7 @@ export function initHandlebar(trans) {
    * Format a numeric value as currency.
    * Usage: {{formatCurrency amount "IDR"}}
    *
-   * Memakai `formatNumber` (helper internal) dengan format Indonesia. Symbol
+   * Pemisah angkanya mengikuti bahasa templat (tanpa bahasa: gaya Indonesia). Symbol
    * di-resolve dari kode currency via tabel CURRENCY_SYMBOLS (fallback kode).
    */
   Handlebars.registerHelper(
@@ -296,8 +300,7 @@ export function initHandlebar(trans) {
         const code = currency.trim().toUpperCase();
         const symbol = CURRENCY_SYMBOLS[code] ?? code;
         return formatNumberValue(numericValue, {
-          groupSeparator: ID_GROUP_SEPARATOR,
-          decimalSeparator: ID_DECIMAL_SEPARATOR,
+          ...separatorsForLocale(options?.data?.root?.lang ?? "id"),
           decimalScale: 2,
           prefix: `${symbol} `,
         });
@@ -335,8 +338,7 @@ export function initHandlebar(trans) {
         }
 
         return formatNumberValue(numericValue, {
-          groupSeparator: ID_GROUP_SEPARATOR,
-          decimalSeparator: ID_DECIMAL_SEPARATOR,
+          ...separatorsForLocale(options?.data?.root?.lang ?? "id"),
           decimalScale: decimals,
         });
       } catch (e) {
@@ -368,9 +370,9 @@ export function initHandlebar(trans) {
    * Multiply two values.
    * Usage: {{multiply this.quantity this.price}}
    */
-  Handlebars.registerHelper("multiply", function (a, b) {
-    const numA = typeof a === "string" ? parseFloat(a) : a;
-    const numB = typeof b === "string" ? parseFloat(b) : b;
+  Handlebars.registerHelper("multiply", function (a, b, options) {
+    const numA = arithmeticValue(a, options);
+    const numB = arithmeticValue(b, options);
 
     if (numA == null || numB == null || isNaN(numA) || isNaN(numB)) {
       return 0;
@@ -383,9 +385,9 @@ export function initHandlebar(trans) {
    * Subtract second value from first.
    * Usage: {{subtract this.total this.discount}}
    */
-  Handlebars.registerHelper("subtract", function (a, b) {
-    const numA = typeof a === "string" ? parseFloat(a) : a;
-    const numB = typeof b === "string" ? parseFloat(b) : b;
+  Handlebars.registerHelper("subtract", function (a, b, options) {
+    const numA = arithmeticValue(a, options);
+    const numB = arithmeticValue(b, options);
 
     if (numA == null || isNaN(numA)) return 0;
     if (numB == null || isNaN(numB)) return numA;
@@ -397,9 +399,9 @@ export function initHandlebar(trans) {
    * Add two values.
    * Usage: {{add this.subtotal this.tax}}
    */
-  Handlebars.registerHelper("add", function (a, b) {
-    const numA = typeof a === "string" ? parseFloat(a) : a;
-    const numB = typeof b === "string" ? parseFloat(b) : b;
+  Handlebars.registerHelper("add", function (a, b, options) {
+    const numA = arithmeticValue(a, options);
+    const numB = arithmeticValue(b, options);
 
     if (numA == null || isNaN(numA)) return numB || 0;
     if (numB == null || isNaN(numB)) return numA || 0;
@@ -411,9 +413,9 @@ export function initHandlebar(trans) {
    * Divide first value by second.
    * Usage: {{divide this.total this.quantity}}
    */
-  Handlebars.registerHelper("divide", function (a, b) {
-    const numA = typeof a === "string" ? parseFloat(a) : a;
-    const numB = typeof b === "string" ? parseFloat(b) : b;
+  Handlebars.registerHelper("divide", function (a, b, options) {
+    const numA = arithmeticValue(a, options);
+    const numB = arithmeticValue(b, options);
 
     if (numA == null || isNaN(numA)) return 0;
     if (numB == null || numB === 0 || isNaN(numB)) return 0;

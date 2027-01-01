@@ -139,7 +139,7 @@ class Ticket extends Model {
      */
     public function assignedUsers(): Collection {
         if ($this->assign_to_type === 'role') {
-            return User::whereHas('roles', fn ($q) => $q->where('roles.id', $this->assign_to_id))->get();
+            return User::whereHas('activeRoles', fn ($q) => $q->where('roles.id', $this->assign_to_id))->get();
         }
 
         $user = User::find($this->assign_to_id);
@@ -148,7 +148,7 @@ class Ticket extends Model {
     }
 
     public function scopeAssignedToMe(Builder $query, User $user): Builder {
-        $roleIds = $user->roles()->pluck('roles.id');
+        $roleIds = $user->activeRoles()->pluck('roles.id');
 
         return $query->where(function ($q) use ($user, $roleIds) {
             $q->where(['assign_to_type' => 'user', 'assign_to_id' => $user->id])

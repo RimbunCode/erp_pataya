@@ -9,7 +9,9 @@ use App\Services\Report\Export\ExportText;
 use App\Services\Report\Export\ExportValue;
 use App\Services\Report\Export\TemporaryExportFile;
 use Carbon\CarbonImmutable;
+use Dompdf\Canvas;
 use Dompdf\Dompdf;
+use Dompdf\FontMetrics;
 use Dompdf\Options;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -22,6 +24,28 @@ use Illuminate\Support\Str;
  * aktif, dan waktu pembuatan di bagian atas (Req 7.3), serta seluruh baris hasil filter (Req 7.2).
  */
 final class ReportExporter {
+    /** dompdf menahan seluruh isi di memori: sekitar 0,3 sampai 0,45 MB per baris (diukur 1 Januari 2027). */
+    private const string PDF_MEMORY = '512M';
+
+    /** Detik. */
+    private const int PDF_TIME_LIMIT = 120;
+
+    /** Baris per tabel di PDF. Satu tabel besar disalin dompdf tiap ganti halaman, jadi memorinya naik jauh lebih cepat. */
+    private const int PDF_TABLE_ROWS = 50;
+
+    /** Lebar isi halaman A4 mendatar (margin 34 pt) dan ukuran huruf, dalam pt; sama dengan `reports/export.blade.php`. */
+    private const float PDF_CONTENT_WIDTH = 773.0;
+
+    private const float PDF_MARGIN        = 34.0;
+    private const float PDF_FONT_SIZE     = 6.75;
+    private const float PDF_MIN_FONT_SIZE = 4.0;
+
+    /** Padding dan garis per sel. */
+    private const float PDF_CELL_SPACING = 7.0;
+
+    /** Kata yang lebih lebar dari ini (kelipatan ukuran huruf) boleh dipotong. */
+    private const float PDF_LONGEST_WORD = 20.0;
+
     private ?string $companyTimezone = null;
 
     /**
@@ -75,28 +99,124 @@ final class ReportExporter {
      * @param  list<string>  $notes  banner dan hasil pemeriksaan konsistensi laporan
      */
     public function pdf(ReportDefinition $definition, array $filterSummary, array $kpi, Collection $rows, array $notes = []): string {
+        $memory = ini_parse_quantity((string) \ini_get('memory_limit'));
+        if ($memory > 0 && $memory < ini_parse_quantity(self::PDF_MEMORY)) {
+            ini_set('memory_limit', self::PDF_MEMORY);
+        }
+        // Batas 0 (CLI, worker antrean) tetap tanpa batas.
+        $timeLimit = (int) \ini_get('max_execution_time');
+        if ($timeLimit > 0 && $timeLimit < self::PDF_TIME_LIMIT) {
+            set_time_limit(self::PDF_TIME_LIMIT);
+        }
+
         $instants = $this->columnsOfType($definition, 'datetime');
         $numbers  = $this->columnsOfType($definition, 'numeric', 'number', 'currency');
-        $html     = view('reports.export', [
+        $cells    = $rows->map(fn ($row) => $this->cells($definition, $row, csv: false, instants: $instants, numbers: $numbers))->all();
+        $options  = new Options;
+        $options->setIsRemoteEnabled(false);
+        $options->setIsHtml5ParserEnabled(true);
+
+        $dompdf = new Dompdf($options);
+        $layout = $this->pdfLayout($dompdf->getFontMetrics(), array_values($definition->columns), $cells);
+        $dompdf->loadHtml(view('reports.export', [
             'title'       => $definition->title,
             'generatedAt' => $this->companyNow()->format('d-m-Y H:i'),
             'filter'      => $this->filterText($filterSummary),
             'notes'       => $notes,
             'kpi'         => collect($kpi)->map(fn ($value) => $value instanceof ExportValue ? $value->forExport(false) : $this->number((float) $value))->all(),
             'columns'     => array_values($definition->columns),
-            'rows'        => $rows->map(fn ($row) => $this->cells($definition, $row, csv: false, instants: $instants, numbers: $numbers))->all(),
-        ])->render();
-
-        $options = new Options;
-        $options->setIsRemoteEnabled(false);
-        $options->setIsHtml5ParserEnabled(true);
-
-        $dompdf = new Dompdf($options);
-        $dompdf->loadHtml($html);
+            'layout'      => $layout,
+            'rows'        => $cells,
+            'tableRows'   => self::PDF_TABLE_ROWS,
+        ])->render());
         $dompdf->setPaper('A4', 'landscape');
         $dompdf->render();
+        $this->drawPdfHeader($dompdf->getCanvas(), $layout);
 
         return $dompdf->output();
+    }
+
+    /**
+     * Lebar kolom (persen), ukuran huruf, dan tinggi judul tabel (pt). Lebarnya sama untuk semua potongan tabel, dan tiap
+     * kolom memuat kata terpanjangnya supaya angka tidak terpotong; bila tidak cukup, hurufnya dikecilkan.
+     *
+     * @param  list<string>  $columns
+     * @param  list<list<string|int|float|null>>  $rows
+     * @return array{widths: list<float>, fontSize: float, lineHeight: float, headerHeight: float, header: list<list<string>>}
+     */
+    private function pdfLayout(FontMetrics $metrics, array $columns, array $rows): array {
+        $regular = $metrics->getFont('DejaVu Sans');
+        $bold    = $metrics->getFont('DejaVu Sans', 'bold');
+        $words   = static fn (string $text): array => preg_split('/\s+/', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        $minimum = $extra = [];
+        foreach ($columns as $index => $label) {
+            $texts = array_unique(array_map(strval(...), array_column($rows, $index)));
+            $width = static fn (array $items, string $font): float => max([0.0, ...array_map(static fn (string $text): float => $metrics->getTextWidth($text, $font, 1), array_values($items))]);
+
+            $minimum[] = min(self::PDF_LONGEST_WORD, max(1.0, $width($words($label), $bold), $width(array_unique(array_merge([], ...array_map($words, $texts))), $regular)));
+            $extra[]   = max(0.0, min(self::PDF_LONGEST_WORD, max($width([$label], $bold), $width($texts, $regular))) - end($minimum));
+        }
+
+        $available = self::PDF_CONTENT_WIDTH - \count($columns) * self::PDF_CELL_SPACING;
+        $fontSize  = max(self::PDF_MIN_FONT_SIZE, min(self::PDF_FONT_SIZE, $available / array_sum($minimum)));
+        $spare     = max(0.0, $available / $fontSize - array_sum($minimum));
+        // Sisa lebar untuk kolom yang isinya masih terlipat, atau dibagi menurut lebarnya bila semua sudah muat.
+        $share  = array_sum($extra) > 0 ? $extra : $minimum;
+        $widths = array_map(static fn (float $base, float $weight): float => $base + $spare * $weight / array_sum($share), $minimum, $share);
+
+        $header = [];
+        foreach ($columns as $index => $label) {
+            $lines = [''];
+            foreach ($words($label) as $word) {
+                $joined = trim(end($lines) . ' ' . $word);
+                if (end($lines) !== '' && $metrics->getTextWidth($joined, $bold, 1) > $widths[$index]) {
+                    $lines[] = $word;
+                } else {
+                    $lines[array_key_last($lines)] = $joined;
+                }
+            }
+            $header[] = $lines;
+        }
+
+        // dompdf mengalikan `line-height: 1.2` dengan tinggi huruf.
+        $lineHeight = 1.2 * $metrics->getFontHeight($bold, $fontSize);
+        $total      = array_sum($widths) * $fontSize + \count($columns) * self::PDF_CELL_SPACING;
+
+        return [
+            'widths'     => array_map(static fn (float $width): float => round(($width * $fontSize + self::PDF_CELL_SPACING) / $total * 100, 3), $widths),
+            'fontSize'   => round($fontSize, 2),
+            'lineHeight' => $lineHeight,
+            // Ditambah padding atas bawah dan satu garis.
+            'headerHeight' => round(max(array_map(\count(...), $header)) * $lineHeight + 5.25, 2),
+            'header'       => $header,
+        ];
+    }
+
+    /**
+     * Judul tabel di atas halaman kedua dan seterusnya, di luar alur dokumen: `<thead>` berulang di tengah halaman karena
+     * tabelnya dipecah, dan `position: fixed` disalin dompdf ke tiap halaman (1.000 baris: 36 detik, bukan 21).
+     *
+     * @param  array{widths: list<float>, fontSize: float, lineHeight: float, headerHeight: float, header: list<list<string>>}  $layout
+     */
+    private function drawPdfHeader(Canvas $canvas, array $layout): void {
+        $canvas->page_script(static function (int $page, int $pages, Canvas $canvas, FontMetrics $metrics) use ($layout): void {
+            if ($page === 1) {
+                return;
+            }
+            $font  = $metrics->getFont('DejaVu Sans', 'bold');
+            $left  = $top = self::PDF_MARGIN;
+            $width = $canvas->get_width() - 2 * self::PDF_MARGIN;
+            foreach ($layout['header'] as $index => $lines) {
+                $cell = $width * $layout['widths'][$index] / 100;
+                $canvas->filled_rectangle($left, $top, $cell, $layout['headerHeight'], [0.933, 0.933, 0.933]);
+                $canvas->rectangle($left, $top, $cell, $layout['headerHeight'], [0.6, 0.6, 0.6], 0.75);
+                foreach ($lines as $row => $line) {
+                    $canvas->text($left + 3.4, $top + 2.6 + $row * $layout['lineHeight'], $line, $font, $layout['fontSize'], [0.067, 0.067, 0.067]);
+                }
+                $left += $cell;
+            }
+        });
     }
 
     public function filename(ReportDefinition $definition, string $extension): string {
@@ -114,26 +234,37 @@ final class ReportExporter {
         // BOM supaya Excel membaca UTF-8 dengan benar.
         fwrite($out, "\xEF\xBB\xBF");
 
-        fputcsv($out, [$definition->title]);
-        fputcsv($out, [__('report.export.generated_at'), $this->companyNow()->format('d-m-Y H:i')]);
-        fputcsv($out, [__('report.export.filter'), $this->filterText($filterSummary)]);
+        self::putCsv($out, [$definition->title]);
+        self::putCsv($out, [__('report.export.generated_at'), $this->companyNow()->format('d-m-Y H:i')]);
+        self::putCsv($out, [__('report.export.filter'), $this->filterText($filterSummary)]);
         foreach ($notes as $note) {
-            fputcsv($out, [$note]);
+            self::putCsv($out, [$note]);
         }
-        fputcsv($out, []);
+        self::putCsv($out, []);
 
         // Baris KPI di atas header tabel (Req 7.6).
         foreach ($kpi as $label => $value) {
-            fputcsv($out, [$label, $value instanceof ExportValue ? $value->forExport(true) : $value]);
+            self::putCsv($out, [$label, $value instanceof ExportValue ? $value->forExport(true) : $value]);
         }
-        fputcsv($out, []);
+        self::putCsv($out, []);
 
-        fputcsv($out, array_values($definition->columns));
+        self::putCsv($out, array_values($definition->columns));
         $instants = $this->columnsOfType($definition, 'datetime');
         $numbers  = $this->columnsOfType($definition, 'numeric', 'number', 'currency');
         foreach ($rows as $row) {
-            fputcsv($out, $this->cells($definition, $row, csv: true, instants: $instants, numbers: $numbers));
+            self::putCsv($out, $this->cells($definition, $row, csv: true, instants: $instants, numbers: $numbers));
         }
+    }
+
+    /**
+     * Aturan kutip standar (RFC 4180): tanda kutip digandakan dan tidak ada karakter escape, supaya Excel dan LibreOffice
+     * membaca isi sel sama persis.
+     *
+     * @param  resource  $out
+     * @param  list<mixed>  $fields
+     */
+    private static function putCsv($out, array $fields): void {
+        fputcsv($out, $fields, escape: '');
     }
 
     /**

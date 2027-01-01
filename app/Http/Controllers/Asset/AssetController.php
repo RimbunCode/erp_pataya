@@ -18,13 +18,8 @@ use Inertia\Inertia;
 class AssetController extends Controller {
     private AssetService $assetService;
 
-    protected function exceptPermission(string $method): bool {
-        // ponytail: completeData is internal data completion, not separate CRUD
-        return $method === 'completeData';
-    }
-
     protected function enforcePermission(string $method): ?string {
-        return $method === 'action' ? 'write' : null;
+        return \in_array($method, ['action', 'completeData'], true) ? 'write' : null;
     }
 
     public function __construct(Request $request) {

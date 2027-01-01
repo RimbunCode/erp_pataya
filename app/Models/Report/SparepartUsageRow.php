@@ -6,6 +6,7 @@ use App\Models\Asset\AssetService;
 use App\Models\Model;
 use App\Traits\DataTable;
 use App\Traits\GuardsGenericLookup;
+use App\Traits\ScopesReportRowsByBranch;
 
 /**
  * Baris Laporan Pemakaian Sparepart: pembacaan read-only atas view report_sparepart_usages,
@@ -14,6 +15,7 @@ use App\Traits\GuardsGenericLookup;
 class SparepartUsageRow extends Model {
     use DataTable;
     use GuardsGenericLookup;
+    use ScopesReportRowsByBranch;
 
     protected $table                        = 'report_sparepart_usages';
     protected $guarded                      = ['*'];
@@ -23,6 +25,9 @@ class SparepartUsageRow extends Model {
     public $translateKey                    = 'report_rows.sparepart_usage';
     protected static bool $ignorePermission = true;
     protected $configColumns                = [
+        'branch_id' => [
+            'ignore' => true,
+        ],
         'id' => [
             'ignore' => true,
         ],

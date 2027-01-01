@@ -235,3 +235,7 @@ Berlaku juga untuk Purchase Invoice. Data lama tidak dimigrasikan.
 - W5B-10: baris retur Delivery Note harus menunjuk baris pesanan yang sama dengan baris Delivery Note asalnya.
 - W11A-7: baris Sales Order hasil impor dari Work Order menyimpan rujukan ke baris Work Order itu. Barangnya harus sama dan Work Order-nya masih berlaku; jumlahnya ikut batas kuantitas Work Order saat ajukan dan setujui, bersama Sales Order yang dibuat langsung dari Work Order.
 - Rujukan Work Order pada baris Sales Order mengikuti sumber header (31 Desember 2026): rujukan baru harus terlihat pengguna (Aturan Cabang), dan status Work Order diperiksa lagi saat ajukan dan setujui.
+
+## Aturan tambahan, 31 Desember 2026
+
+- Stok tersedia pada form Sales Order (`itemVariants.info`) hanya untuk pengguna berizin lihat Item Variant atau berizin buat/ubah Sales Order (403), dan hanya untuk gudang di cabang yang boleh dipakai pengguna (404).

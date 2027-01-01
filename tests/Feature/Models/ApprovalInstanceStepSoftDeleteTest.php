@@ -178,4 +178,24 @@ class ApprovalInstanceStepSoftDeleteTest extends TestCase {
         $this->assertNotNull($instance->document->deleted_at);
         $this->assertSame($document->id, $instance->document->id);
     }
+
+    public function test_disabled_role_is_not_an_approver(): void {
+        $role = Role::create(['name' => 'Role ' . Str::ulid()]);
+        $user = User::factory()->create();
+        $user->roles()->attach($role->id);
+        $step = $this->makeStep($this->makeApprovalInstanceId(), [
+            'approver_type'     => 'role',
+            'approverable_type' => Role::class,
+            'approverable_id'   => $role->id,
+        ]);
+
+        $this->assertTrue($step->canBeDecidedBy($user->fresh()));
+        $this->assertSame([$user->id], $step->resolveCandidateUsers()->pluck('id')->all());
+
+        $role->update(['is_disabled' => true]);
+
+        $this->assertFalse($step->canBeDecidedBy($user->fresh()));
+        $this->assertFalse($step->isCandidate($user->fresh()));
+        $this->assertCount(0, $step->resolveCandidateUsers());
+    }
 }

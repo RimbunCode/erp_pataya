@@ -30,6 +30,7 @@ import { Button } from "@/Components/ui/button";
 import DatetimePicker from "@/Components/DatetimePicker";
 import { FormCheckbox } from "@/Components/ui/checkbox";
 import FormInput from "@/Components/FormInput";
+import { gooeyToast } from "@/lib/gooeyToast";
 import { Input } from "@/Components/ui/input";
 import LoadingIcon from "@/Components/LoadingIcon";
 import QueryString from "qs";
@@ -56,6 +57,17 @@ function Form() {
   const { can: canRole } = usePermission("App\\Models\\User\\Role");
   const { can: canBranch } = usePermission("App\\Models\\Core\\Branch");
   const { can: canUser } = usePermission("App\\Models\\User\\User");
+  const sendVerification = useCallback(() => {
+    router.post(
+      route("verification.send"),
+      {},
+      {
+        preserveScroll: true,
+        onSuccess: () =>
+          gooeyToast.success(t("user.user.columns.email.verification_sent")),
+      },
+    );
+  }, [route, t]);
 
   const getDetailsRole = useCallback((id) => {
     setIsLoadingPermissions(true);
@@ -115,7 +127,10 @@ function Form() {
           >
             <InputGroup>
               <InputGroupInput
-                disabled={!isCreate && authUser.id != data?.id}
+                // Admin boleh membetulkan email pengguna lain; alamat baru diverifikasi ulang.
+                disabled={
+                  !isCreate && authUser.id != data?.id && !canUser("write")
+                }
                 type="email"
                 value={data.email}
                 onChange={(e) => setData("email", e.target.value)}
@@ -136,7 +151,13 @@ function Form() {
                   <InputGroupAddon align="inline-end">
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={t("user.user.columns.email.verify")}
+                          onClick={sendVerification}
+                        >
                           <MailCheckIcon />
                         </Button>
                       </TooltipTrigger>

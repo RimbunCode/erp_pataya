@@ -67,7 +67,9 @@ Route::middleware(['auth', 'lang'])->group(function () {
     Route::post('confirm-password', [ConfirmablePasswordController::class, 'store']);
 
     Route::get('setup', [SetupUserController::class, 'show'])->name('setup.show');
-    Route::put('setup', [SetupUserController::class, 'update'])->name('setup.update');
+    Route::put('setup', [SetupUserController::class, 'update'])
+        ->middleware('throttle:6,1,setup')
+        ->name('setup.update');
 
     Route::put('password', [PasswordController::class, 'update'])->name('password.update');
 

@@ -6,11 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Core\PrintTemplateRequest;
 use App\Models\Core\PrintTemplate;
 use App\Services\Core\PrintTemplate\ExampleDataService;
+use App\Services\Core\PrintTemplate\PrintTemplateGuard;
 use App\Services\Core\PrintTemplate\PrintTemplateProjectBuilder;
 use App\Services\Core\PrintTemplate\RelationTrackerService;
 use App\Services\Core\PrintTemplate\TemplateParserService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class PrintTemplateController extends Controller {
@@ -53,8 +55,9 @@ class PrintTemplateController extends Controller {
             $printTemplate = PrintTemplate::find($request->id);
 
             // Extract relations from the template data and HTML
-            $templateData  = $request->data;
-            $html          = $request->pagesHtml[0]['html'] ?? '';
+            $templateData = $request->data;
+            $html         = $request->pagesHtml[0]['html'] ?? '';
+            $this->assertSafeTemplate($html, $request->pagesHtml[0]['css'] ?? '', $templateData);
             $usedRelations = $this->templateParser->extractRelations(
                 is_array($templateData) ? $templateData : ['html' => $html],
             );
@@ -90,6 +93,17 @@ class PrintTemplateController extends Controller {
         DB::commit();
 
         return redirect()->route('printTemplates.show', $printTemplate)->with('id', $printTemplate->id);
+    }
+
+    /** Skrip, handler event, URL aktif, dan sumber daya luar ditolak sebelum disimpan. */
+    private function assertSafeTemplate(mixed $html, mixed $css, mixed $project): void {
+        $guard = new PrintTemplateGuard(parse_url((string) config('app.url'), PHP_URL_HOST) ?: null);
+        $found = $guard->violations(\is_string($html) ? $html : '', \is_string($css) ? $css : '', $project);
+        if ($found !== []) {
+            throw ValidationException::withMessages([
+                'html' => __('core/printTemplate.unsafe_content', ['items' => implode(', ', $found)]),
+            ]);
+        }
     }
 
     /**

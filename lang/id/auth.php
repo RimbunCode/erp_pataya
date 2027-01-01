@@ -67,4 +67,5 @@ return [
             'logout' => 'Keluar',
         ],
     ],
+    'email_unverified' => 'Email akun ini baru diganti dan belum diverifikasi. Masuk dengan kata sandi, lalu buka tautan verifikasi.',
 ];

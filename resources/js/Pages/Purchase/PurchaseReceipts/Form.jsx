@@ -316,6 +316,7 @@ function Form() {
   }, [
     applyToNewLine,
     data.purchase_order,
+    fixedAssets,
     markFieldEdited,
     poVariantIdsKey,
     resolveForNewLine,

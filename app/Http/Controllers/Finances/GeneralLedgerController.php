@@ -17,6 +17,15 @@ class GeneralLedgerController extends Controller {
         $this->guardLedgerBranch($request);
     }
 
+    /** Buku besar hanya-baca: barisnya dibuat sistem sebagai jejak transaksi, tidak dihapus satu per satu maupun massal. */
+    public function destroy(mixed $id): never {
+        abort(405);
+    }
+
+    public function destroyMany(Request $request): never {
+        abort(405);
+    }
+
     public function index(Request $request) {
         $this->setBreadcrumbs();
         GeneralLedger::dataTable($request);

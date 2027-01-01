@@ -373,6 +373,8 @@ return [
         'filters'                               => 'filters',
         'frequency_of_depreciation'             => 'frequency of depreciation',
         'from'                                  => 'from',
+        'rent_date.from'                        => 'rent start date',
+        'rent_date.to'                          => 'rent end date',
         'from_currency'                         => 'from currency',
         'from_custodian'                        => 'from custodian',
         'from_date'                             => 'from date',

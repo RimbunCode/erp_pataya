@@ -33,6 +33,10 @@ vi.mock("./CompleteDataDialog", () => ({
   ),
 }));
 
+vi.mock("@/Hooks/usePermission", () => ({
+  default: () => ({ can: () => true }),
+}));
+
 import AssetCompletionAlert from "./AssetCompletionAlert";
 
 const render = async (ui) => {

@@ -2,14 +2,12 @@
 
 namespace App\Models\Inventory;
 
-use App\Models\Core\Branch;
 use App\Models\Core\File;
 use App\Models\Model;
 use App\Traits\DataTable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Facades\Session;
 use Inertia\Inertia;
 
 class ItemVariant extends Model {
@@ -172,14 +170,7 @@ class ItemVariant extends Model {
                     'warehouse',
                     'warehouse.branch',
                     'unit',
-                ])->where('item_variant_id', $this->id);
-
-                if (Session::has('currentBranch')) {
-                    $branch = Branch::find(Session::get('currentBranch'));
-                    if (! $branch->isCompanyMainBranch()) {
-                        $query->whereHas('warehouse', fn ($q) => $q->where('branch_id', $branch->id));
-                    }
-                }
+                ])->where('item_variant_id', $this->id)->inActiveBranch();
 
                 return $query->get()
                     ->map(fn (Stock $stock) => [

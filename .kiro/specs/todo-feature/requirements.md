@@ -136,3 +136,8 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 | Keputusan | Alasan | Status |
 |---|---|---|
 | Lookup generik ToDo mengikuti Requirement 8 AC 1: tanpa izin `select` hanya tugas yang ditugaskan kepada pengguna atau rolenya. Disetujui pemilik produk. | Lookup membuka ToDo yang tidak tampil di daftar | Selesai |
+
+## Aturan tambahan, 31 Desember 2026
+
+- Disetujui pemilik produk 31 Desember 2026 (alasan: peran nonaktif tidak berlaku). Peran nonaktif tidak dihitung untuk penerima dan daftar tugas ToDo dan tiket, pengingat, notifikasi perubahan status, pembagian kartu dan grafik, serta pemilihan desk (`User::activeRoles`). Daftar dan penyuntingan peran pengguna tetap menampilkan semua.
+- Menurut Aturan Cabang butir 1 dan 10 (31 Desember 2026): pencarian command dan "terakhir dibuka" menampilkan ToDo hanya bila cabang dokumen rujukannya lolos aturan daftar.

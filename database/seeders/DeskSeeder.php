@@ -971,7 +971,7 @@ class DeskSeeder extends Seeder {
             'chart_name'        => 'General Ledger per Bulan',
             'chart_source_type' => 'count',
             'timeseries'        => true,
-            'based_on'          => 'date',
+            'based_on'          => 'transaction_date',
             'time_interval'     => 'monthly',
             'visual_type'       => 'line',
             'model_class'       => GeneralLedger::class,

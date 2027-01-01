@@ -77,6 +77,7 @@ Spec ini menambah method seeder baru di `database/seeders/DeskSeeder.php` yang m
 11. Kartu "... Bulan Ini" atas dokumen bertahap SHALL memakai pengecualian status yang sama dengan laporan: draf, menunggu persetujuan, ditolak, dan batal tidak dihitung; dokumen tanpa status tetap dihitung (keputusan pemilik produk 26 Desember 2026, keputusan 5; diperluas 27 Desember 2026, disetujui pemilik produk, supaya angka kartu tidak berbeda dari laporan). Kartu bawaan di database yang sudah di-seed diperbarui migrasi `2026_12_27_100030` bila filternya belum diubah.
 11. Daftar, kartu angka, dan grafik Log pada dashboard SHALL mengikuti batas cabang yang sama dengan halaman `/logs` (Aturan Cabang butir 1; QA T-REV-2, 24 Desember 2026).
 12. Filter status pada kartu angka bawaan SHALL memakai operator yang dikenal penyaring (`has` untuk status majemuk, `=` untuk status tunggal); operator lain dibuang diam-diam sehingga kartu menghitung semua dokumen. "PR Menunggu Approval" menghitung `need_approval`. Daftar cepat memakai penyaring sendiri yang mengenal `like`. Data lama diperbaiki migrasi `2026_12_31_200004` (31 Desember 2026, perbaikan bug).
+13. Widget atas data anak tanpa kolom cabang SHALL mengikuti cabang induknya (Aturan Cabang butir 1): jadwal penyusutan lewat asetnya, kartu stok lewat gudangnya, ToDo dan langkah persetujuan lewat dokumennya; hasil cache-nya dipisah per pengguna dan cabang. Grafik buku besar memakai kolom `transaction_date`. Temuan uji browser 1 Januari 2027.
 
 ## Keputusan pemilik produk 26 Desember 2026 (temuan QA)
 

@@ -1,8 +1,8 @@
 <?php
 
+use App\Models\CRM\Quotation;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
-use App\Models\Sales\Quotation;
 use App\Services\Core\PrintTemplate\PrintTemplateProjectBuilder;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
