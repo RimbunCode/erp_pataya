@@ -515,6 +515,7 @@ export default function Form() {
             ref={itemsTableRef}
             className="col-span-full"
             name="StockEntryItems"
+            errorKey="items"
             readOnly={disabled}
             columns={itemColumns}
             value={data?.items ?? []}
@@ -560,6 +561,7 @@ export default function Form() {
       >
         <FormTable
           name="StockEntryAdditionalCosts"
+          errorKey="additional_costs"
           readOnly={disabled}
           columns={additionalCostColumns}
           value={data?.additional_costs ?? []}

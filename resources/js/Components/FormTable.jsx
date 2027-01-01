@@ -454,13 +454,14 @@ const DiffFormTableItem = memo(function DiffFormTableItem({
   );
 });
 
-const FieldCell = ({ name, label, row, children }) => {
+const FieldCell = ({ name, label, row, root, children }) => {
   const { message, fieldProps, serverRef } = useFieldValidity(name, label);
   return (
     <div
       {...fieldProps}
       ref={serverRef}
       data-row={row}
+      data-root={root}
       className="has-[.custom-cell]:block! flex-wrap"
     >
       {children}
@@ -490,6 +491,7 @@ const FormTableItem = memo(function FormTableItem({
   rowAdditionalData,
   keyItem = "id",
   actions,
+  errorKey,
 }) {
   const { t } = useLaravelReactI18n();
   const rowKey = item?.[keyItem];
@@ -551,6 +553,7 @@ const FormTableItem = memo(function FormTableItem({
               key={col.name}
               name={col.name}
               row={index}
+              root={errorKey}
               label={col.titleTrans ? t(col.titleTrans) : col.title}
             >
               <Cell
@@ -649,7 +652,7 @@ const createHeaders = (key, headers, reset) => {
     oriCol.show =
       oriCol.required ||
       oriCol.locked ||
-      (!col.hidden && Boolean(col.show || oriCol.show));
+      (!col.hidden && Boolean((col.shown ?? col.show) || oriCol.show));
     oriCol.width = col.width ?? oriCol.width ?? 1;
 
     finalColumns.push(oriCol);
@@ -729,6 +732,7 @@ export default memo(
       additionalData: _additionalData,
       asyncAdditionalData,
       actions,
+      errorKey,
     },
     ref,
   ) {
@@ -793,17 +797,19 @@ export default memo(
             .filter((x) => x.show)
             .map((x) => x.name),
         );
-        const wasHidden = new Set(
-          (readColumnConfig(key) ?? [])
-            .filter((x) => x.hidden)
-            .map((x) => x.name),
-        );
+        const saved = readColumnConfig(key) ?? [];
+        const namesWith = (flag) =>
+          new Set(saved.filter((x) => x[flag]).map((x) => x.name));
+        const wasHidden = namesWith("hidden");
+        const wasShown = namesWith("shown");
         saveToLocalStorage(
           key,
           next.map((x) => ({
             name: x.name,
-            show: x.show,
             width: x.width,
+            // Hanya selisih dari bawaan yang disimpan, supaya kolom bersyarat tidak membeku.
+            shown:
+              x.show && (!defaultShown.has(x.name) || wasShown.has(x.name)),
             hidden:
               !x.show && (defaultShown.has(x.name) || wasHidden.has(x.name)),
           })),
@@ -1603,6 +1609,7 @@ export default memo(
                           forceCanDelete={!disabled && forceCanDelete}
                           fixedRows={fixedRows}
                           actions={actions}
+                          errorKey={errorKey}
                         />
                       );
                     })}

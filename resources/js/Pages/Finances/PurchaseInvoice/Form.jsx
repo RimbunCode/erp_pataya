@@ -878,6 +878,7 @@ export default function Form() {
         <div className="grid grid-cols-2 gap-x-4 gap-y-4">
           <FormTable
             name="PurchaseInvoiceItems"
+            errorKey="items"
             className="col-start-1 col-span-2"
             form={<ItemForm />}
             columns={itemColumns}

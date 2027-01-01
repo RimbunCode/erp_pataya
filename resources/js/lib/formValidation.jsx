@@ -71,7 +71,10 @@ export function useFieldValidity(name, label) {
         control.current = null;
         setMessage(
           e.detail
-            ? e.detail.message.replace(e.detail.key, label ?? name)
+            ? e.detail.message
+                .replace(e.detail.key, label ?? name)
+                // Laravel mengganti `_` dengan spasi pada nama atribut di pesan.
+                .replace(e.detail.key.replaceAll("_", " "), label ?? name)
             : null,
         );
       };
@@ -120,8 +123,11 @@ const findField = (container, key) => {
     );
   if (column !== undefined && /^\d+$/.test(index)) {
     // `data-row` hanya ada pada sel tabel, jadi field header yang senama tidak ikut terpilih.
+    // `data-root` dipasang bila dua tabel satu form punya kolom senama.
     const cell = byName(column).find(
-      (element) => element.dataset.row === index,
+      (element) =>
+        element.dataset.row === index &&
+        (element.dataset.root ?? root) === root,
     );
     if (cell) return cell;
   }

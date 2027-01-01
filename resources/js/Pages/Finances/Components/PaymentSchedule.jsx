@@ -217,6 +217,7 @@ function PaymentSchedule({
         </FormInput>
         <FormTable
           name="paymentSchedules"
+          errorKey="payment_schedules"
           className="col-start-1 col-span-2"
           readOnly={readOnly}
           additionalData={additionalData}
