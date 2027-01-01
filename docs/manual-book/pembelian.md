@@ -56,18 +56,12 @@ lalu **Ajukan**. Permintaan masuk ke **langkah persetujuan** dengan
 status **Butuh Persetujuan**. Setelah disetujui, statusnya berubah jadi
 siap dipesan.
 
-![Daftar Purchase Requests](/manual-book-images/pembelian/list-purchase-requests.png)
-
-![Formulir Purchase Request Baru](/manual-book-images/pembelian/form-purchase-request.png)
-
 Kalau perusahaan kamu tidak memerlukan langkah ini, langsung saja lanjut ke
 Langkah 2.
 
 ## Langkah 2 — Membuat Pesanan Pembelian (Purchase Order)
 
 Buka menu **Purchase → Purchase Orders**, klik **Tambah Purchase Order**.
-
-![Daftar Purchase Orders](/manual-book-images/pembelian/list-purchase-orders.png)
 
 1. Pilih pemasok tujuan pemesanan.
 2. Tambahkan barang yang mau dipesan satu per satu: jenis/varian barang,
@@ -81,14 +75,10 @@ Buka menu **Purchase → Purchase Orders**, klik **Tambah Purchase Order**.
    disetujui, statusnya berubah jadi siap diproses (siap diterima & siap
    ditagih).
 
-![Formulir Purchase Order Baru terisi dengan pajak dan total](/manual-book-images/pembelian/form-purchase-order.png)
-
 Di halaman detail pesanan yang sudah diajukan, tombol **Sync Items**
 menarik ulang baris barang dari Purchase Request terkait (kalau pesanan
 ini dibuat dari sebuah PR), dan tombol **Mark Done** menutup pesanan
 secara manual.
-
-![Halaman detail Purchase Order dengan tombol Sync Items, Mark Done, dan Aksi](/manual-book-images/pembelian/detail-purchase-order.png)
 
 > 💡 Kalau pemasok ternyata tidak bisa memenuhi seluruh pesanan, kamu bisa
 > menutup pesanan itu secara manual lewat tombol **Mark Done** — tidak
@@ -101,17 +91,9 @@ penerimaannya. Cara paling cepat: buka detail Purchase Order, klik
 **Aksi → Buat Purchase Receipt** — baris barang, pemasok, dan gudang
 langsung terisi dari pesanannya.
 
-![Menu Aksi pada detail Purchase Order](/manual-book-images/pembelian/menu-aksi-po.png)
-
-![Formulir Purchase Receipt Baru dengan data terisi dari PO](/manual-book-images/pembelian/form-purchase-receipt.png)
-
 1. Klik **Simpan** untuk menyimpan sebagai draf.
 
-   ![Detail Purchase Receipt berstatus Draf dengan tombol Ajukan](/manual-book-images/pembelian/detail-receipt-draft.png)
-
 2. Klik **Ajukan**, lalu konfirmasi pada dialog yang muncul.
-
-   ![Dialog Konfirmasi Pengajuan](/manual-book-images/pembelian/konfirmasi-pengajuan.png)
 
    Penerimaan masuk ke **langkah persetujuan** dengan status **Butuh
    Persetujuan** — belum ada stok yang bertambah. Begitu approver
@@ -120,8 +102,6 @@ langsung terisi dari pesanannya.
    - Jumlah "sudah diterima" pada pesanan aslinya bertambah. Kalau seluruh
      barang di pesanan sudah diterima, statusnya berubah jadi "Diterima".
      Kalau baru sebagian, statusnya "Sebagian Diterima".
-
-   ![Detail Purchase Receipt berstatus Diterima](/manual-book-images/pembelian/detail-receipt-submitted.png)
 
 Satu pesanan boleh diterima bertahap lewat beberapa kali penerimaan,
 misalnya kalau pemasok mengirim barangnya secara bertahap.
@@ -204,10 +184,6 @@ retur yang berlaku; kalau hanya perlu ditutup, pakai **Tandai Selesai**.
 Sebelum membuat pesanan, pastikan data pemasoknya sudah ada. Buka menu
 **Purchase → Suppliers**, klik **Tambah Pemasok** — isi nama, Email,
 Telepon, rekening bank untuk pembayaran (tabel **Bank**), dan alamatnya.
-
-![Daftar Kelola Pemasok](/manual-book-images/pembelian/list-suppliers.png)
-
-![Formulir Pemasok Baru dengan tabel Bank](/manual-book-images/pembelian/form-supplier.png)
 
 ## Kalau Ada Barang yang Dikembalikan ke Pemasok
 

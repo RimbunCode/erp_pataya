@@ -98,3 +98,4 @@ Semua terjawab di `design.md`:
 ### Perbaikan temuan QA (1 Januari 2027)
 
 - Nama filter tersimpan unik per pengguna dan model, dan isian urutan maksimum 255 karakter (STK-58, STK-57).
+- Hapus filter tersimpan meminta konfirmasi lebih dulu (STK-59, 1 Januari 2027).

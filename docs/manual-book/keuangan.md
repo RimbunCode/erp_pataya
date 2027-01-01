@@ -42,8 +42,6 @@ Order) — buka detail Sales Order lalu klik **Aksi → Buat Sales Invoice**.
 Lihat panduan **Penjualan** untuk alur lengkapnya, mulai dari pesanan
 sampai pembayaran diterima.
 
-![Formulir Sales Invoice Baru dengan Akun Pendapatan dan perhitungan pajak](/manual-book-images/keuangan/form-sales-invoice.png)
-
 Klik **Simpan** untuk menyimpan sebagai draf, lalu **Ajukan** dari
 halaman detail. Tagihan masuk ke **langkah persetujuan** dengan status
 **Butuh Persetujuan** — belum ada catatan piutang yang dibuat. Begitu
@@ -51,8 +49,6 @@ Sales Invoice **disetujui** approver:
 - Piutang ke pelanggan bertambah, dan pendapatan penjualan tercatat di
   Buku Besar.
 - Jumlah "sudah ditagih" pada pesanan aslinya ikut diperbarui.
-
-![Sales Invoice submitted berstatus Belum Dibayar](/manual-book-images/keuangan/sales-invoice-submitted.png)
 
 ### Bagaimana Pajak Dihitung
 
@@ -71,8 +67,6 @@ cukup isi nilai baris dan pilih tarif pajaknya, sisanya dihitung otomatis
 oleh sistem. Kalau tidak ada pajak dipilih, kedua nilai ini otomatis
 menjadi nol dan tagihan tetap bisa dibuat seperti biasa.
 
-![Sales Invoice draf dengan DPP terhitung otomatis](/manual-book-images/keuangan/sales-invoice-draft-dpp.png)
-
 ## Mencatat Tagihan dari Pemasok (Purchase Invoice)
 
 Tagihan dari pemasok biasanya dibuat dari sebuah pesanan pembelian
@@ -80,10 +74,6 @@ Tagihan dari pemasok biasanya dibuat dari sebuah pesanan pembelian
 Purchase Invoice**. Lihat panduan **Pembelian** untuk alur lengkapnya.
 Cara menghitung pajaknya (DPP dan Jumlah Pajak) sama persis dengan Sales
 Invoice di atas.
-
-![Daftar Purchase Invoices dengan kolom DPP, PPN, PPnBM](/manual-book-images/keuangan/list-purchase-invoices.png)
-
-![Formulir Purchase Invoice Baru dengan Akun Kepala Biaya dan Akun Kredit](/manual-book-images/keuangan/form-purchase-invoice.png)
 
 Setelah diajukan, tagihan masuk ke **langkah persetujuan** dulu (status
 **Butuh Persetujuan**). Begitu Purchase Invoice **disetujui**, hutang ke
@@ -96,8 +86,6 @@ Buka detail tagihan (Sales Invoice atau Purchase Invoice), klik **Aksi →
 Buat Entri Pembayaran**. Daftar semua pembayaran ada di menu
 **Finances → Payment Entries**.
 
-![Daftar Pembayaran Masuk](/manual-book-images/keuangan/list-payment-entries.png)
-
 1. Pilih tipe pembayaran:
    - **Terima** — untuk uang yang masuk dari pelanggan.
    - **Bayar** — untuk uang yang keluar ke pemasok.
@@ -105,8 +93,6 @@ Buat Entri Pembayaran**. Daftar semua pembayaran ada di menu
    lewat menu Aksi. Pastikan sudah benar.
 3. Isi jumlah pembayaran, metode pembayarannya, dan akun kas/bank-nya.
 4. Klik **Simpan**, lalu **Ajukan**.
-
-![Formulir Pembayaran Masuk dengan tipe Terima dan jadwal jatuh tempo](/manual-book-images/keuangan/form-payment-masuk.png)
 
 Setelah diajukan, entri pembayaran masuk ke **langkah persetujuan**
 dengan status **Butuh Persetujuan** — saldo kas dan sisa tagihan belum
@@ -128,10 +114,6 @@ dibayar.
   cara pembayaran yang dipakai (transfer, tunai, kartu, dll.), masing-
   masing dengan **Akun Default** (akun kas/bank tujuannya) sendiri.
 
-  ![Daftar Metode Pembayaran](/manual-book-images/keuangan/list-metode-pembayaran.png)
-
-  ![Formulir Metode Pembayaran Baru](/manual-book-images/keuangan/form-metode-pembayaran.png)
-
 - **Template Syarat Pembayaran** (menu **Finances → Payment Term
   Templates**) — pola cicilan yang bisa dipakai berulang untuk
   pelanggan/pemasok tertentu, misalnya "Net 30" (jatuh tempo 30 hari
@@ -139,8 +121,6 @@ dibayar.
   **Contoh** di formulir langsung mensimulasikan jadwal jatuh tempo dari
   total faktur contoh. Saat sebuah tagihan memakai template ini, jadwal
   pembayarannya otomatis terbentuk mengikuti pola yang sudah diatur.
-
-  ![Formulir Template Syarat Pembayaran dengan panel Contoh simulasi](/manual-book-images/keuangan/form-template-termin.png)
 
 ## Mengatur Bagan Akun (Chart of Accounts)
 
@@ -151,16 +131,12 @@ untuk struktur pembukuan yang lebih rapi. Akun (atau grup yang sub-akunnya)
 sudah punya jurnal tidak bisa dipindah ke induk dengan jenis akar lain,
 misalnya dari Aset ke Pendapatan.
 
-![Bagan Akun dengan struktur bertingkat](/manual-book-images/keuangan/chart-of-accounts.png)
-
 ## Mengatur Tarif Pajak
 
 Buka menu **Finances → Taxes**, klik **Tambah Pajak** untuk mendaftarkan
 tarif pajak yang berlaku (misalnya PPN 11%, PPh 10%). Tarif yang terdaftar
 di sini akan muncul sebagai pilihan di setiap baris tagihan penjualan
 maupun pembelian.
-
-![Daftar Pajak: PPN 11% dan PPh 10%](/manual-book-images/keuangan/list-pajak.png)
 
 ## Melihat Buku Besar
 
@@ -170,8 +146,6 @@ sudah **disetujui**. Halaman ini hanya untuk dilihat — tidak ada input
 manual di sana, karena tiap baris di Buku Besar selalu berasal dari satu
 dokumen sumber (tagihan atau pembayaran) yang sudah melewati langkah
 persetujuan.
-
-![Buku Besar Umum dengan kolom Akun, Akun Lawan, Debit, Kredit](/manual-book-images/keuangan/buku-besar.png)
 
 ## Pertanyaan Umum
 

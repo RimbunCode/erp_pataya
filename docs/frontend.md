@@ -316,6 +316,8 @@ Setiap entitas bisnis umumnya punya set file konsisten di `Pages/{Modul}/{Entita
 
 Sub-export: `FormPageContent`, `FormPageLinkModelDialog`, `useFormPage`, `useFormPageMeta`.
 
+Tombol Back/Forward browser saat ada perubahan belum disimpan memunculkan dialog "Tinggalkan Halaman" (`Hooks/useBackGuard`, butuh Navigation API). "Revisi" (amend) meminta konfirmasi dulu. Ctrl/Cmd+S berlaku di seluruh halaman.
+
 ```jsx
 import { FormPage, FormPageContent } from "@/Pages/Core/FormPage";
 
