@@ -36,6 +36,10 @@ Schema::table('purchase_order_items', function (Blueprint $table) {
 ```
 `down()`: kembalikan sebagai `storedAs()` seperti semula (simetris, ikuti pola migration `invoice-dpp-adjustment` task 2.1 untuk urutan drop/re-add yang aman di SQLite).
 
+### Cara isi diskon disimpan (1 Januari 2027)
+
+Kolom nullable `discount_type` (`percentage`/`amount`) di `sales_orders`, `purchase_orders`, `sales_invoices`, `purchase_invoices`. `DocumentDiscountCalculator::syncDiscount()` satu-satunya titik yang menyamakan `discount_type`, `discount_rate`, dan `discount_amount` sebelum alokasi per baris; di klien kuncinya dibaca `discountKeyOf()`. Aturan: requirements.md SAL-U4.
+
 ### Keputusan kunci 2 — Satu service kalkulasi PHP dipakai PO & SO (bukan duplikat lagi)
 
 Buat `app/Services/Shared/DocumentDiscountCalculator.php` (nama final ditentukan saat implementasi, cek konvensi namespace `Services/` yang ada — kemungkinan `app/Services/Finances/` lebih konsisten dengan lokasi `Tax` model). Fungsi utama:

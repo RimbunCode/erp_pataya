@@ -135,7 +135,7 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 ## Keputusan 29 Desember 2026: diskon persen pada faktur dari SO ("Hitung ulang", disetujui pemilik produk)
 
 - WHEN faktur penjualan (juga sebagian) dibuat dari SO berdiskon persen, nominal diskon SHALL = persen x nilai baris yang difakturkan (`net_total`: nilai baris; `grand_total`: ditambah pajak penambah), sejak form dibuka dan saat disimpan. Server tidak menyimpan nominal diskon SO penuh yang dikirim klien, dan pemeriksaan toleransi tagihan memakai hitungan yang sama.
-- Berlaku untuk semua dokumen berdiskon persen (1 Januari 2027, lihat di bawah): SO tidak menyimpan apakah diskonnya diketik sebagai persen atau nominal (keduanya punya persen turunan), jadi diskon nominal SO juga dibagi sebanding pada faktur sebagian.
+- Diskon nominal SO juga dibagi sebanding pada faktur sebagian (dipertahankan 1 Januari 2027): faktur yang disalin dari SO, PO, atau faktur asal retur mendapat `discount_type: percentage` dengan persen sumbernya, walaupun sumbernya `amount`. Sumber tanpa persen (data lama) tetap `amount`.
 
 ## Perbaikan 1 Januari 2027 (QA sev 2/1)
 
@@ -143,4 +143,4 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 ## Keputusan 1 Januari 2027 (disetujui pemilik produk)
 
-- SAL-U4: saat PO, SO, Sales Invoice, atau Purchase Invoice disimpan dengan persen diskon terisi, server menghitung nominalnya dari persen itu; nominal kiriman klien tidak dipakai. Nominal yang diketik tetap utuh karena form mengirim persen turunannya tanpa pembulatan. Alasan: persen dan nominal yang tidak serasi menghasilkan total yang salah. Sinkronisasi baris pesanan dari faktur tetap memakai nominal tersimpan.
+- SAL-U4 (diubah 1 Januari 2027, disetujui pemilik produk): PO, SO, Sales Invoice, dan Purchase Invoice menyimpan cara isi diskon di kolom `discount_type` (`percentage` atau `amount`, sama dengan termin pembayaran; pola ERPNext). Hanya diskon `percentage` yang nominalnya dihitung server dari persennya saat dokumen dihitung ulang (simpan form dan sinkronisasi baris pesanan dari faktur); nominal kiriman klien tidak dipakai. Pada diskon `amount` nominal tetap dan persennya diturunkan server tanpa pembulatan; persen kiriman klien tidak dipakai. Klien lama tanpa jenis: `percentage` bila persen > 0, selain itu `amount`. Data lama (migrasi): `percentage` bila persen > 0 dan paling banyak 2 desimal, selain itu `amount`. Tanpa `discount_on` jenisnya kosong. Alasan: tanpa jenis, diskon yang diketik sebagai nominal ikut bergeser saat dokumen dihitung ulang.

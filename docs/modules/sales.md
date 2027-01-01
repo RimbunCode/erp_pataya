@@ -100,6 +100,7 @@ Sales Order (SO) adalah dokumen utama proses penjualan ke customer.
 | `items` | hasMany | Line items (lihat [Item & Variant](#item--variant)) |
 | `currency` | relation | Mata uang transaksi |
 | `discount_on` | enum | `grand_total` / `net_total` |
+| `discount_type` | enum | `percentage` / `amount`: cara diskon diisi |
 | `discount_rate` | double | Persentase diskon |
 | `amount` | double | Total SO |
 | `payment_schedules` | morphMany | Jadwal pembayaran |
