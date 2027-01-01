@@ -122,6 +122,21 @@ describe("AdditionalDiscount", () => {
     expect(totalInputs.length).toBeGreaterThan(0);
   });
 
+  it("faktur mengirim totalnya sendiri (pajak potong dan pembulatan mata uang)", () => {
+    render(
+      <AdditionalDiscount
+        {...baseProps}
+        netAmount={800}
+        taxAmount={80}
+        totalAmount={864}
+        data={{ discount_on: "net_total" }}
+      />,
+    );
+
+    expect(screen.getAllByDisplayValue(/864/).length).toBeGreaterThan(0);
+    expect(screen.queryByDisplayValue(/880/)).toBeNull();
+  });
+
   it("menampilkan baris Total tambahan (mata uang default) saat currency dokumen beda dari default", () => {
     render(
       <AdditionalDiscount

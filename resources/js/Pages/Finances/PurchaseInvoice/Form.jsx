@@ -1112,6 +1112,7 @@ export default function Form() {
         taxAmount={tax_amount}
         rawNetAmount={rawNetAmount}
         rawTaxAmount={rawTaxAmount}
+        totalAmount={amount}
       />
       <FormPageContent
         value="detail"

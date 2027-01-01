@@ -1204,10 +1204,7 @@ export default function Form() {
                 <NumberInput
                   className="text-right"
                   decimalScale={2}
-                  value={
-                    (net_amount + tax_amount - withholding_amount) *
-                    (data?.exchange_rate ?? 1)
-                  }
+                  value={amount * (data?.exchange_rate ?? 1)}
                   currencyCode="default"
                 ></NumberInput>
               </FormInput>
@@ -1220,7 +1217,7 @@ export default function Form() {
             <NumberInput
               className="text-right"
               decimalScale={2}
-              value={net_amount + tax_amount - withholding_amount}
+              value={amount}
               currencyCode={data?.currency?.code ?? "default"}
             ></NumberInput>
           </FormInput>
@@ -1233,6 +1230,7 @@ export default function Form() {
         taxAmount={tax_amount}
         rawNetAmount={rawNetAmount}
         rawTaxAmount={rawTaxAmount}
+        totalAmount={amount}
       />
       <FormPageContent
         value="detail"

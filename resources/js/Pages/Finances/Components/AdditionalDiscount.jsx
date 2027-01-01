@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React from "react";
 
 import NumberInput from "@/Components/NumberInput";
 import FormInput from "@/Components/FormInput";
@@ -30,6 +30,7 @@ function AdditionalDiscount({
   taxAmount,
   rawNetAmount,
   rawTaxAmount,
+  totalAmount,
 }) {
   const { t } = useLaravelReactI18n();
   const { default_currency_id } = usePage().props.preferences;
@@ -117,9 +118,8 @@ function AdditionalDiscount({
   // proporsional oleh mapItem) -- jadi Total di sini tinggal dijumlah langsung,
   // tidak perlu dikurangi discount_amount lagi (itu penyebab bug lama: dikurangi
   // dua kali secara konsep -- sekali di item, sekali lagi di total).
-  const amount = useMemo(() => {
-    return netAmount + taxAmount;
-  }, [netAmount, taxAmount]);
+  // Faktur mengirim totalnya sendiri (dikurangi pajak potong, dibulatkan ke desimal mata uang).
+  const amount = totalAmount ?? netAmount + taxAmount;
 
   return (
     <>
