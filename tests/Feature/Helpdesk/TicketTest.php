@@ -11,6 +11,10 @@ use App\Models\Helpdesk\Ticket;
 use App\Models\Helpdesk\TicketResponse;
 use App\Models\User\Role;
 use App\Models\User\User;
+use App\Services\Core\DataTableColumnSelector;
+use App\Services\Core\DataTableConfigValidator;
+use App\Services\Core\FilterColumnResolver;
+use App\Services\Core\FilterEvaluator;
 use App\Services\Core\PrintTemplate\OwnImageGuard;
 use App\Services\Helpdesk\TicketService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -659,5 +663,114 @@ class TicketTest extends TestCase {
                 'content'    => '<blockquote><p>a</p></blockquote><p id="x" class="fixed" style="position:fixed">b</p>',
             ])
             ->assertRedirect(route('tickets.show', $ticket));
+    }
+
+    public function test_update_ticket_without_changes_or_visible_content_does_not_create_history(): void {
+        $this->actingAs($this->user);
+        $ticket = Ticket::factory()->assignedToUser($this->user)->create([
+            'type'       => 'task',
+            'priority'   => 'medium',
+            'subject'    => 'Tetap sama',
+            'status'     => 'in_progress',
+            'progress'   => 50,
+            'start_date' => '2026-12-24 10:00:00',
+            'due_date'   => null,
+        ]);
+        $service = app(TicketService::class);
+        $base    = [
+            'assign_to'  => ['id' => $this->user->id, 'type' => 'user'],
+            'type'       => 'task',
+            'priority'   => 'medium',
+            'subject'    => 'Tetap sama',
+            'status'     => 'in_progress',
+            'progress'   => '50.00',
+            'start_date' => '2026-12-24T17:00:00+07:00',
+            'due_date'   => '',
+        ];
+
+        foreach ([null, '', '   ', '<p></p>', '<p><br></p>', '<p>&nbsp;</p>', '<p>  </p>'] as $emptyContent) {
+            $result = $service->updateTicket($ticket->fresh(), [
+                ...$base,
+                'content'      => $emptyContent,
+                'content_json' => ['type' => 'doc', 'content' => [['type' => 'paragraph']]],
+            ]);
+            $this->assertNull($result, 'Isi editor kosong harus tidak membuat riwayat: ' . json_encode($emptyContent));
+        }
+
+        $this->assertSame(0, TicketResponse::where('ticket_id', $ticket->id)->count());
+    }
+
+    public function test_update_ticket_records_history_when_comment_or_single_field_changes(): void {
+        $this->actingAs($this->user);
+        $ticket = Ticket::factory()->assignedToUser($this->user)->create([
+            'type'       => 'task',
+            'priority'   => 'medium',
+            'subject'    => 'Awal',
+            'status'     => 'in_progress',
+            'progress'   => 20,
+            'start_date' => '2026-12-24 10:00:00',
+            'due_date'   => null,
+        ]);
+        $service = app(TicketService::class);
+        $base    = [
+            'assign_to'  => ['id' => $this->user->id, 'type' => 'user'],
+            'type'       => 'task',
+            'priority'   => 'medium',
+            'subject'    => 'Awal',
+            'status'     => 'in_progress',
+            'progress'   => 20,
+            'start_date' => '2026-12-24T10:00:00.000Z',
+            'due_date'   => null,
+        ];
+
+        // Hanya komentar teks (termasuk "0").
+        $withText = $service->updateTicket($ticket->fresh(), [...$base, 'content' => '<p>0</p>']);
+        $this->assertInstanceOf(TicketResponse::class, $withText);
+        $this->assertSame('<p>0</p>', $withText->content);
+
+        // Hanya gambar tanpa teks.
+        $withImage = $service->updateTicket($ticket->fresh(), [...$base, 'content' => '<p><img src="/files/01abc/preview"></p>']);
+        $this->assertInstanceOf(TicketResponse::class, $withImage);
+
+        // Satu field berubah walau editor kosong secara visual.
+        $withFieldChange = $service->updateTicket($ticket->fresh(), [...$base, 'progress' => 40, 'content' => '<p><br></p>']);
+        $this->assertInstanceOf(TicketResponse::class, $withFieldChange);
+        $this->assertNull($withFieldChange->content);
+        $this->assertSame(40, (int) $ticket->fresh()->progress);
+
+        $this->assertSame(3, TicketResponse::where('ticket_id', $ticket->id)->count());
+    }
+
+    public function test_progress_column_uses_progress_type_passes_validator_and_remains_filterable(): void {
+        $this->assertSame([], DataTableConfigValidator::validate(Ticket::class));
+
+        $columns  = collect(Ticket::computeColumnsFlat(true))->keyBy('name');
+        $progress = $columns->get('progress');
+
+        $this->assertNotNull($progress);
+        $this->assertSame('progress', $progress['type']);
+        $this->assertSame('single', $progress['searchVia']);
+        $this->assertTrue($progress['physical']);
+        $this->assertTrue($progress['sortable']);
+        $this->assertTrue($progress['searchable']);
+
+        // Pastikan kolom fisik tidak dimasukkan ke $appends oleh DataTableColumnSelector.
+        $ticket   = Ticket::factory()->assignedToUser($this->user)->create(['progress' => 100]);
+        $dtCols   = Ticket::getColumns(1);
+        $selector = new DataTableColumnSelector(new FilterColumnResolver($dtCols));
+        $resolved = $selector->resolveForSafe($dtCols, new Ticket, ['progress' => true], [], Ticket::templateLink());
+        $this->assertContains('tickets.progress', $resolved['select']);
+        DataTableColumnSelector::applyAppends($ticket, $dtCols, ['progress' => true]);
+        $this->assertNotContains('progress', $ticket->getAppends());
+
+        // Filter numerik pada kolom progress tetap bekerja lewat searchVia = single.
+        $partial = Ticket::factory()->assignedToUser($this->user)->create(['progress' => 40]);
+        $query   = Ticket::query();
+        (new FilterEvaluator($dtCols))->apply($query, [
+            'root' => ['k' => 'and', 'c' => [['k' => 'progress', 'o' => '>=', 'v' => 100]]],
+        ]);
+        $matchedIds = $query->pluck('id')->all();
+        $this->assertContains($ticket->id, $matchedIds);
+        $this->assertNotContains($partial->id, $matchedIds);
     }
 }

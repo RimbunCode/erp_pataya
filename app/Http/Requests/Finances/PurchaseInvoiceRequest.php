@@ -74,8 +74,10 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
     public function rules(): array {
         return [
             'date'                             => ['required', 'date', ...InputBounds::DATE],
+            'purchase_order'                   => ['nullable', 'array'],
             'purchase_order.id'                => ['nullable', new ExistsExcludingTrashed('purchase_orders')],
             'purchase_order.*'                 => ['nullable'],
+            'return_against'                   => ['nullable', 'array'],
             'return_against.id'                => ['nullable', 'bail', new ExistsExcludingTrashed('purchase_invoices'), new AccessibleFinanceDocument(PurchaseInvoice::class)],
             'items'                            => ['required', 'array', 'min:1', InputBounds::total('rate', $this->input('exchange_rate'))],
             'items.*.id'                       => ['required', 'string'],
@@ -104,7 +106,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             'exchange_rate'                    => ExchangeRateInputRules::make(),
             'exchange_rate_override_reason'    => ['nullable', 'string', 'max:500'],
             'external_note'                    => ['nullable', 'string'],
-            'supplier_invoice'                 => ['nullable', 'string'],
+            'supplier_invoice'                 => ['bail', 'required', 'string', 'max:255'],
             ...AdditionalDiscountRules::make($this),
             ...PaymentSchedulesRules::make($this),
         ];

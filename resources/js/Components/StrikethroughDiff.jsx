@@ -14,14 +14,14 @@ export default memo(
           if (type === -1) {
             // Teks lama (dihapus) -> coret
             return (
-              <span key={index} className="line-through text-red-500">
+              <span key={index} className="line-through text-destructive">
                 {text}
               </span>
             );
           } else if (type === 1) {
             // Teks baru (ditambahkan) -> warna hijau
             return (
-              <span key={index} className="text-green-500 font-bold">
+              <span key={index} className="text-success-text font-bold">
                 {text}
               </span>
             );

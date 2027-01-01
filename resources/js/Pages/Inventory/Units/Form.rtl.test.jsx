@@ -71,6 +71,10 @@ const { FormPageTestContext } = vi.hoisted(() => {
   const { createContext } = require("react");
   return { FormPageTestContext: createContext(undefined) };
 });
+vi.mock("@/Pages/Core/formPageContext", async (importOriginal) => ({
+  ...(await importOriginal()),
+  FormPageContext: FormPageTestContext,
+}));
 vi.mock("@/Pages/Core/FormPage", () => ({
   useFormPage: () => useContext(FormPageTestContext) ?? {},
   FormPageContext: FormPageTestContext,

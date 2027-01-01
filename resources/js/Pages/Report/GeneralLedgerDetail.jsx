@@ -4,6 +4,7 @@ import { useLaravelReactI18n } from "laravel-react-i18n";
 import { Badge } from "@/Components/ui/badge";
 import Pagination from "@/Components/Table/Pagination";
 import AppLayout from "@/Layouts/AppLayout";
+import { formatIsoDateTime } from "@/lib/utils";
 
 import FinanceBanners from "./Components/FinanceBanners";
 import { formatAmount } from "./Components/formatAmount";
@@ -37,7 +38,8 @@ function visit(values, changes) {
 }
 
 function AccountSection({ account, rows, numberFormat, onFilterSource }) {
-  const { t } = useLaravelReactI18n();
+  const { t, currentLocale } = useLaravelReactI18n();
+  const locale = currentLocale?.();
   const title = `${account.number} - ${account.name}`;
   const amount = (value) => formatAmount(value, numberFormat);
 
@@ -77,7 +79,9 @@ function AccountSection({ account, rows, numberFormat, onFilterSource }) {
           </tr>
           {rows.map((row) => (
             <tr key={row.id} className="border-b">
-              <td className="whitespace-nowrap px-3 py-1.5">{row.date}</td>
+              <td className="whitespace-nowrap px-3 py-1.5">
+                {formatIsoDateTime(row.date, locale)}
+              </td>
               <td className="px-3 py-1.5">
                 {row.journalUrl ? (
                   <Link href={row.journalUrl} className="underline">

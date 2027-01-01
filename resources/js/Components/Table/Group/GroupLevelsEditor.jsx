@@ -31,8 +31,10 @@ import {
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
+import { useCallback } from "react";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical } from "lucide-react";
+import { useDndAccessibility } from "@/lib/dndAccessibility";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 import { Checkbox } from "@/Components/ui/checkbox";
@@ -243,12 +245,20 @@ export default function GroupLevelsEditor({
     );
   };
 
+  const dndAccessibility = useDndAccessibility({
+    getItemLabel: useCallback(
+      (item) => labelOf.get(item?.id) ?? null,
+      [labelOf],
+    ),
+  });
+
   return (
     <div className={cn("flex flex-col min-w-0", className ?? "w-64")}>
       {/* Daftar polos TANPA kotak cari sendiri -- kolom groupable per model
           selalu sedikit (opt-in) & pencarian sudah tugas Search Bar. */}
       {levels.length > 0 && (
         <DndContext
+          accessibility={dndAccessibility}
           sensors={sensors}
           collisionDetection={closestCenter}
           onDragEnd={handleDragEnd}

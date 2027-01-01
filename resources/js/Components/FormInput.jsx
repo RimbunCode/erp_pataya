@@ -3,7 +3,7 @@ import React, { cloneElement, memo, useId } from "react";
 import InputError from "./InputError";
 import { Label } from "./ui/label";
 import { cn } from "@/lib/utils";
-import { useFormPageMeta } from "@/Pages/Core/FormPage";
+import { useFormPageMeta } from "@/Pages/Core/formPageContext";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import useCanUpdate from "@/Hooks/useCanUpdate";
 import { useFieldValidity } from "@/lib/formValidation";
@@ -92,7 +92,7 @@ function FormInput({
       {...validity.fieldProps}
     >
       <Label htmlFor={id} className="min-w-0 wrap-break-word mb-2 h-auto">
-        {label} {_required && <span className="text-red-500">*</span>}
+        {label} {_required && <span className="text-destructive">*</span>}
       </Label>
       {isRenderProp
         ? children({

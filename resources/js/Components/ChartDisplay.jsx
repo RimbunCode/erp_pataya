@@ -19,7 +19,9 @@ import React, { useEffect } from "react";
 import BlockDescriptionTooltip from "@/Components/DashboardBlocks/BlockDescriptionTooltip";
 import LoadingIcon from "@/Components/LoadingIcon";
 import axios from "axios";
+import { format } from "date-fns";
 import { formatNumber } from "@/lib/numberFormat";
+import { getLocaleDate } from "@/lib/utils";
 import { resolveIcon } from "@/lib/deskIcons";
 import { defaultLabel } from "@/lib/defaultLabel";
 import { useLaravelReactI18n } from "laravel-react-i18n";
@@ -322,9 +324,14 @@ function ChartDisplay({ chart, filters = {} }) {
           data={data ?? {}}
           color={chart?.color || palette[4]}
           year={chart?.heatmap_year}
+          locale={currentLocale?.()}
         />
       ) : (
-        <ChartContainer className="w-full h-72" config={chartConfig}>
+        <ChartContainer
+          className="w-full h-72"
+          config={chartConfig}
+          locale={currentLocale?.()}
+        >
           {renderChart()}
         </ChartContainer>
       )}
@@ -334,7 +341,7 @@ function ChartDisplay({ chart, filters = {} }) {
 
 // Kalender heatmap ala GitHub-contributions — recharts TIDAK punya primitive
 // ini (Requirement 6.3), jadi grid SVG manual: kolom = minggu, baris = hari.
-function HeatmapCalendar({ data, color, year }) {
+function HeatmapCalendar({ data, color, year, locale }) {
   const targetYear = year || new Date().getFullYear();
   const start = new Date(targetYear, 0, 1);
   const end = new Date(targetYear, 11, 31);
@@ -388,7 +395,7 @@ function HeatmapCalendar({ data, color, year }) {
               fill={color}
               opacity={opacityFor(count)}
             >
-              <title>{`${day.toLocaleDateString()}: ${count}`}</title>
+              <title>{`${format(day, "PP", { locale: getLocaleDate(locale) })}: ${count}`}</title>
             </rect>
           );
         })}

@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { formatDateTime } from "@/lib/utils";
 
 const stableT = (key, fallback) => fallback ?? key;
+const mockCurrentLocale = vi.fn(() => "en");
 vi.mock("laravel-react-i18n", () => ({
-  useLaravelReactI18n: () => ({ t: stableT }),
+  useLaravelReactI18n: () => ({ t: stableT, currentLocale: mockCurrentLocale }),
 }));
 
 const headProps = vi.fn();
@@ -59,20 +61,30 @@ describe("Core/Changelogs Index", () => {
     expect(screen.getByText("1.2.0")).toBeInTheDocument();
     expect(screen.getByText("production")).toBeInTheDocument();
     expect(screen.getByText("Perbaikan bug login")).toBeInTheDocument();
-    // toLocaleDateString(undefined, {...}) pakai locale DEFAULT runtime --
-    // beda antar mesin (mis. id-ID lokal vs en-US di CI GitHub Actions).
-    // Hitung string yang diharapkan dgn cara IDENTIK ke source, bukan
-    // hardcode satu locale tertentu, supaya test env-agnostic.
-    const expectedDate = new Date(changelogs[0].deployed_at).toLocaleDateString(
-      undefined,
-      {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      },
-    );
+    mockCurrentLocale.mockReturnValue("en");
+    const expectedDate = formatDateTime(changelogs[0].deployed_at, "en", "PPP");
     expect(screen.getByText(expectedDate)).toBeInTheDocument();
     expect(screen.queryByText("Belum ada changelog.")).not.toBeInTheDocument();
+  });
+
+  it("tanggal changelog mengikuti bahasa aktif aplikasi (id), bukan bahasa browser", () => {
+    mockCurrentLocale.mockReturnValue("id");
+    const changelogs = [
+      {
+        id: 2,
+        version: "1.3.0",
+        environment: "production",
+        is_read: true,
+        deployed_at: "2026-12-25T05:00:00.000Z",
+        content_html: "<p>Rilis</p>",
+      },
+    ];
+    render(<Index changelogs={changelogs} />);
+
+    expect(
+      screen.getByText(formatDateTime(changelogs[0].deployed_at, "id", "PPP")),
+    ).toBeInTheDocument();
+    mockCurrentLocale.mockReturnValue("en");
   });
 
   it("menampilkan badge 'Baru' saat is_read false, dan menyembunyikannya saat is_read true", () => {

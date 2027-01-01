@@ -429,7 +429,7 @@ describe("FiscalPeriods Index", () => {
     );
 
     expect(screen.getByTestId("tax-lock-current")).toHaveTextContent(
-      'finances.taxLock.current|{"date":"2026-10-31"}',
+      'finances.taxLock.current|{"date":"Oct 31, 2026"}',
     );
     expect(screen.getByTestId("tax-lock-history")).toHaveTextContent(
       "finances.taxLock.history_row",

@@ -742,8 +742,9 @@ final class FxRevaluationService {
             ->whereIn('j.status', [JournalStatus::Posted->value, JournalStatus::Reversed->value])
             ->where('gl.account_id', $accountId)
             ->where('gl.transaction_date', '<', $end)
+            // Bukan `lines`: kata itu khusus di MariaDB dan membuat kueri gagal.
             ->selectRaw(
-                'COUNT(*) as lines, COALESCE(SUM(gl.debit), 0) as sum_debit, COALESCE(SUM(gl.credit), 0) as sum_credit, '
+                'COUNT(*) as line_count, COALESCE(SUM(gl.debit), 0) as sum_debit, COALESCE(SUM(gl.credit), 0) as sum_credit, '
                 . 'COALESCE(SUM(CASE WHEN gl.foreign_currency_code = ? THEN COALESCE(gl.foreign_debit, 0) - COALESCE(gl.foreign_credit, 0) ELSE 0 END), 0) as sum_foreign, '
                 . "COALESCE(SUM(CASE WHEN {$untraced} THEN 1 ELSE 0 END), 0) as missing, "
                 . "COALESCE(SUM(CASE WHEN {$untraced} THEN gl.debit - gl.credit ELSE 0 END), 0) as missing_net",
@@ -752,7 +753,7 @@ final class FxRevaluationService {
             ->first();
 
         return [
-            'lines'           => (int) $row->lines,
+            'lines'           => (int) $row->line_count,
             'base'            => (string) $this->amount($row->sum_debit)->minus($this->amount($row->sum_credit))->toScale(self::SCALE),
             'foreign'         => (string) $this->amount($row->sum_foreign)->toScale(self::SCALE),
             'missing_foreign' => $this->amount($row->missing_net)->isZero() ? 0 : (int) $row->missing,

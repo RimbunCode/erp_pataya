@@ -24,7 +24,7 @@ import {
   rectSortingStrategy,
   useSortable,
 } from "@dnd-kit/sortable";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import AppLayout from "@/Layouts/AppLayout";
 import { Badge } from "@/Components/ui/badge";
@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { getDeskColorStyle, resolveIcon } from "@/lib/deskIcons";
 import useDeleteModal from "@/Hooks/useDeleteModal";
 import { defaultLabel } from "@/lib/defaultLabel";
+import { useDndAccessibility } from "@/lib/dndAccessibility";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 const VISIBLE_CONTAINER = "visible";
@@ -438,6 +439,22 @@ export default function DeskList({ desks: initialDesks }) {
     });
   }
 
+  const dndAccessibility = useDndAccessibility({
+    getItemLabel: useCallback(
+      (item) => {
+        if (item?.id === VISIBLE_CONTAINER) {
+          return t("core.dashboard.visible");
+        }
+        if (item?.id === HIDDEN_CONTAINER) {
+          return t("core.dashboard.hidden");
+        }
+        const desk = desks.find((d) => d.id === item?.id);
+        return desk ? defaultLabel(t, desk.name) : null;
+      },
+      [desks, t],
+    ),
+  });
+
   function toggleEditMode() {
     if (editMode && hasChanges.current) {
       hasChanges.current = false;
@@ -488,6 +505,7 @@ export default function DeskList({ desks: initialDesks }) {
 
       {editMode ? (
         <DndContext
+          accessibility={dndAccessibility}
           sensors={sensors}
           collisionDetection={collisionDetectionStrategy}
           onDragStart={handleDragStart}

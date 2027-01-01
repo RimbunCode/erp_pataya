@@ -56,9 +56,9 @@ class EmailTemplateController extends Controller {
     public function store(EmailTemplateRequest $request) {
         $data = $request->validated();
         DB::beginTransaction();
-        $data['permission_id'] = isset($data['permission']) ? $data['permission']['id'] : null;
-        $data['model']         = isset($data['permission']) ? $data['permission']['model'] : null;
-        $data['name_model']    = isset($data['permission']) ? $data['permission']['name'] : null;
+        $data['permission_id'] = $data['permission']['id'] ?? null;
+        $data['model']         = $data['permission']['model'] ?? null;
+        $data['name_model']    = $data['permission']['name'] ?? null;
 
         $emailTemplate = EmailTemplate::create($data);
         DB::commit();
@@ -88,9 +88,9 @@ class EmailTemplateController extends Controller {
     public function update(EmailTemplateRequest $request, EmailTemplate $emailTemplate) {
         $data = $request->validated();
         DB::beginTransaction();
-        $data['permission_id'] = isset($data['permission']) ? $data['permission']['id'] : null;
-        $data['model']         = isset($data['permission']) ? $data['permission']['model'] : null;
-        $data['name_model']    = isset($data['permission']) ? $data['permission']['name'] : null;
+        $data['permission_id'] = $data['permission']['id'] ?? null;
+        $data['model']         = $data['permission']['model'] ?? null;
+        $data['name_model']    = $data['permission']['name'] ?? null;
 
         $emailTemplate->fillForUpdate($data);
         DB::commit();

@@ -574,6 +574,25 @@ class MultiTaxOrderTest extends TestCase {
         $this->assertEqualsWithDelta((float) $order->amount * ($order->exchange_rate ?? 1), (float) $order->amount_base_currency, 0.02);
     }
 
+    public function test_the_withholding_column_of_listed_purchase_orders_loads_the_tax_lines_once(): void {
+        $ppn = $this->ppn();
+        foreach ([1, 2, 3] as $ignored) {
+            app(PurchaseOrderService::class)->create($this->purchasePayload([$ppn]));
+        }
+        $orders = PurchaseOrder::withoutGlobalScopes()->with('items')->get();
+
+        $queries = 0;
+        DB::listen(function ($query) use (&$queries): void {
+            $queries += preg_match('/from \W?purchase_order_item_taxes\b/', $query->sql);
+        });
+        PurchaseOrder::preloadAppends($orders, ['withholding_amount']);
+        $amounts = $orders->map->withholding_amount;
+
+        $this->assertCount(3, $orders);
+        $this->assertSame(1, $queries);
+        $this->assertSame([null, null, null], $amounts->all(), 'Tanpa pajak potong: kosong.');
+    }
+
     /**
      * @param  list<Tax>  $taxes
      */

@@ -39,10 +39,13 @@ class ItemRequest extends BaseFormRequest {
             return;
         }
 
-        $ids = ['Item Code' => 'item'];
-        foreach ((array) $this->input('attributes') as $row) {
-            if (\is_string($row['attribute']['name'] ?? null) && \is_string($row['attribute']['id'] ?? null)) {
-                $ids[$row['attribute']['name']] = $row['attribute']['id'];
+        $ids        = ['Item Code' => 'item'];
+        $attributes = $this->input('attributes');
+        if (\is_array($attributes)) {
+            foreach ($attributes as $row) {
+                if (\is_array($row) && \is_array($row['attribute'] ?? null) && \is_string($row['attribute']['name'] ?? null) && \is_string($row['attribute']['id'] ?? null)) {
+                    $ids[$row['attribute']['name']] = $row['attribute']['id'];
+                }
             }
         }
 
@@ -158,9 +161,11 @@ class ItemRequest extends BaseFormRequest {
             'uoms.*.isManual'               => ['nullable', 'boolean'],
             'uoms.*.generatedByDefaultUnit' => ['nullable', 'boolean'],
             ...(\is_array($this->input('attributes')) && $this->input('attributes') !== [] ?
-                ['format_variant' => ['required', 'string', 'min:3', 'max:255', new FormatVariantValidation($this->get('attributes'))]] :
+                ['format_variant' => ['bail', 'required', 'string', 'min:3', 'max:255', new FormatVariantValidation($this->input('attributes'))]] :
                 []),
             'attributes'                  => ['nullable', 'array'],
+            'attributes.*'                => ['required', 'array'],
+            'attributes.*.attribute'      => ['required', 'array'],
             'attributes.*.attribute.id'   => ['required', 'string', new ExistsExcludingTrashed('attributes')],
             'attributes.*.attribute.name' => [
                 'required',

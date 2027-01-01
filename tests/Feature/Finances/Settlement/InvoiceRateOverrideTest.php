@@ -91,7 +91,7 @@ class InvoiceRateOverrideTest extends TestCase {
 
         return $class === SalesInvoice::class
             ? [...$base, 'customer' => ['id' => $this->customerId], 'customer_branch' => ['id' => $this->customerBranchId], 'items' => [[...$row, 'unit' => ['id' => $this->itemUnitId], 'price' => 100]], ...$extra]
-            : [...$base, 'supplier' => ['id' => $this->supplierId], 'purchase_order' => ['id' => $this->purchaseOrder->id], 'items' => [[...$row, 'unit' => ['id' => $this->itemUnitId], 'rate' => 100]], ...$extra];
+            : [...$base, 'supplier' => ['id' => $this->supplierId], 'purchase_order' => ['id' => $this->purchaseOrder->id], 'supplier_invoice' => 'INV-SUP-001', 'items' => [[...$row, 'unit' => ['id' => $this->itemUnitId], 'rate' => 100]], ...$extra];
     }
 
     /**

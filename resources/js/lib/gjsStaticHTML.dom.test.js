@@ -534,3 +534,27 @@ describe("gjsStaticHTML — component:add handler", () => {
     );
   });
 });
+
+describe("gjsStaticHTML — localization via t", () => {
+  it("menerjemahkan label blok, kategori, dan placeholder ketika t diberikan", () => {
+    const localizedEditor = createMockEditor();
+    const t = (key) => `TR:${key}`;
+    gjsStaticHTML(localizedEditor, { t });
+
+    expect(localizedEditor._blocks.staticHTML.label).toBe(
+      "TR:core.printTemplate.editor.custom_html",
+    );
+    expect(localizedEditor._blocks.staticHTML.category).toBe(
+      "TR:core.printTemplate.editor.basic_category",
+    );
+
+    const model = createFakeModel({ customHTML: "", sanitizedHTML: "" });
+    localizedEditor._componentTypes.staticHTML.model.init.call(model);
+    expect(model.get("content")).toContain(
+      "TR:core.printTemplate.editor.custom_html_block",
+    );
+    expect(model.get("content")).toContain(
+      "TR:core.printTemplate.editor.double_click_to_edit",
+    );
+  });
+});

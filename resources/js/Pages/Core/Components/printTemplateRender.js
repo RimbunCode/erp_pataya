@@ -298,7 +298,11 @@ export function formatData(data, columns, opts = {}) {
         key.endsWith("quantity") &&
         Number(rawValue) !== 0;
       if (["currency", "number"].includes(column.type) || isQuantity) {
-        const value = opts.absoluteNumber ? Math.abs(rawValue) : rawValue;
+        // Math.abs(null) = 0: isian kosong harus tetap kosong, sama dengan render server.
+        const value =
+          opts.absoluteNumber && rawValue != null
+            ? Math.abs(rawValue)
+            : rawValue;
         try {
           const { groupSeparator, decimalSeparator } = separatorsForLocale(
             opts.lang,

@@ -83,6 +83,7 @@ return [
     'done'                    => 'Selesai',
     'add_desk'                => 'Desk Baru',
     'hidden'                  => 'Tersembunyi',
+    'visible'                 => 'Ditampilkan',
     'new_desk'                => 'Desk Baru',
     'edit_chart'              => 'Ubah Chart',
     'edit_number_card'        => 'Ubah Number Card',
@@ -90,4 +91,14 @@ return [
     'move_block'              => 'Pindahkan blok',
     'edit_block'              => 'Ubah blok',
     'delete_block'            => 'Hapus blok',
+    'blocks'                  => [
+        'section'    => 'Section',
+        'text'       => 'Teks',
+        'spacer'     => 'Pemisah',
+        'shortcut'   => 'Pintasan',
+        'link_card'  => 'Kartu Tautan',
+        'quick_list' => 'Daftar Cepat',
+        'chart'      => 'Chart',
+        'card'       => 'Number Card',
+    ],
 ];

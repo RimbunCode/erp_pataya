@@ -8,7 +8,9 @@ describe("StrikethroughDiff", () => {
       <StrikethroughDiff oldText="halo dunia" newText="halo dunia" />,
     );
     expect(container.querySelector(".line-through")).not.toBeInTheDocument();
-    expect(container.querySelector(".text-green-500")).not.toBeInTheDocument();
+    expect(
+      container.querySelector(".text-success-text"),
+    ).not.toBeInTheDocument();
     expect(container.textContent).toBe("halo dunia");
   });
 
@@ -16,7 +18,7 @@ describe("StrikethroughDiff", () => {
     const { container } = render(
       <StrikethroughDiff oldText="halo dunia" newText="halo" />,
     );
-    const removed = container.querySelector(".line-through.text-red-500");
+    const removed = container.querySelector(".line-through.text-destructive");
     expect(removed).toBeInTheDocument();
     expect(removed.textContent).toContain("dunia");
   });
@@ -25,7 +27,7 @@ describe("StrikethroughDiff", () => {
     const { container } = render(
       <StrikethroughDiff oldText="halo" newText="halo dunia" />,
     );
-    const added = container.querySelector(".text-green-500.font-bold");
+    const added = container.querySelector(".text-success-text.font-bold");
     expect(added).toBeInTheDocument();
     expect(added.textContent).toContain("dunia");
   });
@@ -35,7 +37,7 @@ describe("StrikethroughDiff", () => {
       <StrikethroughDiff oldText="kucing hitam" newText="kucing putih" />,
     );
     expect(container.querySelector(".line-through")).toBeInTheDocument();
-    expect(container.querySelector(".text-green-500")).toBeInTheDocument();
+    expect(container.querySelector(".text-success-text")).toBeInTheDocument();
     expect(container.textContent).toBe("kucing hitamputih");
   });
 

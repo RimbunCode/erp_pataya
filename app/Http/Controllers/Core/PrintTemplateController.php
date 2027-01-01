@@ -86,7 +86,7 @@ class PrintTemplateController extends Controller {
         DB::beginTransaction();
         $data = [...$data, ...$this->documentAttributes($data['permission']['model'] ?? null)];
 
-        $data['letter_head_id'] = isset($data['letter_head']) ? $data['letter_head']['id'] : null;
+        $data['letter_head_id'] = $data['letter_head']['id'] ?? null;
 
         $printTemplate = PrintTemplate::create($data);
         DB::commit();
@@ -260,7 +260,7 @@ class PrintTemplateController extends Controller {
         DB::beginTransaction();
         $data = [...$data, ...$this->documentAttributes($data['permission']['model'] ?? null)];
 
-        $data['letter_head_id'] = isset($data['letter_head']) ? $data['letter_head']['id'] : null;
+        $data['letter_head_id'] = $data['letter_head']['id'] ?? null;
 
         $isLetterHead = $data['is_letter_head'] ?? $printTemplate->is_letter_head;
         $printTemplate->fillForUpdate($isLetterHead ? [

@@ -30,6 +30,10 @@ vi.mock("@/lib/gooeyToast", () => ({ gooeyToast: { success: vi.fn() } }));
 // Isian form disimpan di state sungguhan agar alur ketik -> setData -> render
 // dapat diuji tanpa FormPage asli.
 const form = vi.hoisted(() => ({ initial: {}, current: null, errors: {} }));
+vi.mock("@/Pages/Core/formPageContext", async (importOriginal) => ({
+  ...(await importOriginal()),
+  useFormPageMeta: () => ({ errors: form.errors }),
+}));
 vi.mock("@/Pages/Core/FormPage", async () => {
   const React = await import("react");
   return {

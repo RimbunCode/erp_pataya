@@ -607,4 +607,33 @@ describe("gjsDocHeader plugin", () => {
       expect(loadCountAfterSecondRender).toBe(loadCountAfterFirstRender + 1);
     });
   });
+
+  describe("localization via t", () => {
+    it("menerjemahkan label blok, kategori, dan tooltip tukar posisi logo ketika t diberikan", () => {
+      const localizedEditor = createMockEditor();
+      const t = (key) => `TR:${key}`;
+      gjsDocHeader(localizedEditor, { t });
+
+      const block = registeredConfig(
+        localizedEditor.Blocks.add,
+        "gjsDocHeader",
+      );
+      expect(block.label).toBe("TR:core.printTemplate.editor.document_header");
+      expect(block.category).toBe(
+        "TR:core.printTemplate.editor.document_category",
+      );
+
+      const typeDef = registeredConfig(
+        localizedEditor.DomComponents.addType,
+        "gjsDocHeader",
+      );
+      const docLogo = typeDef.model.defaults.components[0].components[0];
+      expect(docLogo.toolbar[0].attributes.title).toBe(
+        "TR:core.printTemplate.editor.swap_logo_position",
+      );
+      expect(docLogo.components[0].toolbar[0].attributes.title).toBe(
+        "TR:core.printTemplate.editor.swap_logo_position",
+      );
+    });
+  });
 });

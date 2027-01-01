@@ -39,7 +39,11 @@ class Log extends Model {
         return new Attribute(
             get: function () {
                 $userName  = $this->user?->name ?? 'System';
-                $createdAt = $this->created_at?->copy()->setTimezone(app(FiscalPeriodService::class)->companyTimezone())->format('Y-m-d H:i:s') ?? '-';
+                $createdAt = $this->created_at
+                    ?->copy()
+                    ->setTimezone(app(FiscalPeriodService::class)->companyTimezone())
+                    ->locale(app()->getLocale())
+                    ->isoFormat('LL LTS') ?? '-';
 
                 return $userName . ' (' . $createdAt . ')';
             },

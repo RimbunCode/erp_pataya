@@ -85,9 +85,13 @@ export default memo(
             "flex min-w-0 justify-between gap-x-2 group",
           )}
         >
-          <div className="flex min-w-0 items-start">
+          <div className="flex min-w-0 flex-1 items-start">
             {!freezeColumn && (
-              <button className="cursor-move " {...listeners} {...attributes}>
+              <button
+                className="shrink-0 cursor-move "
+                {...listeners}
+                {...attributes}
+              >
                 <GripVertical className="transition-colors group-hover:text-foreground text-muted size-5" />
               </button>
             )}
@@ -95,13 +99,27 @@ export default memo(
               {sortable ? (
                 <button
                   type="button"
-                  className="flex items-start text-left hover:underline gap-x-2 [&>svg]:size-5 [&>svg]:mt-0.5 [&>svg]:shrink-0"
+                  className="flex w-full min-w-0 items-start text-left hover:underline gap-x-2 [&>svg]:size-5 [&>svg]:mt-0.5 [&>svg]:shrink-0"
                   onClick={() => setSort(name)}
                 >
-                  {hasPlainTitle ? <span>{headerTitle}</span> : headerTitle}
+                  {hasPlainTitle ? (
+                    <span
+                      className="min-w-0 max-w-full overflow-hidden text-ellipsis whitespace-normal break-normal"
+                      title={String(headerTitle)}
+                    >
+                      {headerTitle}
+                    </span>
+                  ) : (
+                    headerTitle
+                  )}
                 </button>
               ) : hasPlainTitle ? (
-                <span>{headerTitle}</span>
+                <span
+                  className="min-w-0 max-w-full overflow-hidden text-ellipsis whitespace-normal break-normal"
+                  title={String(headerTitle)}
+                >
+                  {headerTitle}
+                </span>
               ) : (
                 headerTitle
               )}

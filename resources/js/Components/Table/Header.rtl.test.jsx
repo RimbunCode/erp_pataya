@@ -169,4 +169,15 @@ describe("Header", () => {
 
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
+
+  it("judul kolom membungkus di batas kata dan memakai elipsis tanpa memotong tengah kata", () => {
+    renderHeader({ title: "Supercalifragilistic Header", sortable: true });
+
+    const label = screen.getByText("Supercalifragilistic Header");
+    expect(label).toHaveAttribute("title", "Supercalifragilistic Header");
+    expect(label.className).toContain("whitespace-normal");
+    expect(label.className).toContain("break-normal");
+    expect(label.className).toContain("overflow-hidden");
+    expect(label.className).toContain("text-ellipsis");
+  });
 });

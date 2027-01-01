@@ -51,6 +51,7 @@ import {
   PopoverTrigger,
 } from "@/Components/ui/popover";
 import { cn } from "@/lib/utils";
+import { useDndAccessibility } from "@/lib/dndAccessibility";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 // Feedback user: grid dipikirkan dalam satuan "slot" 3-kolom (12/3 = 4
@@ -126,33 +127,55 @@ const DEFAULT_WIDTH_BY_TYPE = {
 const BLOCK_TYPES = [
   {
     type: "section",
-    label: "Section",
+    labelKey: "core.dashboard.blocks.section",
     icon: SquareStackIcon,
     availableAtRoot: true,
   },
-  { type: "text", label: "Text", icon: TypeIcon, availableAtRoot: true },
-  { type: "spacer", label: "Spacer", icon: MinusIcon, availableAtRoot: true },
-  { type: "shortcut", label: "Shortcut", icon: BoxIcon, availableAtRoot: true },
+  {
+    type: "text",
+    labelKey: "core.dashboard.blocks.text",
+    icon: TypeIcon,
+    availableAtRoot: true,
+  },
+  {
+    type: "spacer",
+    labelKey: "core.dashboard.blocks.spacer",
+    icon: MinusIcon,
+    availableAtRoot: true,
+  },
+  {
+    type: "shortcut",
+    labelKey: "core.dashboard.blocks.shortcut",
+    icon: BoxIcon,
+    availableAtRoot: true,
+  },
   {
     type: "link_card",
-    label: "Link Card",
+    labelKey: "core.dashboard.blocks.link_card",
     icon: LinkIcon,
     availableAtRoot: true,
   },
   {
     type: "quick_list",
-    label: "Quick List",
+    labelKey: "core.dashboard.blocks.quick_list",
     icon: ListIcon,
     availableAtRoot: true,
   },
-  { type: "chart", label: "Chart", icon: LayoutIcon, availableAtRoot: true },
+  {
+    type: "chart",
+    labelKey: "core.dashboard.blocks.chart",
+    icon: LayoutIcon,
+    availableAtRoot: true,
+  },
   {
     type: "card",
-    label: "Number Card",
+    labelKey: "core.dashboard.blocks.card",
     icon: CreditCardIcon,
     availableAtRoot: true,
   },
 ];
+
+const BLOCK_TYPE_BY_KEY = new Map(BLOCK_TYPES.map((b) => [b.type, b]));
 
 let localRefCounter = 0;
 function makeLocalRef() {
@@ -211,6 +234,7 @@ function defaultConfigFor(type) {
 }
 
 function BlockTypeOptions({ depth, onSelect }) {
+  const { t } = useLaravelReactI18n();
   // section HANYA boleh root (VALID_PARENTS['section']=[]) — semua tipe
   // lain (termasuk chart/card SEKARANG) boleh di root ATAU di dalam
   // section (VALID_PARENTS mengizinkan [null,'section']).
@@ -228,7 +252,7 @@ function BlockTypeOptions({ depth, onSelect }) {
           className="flex flex-col items-center gap-1 rounded-md p-2 text-xs hover:bg-accent"
         >
           <opt.icon className="size-4" />
-          {opt.label}
+          {t(opt.labelKey)}
         </button>
       ))}
     </div>
@@ -875,9 +899,35 @@ export default function DashboardCanvas({
     onChange(arrayMove(widgets, oldIndex, newIndex));
   };
 
+  const dndAccessibility = useDndAccessibility({
+    getItemLabel: useCallback(
+      (item) => {
+        const block = widgets.find((w) => (w.ref ?? w.id) === item?.id);
+        if (!block) return null;
+        if (
+          typeof block.config?.label === "string" &&
+          block.config.label.trim()
+        ) {
+          return block.config.label.trim();
+        }
+        const meta = BLOCK_TYPE_BY_KEY.get(block.type);
+        return meta ? t(meta.labelKey) : null;
+      },
+      [widgets, t],
+    ),
+    getPosition: useCallback(
+      (item) => {
+        const idx = itemIds.indexOf(item?.id);
+        return idx >= 0 ? idx + 1 : null;
+      },
+      [itemIds],
+    ),
+  });
+
   return (
     <DndContext
       id={dndContextId ?? `dashboard-canvas-${depth}`}
+      accessibility={dndAccessibility}
       sensors={sensors}
       collisionDetection={closestCenter}
       onDragStart={handleDragStart}

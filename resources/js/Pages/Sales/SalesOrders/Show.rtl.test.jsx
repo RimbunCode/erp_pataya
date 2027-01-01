@@ -442,7 +442,7 @@ describe("Show (SalesOrders)", () => {
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
       const badge = screen.getByText("core.reconcile.completed");
-      expect(badge).toHaveClass("text-green-600");
+      expect(badge).toHaveClass("text-success-text");
     });
 
     it("status partially_completed: label 'core.reconcile.partially_completed' warna amber", () => {
@@ -458,7 +458,7 @@ describe("Show (SalesOrders)", () => {
       render(<Show salesOrder={salesOrder} defaultData={{}} flash={{}} />);
 
       const badge = screen.getByText("core.reconcile.partially_completed");
-      expect(badge).toHaveClass("text-amber-600");
+      expect(badge).toHaveClass("text-warning-text");
       expect(screen.getByText("3")).toBeInTheDocument();
     });
 

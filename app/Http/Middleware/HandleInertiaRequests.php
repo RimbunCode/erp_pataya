@@ -10,6 +10,7 @@ use App\Services\Core\Setting\LegacyPreferenceMap;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Vite;
 use Inertia\Inertia;
 use Inertia\Middleware;
 use Tighten\Ziggy\Ziggy;
@@ -47,6 +48,13 @@ class HandleInertiaRequests extends Middleware {
         $flashKeys  = $request->session()->has('_flash') ? $request->session()->get('_flash')['old'] : [];
         $user       = $request->user();
         $sharedUser = null;
+
+        // Prefetch seluruh chunk hanya untuk pengguna yang sudah masuk agar halaman login tidak mengunduh bundel aplikasi (REP-10).
+        if ($user) {
+            Vite::prefetch(concurrency: 3);
+        } else {
+            Vite::usePrefetchStrategy(null);
+        }
 
         if ($user) {
             $roleIds = $this->resolveSharedUserRoleIds($request, $user);

@@ -138,8 +138,13 @@ class FilterTreeCleaner {
             return 1;
         }
 
+        $children = $node['c'] ?? $node['children'] ?? [];
+        if (! is_array($children)) {
+            return 0;
+        }
+
         $count = 0;
-        foreach (($node['c'] ?? $node['children'] ?? []) as $child) {
+        foreach ($children as $child) {
             if (is_array($child)) {
                 $count += $this->countItems($child);
             }

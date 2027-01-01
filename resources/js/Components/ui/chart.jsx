@@ -21,13 +21,21 @@ function useChart() {
   return context;
 }
 
+function resolveChartLocale(locale) {
+  const code =
+    locale ||
+    (typeof document !== "undefined" ? document.documentElement?.lang : "");
+  if (!code) return "en-US";
+  return code.toLowerCase().startsWith("id") ? "id-ID" : "en-US";
+}
+
 const ChartContainer = React.forwardRef(
-  ({ id, className, children, config, ...props }, ref) => {
+  ({ id, className, children, config, locale, ...props }, ref) => {
     const uniqueId = React.useId();
     const chartId = `chart-${id || uniqueId.replace(/:/g, "")}`;
 
     return (
-      <ChartContext.Provider value={{ config }}>
+      <ChartContext.Provider value={{ config, locale }}>
         <div
           data-chart={chartId}
           ref={ref}
@@ -97,10 +105,12 @@ const ChartTooltipContent = React.forwardRef(
       color,
       nameKey,
       labelKey,
+      locale,
     },
     ref,
   ) => {
-    const { config } = useChart();
+    const { config, locale: contextLocale } = useChart();
+    const numberLocale = resolveChartLocale(locale ?? contextLocale);
 
     const tooltipLabel = React.useMemo(() => {
       if (hideLabel || !payload?.length) {
@@ -209,7 +219,7 @@ const ChartTooltipContent = React.forwardRef(
                         </div>
                         {item.value != null && (
                           <span className="font-mono font-medium tabular-nums text-foreground">
-                            {item.value.toLocaleString()}
+                            {item.value.toLocaleString(numberLocale)}
                           </span>
                         )}
                       </div>

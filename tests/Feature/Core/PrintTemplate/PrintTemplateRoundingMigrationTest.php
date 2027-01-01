@@ -6,6 +6,9 @@ use App\Models\Core\PrintTemplate;
 use App\Models\CRM\Quotation;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Purchase\PurchaseOrder;
+use App\Models\Purchase\PurchaseOrderItem;
+use App\Models\Purchase\PurchaseOrderItemTax;
 use App\Services\Core\PrintTemplate\PrintTemplateProjectBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +23,10 @@ class PrintTemplateRoundingMigrationTest extends TestCase {
         . '</tbody></table>';
     private const string PURCHASE = '<table><tbody>'
         . '<tr class="summary-row"><td colspan="8" class="summary-label">Potongan</td><td class="summary-value">{{formatCurrency doc.discount_amount doc.currency.code}}</td></tr>'
+        . '</tbody></table>';
+    private const string PURCHASE_ORDER = '<table><thead><tr><th class="col-number">Harga Barang</th><th class="col-number">Discount</th><th class="col-number">Pajak</th><th class="col-number">Jumlah</th></tr></thead><tbody>'
+        . "\n" . '      <tr class="summary-row"><td colspan="7" class="summary-label">Potongan</td><td class="summary-value">{{formatCurrency doc.discount_amount doc.currency_code}}</td></tr>'
+        . "\n" . '      <tr class="summary-row summary-grand-total"><td colspan="7" class="summary-label">Grand Total</td><td class="summary-value">{{formatCurrency doc.amount doc.currency_code}}</td></tr>'
         . '</tbody></table>';
 
     public function test_untouched_invoices_get_totals_and_edited_ones_only_the_quantity_fix(): void {
@@ -74,6 +81,70 @@ class PrintTemplateRoundingMigrationTest extends TestCase {
 
         $this->assertEqualsWithDelta(60082234.83, $total, 0.001);
         $this->assertNull((new SalesInvoice)->printed_subtotal_amount);
+    }
+
+    public function test_untouched_purchase_order_templates_get_uniform_labels_and_totals_while_edited_ones_stay_intact(): void {
+        $builder  = app(PrintTemplateProjectBuilder::class);
+        $pristine = $this->template('po-standar', PurchaseOrder::class, self::PURCHASE_ORDER, $builder->build(self::PURCHASE_ORDER, ''));
+        $edited   = $this->template('po-edited', PurchaseOrder::class, self::PURCHASE_ORDER, ['pages' => [], 'custom' => true]);
+
+        $migration = require database_path('migrations/2027_01_03_400001_fix_purchase_order_stored_print_templates.php');
+        $migration->up();
+        $after = DB::table('print_templates')->orderBy('id')->pluck('html', 'id')->all();
+        // Idempoten bila dijalankan ulang.
+        $migration->up();
+        $this->assertSame($after, DB::table('print_templates')->orderBy('id')->pluck('html', 'id')->all());
+
+        $html = $after[$pristine];
+        $this->assertStringContainsString('<th class="col-number">Unit Price</th>', $html);
+        $this->assertStringContainsString('<th class="col-number">Tax</th>', $html);
+        $this->assertStringContainsString('<th class="col-number">Amount</th>', $html);
+        $this->assertStringNotContainsString('Harga Barang', $html);
+        $this->assertStringNotContainsString('>Potongan<', $html);
+        $this->assertStringContainsString('{{formatCurrency doc.printed_subtotal_amount doc.currency_code}}', $html);
+        $this->assertStringContainsString('{{formatCurrency doc.printed_discount_amount doc.currency_code}}', $html);
+        $this->assertStringContainsString('{{formatCurrency doc.printed_tax_amount doc.currency_code}}', $html);
+        $this->assertStringContainsString('>Withholding Tax (Info)</td><td class="summary-value">{{formatCurrency doc.withholding_amount doc.currency_code}}', $html);
+        $this->assertSame(
+            $builder->build($html, ''),
+            json_decode((string) DB::table('print_templates')->where('id', $pristine)->value('template'), true),
+        );
+
+        // Templat yang sudah diubah pengguna tidak disentuh sama sekali.
+        $this->assertSame(self::PURCHASE_ORDER, $after[$edited]);
+        $this->assertSame(
+            ['pages' => [], 'custom' => true],
+            json_decode((string) DB::table('print_templates')->where('id', $edited)->value('template'), true),
+        );
+    }
+
+    public function test_purchase_order_printed_totals_match_stored_items_and_withholding_tax_lines(): void {
+        $item = (new PurchaseOrderItem)->forceFill([
+            'basic_amount'    => 1000000,
+            'discount_amount' => 100000,
+            'tax_amount'      => 99000,
+        ]);
+        $item->setRelation('taxLines', collect([
+            (new PurchaseOrderItemTax)->forceFill(['withholding_amount' => 18000]),
+        ]));
+        $po = (new PurchaseOrder)->forceFill(['amount' => 999000])->setRelation('items', collect([$item]));
+
+        $this->assertSame(1000000.0, $po->printed_subtotal_amount);
+        $this->assertSame(100000.0, $po->printed_discount_amount);
+        $this->assertSame(99000.0, $po->printed_tax_amount);
+        $this->assertSame(18000.0, $po->withholding_amount);
+        $this->assertEqualsWithDelta(
+            $po->amount,
+            $po->printed_subtotal_amount - $po->printed_discount_amount + $po->printed_tax_amount,
+            0.001,
+        );
+        $this->assertNull((new PurchaseOrder)->printed_subtotal_amount);
+        $this->assertNull((new PurchaseOrder)->withholding_amount);
+
+        // Tanpa potongan: null, supaya barisnya tidak tercetak sebagai "Rp 0".
+        $item->setRelation('taxLines', collect());
+        $this->assertNull($po->withholding_amount);
+        $this->assertNull((new SalesInvoice)->setRelation('items', collect([(object) ['withholding_amount' => 0]]))->withholding_amount);
     }
 
     /**

@@ -26,7 +26,8 @@ import { Button } from "@/Components/ui/button";
 import { CSS } from "@dnd-kit/utilities";
 import { FormCheckbox } from "@/Components/ui/checkbox";
 import { cn, isMetaAppendColumn } from "@/lib/utils";
-import { useEffect, useState } from "react";
+import { useDndAccessibility } from "@/lib/dndAccessibility";
+import { useCallback, useEffect, useState } from "react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 // Tipe yang secara STRUKTURAL tidak bisa dirender sebagai satu sel tabel
@@ -142,6 +143,16 @@ export default function ColumnOrderPicker({ columns, value, onChange }) {
     onChange(arrayMove(selected, oldIndex, newIndex));
   };
 
+  const dndAccessibility = useDndAccessibility({
+    getItemLabel: useCallback(
+      (item) => {
+        const col = byName.get(item?.id);
+        return col ? columnLabel(col, t) : null;
+      },
+      [byName, t],
+    ),
+  });
+
   return (
     <div className="flex flex-col gap-2">
       {selected.length === 0 ? (
@@ -150,6 +161,7 @@ export default function ColumnOrderPicker({ columns, value, onChange }) {
         </p>
       ) : (
         <DndContext
+          accessibility={dndAccessibility}
           sensors={sensors}
           collisionDetection={closestCenter}
           onDragEnd={handleDragEnd}

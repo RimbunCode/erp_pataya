@@ -180,7 +180,7 @@ describe("Report/TaxSummary", () => {
     );
     expect(none).toHaveTextContent("88.000,00");
     expect(none).toHaveTextContent(
-      "report.finance.page.tax_summary.cutover:2026-11-01",
+      "report.finance.page.tax_summary.cutover:Nov 1, 2026",
     );
     // Sisi tanpa faktur tidak ditulis.
     expect(none).not.toHaveTextContent("unsplit.purchase");

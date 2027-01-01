@@ -63,6 +63,7 @@ import {
   getFromLocalStorage,
   saveToLocalStorage,
 } from "@/lib/utils";
+import { useDndAccessibility } from "@/lib/dndAccessibility";
 import InputError from "@/Components/InputError";
 import { useFieldValidity, validateForm } from "@/lib/formValidation";
 
@@ -1467,6 +1468,15 @@ export default memo(
       ],
     );
 
+    const rowDndAccessibility = useDndAccessibility({
+      getPosition: useCallback(
+        (item) => {
+          const idx = sortableItems.indexOf(item?.id);
+          return idx >= 0 ? idx + 1 : null;
+        },
+        [sortableItems],
+      ),
+    });
     const MyDialog = submitable ? AlertDialog : Dialog;
     const MyDialogContent = submitable ? AlertDialogContent : DialogContent;
     const MyDialogHeader = submitable ? AlertDialogHeader : DialogHeader;
@@ -1511,7 +1521,7 @@ export default memo(
           >
             <div
               className="relative grid border-t *:py-2 *:px-2 grid-cols-subgrid col-span-full
-            items-center rounded-t-md bg-muted [&>p]:font-semibold [&>p]:text-sm lg:[&>p]:text-sm [&>p]:py-0.5! [&>p:last-child]:border-r [&>p]:border-l [&>p]:border-muted-foreground/25 [&>p]:flex"
+            items-center rounded-t-md bg-muted [&>p]:font-semibold [&>p]:text-sm lg:[&>p]:text-sm [&>p]:py-0.5! [&>p:last-child]:border-r [&>p]:border-l [&>p]:border-muted-foreground/25 [&>p]:flex [&>p]:min-w-0"
             >
               <p className="justify-center! text-center px-4! ">#</p>
               {filteredColumns &&
@@ -1519,11 +1529,11 @@ export default memo(
                   return (
                     <Tooltip key={item.name}>
                       <TooltipTrigger asChild>
-                        <p className="relative text-center justify-start! w-full leading-snug">
-                          <span className="line-clamp-2 wrap-break-word">
+                        <p className="relative text-center justify-start! w-full min-w-0 overflow-hidden leading-snug">
+                          <span className="line-clamp-2 min-w-0 max-w-full overflow-hidden text-ellipsis whitespace-normal break-normal">
                             {item.titleTrans ? t(item.titleTrans) : item.title}
                             {item.required && (
-                              <span className="ml-1 text-red-500">*</span>
+                              <span className="ml-1 text-destructive">*</span>
                             )}
                           </span>
                         </p>
@@ -1532,7 +1542,7 @@ export default memo(
                         <p>
                           {item.titleTrans ? t(item.titleTrans) : item.title}
                           {item.required && (
-                            <span className="ml-1 text-red-500">*</span>
+                            <span className="ml-1 text-destructive">*</span>
                           )}
                         </p>
                       </TooltipContent>
@@ -1574,6 +1584,7 @@ export default memo(
               ))
             ) : (
               <DndContext
+                accessibility={rowDndAccessibility}
                 onDragOver={handleDragOver}
                 sensors={sensors}
                 collisionDetection={closestCenter}
@@ -2010,6 +2021,15 @@ const ConfigureColumns = memo(function ConfigureColumns({
   };
 
   const showedColumns = columns.filter((col) => col.show);
+  const columnDndAccessibility = useDndAccessibility({
+    getItemLabel: useCallback(
+      (item) => {
+        const col = showedColumns.find((x) => x.name === item?.id);
+        return col ? (col.titleTrans ? t(col.titleTrans) : col.title) : null;
+      },
+      [showedColumns, t],
+    ),
+  });
   return (
     <>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -2019,6 +2039,7 @@ const ConfigureColumns = memo(function ConfigureColumns({
             <DialogDescription className="sr-only"></DialogDescription>
           </DialogHeader>
           <DndContext
+            accessibility={columnDndAccessibility}
             onDragOver={handleDragOver}
             sensors={sensors}
             collisionDetection={closestCenter}
@@ -2142,7 +2163,7 @@ const SelectColumn = memo(function SelectColumn({
                     <>
                       {col.titleTrans ? t(col.titleTrans) : col.title}
                       {col.required && (
-                        <span className="ml-1 text-red-500">*</span>
+                        <span className="ml-1 text-destructive">*</span>
                       )}
                     </>
                   }
@@ -2222,7 +2243,7 @@ const ColumnItem = memo(function ColumnItem({
       </button>
       <div>
         {column.titleTrans ? t(column.titleTrans) : column.title}
-        {column.required && <span className="ml-1 text-red-500">*</span>}
+        {column.required && <span className="ml-1 text-destructive">*</span>}
       </div>
       <div>
         <NumberInput

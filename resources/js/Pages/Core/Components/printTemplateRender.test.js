@@ -137,6 +137,16 @@ describe("formatData: angka dan tanggal tanpa konfigurasi desimal", () => {
     });
   });
 
+  it("isian kosong tetap kosong walau memakai nilai mutlak", () => {
+    expect(
+      formatData({ price: null }, columns, {
+        model: "M",
+        lang: "id",
+        absoluteNumber: true,
+      }),
+    ).toEqual({ price: null });
+  });
+
   it("kolom desimal: hanya kuantitas yang diformat, nol dan angka lain tetap", () => {
     expect(format({ returned_quantity: 2.5, year: 2026 })).toEqual({
       returned_quantity: "2,5",

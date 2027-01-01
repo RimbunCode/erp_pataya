@@ -1,6 +1,8 @@
 export default function gjsDocHeader(editor, { t } = {}) {
   const category =
     t?.("core.printTemplate.editor.document_category") ?? "Dokumen";
+  const swapLogoTitle =
+    t?.("core.printTemplate.editor.swap_logo_position") ?? "Tukar posisi logo";
   const domc = editor.DomComponents;
   const cmds = editor.Commands;
 
@@ -105,7 +107,7 @@ export default function gjsDocHeader(editor, { t } = {}) {
                   {
                     attributes: {
                       class: "fa fa-exchange",
-                      title: "Tukar posisi logo",
+                      title: swapLogoTitle,
                     },
                     command: "swap-header-layout",
                   },
@@ -124,7 +126,7 @@ export default function gjsDocHeader(editor, { t } = {}) {
                       {
                         attributes: {
                           class: "fa fa-exchange",
-                          title: "Tukar posisi logo",
+                          title: swapLogoTitle,
                         },
                         command: "swap-header-layout",
                       },
@@ -270,7 +272,7 @@ export default function gjsDocHeader(editor, { t } = {}) {
       if (!hasSwap) {
         comp.set("toolbar", [
           {
-            attributes: { class: "fa fa-exchange", title: "Tukar posisi logo" },
+            attributes: { class: "fa fa-exchange", title: swapLogoTitle },
             command: "swap-header-layout",
           },
         ]);
@@ -287,7 +289,7 @@ export default function gjsDocHeader(editor, { t } = {}) {
             {
               attributes: {
                 class: "fa fa-exchange",
-                title: "Tukar posisi logo",
+                title: swapLogoTitle,
               },
               command: "swap-header-layout",
             },

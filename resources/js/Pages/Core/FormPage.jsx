@@ -8,7 +8,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/Components/ui/alert-dialog";
-import { FormPageContext } from "./formPageContext";
+import {
+  FormPageContext,
+  FormPageMetaContext,
+  useFormPageMeta,
+} from "./formPageContext";
 import { Avatar, AvatarFallback, AvatarImage } from "@/Components/ui/avatar";
 import {
   ChevronDownIcon,
@@ -33,7 +37,6 @@ import {
 import React, {
   Children,
   Fragment,
-  createContext,
   forwardRef,
   memo,
   useCallback,
@@ -479,8 +482,6 @@ const FormChildren = memo(function FormChildren({
   );
 });
 
-const FormPageMetaContext = createContext();
-
 const FormPageSaveButton = memo(function FormPageSaveButton({
   disabled = false,
   children,
@@ -623,8 +624,6 @@ const useFormPage = (
 
   return context;
 };
-
-const useFormPageMeta = () => useContext(FormPageMetaContext);
 
 const FormPageProvider = memo(function FormPageProvider({
   children,

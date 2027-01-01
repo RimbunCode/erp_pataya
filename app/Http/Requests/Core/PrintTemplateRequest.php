@@ -46,10 +46,15 @@ class PrintTemplateRequest extends BaseFormRequest {
             return [];
         }
 
+        $isLetterHead = $this->boolean('is_letter_head');
+
         return [
-            'name'             => ['required', 'string', 'min:3', 'max:255', "unique:print_templates,name,{$this->id}"],
+            'name'             => ['required', 'string', 'min:3', 'max:255', Rule::unique('print_templates', 'name')->ignore($this->route('printTemplate'))],
             'is_letter_head'   => ['nullable', 'boolean'],
-            'permission.model' => ['nullable', Rule::requiredIf(! ($this->is_letter_head ?? false)), 'string', static function (string $attribute, mixed $value, Closure $fail): void {
+            'permission'       => ['nullable', 'array'],
+            'permission.id'    => ['nullable', 'string', 'max:255'],
+            'permission.name'  => ['nullable', 'string', 'max:255'],
+            'permission.model' => ['nullable', Rule::requiredIf(! $isLetterHead), 'bail', 'string', static function (string $attribute, mixed $value, Closure $fail): void {
                 if (! is_string($value) || ! is_subclass_of($value, Model::class)) {
                     $fail('validation.exists')->translate();
                 }
@@ -57,20 +62,21 @@ class PrintTemplateRequest extends BaseFormRequest {
             'permission.*'         => ['nullable'],
             'is_default'           => ['nullable', 'boolean'],
             'default_language'     => ['nullable', 'string', 'max:255'],
-            'letter_head.id'       => ['nullable', new ExistsExcludingTrashed('print_templates')],
-            'paper'                => ['nullable', Rule::requiredIf(! ($this->is_letter_head ?? false)), 'string', Rule::in(self::PAPER_OPTIONS)],
-            'orientation'          => ['nullable', Rule::requiredIf(! ($this->is_letter_head ?? false)), 'string', Rule::in(self::ORIENTATION_OPTIONS)],
-            'width'                => ['nullable', Rule::requiredIf(! ($this->is_letter_head ?? false)), 'numeric', 'gt:0', 'max:5000'],
-            'height'               => ['nullable', Rule::requiredIf(! ($this->is_letter_head ?? false)), 'numeric', 'gt:0', 'max:5000'],
-            'margin_top'           => ['nullable', Rule::requiredIf(! ($this->is_letter_head ?? false)), 'numeric', 'min:0', 'max:500'],
-            'margin_bottom'        => ['nullable', Rule::requiredIf(! ($this->is_letter_head ?? false)), 'numeric', 'min:0', 'max:500'],
-            'margin_left'          => ['nullable', Rule::requiredIf(! ($this->is_letter_head ?? false)), 'numeric', 'min:0', 'max:500'],
-            'margin_right'         => ['nullable', Rule::requiredIf(! ($this->is_letter_head ?? false)), 'numeric', 'min:0', 'max:500'],
-            'page_number'          => ['nullable', Rule::requiredIf(! ($this->is_letter_head ?? false)), 'string', 'max:255'],
+            'letter_head'          => ['nullable', 'array'],
+            'letter_head.id'       => ['nullable', 'bail', 'string', new ExistsExcludingTrashed('print_templates')],
+            'paper'                => ['nullable', Rule::requiredIf(! $isLetterHead), 'string', Rule::in(self::PAPER_OPTIONS)],
+            'orientation'          => ['nullable', Rule::requiredIf(! $isLetterHead), 'string', Rule::in(self::ORIENTATION_OPTIONS)],
+            'width'                => ['nullable', Rule::requiredIf(! $isLetterHead), 'numeric', 'gt:0', 'max:5000'],
+            'height'               => ['nullable', Rule::requiredIf(! $isLetterHead), 'numeric', 'gt:0', 'max:5000'],
+            'margin_top'           => ['nullable', Rule::requiredIf(! $isLetterHead), 'numeric', 'min:0', 'max:500'],
+            'margin_bottom'        => ['nullable', Rule::requiredIf(! $isLetterHead), 'numeric', 'min:0', 'max:500'],
+            'margin_left'          => ['nullable', Rule::requiredIf(! $isLetterHead), 'numeric', 'min:0', 'max:500'],
+            'margin_right'         => ['nullable', Rule::requiredIf(! $isLetterHead), 'numeric', 'min:0', 'max:500'],
+            'page_number'          => ['nullable', Rule::requiredIf(! $isLetterHead), 'string', 'max:255'],
             'page_number_format'   => ['nullable', 'string', 'max:255'],
             'show_absolute_values' => ['nullable', 'boolean'],
-            'unit'                 => ['nullable', Rule::requiredIf(! ($this->is_letter_head ?? false)), 'string', 'max:255'],
-            'font_family'          => ['nullable', Rule::requiredIf(! ($this->is_letter_head ?? false)), 'string', 'max:255'],
+            'unit'                 => ['nullable', Rule::requiredIf(! $isLetterHead), 'string', 'max:255'],
+            'font_family'          => ['nullable', Rule::requiredIf(! $isLetterHead), 'string', 'max:255'],
         ];
     }
 }

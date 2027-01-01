@@ -79,7 +79,7 @@ const ACTIVITY_STATUSES = [
 function ActivityFieldLabel({ children, required }) {
   return (
     <p className="text-sm font-medium">
-      {children} {required && <span className="text-red-500">*</span>}
+      {children} {required && <span className="text-destructive">*</span>}
     </p>
   );
 }

@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("laravel-react-i18n", () => ({
   useLaravelReactI18n: () => ({ t: (key) => key }),
 }));
-vi.mock("@/Pages/Core/FormPage", () => ({ useFormPageMeta: () => null }));
 vi.mock("@/Hooks/useCanUpdate", () => ({ default: () => true }));
 
 import FormInput from "./FormInput";

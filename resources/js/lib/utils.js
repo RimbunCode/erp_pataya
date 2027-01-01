@@ -262,14 +262,52 @@ export function getLocaleDate(locale) {
  * Tanggal `YYYY-MM-DD` dari server menjadi teks sesuai bahasa; nilai lain dikembalikan apa adanya.
  * @param {string|null|undefined} value
  * @param {string} locale
+ * @param {string} [pattern]
  * @returns {string|null|undefined}
  */
-export function formatIsoDate(value, locale) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value ?? "")
-    ? format(new Date(`${value}T00:00:00`), "PP", {
+export function formatIsoDate(value, locale, pattern = "PP") {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value ?? "")) return value;
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : format(date, pattern, {
         locale: getLocaleDate(locale),
-      })
-    : value;
+      });
+}
+
+/**
+ * Tanggal `YYYY-MM-DD` atau `YYYY-MM-DD HH:mm(:ss)` dari server (sudah di zona perusahaan)
+ * menjadi teks sesuai bahasa tanpa menggeser zona waktu.
+ * @param {string|null|undefined} value
+ * @param {string} locale
+ * @param {string} [pattern]
+ * @returns {string|null|undefined}
+ */
+export function formatIsoDateTime(value, locale, pattern = "PPp") {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value ?? "")) {
+    return formatIsoDate(value, locale);
+  }
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(value ?? "")) {
+    const date = new Date(value.replace(" ", "T"));
+    return Number.isNaN(date.getTime())
+      ? value
+      : format(date, pattern, { locale: getLocaleDate(locale) });
+  }
+  return value;
+}
+
+/**
+ * Ganti setiap tanggal ISO `YYYY-MM-DD` dalam teks (mis. tajuk kolom atau catatan server)
+ * menjadi format sesuai bahasa tanpa mengubah nilai yang dikirim ke server atau ekspor.
+ * @param {string|null|undefined} text
+ * @param {string} locale
+ * @returns {string|null|undefined}
+ */
+export function replaceIsoDates(text, locale) {
+  if (typeof text !== "string") return text;
+  return text.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (match) =>
+    formatIsoDate(match, locale),
+  );
 }
 
 // Timestamp ISO ke tanggal (dan jam) menurut zona browser pengguna.

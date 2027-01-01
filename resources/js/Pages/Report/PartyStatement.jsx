@@ -1,7 +1,7 @@
 import { Head, Link, router, usePage } from "@inertiajs/react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
-import { formatIsoDate } from "@/lib/utils";
+import { formatIsoDateTime } from "@/lib/utils";
 
 import Pagination from "@/Components/Table/Pagination";
 import AppLayout from "@/Layouts/AppLayout";
@@ -128,7 +128,7 @@ export default function PartyStatement() {
                 {rows.map((row) => (
                   <tr key={row.id} className="border-b">
                     <td className="whitespace-nowrap px-3 py-1.5">
-                      {formatIsoDate(row.date, currentLocale?.())}
+                      {formatIsoDateTime(row.date, currentLocale?.())}
                     </td>
                     {ledgerDetail && (
                       <>

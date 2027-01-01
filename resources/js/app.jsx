@@ -1,5 +1,5 @@
-import "../css/app.css";
 import "goey-toast/styles.css";
+import "../css/app.css";
 import "./bootstrap";
 
 import { createRoot, hydrateRoot } from "react-dom/client";

@@ -30,12 +30,13 @@ trait ExposesInvoicePrintTax {
         return $this->relationLoaded('items') ? round((float) $this->items->sum('tax_amount'), 6) : null;
     }
 
+    /** Nol dikembalikan sebagai null: nilai cetak sudah diformat ("Rp 0") sebelum `{{#if}}`, sehingga nol akan tetap tampil. */
     public function getWithholdingAmountAttribute(): ?float {
         if (! $this->relationLoaded('items')) {
             return null;
         }
 
-        return app(InvoicePrintTotals::class)->withholding($this->items);
+        return app(InvoicePrintTotals::class)->withholding($this->items) ?: null;
     }
 
     public function getPrintedDppAmountAttribute(): ?float {

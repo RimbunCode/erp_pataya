@@ -2,6 +2,7 @@ import { Head, usePage } from "@inertiajs/react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 import AppLayout from "@/Layouts/AppLayout";
+import { formatIsoDate } from "@/lib/utils";
 
 import FinanceBanners from "./Components/FinanceBanners";
 import { formatAmount } from "./Components/formatAmount";
@@ -187,7 +188,8 @@ function Faktur({ faktur, numberFormat, scope = "faktur" }) {
 
 // Faktur yang punya jurnal aktif tetapi tanpa baris pajak terpisah (Requirement 8.3).
 function Unsplit({ unsplit, numberFormat }) {
-  const { t } = useLaravelReactI18n();
+  const { t, currentLocale } = useLaravelReactI18n();
+  const locale = currentLocale?.();
   const title = t("report.finance.tax_summary.unsplit.title");
   const entries = Object.entries(unsplit).filter(
     ([, value]) => value !== null && value.count > 0,
@@ -208,7 +210,7 @@ function Unsplit({ unsplit, numberFormat }) {
                 <span className="block text-xs text-muted-foreground">
                   {value.cutover
                     ? t("report.finance.page.tax_summary.cutover", {
-                        date: value.cutover,
+                        date: formatIsoDate(value.cutover, locale),
                       })
                     : t("report.finance.page.tax_summary.cutover_none")}
                 </span>

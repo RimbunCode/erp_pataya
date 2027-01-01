@@ -47,7 +47,7 @@ describe("Report/IncomeStatement", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("1.500,00")).toBeInTheDocument();
     expect(
-      screen.getByRole("columnheader", { name: "s.d. 2026-03-31" }),
+      screen.getByRole("columnheader", { name: "s.d. Mar 31, 2026" }),
     ).toBeInTheDocument();
   });
 });
