@@ -13,6 +13,11 @@ use Tests\TestCase;
 class HaveTransactionsReleaseTest extends TestCase {
     use RefreshDatabase;
 
+    protected function setUp(): void {
+        parent::setUp();
+        Role::initPermissions();
+    }
+
     public function test_a_stale_flag_is_released_only_when_nothing_refers_to_the_record(): void {
         $unused = Role::create(['name' => 'Tidak dipakai']);
         $used   = Role::create(['name' => 'Dipakai']);

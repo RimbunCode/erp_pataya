@@ -7,8 +7,8 @@ use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LanguageMiddleware;
 use App\Models\Core\Country;
-use App\Models\Sales\Customer;
 use App\Models\User\User;
+use Database\Factories\Sales\CustomerFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -122,7 +122,7 @@ class CountryControllerTest extends TestCase {
 
     public function test_a_country_in_use_cannot_be_deleted(): void {
         $country  = Country::factory()->create(['code' => 'DE']);
-        $customer = Customer::factory()->create(['country_id' => 'DE']);
+        $customer = CustomerFactory::new()->create(['country_id' => 'DE']);
 
         $this->actingAs($this->makeUser())
             ->withSession($this->permissions())

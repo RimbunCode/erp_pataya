@@ -251,4 +251,4 @@ Spek ini adalah kelanjutan kait D-28 dan Requirement 13.6 spek `finance-p3-tax-e
 ## Perbaikan 1 Januari 2027 (QA sev 2/1)
 
 - Retur yang menghabiskan sisa qty sebuah baris memakai pajak baris asal dikurangi pajak retur sebelumnya, sehingga jumlah seluruh retur sama dengan faktur asal (CLS-1).
-- Total faktur dibulatkan ke satuan terkecil mata uang; pembayaran yang membulat menjadi nol ditolak (CLS-8).
+- Total faktur dibulatkan ke satuan terkecil mata uang; pembayaran yang membulat menjadi nol ditolak (CLS-8). Pada faktur valas, jejak valas di jurnal tetap sampai 4 desimal, jadi bisa berselisih kurang dari setengah satuan terkecil dari total faktur.

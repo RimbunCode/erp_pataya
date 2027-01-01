@@ -59,7 +59,7 @@ class FormatingSeriesNumberingTest extends TestCase {
     }
 
     public function test_branch_code_follows_the_document_branch(): void {
-        $this->series()->update(['model' => DeliveryNote::class, 'format' => '@[branch_code]/DN-@[iiii]']);
+        $this->series()->update(['model' => DeliveryNote::class, 'format' => '@[branch_code]/DN-@[iiii]', 'logs' => ['branchi' => []]]);
         [$session, $document] = [Branch::factory()->create(['code' => 'AAA']), Branch::factory()->create(['code' => 'BBB'])];
 
         $code = FormatingSeries::generate(DeliveryNote::class, ['branch' => $session->toArray(), 'branch_id' => $document->id]);

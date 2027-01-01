@@ -99,7 +99,8 @@ class DocumentFxPurchaseInvoiceTest extends TestCase {
         $this->assertEqualsWithDelta((float) $payable->foreign_credit * 15000, $payable->credit, 0.011);
         $this->assertEqualsWithDelta($payable->credit, $expense->debit, 0.011);
         $this->assertSame('USD', $payable->foreign_currency_code);
-        $this->assertEqualsWithDelta($invoice->amount, (float) $payable->foreign_credit, 0.0001);
+        // Total faktur dibulatkan ke satuan terkecil (CLS-8); jejak valas jurnal menyimpan 4 desimal.
+        $this->assertEqualsWithDelta($invoice->amount, (float) $payable->foreign_credit, 0.005);
         $this->assertEquals(15000, $payable->exchange_rate);
         $this->assertNull($expense->foreign_currency_code);
 
