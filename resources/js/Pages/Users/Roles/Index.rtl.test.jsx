@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+vi.mock("laravel-react-i18n", () => ({
+  useLaravelReactI18n: () => ({ t: (key) => key }),
+}));
+
 let capturedProps = null;
 vi.mock("@/Pages/Core/DataTable2", () => ({
   default: (props) => {
@@ -29,8 +33,8 @@ describe("Users Roles Index", () => {
       capturedProps.templateItem({ dataRow, deleteItem: vi.fn() }),
     );
     expect(container).toHaveTextContent("Admin");
-    expect(container).toHaveTextContent("Enabled");
-    expect(container).not.toHaveTextContent("Disabled");
+    expect(container).toHaveTextContent("core.common.enabled");
+    expect(container).not.toHaveTextContent("core.common.disabled");
   });
 
   it("templateItem merender badge Disabled saat is_disabled true", () => {
@@ -40,7 +44,7 @@ describe("Users Roles Index", () => {
       capturedProps.templateItem({ dataRow, deleteItem: vi.fn() }),
     );
     expect(container).toHaveTextContent("Guest");
-    expect(container).toHaveTextContent("Disabled");
+    expect(container).toHaveTextContent("core.common.disabled");
   });
 
   it("badge memakai className error saat disabled dan primary saat enabled", () => {

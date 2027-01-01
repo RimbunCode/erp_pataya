@@ -134,7 +134,7 @@ export default function FormDetail({
         />
         <Tooltip>
           <TooltipTrigger asChild>
-            <span className="inline-flex min-w-0">
+            <span className="flex min-w-0 rounded-sm" tabIndex={0}>
               <FormCheckbox
                 checked={isStockItem}
                 disabled
@@ -156,7 +156,7 @@ export default function FormDetail({
           ) : (
             <Tooltip>
               <TooltipTrigger asChild>
-                <span className="inline-flex min-w-0">
+                <span className="flex min-w-0 rounded-sm" tabIndex={0}>
                   <FormCheckbox
                     checked={data.is_fixed_asset ?? false}
                     disabled

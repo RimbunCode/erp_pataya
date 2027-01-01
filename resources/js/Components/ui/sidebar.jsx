@@ -91,6 +91,14 @@ const SidebarProvider = React.forwardRef(
     // Adds a keyboard shortcut to toggle the sidebar.
     React.useEffect(() => {
       const handleKeyDown = (event) => {
+        // Di editor teks Ctrl+B berarti tebal (W5D-43).
+        if (
+          event.defaultPrevented ||
+          event.target?.closest?.(
+            'input,textarea,[contenteditable="true"],[contenteditable=""]',
+          )
+        )
+          return;
         if (
           event.key === SIDEBAR_KEYBOARD_SHORTCUT &&
           (event.metaKey || event.ctrlKey)

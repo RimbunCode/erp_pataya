@@ -196,7 +196,7 @@ export default memo(function Comments() {
     <div className="flex flex-col gap-y-4">
       <div className="flex flex-col gap-y-2">
         <div className="flex items-center justify-between">
-          <h1 className="text-xl font-bold">{t("core.form.activity")}</h1>
+          <h2 className="text-xl font-bold">{t("core.form.activity")}</h2>
           <Button
             type="button"
             size="sm"
@@ -342,7 +342,7 @@ export default memo(function Comments() {
                         </div>
                         {data_after && (
                           <Link
-                            className="hover:underline text-blue-400 text-sm"
+                            className="hover:underline text-blue-700 dark:text-blue-400 text-sm"
                             href={route("logs.show", id)}
                           >
                             {t("core.form.show_diff")}

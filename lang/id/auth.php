@@ -31,6 +31,8 @@ return [
         'email'              => 'Email',
         'password'           => 'Kata Sandi',
         'password.strengths' => [
+            'met'    => 'Syarat terpenuhi',
+            'unmet'  => 'Syarat belum terpenuhi',
             'status' => [
                 'weak'   => 'Keamanan Lemah',
                 'medium' => 'Keamanan Sedang',
