@@ -201,6 +201,9 @@ class PaymentEntryService implements SubmitableService {
      */
     private function assertBranchAccess(array $paymentBranches, array $documents): void {
         $access = app(FinanceBranchAccess::class);
+        if ($access->isUnrestricted()) {
+            return;
+        }
 
         foreach ($paymentBranches as $branchId) {
             if (! $access->canAccess($branchId)) {

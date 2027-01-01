@@ -546,13 +546,15 @@ class FinanceBranchLimitsTest extends TestCase {
 
     // ---- Mengubah draft tidak memindahkan cabang, dan kontrol positif aksi cabang sendiri --------------------------
 
-    public function test_a_draft_of_another_branch_cannot_be_saved(): void {
+    public function test_a_main_branch_user_may_change_a_draft_of_another_branch_without_switching(): void {
         $draft = $this->inBranch(SalesInvoice::create(['date' => now(), 'status' => [FormStatus::DRAFT], 'branch_id' => $this->branchA->id, 'created_by_id' => $this->limited->id]), $this->branchA);
 
-        // Pengguna cabang utama yang sedang memilih cabang B tidak boleh menyimpan draft milik cabang A (dijawab 404).
-        // Bahwa cabang dokumen tak berpindah saat disimpan diuji di InvoiceRateOverrideTest (payload sah).
-        $this->http($this->user, $this->branchB->id)->putJson(route('salesInvoices.update', $draft->id), ['date' => now()->toDateString()])->assertNotFound();
+        // Aturan Cabang butir 3: tidak 404; hasil akhirnya ditentukan validasi isian, dan cabang aktif tidak berpindah.
+        $status = $this->http($this->user, $this->branchB->id)->putJson(route('salesInvoices.update', $draft->id), ['date' => now()->toDateString()])->getStatusCode();
+
+        $this->assertNotContains($status, [403, 404]);
         $this->assertSame($this->branchA->id, $draft->fresh()->branch_id);
+        $this->assertSame($this->branchB->id, session('currentBranch'));
     }
 
     #[DataProvider('documentRoutes')]
