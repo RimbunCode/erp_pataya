@@ -141,8 +141,8 @@ return [
         'salesInvoices_index'         => 'Faktur Penjualan',
         'purchaseInvoices_index'      => 'Faktur Pembelian',
         'paymentEntries_index'        => 'Pembayaran',
-        'deliveryNotes_index'         => 'Surat Jalan',
-        'purchaseReceipts_index'      => 'Penerimaan Pembelian',
+        'deliveryNotes_index'         => 'Delivery Note',
+        'purchaseReceipts_index'      => 'Purchase Receipt',
         'stockEntries_index'          => 'Pergerakan Stok',
         'assetValueAdjustments_index' => 'Penyesuaian Nilai Aset',
         'taxes_index'                 => 'Pajak',
@@ -211,8 +211,8 @@ return [
         ],
         'unclassified_tax' => [
             'name' => 'Pajak belum diklasifikasi',
-            'pass' => 'Tidak ada pajak belum diklasifikasi yang dipakai pada invoice periode ini.',
-            'warn' => ':count invoice periode ini memakai pajak yang belum diklasifikasi.',
+            'pass' => 'Tidak ada pajak belum diklasifikasi yang dipakai pada faktur periode ini.',
+            'warn' => ':count faktur periode ini memakai pajak yang belum diklasifikasi.',
         ],
         'legacy_unbalanced' => [
             'name' => 'Jurnal lama tak seimbang',

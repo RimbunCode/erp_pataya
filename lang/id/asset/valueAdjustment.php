@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Penyesuaian Nilai Aset',
-    'add'                => 'Tambah Penyesuaian Nilai',
+    'add'                => 'Penyesuaian Nilai Baru',
     'new'                => 'Penyesuaian Nilai Baru',
     'delete'             => 'Hapus Penyesuaian Nilai',
     'delete.description' => 'Apakah Anda yakin ingin menghapus penyesuaian nilai ini?',

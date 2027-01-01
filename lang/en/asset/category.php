@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Asset Category',
-    'add'                => 'Add Asset Category',
+    'add'                => 'New Asset Category',
     'categories'         => 'Asset Categories',
     'new'                => 'New Asset Category',
     'delete'             => 'Delete Asset Category',

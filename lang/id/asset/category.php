@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Kategori Aset',
-    'add'                => 'Tambah Kategori Aset',
+    'add'                => 'Kategori Aset Baru',
     'categories'         => 'Kategori Aset',
     'new'                => 'Kategori Aset Baru',
     'delete'             => 'Hapus Kategori Aset',

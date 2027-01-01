@@ -3,7 +3,7 @@
 return [
     'title'                      => 'Kelola Pengguna',
     'new'                        => 'Pengguna Baru',
-    'add'                        => 'Tambah Pengguna',
+    'add'                        => 'Pengguna Baru',
     'delete'                     => 'Hapus Pengguna',
     'delete.description'         => 'Apakah Anda yakin ingin menghapus pengguna ini?',
     'delete.confirm'             => 'Hapus',

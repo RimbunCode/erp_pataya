@@ -2,8 +2,8 @@
 
 return [
     'title'   => 'Number Cards',
-    'add'     => 'Add Number Card',
-    'new'     => 'Create Number Card',
+    'add'     => 'New Number Card',
+    'new'     => 'New Number Card',
     'details' => 'Details',
     'sharing' => 'Sharing',
     'columns' => [

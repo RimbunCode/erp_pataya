@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Payment Methods',
-    'add'                => 'Add Payment Method',
+    'add'                => 'New Payment Method',
     'new'                => 'New Payment Method',
     'delete'             => 'Delete Payment Method',
     'delete.description' => 'Are you sure you want to delete this Payment Method?',

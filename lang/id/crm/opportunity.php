@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Kelola Opportunity',
-    'add'                => 'Tambah Opportunity',
+    'add'                => 'Opportunity Baru',
     'opportunity_detail' => 'Detail Opportunity',
     'opportunities'      => 'Opportunity',
     'new'                => 'Opportunity Baru',
@@ -11,8 +11,8 @@ return [
         'title'                => 'Judul',
         'lead'                 => 'Lead',
         'lead.placeholder'     => 'Pilih lead',
-        'customer'             => 'Customer',
-        'customer.placeholder' => 'Pilih customer',
+        'customer'             => 'Pelanggan',
+        'customer.placeholder' => 'Pilih pelanggan',
         'stage'                => 'Tahap',
         'stage.placeholder'    => 'Pilih tahap',
         'stage.options'        => [

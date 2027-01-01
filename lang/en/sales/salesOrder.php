@@ -8,7 +8,7 @@ return [
         'status' => 'Status',
     ],
     'title'                               => 'Sales Orders',
-    'add'                                 => 'New Sales Orders',
+    'add'                                 => 'New Sales Order',
     'customer'                            => 'Customer',
     'for_rent'                            => 'For Rent?',
     'rent_date'                           => 'Rent Date',

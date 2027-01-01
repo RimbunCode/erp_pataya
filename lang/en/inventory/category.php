@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Categories',
-    'add'                => 'Add Category',
+    'add'                => 'New Category',
     'categories'         => 'Categories',
     'new'                => 'New Category',
     'delete'             => 'Delete Category',

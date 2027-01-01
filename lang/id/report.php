@@ -15,7 +15,7 @@ return [
 
     'notification' => [
         'title'   => 'Laporan bermasalah',
-        'message' => 'Ticket :ticket: KPI laporan :report tidak cocok dengan isi tabel.',
+        'message' => 'Tiket :ticket: KPI laporan :report tidak cocok dengan isi tabel.',
     ],
 
     'page' => [
@@ -27,12 +27,12 @@ return [
         'all'              => 'Semua',
         'receivable_party' => 'Pelanggan',
         'payable_party'    => 'Pemasok',
-        'item'             => 'Item',
+        'item'             => 'Barang',
         'warehouse'        => 'Gudang',
         'category'         => 'Kategori',
         'date_from'        => 'Tanggal dari',
         'date_to'          => 'Tanggal sampai',
-        'supplier'         => 'Supplier',
+        'supplier'         => 'Pemasok',
         'customer'         => 'Pelanggan',
         'status'           => 'Status',
         'pic'              => 'PIC',
@@ -71,18 +71,18 @@ return [
 
     'transaction_type' => [
         'unknown'          => 'Tidak diketahui',
-        'purchase_receipt' => 'Penerimaan Pembelian',
-        'delivery_note'    => 'Surat Jalan',
+        'purchase_receipt' => 'Purchase Receipt',
+        'delivery_note'    => 'Delivery Note',
         'stock_entry'      => 'Entri Stok',
-        'purchase_invoice' => 'Invoice Pembelian (penyesuaian nilai)',
+        'purchase_invoice' => 'Purchase Invoice (penyesuaian nilai)',
     ],
 
     'stock_mutation' => [
         'title' => 'Mutasi Stock',
         'kpi'   => [
             'total_transaction' => 'Total Transaksi',
-            'total_in'          => 'Total Item Masuk',
-            'total_out'         => 'Total Item Keluar',
+            'total_in'          => 'Total Barang Masuk',
+            'total_out'         => 'Total Barang Keluar',
         ],
     ],
 
@@ -96,7 +96,7 @@ return [
             'tax_value'         => 'Nilai Pajak',
         ],
         'payment' => [
-            'belum_ada'   => 'Belum ada invoice',
+            'belum_ada'   => 'Belum ada faktur',
             'belum_lunas' => 'Belum lunas',
             'lunas'       => 'Lunas',
         ],
@@ -119,11 +119,11 @@ return [
     ],
 
     'sales_invoice' => [
-        'title' => 'Laporan Invoice Penjualan',
+        'title' => 'Laporan Sales Invoice',
         'kpi'   => [
             'total_transaction'  => 'Jumlah Transaksi',
-            'total_item'         => 'Jumlah Item',
-            'total_amount'       => 'Total Invoice',
+            'total_item'         => 'Jumlah Barang',
+            'total_amount'       => 'Total Faktur',
             'tax_value'          => 'Nilai PPN',
             'outstanding_amount' => 'Sisa Piutang',
         ],
@@ -135,10 +135,10 @@ return [
     ],
 
     'purchase_invoice' => [
-        'title' => 'Laporan Invoice Pembelian',
+        'title' => 'Laporan Purchase Invoice',
         'kpi'   => [
             'total_transaction'  => 'Jumlah Transaksi',
-            'total_item'         => 'Jumlah Item',
+            'total_item'         => 'Jumlah Barang',
             'dpp_value'          => 'Nilai DPP',
             'tax_value'          => 'Nilai PPN',
             'outstanding_amount' => 'Sisa Hutang',
@@ -167,7 +167,7 @@ return [
     'sparepart_usage' => [
         'title' => 'Laporan Pemakaian Sparepart',
         'kpi'   => [
-            'total_item'     => 'Total Jenis Item',
+            'total_item'     => 'Total Jenis Barang',
             'total_quantity' => 'Total Kuantitas',
             'total_value'    => 'Total Nilai Sparepart',
         ],
@@ -224,7 +224,7 @@ return [
             ],
             'component' => [
                 'unassigned'       => 'Baris akun kontrol tanpa pihak',
-                'outside'          => 'Jurnal berpihak di luar faktur, retur, dan pembayaran (mis. Journal Voucher atau saldo awal)',
+                'outside'          => 'Jurnal berpihak di luar faktur, retur, dan pembayaran (mis. Voucher Jurnal atau saldo awal)',
                 'not_in_subledger' => 'Selisih saldo buku besar dengan sub-ledger (mis. proyeksi saldo atau baris tanpa jurnal)',
                 'other_party'      => 'Baris pihak jenis lain pada akun kontrol sisi ini',
                 'other_account'    => 'Tagihan atau pembayaran pihak ini pada akun kontrol sisi lain',
@@ -649,8 +649,8 @@ return [
             ],
             'checks'                   => 'Pemeriksaan konsistensi',
             'report_issue'             => 'Laporkan masalah ini',
-            'report_issue_done'        => 'Ticket :ticket berhasil dibuat dan diteruskan ke tim IT.',
-            'report_issue_failed'      => 'Gagal membuat Ticket. Coba lagi.',
+            'report_issue_done'        => 'Tiket :ticket berhasil dibuat dan diteruskan ke tim IT.',
+            'report_issue_failed'      => 'Gagal membuat Tiket. Coba lagi.',
             'expand_all'               => 'Buka semua',
             'collapse_all'             => 'Ciutkan semua',
             'toggle'                   => 'Buka atau ciutkan :name',
@@ -678,8 +678,8 @@ return [
 
     'columns' => [
         'code'                => 'Nomor',
-        'item_code'           => 'Kode Item',
-        'item_name'           => 'Nama Item',
+        'item_code'           => 'Kode Barang',
+        'item_name'           => 'Nama Barang',
         'warehouse'           => 'Gudang',
         'unit'                => 'Satuan',
         'quantity'            => 'Kuantitas',
@@ -690,18 +690,18 @@ return [
         'quantity_change'     => 'Perubahan Kuantitas',
         'quantity_after'      => 'Kuantitas Setelah',
         'customer'            => 'Pelanggan',
-        'supplier'            => 'Supplier',
+        'supplier'            => 'Pemasok',
         'sales_value'         => 'Nilai Penjualan',
         'purchase_value'      => 'Total Nilai',
         'tax_record'          => 'Faktur Pajak',
         'tax_value'           => 'Pajak',
-        'invoice_code'        => 'Invoice',
+        'invoice_code'        => 'Faktur',
         'payment'             => 'Status Pembayaran',
         'delivery'            => 'Status Pengiriman',
-        'supplier_invoice'    => 'No. Invoice Supplier',
+        'supplier_invoice'    => 'No. Faktur Pemasok',
         'dpp'                 => 'DPP',
         'discount'            => 'Diskon',
-        'total_amount'        => 'Total Invoice',
+        'total_amount'        => 'Total Faktur',
         'paid_total'          => 'Total Pelunasan',
         'last_payment_date'   => 'Tanggal Pelunasan Terakhir',
         'outstanding'         => 'Sisa',
@@ -723,7 +723,7 @@ return [
     'stock_balance' => [
         'title' => 'Stok Persediaan',
         'kpi'   => [
-            'total_item'  => 'Total Item Dipegang',
+            'total_item'  => 'Total Barang Dipegang',
             'total_value' => 'Total Nilai Persediaan',
         ],
     ],

@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Pajak',
-    'add'                => 'Tambah Pajak',
+    'add'                => 'Pajak Baru',
     'new'                => 'Pajak Baru',
     'delete'             => 'Hapus Pajak',
     'delete.description' => 'Apakah Anda yakin ingin menghapus Pajak ini?',
@@ -38,7 +38,7 @@ return [
         'classification'            => 'Klasifikasi',
         'is_creditable_description' => 'Hanya bermakna untuk pajak masukan: apakah dapat dikreditkan terhadap pajak keluaran.',
         'withholding_ppn_blocked'   => 'Pajak PPN tidak boleh dipotong, sehingga "Dipotong dari Pembayaran" tidak tersedia untuk kategori ini.',
-        'unclassified_used'         => 'Pajak ini belum diklasifikasi tetapi sudah dipakai pada :sales invoice penjualan dan :purchase invoice pembelian dalam 12 bulan terakhir. Tetapkan kategori dan perilakunya.',
+        'unclassified_used'         => 'Pajak ini belum diklasifikasi tetapi sudah dipakai pada :sales Sales Invoice dan :purchase Purchase Invoice dalam 12 bulan terakhir. Tetapkan kategori dan perilakunya.',
     ],
     'selection' => [
         'duplicate'    => 'Pajak yang sama tidak boleh dipilih dua kali pada satu baris.',

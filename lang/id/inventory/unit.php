@@ -2,7 +2,7 @@
 
 return [
     'title'                       => 'Satuan (Unit)',
-    'add'                         => 'Tambah Satuan',
+    'add'                         => 'Satuan Baru',
     'units'                       => 'Satuan',
     'new'                         => 'Satuan Baru',
     'delete'                      => 'Hapus Satuan',

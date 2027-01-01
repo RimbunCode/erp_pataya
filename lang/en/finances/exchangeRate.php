@@ -37,7 +37,7 @@ return [
         'delete'              => 'Delete Rate',
         'delete_title'        => 'Delete this rate?',
         'delete_description'  => 'The rate is deleted permanently and recorded in the audit log. Only rates not used by any transaction can be deleted.',
-        'add'                 => 'Add Rate',
+        'add'                 => 'New Exchange Rate',
         'import'              => 'Import CSV',
         'correct'             => 'Correct Rate',
         'save'                => 'Save',

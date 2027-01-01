@@ -2,7 +2,7 @@
 
 return [
     'title'               => 'Manage Leads',
-    'add'                 => 'Add Lead',
+    'add'                 => 'New Lead',
     'lead_detail'         => 'Lead Details',
     'address'             => 'Lead Address',
     'conversion'          => 'Conversion',

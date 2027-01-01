@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Attributes',
-    'add'                => 'Add Attribute',
+    'add'                => 'New Attribute',
     'attributes'         => 'Attributes',
     'new'                => 'New Attribute',
     'delete'             => 'Delete Attribute',

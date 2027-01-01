@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Voucher Jurnal',
-    'add'                => 'Tambah Voucher Jurnal',
+    'add'                => 'Voucher Jurnal Baru',
     'new'                => 'Voucher Jurnal Baru',
     'detail'             => 'Detail Voucher Jurnal',
     'items'              => 'Baris Jurnal',

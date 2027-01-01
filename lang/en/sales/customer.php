@@ -2,7 +2,7 @@
 
 return [
     'title'           => 'Manage Customers',
-    'add'             => 'Add Customer',
+    'add'             => 'New Customer',
     'basic_info'      => 'Basic Information',
     'customers'       => 'Customers',
     'customer_detail' => 'Customer Details',

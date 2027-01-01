@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Buku Besar Umum',
-    'add'                => 'Tambah Buku Besar',
+    'add'                => 'Buku Besar Baru',
     'new'                => 'Buku Besar Baru',
     'detail'             => 'Detail',
     'delete'             => 'Hapus Buku Besar',

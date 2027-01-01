@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Template Email',
-    'add'                => 'Tambah Template Email',
+    'add'                => 'Template Email Baru',
     'emailTemplates'     => 'Template Email',
     'new'                => 'Template Email Baru',
     'delete'             => 'Hapus Template Email',

@@ -2,7 +2,7 @@
 
 return [
     'title'           => 'Manage Supplier',
-    'add'             => 'Add Supplier',
+    'add'             => 'New Supplier',
     'basic_info'      => 'Basic Information',
     'suppliers'       => 'Suppliers',
     'supplier_detail' => 'Supplier Details',

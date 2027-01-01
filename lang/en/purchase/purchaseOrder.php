@@ -19,7 +19,7 @@ return [
         'remaining' => 'Remaining',
     ],
     'title'              => 'Purchase Orders',
-    'add'                => 'Add Purchase Order',
+    'add'                => 'New Purchase Order',
     'new'                => 'New Purchase Order',
     'delete'             => 'Delete Purchase Order',
     'delete.description' => 'Are you sure you want to delete this Purchase Order?',

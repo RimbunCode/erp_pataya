@@ -2,7 +2,7 @@
 
 return [
     'title'                                            => 'Purchase Invoices',
-    'add'                                              => 'New Purchase Invoices',
+    'add'                                              => 'New Purchase Invoice',
     'supplier'                                         => 'Supplier',
     'new'                                              => 'New Purchase Invoice',
     'price_warning_title'                              => 'Price control warning',

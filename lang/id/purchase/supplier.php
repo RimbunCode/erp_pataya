@@ -2,7 +2,7 @@
 
 return [
     'title'           => 'Kelola Pemasok (Supplier)',
-    'add'             => 'Tambah Pemasok',
+    'add'             => 'Pemasok Baru',
     'basic_info'      => 'Informasi Dasar',
     'suppliers'       => 'Pemasok',
     'supplier_detail' => 'Detail Pemasok',

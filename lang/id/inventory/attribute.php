@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Atribut',
-    'add'                => 'Tambah Atribut',
+    'add'                => 'Atribut Baru',
     'attributes'         => 'Atribut',
     'new'                => 'Atribut Baru',
     'delete'             => 'Hapus Atribut',

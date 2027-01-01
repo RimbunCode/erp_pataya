@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Stok',
-    'add'                => 'Tambah Stok',
+    'add'                => 'Stok Baru',
     'stocks'             => 'Stok',
     'new'                => 'Stok Baru',
     'delete'             => 'Hapus Stok',
@@ -19,6 +19,6 @@ return [
         'ready_quantity'     => 'Kuantitas Siap',
         'projected_quantity' => 'Kuantitas Proyeksi',
     ],
-    'not_in_warehouse' => 'Item :item tidak ada di stok :warehouse',
+    'not_in_warehouse' => 'Barang :item tidak ada di stok :warehouse',
     'insufficient'     => 'Stok :item di :warehouse tinggal :available, sedangkan dibutuhkan :needed (:ordered)',
 ];

@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Filter Templates',
-    'add'                => 'Add Filter Template',
+    'add'                => 'New Filter Template',
     'filterTemplates'    => 'Filter Templates',
     'new'                => 'New Filter Template',
     'delete'             => 'Delete Filter Template',

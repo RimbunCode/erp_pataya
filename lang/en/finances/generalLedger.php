@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'General Ledgers',
-    'add'                => 'Add General Ledger',
+    'add'                => 'New General Ledger',
     'new'                => 'New General Ledger',
     'detail'             => 'Detail',
     'delete'             => 'Delete General Ledger',

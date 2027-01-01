@@ -4,7 +4,7 @@ return [
     'approvalInstance'   => 'Approval Instance',
     'approvalInstances'  => 'Approval Instances',
     'title'              => 'Approvals',
-    'add'                => 'Add Approval Instance',
+    'add'                => 'New Approval Instance',
     'new'                => 'New Approval Instance',
     'delete'             => 'Delete Approval Instance',
     'delete.description' => 'Are you sure you want to delete this Approval Instance?',
