@@ -76,8 +76,8 @@ class PaymentEntryRequest extends BaseFormRequest {
 
         return [
             'date'              => ['required', 'date', ...InputBounds::DATE],
-            'paid_amount'       => ['required', 'numeric', 'gt:0', InputBounds::MONEY, $this->failWhenRoundsToZero(...), fn (string $attribute, mixed $value, Closure $fail) => $this->failWhenOverOutstanding((float) $value, $fail)],
-            'payment_type'      => ['required', 'string', 'in:receive,pay,internal_transfer'],
+            'paid_amount'       => ['bail', 'required', 'numeric', 'gt:0', InputBounds::MONEY, $this->failWhenRoundsToZero(...), fn (string $attribute, mixed $value, Closure $fail) => $this->failWhenOverOutstanding((float) $value, $fail)],
+            'payment_type'      => ['bail', 'required', 'string', 'in:receive,pay,internal_transfer'],
             'payment_method.id' => ['nullable', new ExistsExcludingTrashed('payment_methods')],
             'party_type'        => ['nullable', 'required_unless:payment_type,internal_transfer', 'string', 'in:customer,supplier', $noTransferValue, fn (string $attribute, mixed $value, Closure $fail) => $this->failWhenAdvancePartyDoesNotMatch($settlement, $value, $fail)],
             'partyable'         => ['nullable', 'required_unless:payment_type,internal_transfer', 'array', $noTransferValue, fn (string $attribute, mixed $value, Closure $fail) => $this->failWhenPartyIsNotInvoiceOwner($fail)],
@@ -255,7 +255,8 @@ class PaymentEntryRequest extends BaseFormRequest {
      * @param  Closure(string): mixed  $fail
      */
     private function failWhenAdvancePartyDoesNotMatch(bool $settlement, mixed $partyType, Closure $fail): void {
-        $expected = ['receive' => 'customer', 'pay' => 'supplier'][(string) $this->input('payment_type')] ?? null;
+        $paymentType = $this->input('payment_type');
+        $expected    = \is_string($paymentType) ? (['receive' => 'customer', 'pay' => 'supplier'][$paymentType] ?? null) : null;
         if ($settlement && $expected !== null && $partyType !== $expected && ! PaymentPartyOwnership::isFilled($this->input('paymentable.id'))) {
             $fail(__('finances/paymentAllocation.errors.advance_party_direction'));
         }

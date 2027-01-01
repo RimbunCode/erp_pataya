@@ -49,21 +49,25 @@ class SalesOrderRequest extends BaseFormRequest {
         // Spec sales-order-asset-in-items-column: satu `items[]`, tiap baris punya
         // `item.id` (ItemVariant) XOR `asset.id` (Asset); aturan khusus baris
         // asset (tanpa unit/gudang) dicek di withValidator.
+        $isRent = $this->boolean('is_rent');
+
         return [
             'date' => ['required', 'date', ...InputBounds::DATE],
             // Sumber header; jenis yang disimpan ditentukan `SalesOrderController`.
             'referenceable_type' => ['nullable', 'required_with:referenceable_id', 'string'],
             'referenceable_id'   => ['nullable', 'required_with:referenceable_type', 'string'],
-            'rent_date.from'     => [Rule::requiredIf($this->is_rent ?? false), 'date', ...InputBounds::DATE, 'nullable'],
+            'rent_date'          => ['nullable', 'array'],
+            'rent_date.from'     => ['nullable', Rule::requiredIf($isRent), 'bail', 'date', ...InputBounds::DATE],
             'rent_date.to'       => [
-                Rule::requiredIf($this->is_rent ?? false),
-                'after_or_equal:rent_date.from',
+                'nullable',
+                Rule::requiredIf($isRent),
+                'bail',
                 'date',
                 ...InputBounds::DATE,
-                'nullable',
+                'after_or_equal:rent_date.from',
             ],
             'is_rent'            => ['nullable', 'boolean'],
-            'customer.id'        => [Rule::requiredIf(! ($this->is_rent ?? false)), new ExistsExcludingTrashed('customers')],
+            'customer.id'        => ['required', new ExistsExcludingTrashed('customers')],
             'customer.*'         => ['nullable'],
             'customer_branch.id' => ['required', new ExistsExcludingTrashed('branches'), ...CustomerBranchRules::make($this->input('customer.id'), $this->input('customer_branch.id'), [
                 'sales_orders' => [$this->route('salesOrder')?->id, $this->input('reference_so.id')],

@@ -8,6 +8,7 @@ use App\Rules\ExistsExcludingTrashed;
 use App\Rules\NotInactiveUser;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class ApprovalSchemeRequest extends BaseFormRequest {
@@ -29,14 +30,18 @@ class ApprovalSchemeRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'name'                              => ['required', 'string', 'min:3', 'max:255', "unique:approval_schemes,name,{$this->id}"],
+            'name'                              => ['required', 'string', 'min:3', 'max:255', Rule::unique('approval_schemes', 'name')->ignore($this->route('approvalScheme'))],
+            'permission'                        => ['required', 'array'],
             'permission.id'                     => ['required', 'string', new ExistsExcludingTrashed('permissions')],
+            'permission.name'                   => ['nullable', 'string', 'max:255'],
             'permission.*'                      => ['nullable'],
             'is_active'                         => ['nullable', 'boolean'],
             'steps'                             => ['required', 'array', 'min:1'],
+            'steps.*'                           => ['required', 'array'],
             'steps.*.id'                        => ['nullable', 'string'],
             'steps.*.is_advanced'               => ['nullable', 'boolean'],
             'steps.*.approver_type'             => ['required_unless:steps.*.is_advanced,true', 'nullable', 'string', 'in:role,user'],
+            'steps.*.approver'                  => ['nullable', 'array'],
             'steps.*.approver.id'               => ['required_unless:steps.*.is_advanced,true', 'nullable', 'string'],
             'steps.*.approvers'                 => ['required_if:steps.*.is_advanced,true', 'nullable', 'array', 'min:1'],
             'steps.*.approvers.*.id'            => ['nullable', 'string'],

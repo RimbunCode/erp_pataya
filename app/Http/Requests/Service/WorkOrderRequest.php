@@ -30,12 +30,14 @@ class WorkOrderRequest extends BaseFormRequest {
             return [];
         }
 
+        $forInternal = $this->boolean('for_internal');
+
         return [
             'date'               => ['required', 'date', ...InputBounds::DATE],
             'for_internal'       => ['nullable', 'boolean'],
-            'customer.id'        => [Rule::requiredIf(! $this->for_internal ?? false), new ExistsExcludingTrashed('customers')],
+            'customer.id'        => [Rule::requiredIf(! $forInternal), new ExistsExcludingTrashed('customers')],
             'customer.*'         => ['nullable'],
-            'customer_branch.id' => ['required', new ExistsExcludingTrashed('branches'), ...($this->for_internal
+            'customer_branch.id' => ['required', new ExistsExcludingTrashed('branches'), ...($forInternal
                 ? CustomerBranchRules::company($this->input('customer_branch.id'), ['work_orders' => [$this->route('workOrder')?->id]])
                 : CustomerBranchRules::make($this->input('customer.id'), $this->input('customer_branch.id'), ['work_orders' => [$this->route('workOrder')?->id]]))],
             'customer_branch.*'   => ['nullable'],
@@ -44,6 +46,7 @@ class WorkOrderRequest extends BaseFormRequest {
             'items'               => ['required', 'array', 'min:1'],
             'items.*.id'          => ['required', 'string'],
             'items.*.item.id'     => ['required', new ExistsExcludingTrashed('item_variants'), new ActiveItemVariant($this->route('workOrder')?->items()->pluck('item_variant_id')->all() ?? []), 'distinct'],
+            'items.*.item.code'   => ['nullable', 'string', 'max:255'],
             'items.*.item.*'      => ['nullable'],
             'items.*.description' => ['nullable', 'string', 'max:16000'],
             'items.*.quantity'    => ['required', 'numeric', 'min:0.000001', InputBounds::QUANTITY],

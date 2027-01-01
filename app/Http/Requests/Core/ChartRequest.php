@@ -34,6 +34,8 @@ class ChartRequest extends BaseFormRequest {
             'chart_name'                    => ['required', 'string', 'max:100'],
             'icon'                          => ['nullable', 'string', 'max:255'],
             'description'                   => ['nullable', 'array'],
+            'description.html'              => ['nullable', 'string'],
+            'description.json'              => ['nullable', 'array'],
             'chart_source_type'             => ['required', 'string', 'in:count,sum,average,group_by,custom'],
             'visual_type'                   => ['required', 'string', 'in:line,bar,pie,donut,percentage,heatmap'],
             'model.id'                      => ['required_unless:chart_source_type,custom', new ExistsExcludingTrashed('permissions')],

@@ -10,8 +10,14 @@ class FormatVariantValidation implements ValidationRule {
     protected array $attributes;
 
     public function __construct(array $variants) {
-        // Ambil semua nama atribut dari daftar variant
-        $this->attributes = array_column(array_column($variants, 'attribute'), 'id', 'name');
+        // Ambil semua nama atribut yang berbentuk sah dari daftar variant.
+        $attributes = [];
+        foreach ($variants as $row) {
+            if (\is_array($row) && \is_array($row['attribute'] ?? null) && \is_string($row['attribute']['name'] ?? null) && \is_string($row['attribute']['id'] ?? null)) {
+                $attributes[$row['attribute']['name']] = $row['attribute']['id'];
+            }
+        }
+        $this->attributes = $attributes;
     }
 
     /**
@@ -20,6 +26,9 @@ class FormatVariantValidation implements ValidationRule {
      * @param  Closure(string, ?string=): PotentiallyTranslatedString  $fail
      */
     public function validate(string $attribute, mixed $value, Closure $fail): void {
+        if (! \is_string($value)) {
+            return;
+        }
         if (! (str_contains($value, '{Item Code}') || str_contains($value, '@[Item Code](item)'))) {
             $fail(':attribute must contain Item Code');
 

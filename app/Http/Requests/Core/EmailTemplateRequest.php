@@ -5,6 +5,7 @@ namespace App\Http\Requests\Core;
 use App\Http\Requests\BaseFormRequest;
 use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
 
 class EmailTemplateRequest extends BaseFormRequest {
     /**
@@ -28,8 +29,11 @@ class EmailTemplateRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'name'             => ['required', 'string', 'min:3', 'max:255', "unique:email_templates,name,{$this->id},id,deleted_at,NULL"],
-            'permission.model' => ['required', 'string'],
+            'name'             => ['required', 'string', 'min:3', 'max:255', Rule::unique('email_templates', 'name')->whereNull('deleted_at')->ignore($this->route('emailTemplate'))],
+            'permission'       => ['required', 'array'],
+            'permission.id'    => ['nullable', 'string', 'max:255'],
+            'permission.model' => ['required', 'string', 'max:255'],
+            'permission.name'  => ['nullable', 'string', 'max:255'],
             'permission.*'     => ['nullable'],
             'is_default'       => ['nullable', 'boolean'],
             'subject'          => ['required', 'string', 'max:255'],

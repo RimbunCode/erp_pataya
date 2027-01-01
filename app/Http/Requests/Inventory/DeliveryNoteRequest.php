@@ -52,14 +52,19 @@ class DeliveryNoteRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
+            'return_against'                 => ['nullable', 'array'],
             'return_against.id'              => ['nullable', new ExistsExcludingTrashed('delivery_notes')],
+            'customer'                       => ['nullable', 'array'],
             'customer.id'                    => [Rule::requiredIf($this->input('reference_to.model') === SalesOrder::class), new ExistsExcludingTrashed('customers')],
+            'customer_branch'                => ['required', 'array'],
             'customer_branch.id'             => ['required', new ExistsExcludingTrashed('branches'), ...$this->customerBranchRules()],
+            'reference_to'                   => ['required', 'array'],
             'reference_to.id'                => ['required', 'string', new ExistsExcludingTrashed('permissions')],
             'reference_to.*'                 => ['nullable'],
             'referenceable_id'               => ['required', 'string'],
             'referenceable_type'             => ['required', Rule::in([SalesOrder::class, InternalOrder::class])],
             'delivery_date'                  => ['required', 'date', ...InputBounds::DATE],
+            'items'                          => ['required', 'array', 'min:1'],
             'items.*'                        => ['required', 'array', 'min:1'],
             'items.*.id'                     => ['required', 'string'],
             'items.*.source_warehouse.id'    => ['nullable', new UsableWarehouse],

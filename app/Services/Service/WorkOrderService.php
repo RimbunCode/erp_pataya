@@ -38,9 +38,10 @@ class WorkOrderService implements SubmitableService {
     }
 
     private function fillItemRelations(array $data, array $units = []) {
-        $unit                      = $units[$data['unit']['id']] ?? null;
-        $data['item_variant_id']   = $data['item']['id'];
-        $data['item_name']         = $data['item']['code'] ?? ItemVariant::find($data['item']['id'])?->code;
+        $unit                    = $units[$data['unit']['id']] ?? null;
+        $data['item_variant_id'] = $data['item']['id'];
+        // Nama diambil dari master, bukan dari kiriman klien (PUR-8).
+        $data['item_name']         = ItemVariant::query()->whereKey($data['item']['id'])->value('code');
         $data['item_unit_id']      = $data['unit']['id'];
         $data['unit_name']         = $unit?->unit?->name ?? null;
         $data['conversion_factor'] = $unit?->conversion_factor ?? 1;

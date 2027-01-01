@@ -32,6 +32,8 @@ class NumberCardRequest extends BaseFormRequest {
             'label'                         => ['required', 'string', 'max:100'],
             'icon'                          => ['nullable', 'string', 'max:255'],
             'description'                   => ['nullable', 'array'],
+            'description.html'              => ['nullable', 'string'],
+            'description.json'              => ['nullable', 'array'],
             'source_type'                   => ['required', 'string', 'in:document_type,custom'],
             'function'                      => ['nullable', 'string', 'in:count,sum,average,minimum,maximum'],
             'aggregate_function_based_on'   => ['nullable', 'string', 'max:255'],
