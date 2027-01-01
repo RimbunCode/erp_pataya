@@ -32,6 +32,26 @@ class HaveTransactionsReleaseTest extends TestCase {
         $this->assertTrue($used->fresh()->have_transactions);
     }
 
+    /** Peran yang hanya dirujuk pengguna terhapus boleh dihapus; rujukannya ikut dilepas. */
+    public function test_a_role_used_only_by_a_deleted_user_can_be_deleted(): void {
+        $role = Role::create(['name' => 'Bekas']);
+        $user = User::factory()->create();
+        $user->roles()->attach($role->id);
+        $user->delete();
+        DB::table('roles')->update(['have_transactions' => true]);
+
+        app(HaveTransactionsSyncService::class)->refreshFlag($role->fresh());
+        $this->assertFalse($role->fresh()->have_transactions);
+
+        app(HaveTransactionsSyncService::class)->recalculate('roles');
+        $this->assertFalse($role->fresh()->have_transactions);
+
+        $role->fresh()->delete();
+        $this->assertDatabaseMissing('user_role', ['role_id' => $role->id]);
+        $user->restore();
+        $this->assertCount(0, $user->roles()->get());
+    }
+
     public function test_a_role_referred_to_by_its_alias_is_still_marked_as_used(): void {
         $role = Role::create(['name' => 'Penerima tugas']);
         Todo::factory()->create(['allocated_to_type' => 'role', 'allocated_to_id' => $role->id]);

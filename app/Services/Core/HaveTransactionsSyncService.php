@@ -5,6 +5,7 @@ namespace App\Services\Core;
 use App\Jobs\Core\ReplayHaveTransactionsSyncJob;
 use Illuminate\Database\ConcurrencyErrorDetector;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -132,8 +133,15 @@ class HaveTransactionsSyncService {
     }
 
     private function release(string $table, string $id): void {
-        if (in_array($table, self::RELEASABLE_TABLES, true) && ! $this->isReferenced($table, $id)) {
+        if (in_array($table, self::RELEASABLE_TABLES, true) && $this->hasColumn($table, 'have_transactions') && ! $this->isReferenced($table, $id)) {
             DB::table($table)->where('id', $id)->update(['have_transactions' => false]);
+        }
+    }
+
+    /** Peran milik pengguna terhapus tidak dihitung sebagai pemakaian. */
+    private function ignoreDeletedUsers(Builder $query, string $childTable): void {
+        if ($childTable === 'user_role') {
+            $query->whereIn('user_id', DB::table('users')->whereNull('deleted_at')->select('id'));
         }
     }
 
@@ -182,6 +190,7 @@ class HaveTransactionsSyncService {
                 if ($this->hasColumn($childTable, 'deleted_at')) {
                     $query->whereNull('deleted_at');
                 }
+                $this->ignoreDeletedUsers($query, $childTable);
                 if ($needsStatus ? $query->pluck('status')->contains(fn ($status) => $this->isActiveByStatus($status, true)) : $query->exists()) {
                     return true;
                 }
@@ -405,6 +414,8 @@ class HaveTransactionsSyncService {
             if ($this->hasColumn($childTable, 'deleted_at')) {
                 $query->whereNull('deleted_at');
             }
+
+            $this->ignoreDeletedUsers($query, $childTable);
 
             $needsStatusFilter = $this->isSubmitableTable($childTable) && $this->hasColumn($childTable, 'status');
             if ($needsStatusFilter) {

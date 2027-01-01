@@ -83,3 +83,8 @@ _(Ditambahkan 2026-12-06, SEC-12 di `docs/prd/finance-decision-log.md`, 2026-12-
 - Keputusan pemilik produk 31 Desember 2026 (disetujui pemilik produk; alasan: sesi yang sudah ada tidak boleh bertahan sesudah kata sandi diganti). Ganti kata sandi sendiri (profil atau setup) mengakhiri sesi lain pengguna itu; sesi yang dipakai tetap masuk. Reset lewat tautan dan `users:set-password` mengakhiri semua sesinya. `remember_token` diputar (`UserSessionService`). Mengubah profil tanpa mengubah kata sandi tidak memutus sesi. Aplikasi tidak memakai token API sebagai login. Pemutusan sesi mengandalkan `SESSION_DRIVER=database` (bawaan `.env.example`); driver lain hanya memutar `remember_token`.
 - `PUT /setup` dibatasi 6 permintaan per menit (31 Desember 2026).
 - Disetujui pemilik produk 31 Desember 2026 (alasan: tautan lama tidak boleh mengganti kata sandi yang baru). Saat kata sandi berubah, tautan reset yang belum dipakai dihapus. Akun Google yang terhubung tetap berlaku (disengaja).
+
+## System Manager dan peran pengguna terhapus (1 Januari 2027)
+
+- Disetujui pemilik produk (alasan: aplikasi tidak boleh kehilangan pengelolanya). Perubahan peran, penonaktifan, atau penghapusan pengguna yang membuat tidak ada lagi System Manager aktif ditolak. Peran bawaan System Manager tidak bisa dihapus, dinonaktifkan, atau diganti namanya. Aktif berarti tidak terhapus dan bukan berstatus nonaktif, diundang, atau pra-daftar.
+- Disetujui pemilik produk. Peran yang hanya dirujuk pengguna terhapus boleh dihapus; rujukannya di `user_role` ikut dilepas sehingga pemulihan pengguna tidak galat.
