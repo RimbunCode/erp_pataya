@@ -83,7 +83,7 @@ ditagih" pada pesanan aslinya ikut diperbarui.
 ## Menerima atau Melakukan Pembayaran (Payment Entry)
 
 Buka detail tagihan (Sales Invoice atau Purchase Invoice), klik **Aksi →
-Buat Entri Pembayaran**. Daftar semua pembayaran ada di menu
+Buat Pembayaran**. Daftar semua pembayaran ada di menu
 **Finances → Payment Entries**.
 
 1. Pilih tipe pembayaran:
@@ -125,7 +125,7 @@ dibayar.
 ## Mengatur Bagan Akun (Chart of Accounts)
 
 Sebelum transaksi keuangan bisa dicatat, pastikan daftar akun perusahaan
-sudah disiapkan. Buka menu **Finances → Accounts**, klik **Tambah Akun** —
+sudah disiapkan. Buka menu **Finances → Accounts**, klik **Akun Baru** —
 akun bisa disusun bertingkat (akun induk dengan sub-akun di dalamnya)
 untuk struktur pembukuan yang lebih rapi. Akun (atau grup yang sub-akunnya)
 sudah punya jurnal tidak bisa dipindah ke induk dengan jenis akar lain,
@@ -133,7 +133,7 @@ misalnya dari Aset ke Pendapatan.
 
 ## Mengatur Tarif Pajak
 
-Buka menu **Finances → Taxes**, klik **Tambah Pajak** untuk mendaftarkan
+Buka menu **Finances → Taxes**, klik **Pajak Baru** untuk mendaftarkan
 tarif pajak yang berlaku (misalnya PPN 11%, PPh 10%). Tarif yang terdaftar
 di sini akan muncul sebagai pilihan di setiap baris tagihan penjualan
 maupun pembelian.
