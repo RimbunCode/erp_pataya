@@ -680,6 +680,11 @@ export default memo(
       }
     };
 
+    // Tombol "Tambah" sudah hilang bersama daftarnya, jadi fokus dikembalikan ke isian ini.
+    const focusInput = (e) => {
+      e.preventDefault();
+      commandRef.current?.querySelector("input")?.focus();
+    };
     const onSuccessFormPageDialog = (e, index = 0) => {
       setOpen(false);
       axios
@@ -1437,6 +1442,7 @@ export default memo(
                 className={cn("max-w-4xl", classNameDialog)}
                 defaultValue={defaultValueForm}
                 onSuccess={onSuccessFormPageDialog}
+                onCloseAutoFocus={focusInput}
                 postOption={postOption}
               >
                 {form}
@@ -1454,6 +1460,7 @@ export default memo(
                 className={cn("max-w-4xl", src.config.classNameDialog)}
                 defaultValue={src.config.defaultValueForm}
                 onSuccess={(e) => onSuccessFormPageDialog(e, src.index)}
+                onCloseAutoFocus={focusInput}
                 postOption={src.config.postOption}
               >
                 {src.config.form}

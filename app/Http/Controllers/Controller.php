@@ -31,6 +31,7 @@ use App\Rules\UsableWarehouse;
 use App\Services\Asset\MovedAssetNames;
 use App\Services\Core\Approval\SignatureResolverService;
 use App\Services\Core\BranchAccess;
+use App\Services\Core\DataTable\Template\DataTableColumnPresenter;
 use App\Services\Core\EmailTemplate\EmailTemplateRenderService;
 use App\Services\Core\FileAccess;
 use App\Services\Core\HaveTransactionsSyncService;
@@ -786,11 +787,11 @@ abstract class Controller {
         // tersendiri untuk aman diakses, di luar scope mention field sederhana.
         // Kedalaman 1: `getColumns(0)` menelusuri seluruh pohon relasi dan menghabiskan memori pada dokumen (QA W5D-10).
         $resolvedFields = collect($this->model::getColumns(1))
-            ->reject(fn ($col) => isset($col['nameOfFunction']) || in_array($col['name'], $data->getHidden(), true))
+            ->reject(fn ($col) => isset($col['nameOfFunction']) || in_array($col['name'], [...$data->getHidden(), ...DataTableColumnPresenter::INTERNAL_COLUMNS], true))
             ->reject(fn ($col) => is_array(data_get($data, $col['name'])) || is_object(data_get($data, $col['name'])))
             ->map(fn ($col) => [
                 'id'    => "doc.{$col['name']}",
-                'label' => $col['titleTrans'] ?? $col['name'],
+                'label' => $col['titleTrans'] ?? Str::headline($col['name']),
                 'value' => (string) (data_get($data, $col['name']) ?? ''),
             ])->filter(fn ($f) => $f['value'] !== '')->values();
 

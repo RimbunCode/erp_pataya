@@ -240,7 +240,9 @@ class DetailBranchScopeTest extends TestCase {
         $other = $this->makeIn(SalesOrder::class, $this->branchB);
 
         // Sesi masih menyimpan cabang lama yang bukan milik pengguna: middleware memilih cabang sahnya sebelum binding.
-        $this->httpAs($this->branchB->id)->getJson(route('salesOrders.email.preview', $own))->assertOk();
+        $fields = $this->httpAs($this->branchB->id)->getJson(route('salesOrders.email.preview', $own))->assertOk()->json('resolvedFields.*.id');
+        $this->assertContains('doc.code', $fields);
+        $this->assertSame([], array_intersect(['doc.keyModel', 'doc.thisModel', 'doc.route'], $fields), 'kolom internal tidak ditawarkan');
         $this->httpAs($this->branchB->id)->getJson(route('salesOrders.email.preview', $other))->assertNotFound();
     }
 

@@ -73,6 +73,7 @@ import { TZDate } from "@date-fns/tz";
 import Tags from "./Components/Tags";
 import { TooltipProvider } from "@/Components/ui/tooltip";
 import { convertTemplateLink } from "@/lib/linkModelUtils";
+import { FIRST_FIELD } from "@/lib/firstField";
 import { format } from "date-fns";
 import pluralize from "pluralize";
 import { gooeyToast as toast } from "@/lib/gooeyToast";
@@ -1857,9 +1858,6 @@ const BottombarChildren = memo(
  * @property {React.Dispatch<React.SetStateAction<boolean>>} onOpenChange
  * @property {string} className
  */
-const FIRST_FIELD =
-  'input:not([type="hidden"]):not([disabled]):not([readonly]):not([tabindex="-1"]),textarea:not([disabled]):not([readonly]),[role="combobox"]:not([disabled])';
-
 // Isian dialog dipasang sesudah FocusScope (tab mendaftar lewat effect), jadi field ditunggu sampai ada.
 const focusFirstField = (e) => {
   e.preventDefault();
@@ -1910,6 +1908,7 @@ const FormPageDialog = memo(
       defaultOpen = false,
       onOpenChange,
       onSuccess,
+      onCloseAutoFocus,
       postOption = {},
     },
     ref,
@@ -2119,6 +2118,7 @@ const FormPageDialog = memo(
             onClose(false);
           }}
           onOpenAutoFocus={focusFirstField}
+          onCloseAutoFocus={onCloseAutoFocus}
           className={cn(
             "py-0 overflow-hidden",
             // Lebar dialog = className call-site (mis. max-w-6xl), TETAP saat

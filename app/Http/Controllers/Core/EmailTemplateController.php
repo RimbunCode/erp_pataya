@@ -119,11 +119,10 @@ class EmailTemplateController extends Controller {
 
     /** Tanpa kunci utama dan kolom internal aplikasi, juga di dalam relasi. */
     private function mergeFields(array $columns): array {
-        $internal = ['canDelete', 'canCancel', 'route', 'templateLink', 'keyModel', 'thisModel', 'disabledOn', 'have_transactions', 'is_example'];
-        $fields   = [];
+        $fields = [];
         foreach ($columns as $column) {
             $name = $column['name'] ?? null;
-            if ($name === ($column['primaryKey'] ?? null) || in_array($name, $internal, true)) {
+            if ($name === ($column['primaryKey'] ?? null) || in_array($name, DataTableColumnPresenter::INTERNAL_COLUMNS, true)) {
                 continue;
             }
             if (! empty($column['columns'])) {

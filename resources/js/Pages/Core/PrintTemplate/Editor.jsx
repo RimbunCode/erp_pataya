@@ -443,7 +443,7 @@ function PrintTemplate({
     // Register multi-function container block (Requirements: 17.1, 17.5)
     editor.BlockManager.add("multiContainer", {
       label: t("core.printTemplate.editor.multi_container"),
-      category: "Basic",
+      category: t("core.printTemplate.editor.basic_category"),
       content: { type: "multiContainer" },
     });
 
@@ -712,9 +712,10 @@ function PrintTemplate({
           (editor) =>
             resolveGjsPlugin(gjsBlockBasicModule)(editor, {
               blocks: ["text", "link", "image"],
+              category: t("core.printTemplate.editor.basic_category"),
             }),
           (editor) => gjsRelationsTable(editor),
-          gjsStaticHTML,
+          (editor) => gjsStaticHTML(editor, { t }),
           (editor) => gjsSignature(editor, { t }),
           editorFlattenMediaPlugin,
         ]}

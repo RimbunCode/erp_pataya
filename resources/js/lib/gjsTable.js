@@ -1026,7 +1026,7 @@ export default function gjsTable(editor, { t } = {}) {
   });
 
   editor.Blocks.add("gjsTable", {
-    label: "Table",
+    label: t?.("core.printTemplate.editor.table") ?? "Table",
     category,
     content: { type: "gjsTable" },
   });

@@ -51,7 +51,7 @@ const EDITOR_ONLY_STYLES = `
   }
 `;
 
-export default function gjsStaticHTML(editor) {
+export default function gjsStaticHTML(editor, { t } = {}) {
   // Inject editor-only styles into the canvas iframe (not exported via getCss)
   const injectEditorStyles = () => {
     const frame = editor.Canvas.getFrameEl();
@@ -202,7 +202,7 @@ export default function gjsStaticHTML(editor) {
   // 2. Register the "Static HTML" block in the blocks panel (Requirement 6.1)
   editor.Blocks.add("staticHTML", {
     label: "Custom HTML",
-    category: "Basic",
+    category: t?.("core.printTemplate.editor.basic_category") ?? "Basic",
     media: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <polyline points="16 18 22 12 16 6"></polyline>
       <polyline points="8 6 2 12 8 18"></polyline>
