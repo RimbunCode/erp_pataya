@@ -11,7 +11,12 @@ import { dppSourceOf } from "./taxRules";
 const round2 = (value) =>
   (Math.sign(value) * Math.round(Math.abs(value) * 100 + 1e-6)) / 100;
 
-/** Pajak satu baris. Versi `per_document` dibulatkan server sekali untuk seluruh dokumen, jadi di sini tidak dibulatkan. */
+/**
+ * Pajak satu baris. Versi `per_document` dibulatkan server sekali untuk seluruh dokumen, jadi di sini tidak dibulatkan.
+ * @param net
+ * @param rule
+ * @param rate
+ */
 const lineTax = (net, rule, rate) => {
   const tax = (round2(net) * rule.dppFactor * rate) / 100;
   return rule.roundsPerDocument ? tax : round2(tax);
