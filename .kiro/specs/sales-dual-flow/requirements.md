@@ -239,3 +239,9 @@ Berlaku juga untuk Purchase Invoice. Data lama tidak dimigrasikan.
 ## Aturan tambahan, 31 Desember 2026
 
 - Stok tersedia pada form Sales Order (`itemVariants.info`) hanya untuk pengguna berizin lihat Item Variant atau berizin buat/ubah Sales Order (403), dan hanya untuk gudang di cabang yang boleh dipakai pengguna (404).
+
+## Perbaikan 1 Januari 2027 (QA sev 2/1)
+
+- Cabang pelanggan pada Sales Order dan Sales Invoice harus milik pelanggan itu; cabang nonaktif hanya ditolak sebagai pilihan baru, sedangkan cabang yang sudah tersimpan pada dokumen itu, faktur yang diretur, atau pesanan sumbernya tetap boleh (W5A-18).
+- Termin Sales Order yang diisi harus genap 100% saat diajukan (SAL-U3).
+- Satuan baris harus satuan milik barangnya (CRM-14).

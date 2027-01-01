@@ -26,6 +26,33 @@ import {
 } from "../Filter/operators";
 import { isMetaAppendColumn } from "@/lib/utils";
 import { resolveColumn } from "../Filter/filterValidation";
+import { numberSeparators } from "@/Components/NumberInput/parseNumberFormat";
+import { parsePastedNumber } from "@/Components/NumberInput/parsePastedNumber";
+
+// Dipasang host (MasterLayout): SearchBar host-agnostic, tidak boleh membaca `usePage`.
+let decimalSeparator = ".";
+export const setSearchNumberFormat = (format) => {
+  decimalSeparator = numberSeparators(format).decimalSeparator;
+};
+
+/**
+ * Ketikan berformat angka pengguna (id `1.109.999,99`) menjadi number; `NaN` bila bukan angka.
+ * @param text
+ */
+export const toNumber = (text) => {
+  // Bentuk diperiksa dulu: `parsePastedNumber` membuang pemisah berulang, jadi "1,2,3" atau "5jt" harus ditolak di sini.
+  const typed = `${text ?? ""}`.trim();
+  const single = /^-?(\d+([.,]\d*)?|[.,]\d+)$/;
+  const grouped = /^-?\d{1,3}([.,'])\d{3}(\1\d{3})*((?!\1)[.,]\d*)?$/;
+  if (!single.test(typed) && !grouped.test(typed)) return NaN;
+  const plain = parsePastedNumber(typed, { decimalSeparator });
+  return plain === null ? NaN : Number(plain);
+};
+
+export const numberToText = (v) =>
+  typeof v === "number"
+    ? String(v).replace(".", decimalSeparator)
+    : `${v ?? ""}`;
 
 // Urutan preferensi kolom anak relasi yang dicari (mis. `customer` -> `name`).
 const RELATION_LABEL_PREFERENCE = ["name", "code", "title"];
@@ -106,7 +133,7 @@ export const resolveValueMode = (column) => {
   }
   if (column.type === "boolean" || columnHasOptions(column)) return "list";
   if (column.type === "string") return "text";
-  if (column.type === "number" || column.type === "currency") return "number";
+  if (["number", "numeric", "currency"].includes(column.type)) return "number";
   if (column.type === "date" || column.type === "datetime") return "date";
   if (column.type === "relation") return column.related ? "relation" : null;
   return null;
@@ -365,7 +392,7 @@ export const periodValueToText = (value, monthsShort) => {
 const buildLiteralLeaf = (column, mode, text) => {
   if (mode === "text") return { k: column.name, o: "matches", v: text };
   if (mode === "number") {
-    const n = Number(text);
+    const n = toNumber(text);
     return Number.isNaN(n) ? null : { k: column.name, o: "=", v: n };
   }
   if (mode === "relation") {
@@ -423,14 +450,14 @@ export const buildLeafFromText = (column, text) => {
     for (const prefix of COMPARE_PREFIXES) {
       if (!trimmed.startsWith(prefix)) continue;
       const rest = trimmed.slice(prefix.length).trim();
-      const n = Number(rest);
-      if (rest && !Number.isNaN(n)) return { k: column.name, o: prefix, v: n };
+      const n = toNumber(rest);
+      if (!Number.isNaN(n)) return { k: column.name, o: prefix, v: n };
     }
 
     const betweenIdx = trimmed.indexOf("..");
     if (betweenIdx > 0) {
-      const a = Number(trimmed.slice(0, betweenIdx).trim());
-      const b = Number(trimmed.slice(betweenIdx + 2).trim());
+      const a = toNumber(trimmed.slice(0, betweenIdx));
+      const b = toNumber(trimmed.slice(betweenIdx + 2));
       if (!Number.isNaN(a) && !Number.isNaN(b)) {
         return { k: column.name, o: "between", v: [a, b] };
       }
@@ -444,7 +471,7 @@ export const buildLeafFromText = (column, text) => {
       .filter(Boolean);
     if (parts.length > 1) {
       if (mode === "number") {
-        const nums = parts.map(Number);
+        const nums = parts.map(toNumber);
         if (nums.every((n) => !Number.isNaN(n))) {
           return { k: column.name, o: "in", v: nums };
         }
@@ -475,19 +502,19 @@ export const leafToText = (leaf) => {
   if (!leaf) return "";
   const { o, v } = leaf;
   if (o === "in") {
-    return (Array.isArray(v) ? v : [v]).map((x) => `${x}`).join(" | ");
+    return (Array.isArray(v) ? v : [v]).map(numberToText).join(" | ");
   }
   if (o === "between") {
     const [a, b] = Array.isArray(v) ? v : [v];
-    return `${a ?? ""}..${b ?? ""}`;
+    return `${numberToText(a)}..${numberToText(b)}`;
   }
   if (NEGATED_OPERATORS.has(o)) {
-    return `!${v ?? ""}`;
+    return `!${numberToText(v)}`;
   }
   if (COMPARE_PREFIXES.includes(o)) {
-    return `${o}${v ?? ""}`;
+    return `${o}${numberToText(v)}`;
   }
-  return `${v ?? ""}`;
+  return numberToText(v);
 };
 
 /**
@@ -617,7 +644,7 @@ export const buildChipsLeaf = (column, values, exclude = false) => {
   }
   const o = exclude ? "!in" : "in";
   if (resolveValueMode(column) === "number") {
-    const nums = vals.map(Number);
+    const nums = vals.map(toNumber);
     return nums.some(Number.isNaN) ? null : { k: column.name, o, v: nums };
   }
   return { k: column.name, o, v: vals };

@@ -289,7 +289,7 @@ export default function gjsSignature(editor, { t } = {}) {
 
   editor.Blocks.add("approvalSignature", {
     label: tr("user.signature.block.label", "Tanda Tangan"),
-    category: "Approval",
+    category: tr("core.printTemplate.editor.approval_category", "Approval"),
     media: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M3 17c3-1 4-8 7-8s3 6 6 6 2-4 5-4"></path>
       <line x1="3" y1="21" x2="21" y2="21"></line>

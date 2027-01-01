@@ -31,8 +31,10 @@ use App\Rules\UsableWarehouse;
 use App\Services\Asset\MovedAssetNames;
 use App\Services\Core\Approval\SignatureResolverService;
 use App\Services\Core\BranchAccess;
+use App\Services\Core\DataTable\Template\DataTableColumnPresenter;
 use App\Services\Core\EmailTemplate\EmailTemplateRenderService;
 use App\Services\Core\FileAccess;
+use App\Services\Core\HaveTransactionsSyncService;
 use App\Services\Core\Lookup\LookupValue;
 use App\Services\Core\Mention\MentionService;
 use App\Services\Core\PermissionChecker;
@@ -95,7 +97,7 @@ abstract class Controller {
                 }
                 if ($key == 0) {
                     $breadcrumbs[] = ['name' => ($instanceModel->translateKey ?? '') . '.title', 'link' => route("{$model->route}.index")];
-                    $name          = $model->templateLink ? Utils::convertTemplateLink($model) : Arr::get($model->toArray(), $model->keyBreadcrumb ?? '', $model->name);
+                    $name          = $model->templateLink ? Utils::convertTemplateLink($model, keepAngles: true) : Arr::get($model->toArray(), $model->keyBreadcrumb ?? '', $model->name);
                     $breadcrumbs[] = ($key == (count($models) - 1)) ?
                         ['name' => $name] :
                         ['name' => $name, 'link' => route("{$model->route}.show", $model->id)];
@@ -463,10 +465,8 @@ abstract class Controller {
         $user      = $request->user();
         $user      = $user instanceof User ? $user : null;
         $parameter = Str::camel(class_basename($model));
-        // Aksi ubah data atas dokumen finance berbatas cabang milik pengguna (P3/P4) tetap dinilai lebih dulu oleh aturannya sendiri
-        // (rincian GET mengikuti aturan final: tanpa batas bagi cabang utama, konfirmasi pindah cabang bagi lainnya): pengguna cabang
-        // utama yang sedang memilih cabang biasa terbatas pada cabang itu, dan pemilik cabang yang belum punya cabang aktif sah
-        // mendapat pesan "pilih cabang dulu". Penjaga umum di bawahnya berlaku tambahan, bukan pengganti.
+        // Aksi ubah data dokumen finance dinilai lebih dulu agar pemilik cabang tanpa cabang aktif sah mendapat pesan "pilih cabang".
+        // Pengguna cabang utama dilewati (Aturan Cabang butir 3); penjaga umum di bawahnya berlaku tambahan.
         $finance = ! $request->isMethodSafe() && method_exists($model, 'financeBranchLimited') && $model::financeBranchLimited() ? app(FinanceBranchAccess::class) : null;
         if ($route->hasParameter($parameter)) {
             $value = $route->parameter($parameter);
@@ -493,6 +493,7 @@ abstract class Controller {
         $request->validated();
 
         $mentionedIds = $mentions->mentionedUserIds($request->comment_json, $request->comment);
+        $document     = $this->model::findOrFail($param);
 
         Log::create([
             'user_id'       => $request->user()->id,
@@ -503,15 +504,16 @@ abstract class Controller {
             'comment_json'  => $request->comment_json,
         ]);
 
-        $mentions->notify($this->model::find($param), $request->user(), $mentionedIds);
+        $mentions->notify($document, $request->user(), $mentionedIds);
 
         return back();
     }
 
     public function editComment(CommentRequest $request, $param, Log $id, CommentHtmlSanitizer $sanitizer, MentionService $mentions) {
+        $this->assertCommentOfDocument($id, $param);
         if ($id->user_id != $request->user()->id || $id->type != 'comment') {
             return back()->with('alert', [
-                'message' => 'Failed to edit comment',
+                'message' => __('core/errors.comment_edit_failed'),
             ]);
         }
 
@@ -546,38 +548,46 @@ abstract class Controller {
     }
 
     public function removeComment(Request $request, $param, Log $id) {
-        if ($id->user_id != $request->user()->id || ! $id || $id->type != 'comment') {
+        $this->assertCommentOfDocument($id, $param);
+        if ($id->user_id != $request->user()->id || $id->type != 'comment') {
             return back()->with('alert', [
-                'message' => 'Failed remove comment',
+                'message' => __('core/errors.comment_remove_failed'),
             ]);
         }
+        // Log lain tidak boleh dihapus; komentar milik sendiri boleh.
+        $id->canDelete = true;
         $id->delete();
 
-        return back()->with('alert', [
-            'message' => 'Failed remove comment',
-        ]);
+        return back();
+    }
+
+    /** Alamat dokumen lain tidak boleh dipakai untuk mengubah komentar: penjaga izin dan cabang menilai dokumen di alamat. */
+    private function assertCommentOfDocument(Log $comment, mixed $param): void {
+        abort_unless($comment->loggable_type === $this->model && (string) $comment->loggable_id === (string) $param, 404);
     }
 
     public function addTag(TagRequest $request, $param) {
         $request->validated();
+        $this->model::findOrFail($param);
 
-        if ($request->new) {
-            $tag = Tag::create([
-                'name' => $request->name,
-            ]);
-            $tag->logs()->create([
-                'user_id'  => $request->user()->id,
-                'activity' => [
-                    'en' => ':user created this',
-                    'id' => ':user telah membuat ini',
-                ],
-            ]);
+        if ($request->boolean('isNew') || $request->boolean('new')) {
+            // Nama yang sama (tanpa membedakan huruf besar/kecil) memakai tag yang sudah ada.
+            $tag = Tag::whereRaw('LOWER(name) = ?', [mb_strtolower($request->name)])->first();
+            if ($tag === null) {
+                $tag = Tag::create(['name' => $request->name]);
+                $tag->logs()->create([
+                    'user_id'  => $request->user()->id,
+                    'activity' => [
+                        'en' => ':user created this',
+                        'id' => ':user telah membuat ini',
+                    ],
+                ]);
+            }
+        } else {
+            $tag = Tag::findOrFail($request->id);
         }
-        $tag = $request->isNew ? Tag::create([
-            'name' => $request->name,
-        ]) : Tag::find($request->id);
 
-        Taggable::create([
+        Taggable::firstOrCreate([
             'taggable_id'   => $param,
             'taggable_type' => $this->model,
             'tag_id'        => $tag->id,
@@ -596,6 +606,7 @@ abstract class Controller {
 
     public function addFile(Request $request, $param) {
         preg_match('/[^\\\\]+$/', $this->model, $folderName);
+        $this->model::findOrFail($param);
 
         // transaction(): validasi unggahan yang gagal harus rollback, kalau tidak flash error ikut hilang.
         DB::transaction(function () use ($request, $param, $folderName): void {
@@ -624,7 +635,8 @@ abstract class Controller {
     }
 
     public function addAssignee(AssigneeRequest $request, $param) {
-        $data                   = $request->validated();
+        $data = $request->validated();
+        $this->model::findOrFail($param);
         $data['reference_id']   = $param;
         $data['reference_type'] = $this->model;
 
@@ -644,7 +656,7 @@ abstract class Controller {
     }
 
     public function print(Request $request, mixed $id, ?PrintTemplate $printTemplate = null) {
-        $data = $this->model::find($id);
+        $data = $this->model::findOrFail($id);
         $this->setBreadcrumbs($data, __('core/form.print_preview'));
 
         // Resolve the print template first so we can use its used_relations
@@ -652,6 +664,11 @@ abstract class Controller {
             ->where('is_default', true)
             ->first();
         abort_if($printTemplate !== null && $printTemplate->model !== $this->model, 404);
+        if ($printTemplate === null) {
+            return redirect()->route("{$data->route}.show", $data->getKey())->with('alert', [
+                'message' => __('core/errors.print_template_missing'),
+            ]);
+        }
 
         // Use template's used_relations for optimized eager loading when available
         $usedRelations = $printTemplate?->getUsedRelations() ?? [];
@@ -770,11 +787,11 @@ abstract class Controller {
         // tersendiri untuk aman diakses, di luar scope mention field sederhana.
         // Kedalaman 1: `getColumns(0)` menelusuri seluruh pohon relasi dan menghabiskan memori pada dokumen (QA W5D-10).
         $resolvedFields = collect($this->model::getColumns(1))
-            ->reject(fn ($col) => isset($col['nameOfFunction']) || in_array($col['name'], $data->getHidden(), true))
+            ->reject(fn ($col) => isset($col['nameOfFunction']) || in_array($col['name'], [...$data->getHidden(), ...DataTableColumnPresenter::INTERNAL_COLUMNS], true))
             ->reject(fn ($col) => is_array(data_get($data, $col['name'])) || is_object(data_get($data, $col['name'])))
             ->map(fn ($col) => [
                 'id'    => "doc.{$col['name']}",
-                'label' => $col['titleTrans'] ?? $col['name'],
+                'label' => $col['titleTrans'] ?? Str::headline($col['name']),
                 'value' => (string) (data_get($data, $col['name']) ?? ''),
             ])->filter(fn ($f) => $f['value'] !== '')->values();
 
@@ -817,6 +834,7 @@ abstract class Controller {
     }
 
     public function createPrintTemplate() {
+        abort_unless(PermissionChecker::forUser(request())->can(PrintTemplate::class, \App\Enums\Permission::Create), 403);
         $model         = Permission::where('model', $this->model)->first();
         $printTemplate = PrintTemplate::create([
             'model'      => $this->model,
@@ -838,7 +856,13 @@ abstract class Controller {
 
     public function cancel(string $id) {
         $data = $this->model::findOrFail($id);
-        abort_if($this->service === null, 422, __('core/errors.cancel_not_allowed'));
+        // Dari halaman (Inertia) penolakan tampil sebagai galat validasi, bukan jendela galat mentah.
+        $refuse = fn (string $message) => request()->hasHeader('X-Inertia')
+            ? throw ValidationException::withMessages(['status' => $message])
+            : abort(422, $message);
+        if ($this->service === null) {
+            $refuse(__('core/errors.cancel_not_allowed'));
+        }
         // Dibangun sebelum transaksi: lihat `AssetServiceService::cancelLockQuery()`.
         $relatedLock = method_exists($this->service, 'cancelLockQuery') ? $this->service->cancelLockQuery($data) : null;
 
@@ -852,8 +876,12 @@ abstract class Controller {
             $data = $this->model::query()->lockForUpdate()->findOrFail($id);
             // Sebelum `canCancel`: pesannya menyebut dokumen yang harus dibatalkan lebih dulu.
             $blocked = SourceDocumentGuard::dependentsMessage($data);
-            abort_if($blocked !== null, 422, $blocked ?? '');
-            abort_unless($data->canCancel ?? false, 422, __('core/errors.cancel_not_allowed'));
+            if ($blocked !== null) {
+                $refuse($blocked);
+            }
+            if (! ($data->canCancel ?? false)) {
+                $refuse(__('core/errors.cancel_not_allowed'));
+            }
 
             $this->service->cancel($data);
             event(new AuditableModelSaved($data, 'cancelled'));
@@ -902,6 +930,7 @@ abstract class Controller {
      */
     protected function destroyRecord(Model $data): void {
         $this->beforeDestroy($data);
+        app(HaveTransactionsSyncService::class)->refreshFlag($data);
         $data->delete();
         event(new AuditableModelSaved($data, 'deleted'));
     }
@@ -952,7 +981,8 @@ abstract class Controller {
     public function destroy(mixed $id) {
         $data = $this->model::findOrFail($id);
         $this->validateDestroyPassword();
-        DB::transaction(fn () => $this->destroyRecord($data));
+        // Dikunci seperti `destroyMany()`: data baru tidak bisa merujuk record ini di antara pemeriksaan dan penghapusan.
+        DB::transaction(fn () => $this->destroyRecord($this->model::lockForUpdate()->findOrFail($data->getKey())));
 
         return redirect()->route($this->indexRouteName());
     }

@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Core;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\CustomChartSource\CustomChartSourceRegistry;
 use App\Services\Core\PrintTemplate\OwnImageGuard;
@@ -19,6 +20,7 @@ class ChartRequest extends BaseFormRequest {
 
     protected function prepareForValidation(): void {
         parent::prepareForValidation();
+        $this->dropNullFlags(['timeseries', 'show_values_over_chart', 'show_full_number', 'is_shared_all']);
 
         OwnImageGuard::assert('description', $this->input('description.html'), $this->input('description.json'));
     }
@@ -29,7 +31,7 @@ class ChartRequest extends BaseFormRequest {
     public function rules(): array {
         return [
             'chart_name'                    => ['required', 'string', 'max:100'],
-            'icon'                          => ['nullable', 'string'],
+            'icon'                          => ['nullable', 'string', 'max:255'],
             'description'                   => ['nullable', 'array'],
             'chart_source_type'             => ['required', 'string', 'in:count,sum,average,group_by,custom'],
             'visual_type'                   => ['required', 'string', 'in:line,bar,pie,donut,percentage,heatmap'],
@@ -40,13 +42,13 @@ class ChartRequest extends BaseFormRequest {
             'value_based_on'                => ['nullable', 'string', 'max:255'],
             'timespan'                      => ['nullable', 'string', 'in:last_week,last_month,last_quarter,last_year,custom'],
             'time_interval'                 => ['nullable', 'string', 'in:daily,weekly,monthly,quarterly,yearly'],
-            'from_date'                     => ['nullable', 'date'],
-            'to_date'                       => ['nullable', 'date'],
+            'from_date'                     => ['nullable', 'date', ...InputBounds::DATE],
+            'to_date'                       => ['nullable', 'date', ...InputBounds::DATE],
             'group_by_based_on'             => ['nullable', 'string', 'max:255'],
             'group_by_type'                 => ['nullable', 'string', 'in:count,sum,average'],
             'aggregate_function_based_on'   => ['nullable', 'string', 'max:255'],
             'number_of_groups'              => ['nullable', 'integer', 'min:1', 'max:50'],
-            'heatmap_year'                  => ['nullable', 'integer'],
+            'heatmap_year'                  => ['nullable', 'integer', 'between:1970,2037'],
             'color'                         => ['nullable', 'string', 'max:32'],
             'currency'                      => ['nullable', 'string', 'max:10'],
             'show_values_over_chart'        => ['nullable', 'boolean'],

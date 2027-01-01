@@ -43,6 +43,30 @@ class PrintTemplateRequestTest extends TestCase {
                 $table->softDeletes();
             });
         }
+
+        if (! Schema::hasTable('permissions')) {
+            Schema::create('permissions', function (Blueprint $table): void {
+                $table->char('id', 26)->primary();
+                $table->string('module');
+                $table->string('name');
+                $table->string('model');
+                $table->timestamps();
+                $table->softDeletes();
+            });
+        }
+        DB::table('permissions')->updateOrInsert(
+            ['model' => 'App\\Models\\Sales\\SalesOrder'],
+            ['id' => (string) Str::ulid(), 'module' => 'sales', 'name' => 'salesOrders'],
+        );
+    }
+
+    public function test_model_must_be_a_registered_module(): void {
+        foreach (['App\\Models\\Sales\\SalesOrder' => false, 'App\\Models\\Sales\\SalesOrderItem' => true] as $model => $rejected) {
+            $request   = $this->makeRequest($this->validPayload(['permission' => ['model' => $model]]));
+            $validator = Validator::make($request->all(), $request->rules());
+
+            $this->assertSame($rejected, $validator->errors()->has('permission.model'), $model);
+        }
     }
 
     public function test_print_template_paper_field_is_persisted_on_create_and_update(): void {

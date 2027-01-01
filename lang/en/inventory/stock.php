@@ -19,4 +19,6 @@ return [
         'ready_quantity'     => 'Ready Quantity',
         'projected_quantity' => 'Projected Quantity',
     ],
+    'not_in_warehouse' => 'Item :item is not in :warehouse stock',
+    'insufficient'     => 'Item :item in :warehouse stock is :available but you need :needed (:ordered)',
 ];

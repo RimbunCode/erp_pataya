@@ -7,7 +7,7 @@ import AppLayout from "@/Layouts/AppLayout";
 import { Badge } from "@/Components/ui/badge";
 import { Button } from "@/Components/ui/button";
 import InputError from "@/Components/InputError";
-import { cn, formatIsoDate } from "@/lib/utils";
+import { cn, formatDateTime, formatIsoDate } from "@/lib/utils";
 import { formatAmount } from "@/Pages/Report/Components/formatAmount";
 import YearEndDialog from "./YearEndDialog";
 
@@ -436,7 +436,7 @@ export default function Index({
                         >
                           <td className="px-3 py-2">{row.name}</td>
                           <td className="px-3 py-2">
-                            {formatIsoDate(row.closed_at, currentLocale?.())}
+                            {formatDateTime(row.closed_at, currentLocale?.())}
                           </td>
                           <td className="px-3 py-2">{row.closed_by}</td>
                           <td className="px-3 py-2">{row.journal}</td>

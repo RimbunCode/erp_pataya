@@ -1,8 +1,11 @@
 <?php
 use App\Console\Commands\Feature;
 use App\Console\Commands\ModelCacheCommand;
+use App\Exceptions\Core\BusinessRuleException;
 use App\Exceptions\Core\NoUsableBranchException;
 use App\Exceptions\Finances\TaxPeriodLockedException;
+use App\Exceptions\Finances\UnmappedWithholdingRoleException;
+use App\Exceptions\Finances\UnresolvedAccountRoleException;
 use App\Http\Middleware\AppMiddleware;
 use App\Http\Middleware\EncryptCookies;
 use App\Http\Middleware\EnsureUserHasUsableBranch;
@@ -24,6 +27,7 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tighten\Ziggy\BladeRouteGenerator;
 
 $temporaryPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'framework' . DIRECTORY_SEPARATOR . 'temp';
@@ -109,6 +113,10 @@ return Application::configure(dirname(__DIR__))
         // atau pembatalan dokumen menjadi galat validasi dengan pesan jelas, bukan halaman 500. Hanya exception ini; penolakan
         // periode lain (`ClosedPeriodException`) tidak berubah.
         $exceptions->map(TaxPeriodLockedException::class, fn (TaxPeriodLockedException $e): ValidationException => ValidationException::withMessages(['date' => $e->getMessage()]));
+        $exceptions->map(BusinessRuleException::class, fn (BusinessRuleException $e): ValidationException => ValidationException::withMessages(['status' => $e->getMessage()]));
+        // Akun peran yang belum dipetakan saat posting inline: 422 dengan pesan yang bisa ditindaklanjuti (W7-A1).
+        $exceptions->map(UnresolvedAccountRoleException::class, fn (UnresolvedAccountRoleException $e): ValidationException => $e->toValidationException());
+        $exceptions->map(UnmappedWithholdingRoleException::class, fn (UnmappedWithholdingRoleException $e): ValidationException => ValidationException::withMessages(['status' => $e->getMessage()]));
         // Dua simpan bersamaan lolos aturan `unique` pada request; indeks DB yang menang dijawab 422, bukan 500.
         $exceptions->map(UniqueConstraintViolationException::class, function (UniqueConstraintViolationException $e): Throwable {
             foreach ([
@@ -132,6 +140,10 @@ return Application::configure(dirname(__DIR__))
             ? ($request->expectsJson() || $request->hasHeader('X-Inertia')
                 ? response()->json(['message' => __('core/errors.http.409')], 409)
                 : response(__('core/errors.http.409'), 409))
+            : null);
+        // Jawaban 404 JSON seragam: tanpa pesan asli yang bisa menyebut kelas atau id.
+        $exceptions->render(fn (NotFoundHttpException $e, Request $request): ?Response => $request->expectsJson()
+            ? response()->json(['message' => __('core/errors.http.404')], 404)
             : null);
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
             if (

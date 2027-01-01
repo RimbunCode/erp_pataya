@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
 import AppLayout from "@/Layouts/AppLayout";
+import useBackGuard from "@/Hooks/useBackGuard";
+import { useIsDirtyForm } from "@/Hooks/useIsDirtyForm";
 import { Button } from "@/Components/ui/button";
 import DashboardCanvas from "@/Components/DashboardCanvas";
 import { Head, router } from "@inertiajs/react";
@@ -75,6 +77,41 @@ export default function Dashboard({ dashboard, canEdit: canEditPermission }) {
     setWidgets(initialWidgets());
   }, [dashboard]);
 
+  // Susunan yang belum disimpan tidak boleh hilang tanpa konfirmasi (REP-5).
+  const hasUnsaved = isEditing && widgets !== draftBeforeEdit;
+  useBackGuard({ active: hasUnsaved });
+  useEffect(() => {
+    if (!hasUnsaved) return;
+    const onBeforeUnload = (event) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    let leaving = false;
+    const off = router.on?.("before", (event) => {
+      const { visit } = event.detail;
+      // Muat ulang sebagian (sesudah simpan) dan prefetch tetap di halaman ini.
+      if (leaving || visit.only?.length || visit.prefetch) return true;
+      const store = useIsDirtyForm.getState();
+      const close = () => store.setShowAlert(false);
+      store.setCancel(close);
+      store.setSaveAsDraft(null);
+      store.setLeave(() => {
+        close();
+        leaving = true;
+        // shortcut: callback kunjungan asal (onSuccess dkk.) tidak ikut diulang; tautan dan menu tidak memakainya.
+        router.visit(visit.url, visit);
+        leaving = false;
+      });
+      store.setShowAlert(true);
+      return false;
+    });
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      off?.();
+    };
+  }, [hasUnsaved]);
+
   const startEditing = () => {
     setDraftBeforeEdit(widgets);
     setIsEditing(true);
@@ -95,7 +132,7 @@ export default function Dashboard({ dashboard, canEdit: canEditPermission }) {
       .then(() => {
         setDraftBeforeEdit(null);
         setIsEditing(false);
-        gooeyToast.success("Dashboard tersimpan.");
+        gooeyToast.success(t("core.toast.dashboard_saved"));
         // Muat ulang props dasbor supaya widget baru memakai id dari server
         // (bukan id sementara) pada simpan berikutnya.
         // isSaving tetap true sampai props baru tiba, supaya Edit tidak terbuka

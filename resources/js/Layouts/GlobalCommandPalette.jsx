@@ -313,6 +313,8 @@ export default memo(function GlobalCommandPalette({ onRegisterOpenTrigger }) {
         ) {
           return;
         }
+        // "/" dari tombol di dalam dialog tidak membuka pencarian di atasnya.
+        if (e.key === "/" && e.target.closest?.('[role$="dialog"]')) return;
 
         e.preventDefault();
         toggleSearch();

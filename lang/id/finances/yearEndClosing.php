@@ -135,4 +135,5 @@ return [
         'year_changed'                   => 'Status tahun buku ini berubah saat diproses. Muat ulang halaman, lalu coba lagi.',
         'lock_conflict'                  => 'Ada posting atau penutupan lain yang sedang berjalan pada data yang sama, sehingga proses ini dibatalkan dan tidak ada yang tersimpan. Coba lagi sebentar lagi.',
     ],
+    'and_more' => 'dan :count lainnya',
 ];

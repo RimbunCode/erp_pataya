@@ -360,3 +360,7 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 | 22 | Pembatalan Delivery Note dan Purchase Receipt di periode soft closed mengikuti Requirement 2 butir 5a: dibolehkan, sama seperti Stock Entry. | Kode dua dokumen itu lebih ketat daripada spec | W5C-B2 | Selesai 26 Desember 2026 |
 | 35 | Batas tahun fiskal cukup diperiksa server; browser tidak perlu menolaknya lebih dulu. | Server sudah menjawab dengan pesan yang jelas | review 25 Desember 2026 | Sudah berlaku |
 | 43 | Nomor dokumen tetap memakai bulan saat pengajuan, bukan tanggal dokumen. | Perilaku sekarang dipertahankan | GAPA-109 | Sudah berlaku |
+
+## Perbaikan 1 Januari 2027 (QA sev 2/1)
+
+- Pratinjau revaluasi menandai `already_posted` selagi revaluasi periode itu masih berlaku (CLS-2).

@@ -30,6 +30,7 @@ import {
   periodValueToText,
   resolveValueMode,
   separatorsFor,
+  toNumber,
   suggestPeriodTokens,
   DATE_OPERATOR_BY_SYMBOL,
 } from "./columnSearch";
@@ -968,7 +969,7 @@ export default function useColumnValueInput({
             unresolved.push(label);
           }
         } else if (vmode === "number") {
-          if (Number.isNaN(Number(label))) unresolved.push(label);
+          if (Number.isNaN(toNumber(label))) unresolved.push(label);
           else resolved.push(label);
         } else if (vmode === "date") {
           const period = parseDatePeriod(label, dateParseCtx);

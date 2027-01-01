@@ -23,8 +23,8 @@ class TransactionTypeLabelerTest extends TestCase {
     #[Test]
     public function fqcn_yang_dikenal_menghasilkan_label_terjemahan(): void {
         $this->assertSame('Penerimaan Pembelian', $this->labeler->label(PurchaseReceipt::class));
-        $this->assertSame('Delivery Note', $this->labeler->label(DeliveryNote::class));
-        $this->assertSame('Stock Entry', $this->labeler->label(StockEntry::class));
+        $this->assertSame('Surat Jalan', $this->labeler->label(DeliveryNote::class));
+        $this->assertSame('Entri Stok', $this->labeler->label(StockEntry::class));
         $this->assertSame('Invoice Pembelian (penyesuaian nilai)', $this->labeler->label(PurchaseInvoice::class));
     }
 

@@ -18,6 +18,7 @@ class NumberCardRequest extends BaseFormRequest {
 
     protected function prepareForValidation(): void {
         parent::prepareForValidation();
+        $this->dropNullFlags(['show_full_number', 'show_percentage_stats', 'is_shared_all']);
 
         OwnImageGuard::assert('description', $this->input('description.html'), $this->input('description.json'));
     }
@@ -28,7 +29,7 @@ class NumberCardRequest extends BaseFormRequest {
     public function rules(): array {
         return [
             'label'                         => ['required', 'string', 'max:100'],
-            'icon'                          => ['nullable', 'string'],
+            'icon'                          => ['nullable', 'string', 'max:255'],
             'description'                   => ['nullable', 'array'],
             'source_type'                   => ['required', 'string', 'in:document_type,custom'],
             'function'                      => ['nullable', 'string', 'in:count,sum,average,minimum,maximum'],
@@ -55,12 +56,23 @@ class NumberCardRequest extends BaseFormRequest {
      * Requirement 1.2: function!=count wajib aggregate_function_based_on.
      * Requirement 7.2: method (source=custom) wajib terdaftar registry.
      */
+    public function attributes(): array {
+        return [
+            'function'                    => __('settings/number_card.columns.function'),
+            'aggregate_function_based_on' => __('settings/number_card.columns.aggregate_function_based_on'),
+        ];
+    }
+
     public function withValidator(Validator $validator): void {
         $validator->after(function (Validator $validator) {
             if ($this->input('source_type') === 'document_type'
                 && $this->input('function') !== 'count'
                 && ! $this->filled('aggregate_function_based_on')) {
-                $validator->errors()->add('aggregate_function_based_on', __('validation.required', ['attribute' => 'aggregate_function_based_on']));
+                if (! $this->filled('function')) {
+                    $validator->errors()->add('function', __('validation.required', ['attribute' => __('settings/number_card.columns.function')]));
+                } else {
+                    $validator->errors()->add('aggregate_function_based_on', __('validation.required', ['attribute' => __('settings/number_card.columns.aggregate_function_based_on')]));
+                }
             }
 
             if ($this->input('source_type') === 'document_type') {

@@ -3,6 +3,8 @@
 namespace Tests\Feature\Core\Notification;
 
 use App\Models\Asset\AssetService;
+use App\Models\Core\Todo;
+use App\Models\Helpdesk\Ticket;
 use App\Models\Inventory\Warehouse;
 use App\Models\User\User;
 use App\Services\Core\Mention\MentionAudienceResolver;
@@ -368,6 +370,34 @@ class MentionAudienceTest extends TestCase {
             'permissions' => ['select' => true, 'read' => true],
         ]]]])
             ->get(route('users.index', ['document_model' => AssetService::class, 'document_id' => $order->id]), [
+                'Accept'           => 'application/json',
+                'X-Requested-With' => 'XMLHttpRequest',
+            ])
+            ->assertForbidden();
+    }
+
+    /** Tiket terbuka untuk semua pengguna (spec `helpdesk-tiket`), jadi mention-nya juga, dengan nama saja. */
+    public function test_users_index_is_open_for_a_ticket_without_any_permission(): void {
+        Ticket::initPermissions();
+        $ticket = Ticket::factory()->create();
+
+        $rows = $this->asSession([])
+            ->get(route('users.index', ['document_model' => Ticket::class, 'document_id' => $ticket->id]), [
+                'Accept'           => 'application/json',
+                'X-Requested-With' => 'XMLHttpRequest',
+            ])
+            ->assertOk()->json();
+
+        $this->assertNotEmpty($rows);
+        $this->assertSame([], array_diff(array_keys($rows[0]), ['id', 'name']));
+    }
+
+    /** Model lain yang mengabaikan izin tidak ikut terbuka: hanya tiket. */
+    public function test_users_index_stays_closed_for_other_models_without_permission(): void {
+        Todo::initPermissions();
+
+        $this->asSession([])
+            ->get(route('users.index', ['document_model' => Todo::class]), [
                 'Accept'           => 'application/json',
                 'X-Requested-With' => 'XMLHttpRequest',
             ])

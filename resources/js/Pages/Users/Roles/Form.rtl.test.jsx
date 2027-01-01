@@ -82,13 +82,13 @@ const nonSubmitableModel = {
   permissions: ["select", "read", "write", "create", "delete", "import"],
 };
 
-// Section "general" (is_disabled) juga merender checkbox role="forminput"
+// Section "general" (is_disabled) juga merender checkbox
 // SEBELUM section permission_manager -- scope query ke section permission
 // manager saja agar index checkbox tidak tergeser oleh is_disabled.
 const getPermissionCheckboxes = () =>
   within(
     screen.getByTestId("form-page-content-user.role.permission_manager"),
-  ).getAllByRole("forminput");
+  ).getAllByRole("checkbox");
 
 describe("Roles Form", () => {
   beforeEach(() => {

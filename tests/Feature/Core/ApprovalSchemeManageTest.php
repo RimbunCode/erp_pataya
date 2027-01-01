@@ -32,6 +32,10 @@ class ApprovalSchemeManageTest extends TestCase {
             'is_active' => true, 'steps' => [$step], ...$extra,
         ];
 
+        // Baris tingkat tanpa penyetuju atau dengan penyetuju yang tidak ada ditolak, bukan 500.
+        $this->post(route('approvalSchemes.store'), $payload('Kosong', ['steps' => [['approver_type' => 'user']]]))->assertSessionHasErrors('steps.0.approver.id');
+        $this->post(route('approvalSchemes.store'), $payload('Hantu', ['steps' => [[...$step, 'approver' => ['id' => 'tidak-ada']]]]))->assertSessionHasErrors('steps.0.approver.id');
+
         // Model dan nama dari klien diabaikan: diambil dari baris izin.
         $forged    = ['permission' => ['id' => $permission->id, 'model' => 'App\\Models\\User\\User']];
         $fromRow   = fn (ApprovalScheme $scheme): array => [$scheme->model, $scheme->name_model];

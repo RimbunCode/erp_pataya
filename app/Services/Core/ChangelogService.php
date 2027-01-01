@@ -9,15 +9,19 @@ use League\CommonMark\GithubFlavoredMarkdownConverter;
 
 class ChangelogService {
     public function store(string $version, string $environment, string $raw): Changelog {
-        return Changelog::updateOrCreate(
-            ['version' => $version],
-            [
-                'environment'  => $environment,
-                'content_raw'  => $raw,
-                'content_html' => $this->processHtml($raw),
-                'deployed_at'  => now(),
-            ],
-        );
+        $changelog = Changelog::firstOrNew(['version' => $version]);
+        $changelog->fill([
+            'environment'  => $environment,
+            'content_raw'  => $raw,
+            'content_html' => $this->processHtml($raw),
+        ]);
+        // Sync mengulang semua versi; waktu deploy hanya berubah untuk versi baru atau yang isinya berubah.
+        if (! $changelog->exists || $changelog->isDirty(['environment', 'content_raw'])) {
+            $changelog->deployed_at = now();
+        }
+        $changelog->save();
+
+        return $changelog;
     }
 
     public function markAllRead(User $user): void {

@@ -108,11 +108,11 @@ final class AllocationAccess {
         if (! \in_array($class, [PaymentEntry::class, SalesInvoice::class, PurchaseInvoice::class], true)) {
             return false;
         }
-        $owner ??= $class::query()->find($id);
+        $owner ??= $class::query()->withoutGlobalScope('branch')->find($id);
 
         return $owner !== null && $this->canAct($class, 'cancel', $owner)
-            && ($target !== null
-                ? $this->branches->canAccess($target->getAttribute('branch_id'))
+            && ($this->branches->isUnrestricted() || $target !== null
+                ? $this->reaches($target?->getAttribute('branch_id'))
                 : $this->branches->canAccessDocument((string) $allocation->allocatable_type, (string) $allocation->allocatable_id));
     }
 
@@ -127,10 +127,10 @@ final class AllocationAccess {
     }
 
     private function canTouch(string $class, string $id, string $action): bool {
-        if (FinancePermission::onlyCreator($class, $action) === null || ! $this->branches->canAccessDocument($class, $id)) {
+        if (FinancePermission::onlyCreator($class, $action) === null || ! ($this->branches->isUnrestricted() || $this->branches->canAccessDocument($class, $id))) {
             return false;
         }
-        $document = $class::query()->find($id);
+        $document = $class::query()->withoutGlobalScope('branch')->find($id);
 
         return $document === null || FinancePermission::allows($class, $action, $document);
     }
@@ -138,6 +138,11 @@ final class AllocationAccess {
     private function canAct(string $model, string $action, Model $record): bool {
         return FinancePermission::allows(PaymentAllocation::class, 'read')
             && FinancePermission::allows($model, $action, $record)
-            && $this->branches->canAccess($record->getAttribute('branch_id'));
+            && $this->reaches($record->getAttribute('branch_id'));
+    }
+
+    /** Pengguna cabang utama boleh mengubah dokumen cabang lain tanpa berpindah cabang (Aturan Cabang butir 3). */
+    public function reaches(mixed $branchId): bool {
+        return $this->branches->isUnrestricted() || $this->branches->canAccess($branchId);
     }
 }

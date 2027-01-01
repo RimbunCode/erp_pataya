@@ -77,7 +77,7 @@ Untuk dokumen transaksional yang melewati workflow status Draft â†’ Submitted â†
 | PUT | `/{plural}/{id}/cancel` | `{plural}.cancel` | `cancel` |
 | PUT | `/{plural}/{id}/amend` | `{plural}.amend` | `amend` |
 | PUT | `/{plural}/{id}/{level?}` | `{plural}.update` | `update` |
-| GET | `/{plural}/create-print-template` | `{plural}.createPrintTemplate` | `createPrintTemplate` |
+| POST | `/{plural}/create-print-template` | `{plural}.createPrintTemplate` | `createPrintTemplate` |
 | GET | `/{plural}/{id}/print/{printTemplate?}` | `{plural}.print` | `print` |
 
 > Workflow status & arti `{level?}` (approval level) dijelaskan di [Auth & Workflow](auth.md#workflow-dokumen) dan [Modul Core](modules/core.md#trait-submitable).

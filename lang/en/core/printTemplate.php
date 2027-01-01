@@ -22,7 +22,7 @@ return [
         'model'                    => 'Model',
         'model.placeholder'        => 'Select a model',
         'is_default'               => 'Is Default',
-        'languange'                => 'Languange',
+        'languange'                => 'Language',
         'default_language'         => 'Default Language',
         'default_language.options' => [
             'en' => 'English',
@@ -189,6 +189,12 @@ return [
         'time_minutes_ago'   => ':countm ago',
         'time_hours_ago'     => ':counth ago',
         'save_success'       => 'Template saved successfully.',
+        'invalid_image'      => 'That file is not a readable image.',
+        'basic_category'     => 'Basic',
+        'approval_category'  => 'Approval',
+        'table'              => 'Table',
+        'document_category'  => 'Document',
+        'document_header'    => 'Document Header',
         'save_error_message' => 'An error occurred while saving the template.',
 
         // PreviewModal

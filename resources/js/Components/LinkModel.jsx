@@ -652,6 +652,11 @@ export default memo(
     }, [defaultKey, value]);
 
     const onInputKeyDown = (e) => {
+      // Escape hanya menutup daftar; tanpa ini Escape dianggap ketikan yang mengosongkan pilihan (W6-8).
+      if (e.key == "Escape") {
+        if (open) setOpen(false);
+        return;
+      }
       if (e.key == "Enter" && open) return;
       if (
         e.ctrlKey ||
@@ -675,6 +680,11 @@ export default memo(
       }
     };
 
+    // Tombol "Tambah" sudah hilang bersama daftarnya, jadi fokus dikembalikan ke isian ini.
+    const focusInput = (e) => {
+      e.preventDefault();
+      commandRef.current?.querySelector("input")?.focus();
+    };
     const onSuccessFormPageDialog = (e, index = 0) => {
       setOpen(false);
       axios
@@ -946,6 +956,16 @@ export default memo(
         setHighlightedValue(visibleValues[0]);
       }
     }, [visibleValues, flatOptions, isGrouped, firstGroupValue]);
+
+    // Sesudah mengetik, sorotan kembali ke hasil teratas, bukan tertinggal di "Advanced Search" (W9C-5).
+    const firstResultValue = isGrouped
+      ? firstGroupValue
+      : flatOptions?.length
+        ? `${flatOptions[0].id ?? 0}`
+        : undefined;
+    useEffect(() => {
+      if (search && firstResultValue) setHighlightedValue(firstResultValue);
+    }, [search, firstResultValue]);
 
     // Mode tunggal: navigasi nilai terpilih (customNavigation menerima prop `value`).
     const singleNav = resolveNavigation(option, value);
@@ -1422,6 +1442,7 @@ export default memo(
                 className={cn("max-w-4xl", classNameDialog)}
                 defaultValue={defaultValueForm}
                 onSuccess={onSuccessFormPageDialog}
+                onCloseAutoFocus={focusInput}
                 postOption={postOption}
               >
                 {form}
@@ -1439,6 +1460,7 @@ export default memo(
                 className={cn("max-w-4xl", src.config.classNameDialog)}
                 defaultValue={src.config.defaultValueForm}
                 onSuccess={(e) => onSuccessFormPageDialog(e, src.index)}
+                onCloseAutoFocus={focusInput}
                 postOption={src.config.postOption}
               >
                 {src.config.form}

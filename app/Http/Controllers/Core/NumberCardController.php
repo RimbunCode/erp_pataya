@@ -13,6 +13,7 @@ use App\Services\Core\WidgetSource\WidgetSourceAccess;
 use App\Traits\GuardsWidgetSourceRoutes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
@@ -45,8 +46,12 @@ class NumberCardController extends Controller {
 
     public function store(NumberCardRequest $request) {
         $data = $this->prepareData($request);
-        $card = NumberCard::create($data);
-        $this->syncAssignables($card, $request->input('assignables', []));
+        $card = DB::transaction(function () use ($data, $request) {
+            $card = NumberCard::create($data);
+            $this->syncAssignables($card, $request->input('assignables', []));
+
+            return $card;
+        });
 
         return redirect()->back()->with('id', $card->id);
     }
@@ -72,8 +77,10 @@ class NumberCardController extends Controller {
     public function update(NumberCardRequest $request, NumberCard $numberCard) {
         $this->assertSourceReadable($numberCard, $request);
         $data = $this->prepareData($request);
-        $numberCard->fillForUpdate($data);
-        $this->syncAssignables($numberCard, $request->input('assignables', []));
+        DB::transaction(function () use ($numberCard, $data, $request): void {
+            $numberCard->fillForUpdate($data);
+            $this->syncAssignables($numberCard, $request->input('assignables', []));
+        });
 
         return redirect()->back();
     }

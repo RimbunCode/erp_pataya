@@ -14,6 +14,7 @@ use App\Services\Core\WidgetSource\WidgetSourceAccess;
 use App\Traits\GuardsWidgetSourceRoutes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
@@ -46,8 +47,12 @@ class ChartController extends Controller {
 
     public function store(ChartRequest $request) {
         $data  = $this->prepareData($request);
-        $chart = Chart::create($data);
-        $this->syncAssignables($chart, $request->input('assignables', []));
+        $chart = DB::transaction(function () use ($data, $request) {
+            $chart = Chart::create($data);
+            $this->syncAssignables($chart, $request->input('assignables', []));
+
+            return $chart;
+        });
 
         return redirect()->back()->with('id', $chart->id);
     }
@@ -73,8 +78,10 @@ class ChartController extends Controller {
     public function update(ChartRequest $request, Chart $chart) {
         $this->assertSourceReadable($chart, $request);
         $data = $this->prepareData($request);
-        $chart->fillForUpdate($data);
-        $this->syncAssignables($chart, $request->input('assignables', []));
+        DB::transaction(function () use ($chart, $data, $request): void {
+            $chart->fillForUpdate($data);
+            $this->syncAssignables($chart, $request->input('assignables', []));
+        });
 
         return redirect()->back();
     }

@@ -93,7 +93,7 @@ describe("Inventory Attributes Form", () => {
 
     expect(screen.getByTestId("stub-form-table")).toBeInTheDocument();
 
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     await user.click(checkbox);
 
     expect(screen.queryByTestId("stub-form-table")).not.toBeInTheDocument();

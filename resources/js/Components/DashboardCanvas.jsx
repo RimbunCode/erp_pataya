@@ -1,5 +1,6 @@
 import {
   DndContext,
+  KeyboardSensor,
   PointerSensor,
   closestCenter,
   useSensor,
@@ -9,6 +10,7 @@ import {
   SortableContext,
   arrayMove,
   rectSortingStrategy,
+  sortableKeyboardCoordinates,
   useSortable,
 } from "@dnd-kit/sortable";
 import {
@@ -263,9 +265,10 @@ function InsertBlockButton({ onInsert, depth, side = "right" }) {
               : t("core.dashboard.insert_after")
           }
           className={cn(
-            "absolute top-1/2 z-10 hidden size-5 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-primary-foreground shadow group-hover/block:flex",
+            // `opacity`, bukan `hidden`: tombol tetap bisa dijangkau keyboard (REP-6).
+            "absolute top-1/2 z-10 flex size-5 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-primary-foreground shadow pointer-events-none opacity-0 group-hover/block:pointer-events-auto group-hover/block:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100",
             side === "left" ? "-left-2.5" : "-right-2.5",
-            open && "flex",
+            open && "pointer-events-auto opacity-100",
           )}
         >
           <PlusIcon className="size-3" />
@@ -370,6 +373,7 @@ function BlockActionsMenu({
         <button
           type="button"
           className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-accent"
+          aria-label={t("core.dashboard.block_actions")}
         >
           <EllipsisIcon className="size-3.5" />
         </button>
@@ -456,6 +460,7 @@ function SortableBlock({
   insertAfter,
   children,
 }) {
+  const { t } = useLaravelReactI18n();
   const {
     attributes,
     listeners,
@@ -527,6 +532,7 @@ function SortableBlock({
           <button
             type="button"
             className="inline-flex size-6 cursor-grab items-center justify-center rounded text-muted-foreground hover:bg-accent active:cursor-grabbing"
+            aria-label={t("core.dashboard.move_block")}
             {...attributes}
             {...listeners}
           >
@@ -538,6 +544,7 @@ function SortableBlock({
             <button
               type="button"
               onClick={() => onEditOpenChange(true)}
+              aria-label={t("core.dashboard.edit_block")}
               className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-accent"
             >
               <PencilIcon className="size-3.5" />
@@ -559,6 +566,7 @@ function SortableBlock({
           <button
             type="button"
             onClick={onDelete}
+            aria-label={t("core.dashboard.delete_block")}
             className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           >
             <XIcon className="size-3.5" />
@@ -603,6 +611,9 @@ export default function DashboardCanvas({
   const [openEditRefs, setOpenEditRefs] = useState(() => new Set());
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
   );
 
   const itemIds = useMemo(() => widgets.map((w) => w.ref ?? w.id), [widgets]);

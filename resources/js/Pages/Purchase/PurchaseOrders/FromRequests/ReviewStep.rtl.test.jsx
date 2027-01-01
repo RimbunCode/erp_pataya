@@ -56,6 +56,7 @@ function completeState() {
       items: data.items.map((item) => ({
         ...item,
         target_warehouse: { id: "w-1" },
+        taxes: [{ id: "tax-1" }],
         rate: 20,
       })),
     });
@@ -176,5 +177,23 @@ describe("batch PO review", () => {
     await user.click(screen.getByRole("button", { name: /save_drafts/ }));
     expect(screen.getByRole("button", { name: /save_drafts/ })).toBeDisabled();
     expect(screen.getByText(/saving/)).toBeInTheDocument();
+  });
+
+  it("qty, harga, dan tanggal berjam tampil terformat", () => {
+    const initial = completeState();
+    const draft = buildDraftData(initial, "draft-1", "2026-10-14");
+    const changed = applyDraftData(initial, "draft-1", {
+      ...draft,
+      date: new Date(2026, 9, 15, 23, 30),
+      items: draft.items.map((item) => ({
+        ...item,
+        quantity: 2.5,
+        rate: 1234.5,
+      })),
+    });
+    render(<Fixture initial={changed} />);
+
+    expect(screen.getAllByText(/2\.5 .*× 1,234\.5/).length).toBeGreaterThan(0);
+    expect(screen.getByText("Oct 15, 2026")).toBeInTheDocument();
   });
 });

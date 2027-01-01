@@ -32,7 +32,10 @@ class SignatureUploadRequest extends BaseFormRequest {
                 'required',
                 'file',
                 'image',
-                'mimetypes:image/jpeg,image/png,image/webp,image/gif,image/bmp,image/x-ms-bmp',
+                // Hasil canvas selalu PNG; tipe lain hanya lewat unggahan yang diproses ulang.
+                $this->input('source') === 'canvas'
+                    ? 'mimetypes:image/png'
+                    : 'mimetypes:image/jpeg,image/png,image/webp,image/gif,image/bmp,image/x-ms-bmp',
                 'max:' . self::MAX_FILE_KILOBYTES,
             ],
             // Menentukan apakah pipeline threshold dijalankan. Hasil canvas

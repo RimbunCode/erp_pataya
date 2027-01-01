@@ -630,18 +630,14 @@ describe("Inventory DeliveryNotes Form.jsx", () => {
       // FormInput (wrapper label field lain) JUGA memakai role="forminput"
       // pada div pembungkusnya -- checkbox sungguhan dibedakan lewat atribut
       // aria-checked (dipasang Radix Checkbox, tidak ada di div FormInput).
-      const checkbox = document.querySelector(
-        '[role="forminput"][aria-checked]',
-      );
+      const checkbox = document.querySelector("[data-forminput][aria-checked]");
       expect(checkbox).toHaveAttribute("data-state", "checked");
     });
 
     it("unchecked ketika is_return dan return_against dua-duanya kosong", () => {
       renderForm();
 
-      const checkbox = document.querySelector(
-        '[role="forminput"][aria-checked]',
-      );
+      const checkbox = document.querySelector("[data-forminput][aria-checked]");
       expect(checkbox).toHaveAttribute("data-state", "unchecked");
     });
   });
@@ -1144,7 +1140,7 @@ describe("Inventory DeliveryNotes Form.jsx", () => {
       });
 
       await user.click(
-        document.querySelector('[role="forminput"][aria-checked]'),
+        document.querySelector("[data-forminput][aria-checked]"),
       );
 
       expect(stateRef.data.items).toEqual([]);

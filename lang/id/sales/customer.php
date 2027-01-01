@@ -25,7 +25,7 @@ return [
         'country.placeholder'     => 'Pilih negara',
         'vat'                     => 'Nomor PPN (VAT)',
         'is_internal'             => 'Pelanggan Internal',
-        'is_disabled'             => 'Status',
+        'is_disabled'             => 'Nonaktif',
         'created_at'              => 'Dibuat pada',
         'is_disabled.placeholder' => 'Pilih status',
         'is_disabled.options'     => [

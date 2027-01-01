@@ -41,6 +41,8 @@ export default function Form() {
         cell({ data: value, setData, attributes }) {
           return (
             <AssetLinkModel
+              // Hanya aset aktif yang bisa dipindahkan.
+              filters={{ status: { jsonContains: ["active"] } }}
               value={value}
               onValueChange={(val) => setData("asset", val)}
               {...attributes}
@@ -81,6 +83,7 @@ export default function Form() {
       {
         name: "to_custodian",
         titleTrans: "asset.movement.columns.to_custodian_id",
+        show: true,
         cell({ data: value, setData, attributes }) {
           return (
             <UserLinkModel

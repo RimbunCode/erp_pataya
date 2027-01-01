@@ -103,6 +103,8 @@ return [
         'saved'          => 'Kategori arus kas disimpan.',
     ],
     'errors' => [
+        'parent_not_group'                      => 'Akun induk harus akun grup.',
+        'parent_cycle'                          => 'Akun tidak bisa dipindah ke bawah dirinya sendiri atau turunannya.',
         'root_type_locked'                      => 'Akun ini atau turunannya sudah punya jurnal, jadi tidak bisa dipindah ke induk dengan jenis akar lain.',
         'group_locked'                          => 'Akun yang sudah punya transaksi tidak bisa dijadikan grup.',
         'account_type_locked'                   => 'Jenis akun tidak dapat diubah karena akun sudah punya baris buku besar atau sudah dipakai pada dokumen.',

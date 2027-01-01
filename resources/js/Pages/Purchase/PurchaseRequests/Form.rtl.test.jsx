@@ -14,8 +14,7 @@ import { useState } from "react";
 // *LinkModel, ItemBarcode, DatetimePicker, NumberInput, SelectModel), fokus
 // HANYA ke logic UNIK milik Form.jsx sendiri:
 //   1. mergeItems (import dari WorkOrder via SelectModel) -- dedupe by
-//      referenceable_type+id, dan BUG produksi terkonfirmasi di sini (lihat
-//      komentar detail di describe blok mergeItems di bawah).
+//      referenceable_type+id, qty <= 0 menghapus baris.
 //   2. handleBarcodeSelect (scan barcode) -- increment qty baris existing
 //      atau tambah baris baru.
 //   3. Cascade required_date header -> seluruh items.
@@ -294,7 +293,7 @@ describe("PurchaseRequests Form", () => {
       expect(within(qtyCell).getByTestId("number-input")).toHaveValue("3");
     });
 
-    it("BUG PRODUKSI (Form.jsx baris 53-55 & 56): import baris dengan required_quantity<=0 SEHARUSNYA menghapus baris existing, tapi itemMap.delete() diikuti itemMap.has() yang selalu false setelah delete -- baris malah TETAP ADA (di-insert ulang) dengan quantity 0, bukan terhapus", async () => {
+    it("import baris dengan required_quantity<=0 menghapus baris yang sudah ada", async () => {
       const user = userEvent.setup({ delay: null });
       // Override stub SelectModel khusus test ini: kirim required_quantity 0
       // supaya jalur newItem.quantity <= 0 di mergeItems teruji.
@@ -339,13 +338,7 @@ describe("PurchaseRequests Form", () => {
 
       await user.click(screen.getByTestId("select-model-import"));
 
-      // Ekspektasi behavior YANG BENAR adalah baris terhapus (row-0 hilang).
-      // Behavior AKTUAL (bug): baris tetap ada dengan quantity 0 karena
-      // itemMap.has(key) setelah delete() selalu false, sehingga jatuh ke
-      // cabang else (itemMap.set ulang) alih-alih benar-benar terhapus.
-      expect(screen.getByTestId("row-0")).toBeInTheDocument();
-      const qtyCell = screen.getByTestId("cell-quantity-0");
-      expect(within(qtyCell).getByTestId("number-input")).toHaveValue("0");
+      expect(screen.queryByTestId("row-0")).not.toBeInTheDocument();
 
       vi.doUnmock("@/Components/SelectModel");
       vi.resetModules();

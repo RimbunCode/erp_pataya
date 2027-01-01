@@ -10,6 +10,7 @@ import {
   MAX_DATE_VALUES,
   leafDatePeriods,
   leafToText,
+  numberToText,
   periodValueToText,
   resolveValueMode,
 } from "./columnSearch";
@@ -227,7 +228,7 @@ export const buildEditorPrefill = (column, chip, ctx = {}) => {
             ? "!"
             : "",
     initialTextChips: asChips
-      ? (Array.isArray(node.v) ? node.v : [node.v]).map((x) => `${x}`)
+      ? (Array.isArray(node.v) ? node.v : [node.v]).map(numberToText)
       : [],
     // Revisi 6 (Requirement 27): sama, KHUSUS list/boolean.
     initialChecked: checked,

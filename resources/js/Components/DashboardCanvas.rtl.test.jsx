@@ -34,6 +34,7 @@ vi.mock("@dnd-kit/core", async () => {
   return {
     ...actual,
     DndContext: (props) => {
+      dnd.sensors = props.sensors;
       dnd.onDragStart = props.onDragStart;
       dnd.onDragOver = props.onDragOver;
       dnd.onDragEnd = props.onDragEnd;
@@ -42,6 +43,7 @@ vi.mock("@dnd-kit/core", async () => {
   };
 });
 
+import { KeyboardSensor } from "@dnd-kit/core";
 import DashboardCanvas from "./DashboardCanvas";
 
 vi.mock("laravel-react-i18n", () => import("@/test-i18n-id"));
@@ -123,6 +125,20 @@ describe("DashboardCanvas — render dasar", () => {
 });
 
 describe("DashboardCanvas — toolbar per-block (canEdit)", () => {
+  it("Y1-2: mode ubah dengan satu blok tampil, tombolnya berlabel", () => {
+    render(
+      <DashboardCanvas
+        widgets={[{ ref: "a", type: "text", width: 12, children: [] }]}
+        canEdit
+        onChange={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Pindahkan blok" }),
+    ).toBeInTheDocument();
+  });
+
   it("canEdit=false tidak merender toolbar apapun (grip/edit/menu/delete)", () => {
     const widgets = [makeBlock({ ref: "a", type: "text" })];
     render(
@@ -677,6 +693,12 @@ describe("DashboardCanvas — drag-and-drop (handler asli dipanggil manual, tanp
     });
 
     expect(onChange).toHaveBeenCalledWith([widgets[1], widgets[2], widgets[0]]);
+  });
+
+  it("blok juga bisa digeser lewat keyboard", () => {
+    render(<DashboardCanvas widgets={[makeBlock({ ref: "a" })]} canEdit />);
+
+    expect(dnd.sensors.map(({ sensor }) => sensor)).toContain(KeyboardSensor);
   });
 
   it("drop tanpa target valid (over null) tidak memanggil onChange", () => {

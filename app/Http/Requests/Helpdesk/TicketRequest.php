@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Helpdesk;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Services\Core\PrintTemplate\CommentHtmlSanitizer;
 use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Validation\Rule;
@@ -40,11 +41,11 @@ class TicketRequest extends BaseFormRequest {
             'status'         => ['required', 'string', 'in:new,in_progress,on_hold,resolved,done'],
             'progress'       => ['required', 'integer', 'min:0', 'max:100'],
             'assign_to'      => ['required', 'array'],
-            'assign_to.id'   => ['required', 'string', Rule::exists('assignables', 'id')->whereNull('deleted_at')],
+            'assign_to.id'   => ['required', 'string', Rule::exists('assignables', 'id')->where('type', \is_string($type = $this->input('assign_to.type')) ? $type : '')->whereNull('deleted_at')],
             'assign_to.type' => ['required', 'string', 'in:user,role'],
-            'start_date'     => ['required', 'date'],
-            'due_date'       => ['nullable', 'date'],
-            'end_date'       => ['nullable', 'date'],
+            'start_date'     => ['required', 'date', ...InputBounds::DATE],
+            'due_date'       => ['nullable', 'date', ...InputBounds::DATE, 'after_or_equal:start_date'],
+            'end_date'       => ['nullable', 'date', ...InputBounds::DATE],
             'content'        => ['nullable', 'string'],
             'content_json'   => ['nullable', 'array'],
         ];

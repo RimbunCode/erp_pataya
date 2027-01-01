@@ -97,7 +97,7 @@ describe("Auth Login", () => {
     const { setData } = setupUseForm();
     render(<Login errors={{}} />);
 
-    const checkbox = screen.getByRole("forminput", {
+    const checkbox = screen.getByRole("checkbox", {
       name: "auth.login.remember",
     });
     expect(checkbox).toBeInTheDocument();

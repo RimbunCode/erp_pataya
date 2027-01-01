@@ -26,9 +26,11 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Service\WorkOrder;
 use App\Services\Core\EffectiveLines;
+use App\Services\Core\LocaleNumberFormat;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Core\SourceQuantityGuard;
+use App\Services\Finances\PaymentTermAmounts;
 use App\Services\Finances\Settlement\FinancePermission;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
 use App\Services\Finances\Tax\ItemTaxSelection;
@@ -159,6 +161,8 @@ class SalesOrderService implements SubmitableService {
             ]);
         }
 
+        PaymentTermAmounts::sync($salesOrder);
+
         return $salesOrder;
     }
 
@@ -253,11 +257,20 @@ class SalesOrderService implements SubmitableService {
             }
         }
 
+        PaymentTermAmounts::sync($salesOrder);
+
         return $salesOrder;
     }
 
     public function submit(Model $salesOrder): mixed {
         DB::beginTransaction();
+
+        // Sama dengan Purchase Order: termin yang diisi harus genap 100% (SAL-U3).
+        if ($salesOrder->paymentSchedules()->exists() && abs((float) $salesOrder->paymentSchedules()->sum('invoice_portion') - 100) > 0.00001) {
+            DB::rollBack();
+
+            throw ValidationException::withMessages(['invoice_portion' => __('core/errors.invoice_portion_total')]);
+        }
 
         $salesOrder->update([
             'code' => FormatingSeries::generate(SalesOrder::class, $salesOrder),
@@ -305,7 +318,7 @@ class SalesOrderService implements SubmitableService {
                 $isValid = true;
             }
             if (! $stock) {
-                $errorItems[] = "Item {$itemLabel} is not in {$item->sourceWarehouse->name} stock";
+                $errorItems[] = __('inventory/stock.not_in_warehouse', ['item' => $itemLabel, 'warehouse' => $item->sourceWarehouse->name]);
 
                 continue;
             }
@@ -314,7 +327,13 @@ class SalesOrderService implements SubmitableService {
             if ($ready < $quantity) {
                 $stockUnitName = $stock->unit?->name;
                 $orderUnitName = $item->unit?->name;
-                $errorItems[]  = "Item {$itemLabel} in {$item->sourceWarehouse->name} stock is {$ready} {$stockUnitName} but you need {$quantity} {$stockUnitName} ({$item->quantity} {$orderUnitName})";
+                $errorItems[]  = __('inventory/stock.insufficient', [
+                    'item'      => $itemLabel,
+                    'warehouse' => $item->sourceWarehouse->name,
+                    'available' => LocaleNumberFormat::format((float) $ready, 2) . " {$stockUnitName}",
+                    'needed'    => LocaleNumberFormat::format((float) $quantity, 2) . " {$stockUnitName}",
+                    'ordered'   => LocaleNumberFormat::format((float) $item->quantity, 2) . " {$orderUnitName}",
+                ]);
 
                 continue;
             }
@@ -494,9 +513,7 @@ class SalesOrderService implements SubmitableService {
      * `fillPaymentScheduleRelations()`; dipanggil saat total berubah di luar simpan form (sinkronisasi dari invoice).
      */
     private function refreshPaymentScheduleAmounts(SalesOrder $salesOrder): void {
-        foreach ($salesOrder->paymentSchedules()->get() as $schedule) {
-            $schedule->update(['payment_amount' => $salesOrder->amount * ($schedule->invoice_portion / 100)]);
-        }
+        PaymentTermAmounts::sync($salesOrder);
     }
 
     /**

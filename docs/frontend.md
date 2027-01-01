@@ -302,7 +302,7 @@ Setiap entitas bisnis umumnya punya set file konsisten di `Pages/{Modul}/{Entita
 **File:** `resources/js/Layouts/AppLayout.jsx`. Layout utama (auth): sidebar, navbar, alert system. Semua page bisnis memakainya.
 
 ### MasterLayout
-**File:** `resources/js/Layouts/MasterLayout.jsx`. Global dialogs, alert handling, theme. Berisi: alert draft/dirty form, toast (Sonner), theme provider (next-themes), i18n locale setter.
+**File:** `resources/js/Layouts/MasterLayout.jsx`. Global dialogs, alert handling, theme. Berisi: alert draft/dirty form, toast (Sonner), theme provider (next-themes), i18n locale setter, dan format angka filter daftar (`setSearchNumberFormat`).
 
 ### GuestLayout
 **File:** `resources/js/Layouts/GuestLayout.jsx`. Halaman guest (login, register, forgot password).
@@ -315,6 +315,8 @@ Setiap entitas bisnis umumnya punya set file konsisten di `Pages/{Modul}/{Entita
 **File:** `resources/js/Pages/Core/FormPage.jsx` (~70KB). Wrapper form universal untuk create/edit/show dokumen. Menangani: form state + draft, permission (disabled state), workflow submit/cancel/amend, comment/tag/file, breadcrumbs, print, approval display.
 
 Sub-export: `FormPageContent`, `FormPageLinkModelDialog`, `useFormPage`, `useFormPageMeta`.
+
+Tombol Back/Forward browser saat ada perubahan belum disimpan memunculkan dialog "Tinggalkan Halaman" (`Hooks/useBackGuard`, butuh Navigation API; `setupBackGuard()` dipasang di `app.jsx` sebelum `createInertiaApp`, karena listener `popstate` berjalan menurut urutan pendaftaran). Dashboard yang sedang diubah memakai penjaga yang sama, tanpa pilihan "Simpan sebagai draf". "Revisi" (amend) meminta konfirmasi dulu. Ctrl/Cmd+S berlaku di seluruh halaman. Dialog tambah (`FormPageDialog`) memfokuskan field pertama yang bisa diisi begitu terpasang.
 
 ```jsx
 import { FormPage, FormPageContent } from "@/Pages/Core/FormPage";
@@ -401,6 +403,7 @@ Tab di `LinkModel` dan `MultiSelect` hanya menulis label opsi tersorot bila peng
 | `additionalData` | object / `(value) => object` | Data ekstra per baris (keyed by id) |
 | `asyncAdditionalData` | `(value, idChanges) => Promise` | Fetch data ekstra (mis. stok tersedia) |
 | `keyItem` | string | Field key baris (default `id`) |
+| `errorKey` | string | Kunci galat server tabel ini (mis. `items`, `payment_schedules`); wajib bila dua tabel dalam satu form punya kolom senama |
 
 **`ColumnProps`:**
 
@@ -473,7 +476,8 @@ const itemColumns = [
 | `value` | number/string/null | Nilai (float) |
 | `onValueChange` | `(float, values) => void` | Callback; `values = { float, formatted, value }` |
 | `currencyCode` | string \| object | Kode mata uang (`"idr"`/`"default"`) **atau** object `{ code, symbol }` untuk symbol prefix |
-| `decimalScale` | number | Jumlah desimal (pembulatan saat blur) |
+| `decimalScale` | number | Jumlah desimal (pembulatan saat blur). Tanpa ini desimal ketikan dipertahankan |
+| `minDecimalScale` | number | Desimal minimum yang ditampilkan (bawaan mengikuti format bila `decimalScale` kosong) |
 | `numberFormat` | string | Pola `#,###.##` — override grup/desimal/scale |
 | `allowDecimals` | boolean | `false` → integer (decimalScale 0) |
 | `min` / `max` | number | Batas nilai (clamp saat blur) |
@@ -484,6 +488,8 @@ const itemColumns = [
 <NumberInput value={data.price} currencyCode={data?.currency?.code}
   decimalScale={2} onValueChange={(v) => setData("price", v)} />
 ```
+
+Nilai yang dikirim saat blur sama dengan yang tampil. Tanpa `decimalScale`, presisi ketikan dipertahankan (juga pada format tanpa desimal seperti `#.###`); format perusahaan hanya menentukan desimal minimum. Isian yang kolom DB-nya berskala tetap (mis. qty `decimal(15,4)`) wajib memberi `decimalScale`. Ketikan minus pada isian tanpa minus dan digit di atas `maxLength` (bawaan 12) ditolak dengan toast; nilai dari data yang sudah lebih panjang tetap bisa dihapus.
 
 `onValueChange` tidak dipanggil bila isian hanya dilewati (fokus lalu blur tanpa mengetik), kecuali nilainya di luar `min`/`max`.
 

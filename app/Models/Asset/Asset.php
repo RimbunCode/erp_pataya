@@ -8,6 +8,7 @@ use App\Enums\AssetType;
 use App\Enums\FormStatus;
 use App\Enums\JournalStatus;
 use App\Events\Asset\AssetScrapped;
+use App\Exceptions\Core\BusinessRuleException;
 use App\Models\Asset\Maintenance\AssetMaintenance;
 use App\Models\Core\Branch;
 use App\Models\Core\CoreSetting;
@@ -41,7 +42,6 @@ use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use LogicException;
 
 class Asset extends Model {
     /** Instance tampilan berisi kode dan nama saja (`MovedAssetNames`): data turunannya tidak boleh dibaca. */
@@ -653,7 +653,7 @@ class Asset extends Model {
     public function addRentedQuantity(float $quantity): void {
         $this->assertAvailableForSaleOrRent();
         if ($quantity > $this->available_quantity) {
-            throw new LogicException(__('asset/asset.insufficient_available_quantity'));
+            throw new BusinessRuleException(__('asset/asset.insufficient_available_quantity'));
         }
         $this->rental_quantity = (float) $this->rental_quantity + $quantity;
         $this->recomputeQuantityStatus(FormStatus::IN_RENT, FormStatus::PARTIALLY_RENTED, $this->rental_quantity);
@@ -662,7 +662,7 @@ class Asset extends Model {
 
     public function removeRentedQuantity(float $quantity): void {
         if ($quantity > (float) $this->rental_quantity + 0.000001) {
-            throw new LogicException(__('asset/asset.return_exceeds_rented_quantity'));
+            throw new BusinessRuleException(__('asset/asset.return_exceeds_rented_quantity'));
         }
         $this->rental_quantity = max(0, (float) $this->rental_quantity - $quantity);
         $this->recomputeQuantityStatus(FormStatus::IN_RENT, FormStatus::PARTIALLY_RENTED, $this->rental_quantity);
@@ -672,7 +672,7 @@ class Asset extends Model {
     public function addSoldQuantity(float $quantity): void {
         $this->assertAvailableForSaleOrRent();
         if ($quantity > $this->available_quantity) {
-            throw new LogicException(__('asset/asset.insufficient_available_quantity'));
+            throw new BusinessRuleException(__('asset/asset.insufficient_available_quantity'));
         }
         $this->sold_quantity = (float) $this->sold_quantity + $quantity;
         $this->recomputeQuantityStatus(FormStatus::SOLD, FormStatus::PARTIALLY_SOLD, $this->sold_quantity);
@@ -865,7 +865,7 @@ class Asset extends Model {
                 && $asset->asset_quantity > 1
                 && ! $asset->allow_bulk_quantity
             ) {
-                throw new LogicException(__('asset/asset.rentable_must_be_single_unit'));
+                throw new BusinessRuleException(__('asset/asset.rentable_must_be_single_unit'));
             }
         });
     }
@@ -891,7 +891,7 @@ class Asset extends Model {
         $allowedValues = array_map(fn (FormStatus $s) => $s->value, $allowedFrom);
 
         if (empty(array_intersect($allowedValues, $currentValues))) {
-            throw new LogicException(
+            throw new BusinessRuleException(
                 __('asset/asset.cannot_transition_status', ['to' => $to->value]),
             );
         }

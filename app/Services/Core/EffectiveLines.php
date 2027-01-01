@@ -41,7 +41,7 @@ class EffectiveLines {
         })->filter(fn (Model $row): bool => (float) $row->quantity > 0);
     }
 
-    private static function inEffect(?Model $document): bool {
+    public static function inEffect(?Model $document): bool {
         return $document !== null && collect((array) $document->status)->contains(
             fn ($status): bool => \in_array($status instanceof FormStatus ? $status : FormStatus::tryFrom((string) $status), self::IN_EFFECT, true),
         );

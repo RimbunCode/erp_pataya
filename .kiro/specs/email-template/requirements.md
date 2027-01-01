@@ -93,3 +93,7 @@ Di luar scope dokumen ini (menyusul di spec terpisah):
 - Attachment file lain dan attachment hasil PDF dari PrintTemplate (spec berikutnya; fitur PDF sendiri belum tersedia).
 - Trigger otomatis berbasis event dokumen (approve/reject, notifikasi role tertentu seperti Warehouse).
 - Template untuk email sistem (reset password, invite user, verifikasi email).
+
+## Pembaruan 1 Januari 2027
+
+- Daftar merge field tidak memuat kolom internal aplikasi, dan kegagalan uji kirim tampil sebagai galat (W11C-8, GAPA-402).

@@ -1,3 +1,6 @@
+import { formatNumber } from "@/Components/NumberInput/formatNumber";
+import { numberSeparators } from "@/Components/NumberInput/parseNumberFormat";
+
 function sourceItems(sources) {
   return sources.flatMap((source) => {
     if (!Array.isArray(source.items)) {
@@ -89,7 +92,11 @@ export function setAllocationQuantity(state, id, quantity) {
     ...clearConfirmation(state),
     allocationsById: {
       ...state.allocationsById,
-      [id]: { ...allocation, quantity: quantityValue(quantity) },
+      [id]: {
+        ...allocation,
+        // Isian yang sedang dikosongkan tetap kosong, bukan 0 (W5B-39).
+        quantity: quantity == null ? null : quantityValue(quantity),
+      },
     },
   };
 }
@@ -450,6 +457,9 @@ export function getQuantityWarnings(state, sources) {
   return warnings;
 }
 
-export function formatWarningQuantity(value) {
-  return Number(Number(value).toFixed(4));
+export function formatWarningQuantity(value, numberFormat) {
+  return formatNumber(
+    Number(Number(value).toFixed(4)),
+    numberSeparators(numberFormat),
+  );
 }

@@ -207,7 +207,7 @@ describe("ChartBlock", () => {
           />,
         );
 
-        const link = screen.queryByTitle("Edit Chart");
+        const link = screen.queryByTitle("Ubah Chart");
         if (expected) {
           expect(link).toBeInTheDocument();
           expect(link).toHaveAttribute("href", `charts.show/${chartId}`);
@@ -248,7 +248,7 @@ describe("ChartBlock", () => {
 
       const dialog = screen.getByRole("dialog");
       expect(dialog).toBeInTheDocument();
-      expect(screen.getByText("Edit Chart")).toBeInTheDocument();
+      expect(screen.getByText("Ubah Chart")).toBeInTheDocument();
       expect(screen.getByTestId("chart-link-model-value")).toHaveTextContent(
         "1",
       );

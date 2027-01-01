@@ -39,4 +39,7 @@ return [
         ],
         'created_at' => 'Dibuat pada',
     ],
+    'errors' => [
+        'customer_name_taken' => 'Pelanggan bernama ":name" sudah ada (bisa juga sudah dihapus). Ubah nama perusahaan lead sebelum dikonversi.',
+    ],
 ];

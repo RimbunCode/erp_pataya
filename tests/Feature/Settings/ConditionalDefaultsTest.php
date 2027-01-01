@@ -698,7 +698,7 @@ class ConditionalDefaultsTest extends TestCase {
             ->assertSessionHasErrors('tax_rules.0.item_type');
 
         $this->assertSame(
-            __('purchase.setting.rules.server.condition_required'),
+            __('purchase/setting.rules.server.condition_required'),
             session('errors')->first('tax_rules.0.item_type'),
         );
     }

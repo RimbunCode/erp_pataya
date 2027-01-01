@@ -24,7 +24,14 @@ vi.mock("@/Hooks/usePermission", () => ({
 // FormPageDialog palsu: tampil saat open, tombol memicu onSuccess seperti
 // halaman form sungguhan (flash.id = id baris yang baru dibuat).
 vi.mock("@/Pages/Core/FormPage", () => ({
-  FormPageDialog: ({ title, name, open, onSuccess, children }) =>
+  FormPageDialog: ({
+    title,
+    name,
+    open,
+    onSuccess,
+    onCloseAutoFocus,
+    children,
+  }) =>
     open ? (
       <div data-testid={`dialog-${title}`} data-name={name}>
         {children}
@@ -33,6 +40,9 @@ vi.mock("@/Pages/Core/FormPage", () => ({
           onClick={() => onSuccess({ props: { flash: { id: "new-id" } } })}
         >
           save-{title}
+        </button>
+        <button type="button" onClick={onCloseAutoFocus}>
+          close-{title}
         </button>
       </div>
     ) : null,
@@ -338,6 +348,11 @@ describe("LinkModel multi-model -- Add per sumber", () => {
     await act(async () => {
       await user.click(await screen.findByText("save-Tambah Main"));
     });
+    // Sesudah dialog tertutup fokus kembali ke isian ini.
+    await act(async () => {
+      await user.click(screen.getByText("close-Tambah Main"));
+    });
+    expect(screen.getByRole("textbox")).toHaveFocus();
 
     expect(axiosPost).toHaveBeenCalledWith("model", {
       model: MAIN,

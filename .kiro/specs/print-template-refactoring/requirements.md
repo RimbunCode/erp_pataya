@@ -158,3 +158,8 @@ Refactoring modul PrintTemplate (`resources/js/Pages/Core/PrintTemplate/`) untuk
 - Angka dokumen pada cetakan memakai pemisah bahasa templat (`2,5` untuk `id`, `2.5` untuk `en`), sama di pratinjau dan PDF server; berlaku untuk harga, helper `formatNumber`/`formatCurrency`, dan kuantitas, juga untuk kolom desimal database; kolom angka lain (mis. tahun) dicetak apa adanya. Harga pada templat Quotation tersimpan memakai 2 desimal (migrasi `2027_01_01_000002`). Temuan uji browser 1 Januari 2027.
 - Helper hitung (`multiply`, `subtract`, `add`, `divide`) membaca nilai yang sudah diformat untuk cetakan (`2,5`, `Rp 10.000`) di pratinjau dan di server. Temuan review 1 Januari 2027.
 - Editor SHALL menampilkan alasan penolakan dari server, menandai status gagal, dan tetap mengirim simpan berikutnya sesudah satu simpan gagal. Simpan manual selagi simpan otomatis berjalan menunggu giliran, tidak dilewati; perubahan selagi simpan berjalan dikirim sesudahnya, dan tandanya "belum tersimpan" sampai terkirim. Adapter `resources/js/lib/templateStorage.js` menggantikan RemoteStorage GrapesJS yang cacat. Temuan uji browser 1 Januari 2027.
+- Pustaka gambar editor (`assets`) ikut disimpan tanpa alamat luar yang ditolak, sehingga membuka pustaka tidak memanggil server luar. Temuan uji browser 1 Januari 2027.
+
+## Perbaikan 1 Januari 2027 (QA sev 2/1)
+
+- Isian teks pengaturan halaman maksimum 255 karakter, dan isian ya/tidak bernilai null diabaikan (W5A-13, W5A-11).

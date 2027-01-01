@@ -17,7 +17,10 @@ import { useLaravelReactI18n } from "laravel-react-i18n";
 
 export default function Form() {
   const { t } = useLaravelReactI18n();
-  const { data, setData } = useFormPage();
+  const { data, setData } = useFormPage(
+    { status: "new" },
+    { trackDefaultValue: false },
+  );
 
   const isConverted = Boolean(data?.converted_customer_id);
 

@@ -54,10 +54,11 @@ return [
     ],
     'workOrderItem' => [
         'columns' => [
-            'work_order' => 'Work Order',
-            'item'       => 'Item',
-            'quantity'   => 'Kuantitas',
-            'unit'       => 'Satuan',
+            'required_quantity' => 'Kuantitas Dibutuhkan',
+            'work_order'        => 'Work Order',
+            'item'              => 'Item',
+            'quantity'          => 'Kuantitas',
+            'unit'              => 'Satuan',
         ],
     ],
 ];

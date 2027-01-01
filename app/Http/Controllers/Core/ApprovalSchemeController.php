@@ -144,7 +144,7 @@ class ApprovalSchemeController extends Controller {
         $this->syncStepApprovers($approvalScheme, $data['steps']);
         DB::commit();
 
-        return redirect()->back()->with('id', $approvalScheme->id);
+        return redirect()->route('approvalSchemes.show', $approvalScheme)->with('id', $approvalScheme->id);
     }
 
     /**

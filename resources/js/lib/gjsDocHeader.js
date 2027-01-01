@@ -1,4 +1,6 @@
-export default function gjsDocHeader(editor) {
+export default function gjsDocHeader(editor, { t } = {}) {
+  const category =
+    t?.("core.printTemplate.editor.document_category") ?? "Dokumen";
   const domc = editor.DomComponents;
   const cmds = editor.Commands;
 
@@ -254,8 +256,8 @@ export default function gjsDocHeader(editor) {
 
   // 🧩 Blok GrapesJS untuk panel kiri
   editor.Blocks.add("gjsDocHeader", {
-    label: "Header Dokumen",
-    category: "Dokumen",
+    label: t?.("core.printTemplate.editor.document_header") ?? "Header Dokumen",
+    category,
     content: { type: "gjsDocHeader" },
   });
   // 🧱 Pastikan toolbar logo & image direstore saat reload dari storage

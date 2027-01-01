@@ -2,7 +2,10 @@
 
 namespace App\Http\Requests\Asset;
 
+use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Asset\Asset;
+use App\Rules\ExistsExcludingTrashed;
+use App\Rules\UsableCompanyBranch;
 use App\Services\Core\BranchAccess;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
@@ -13,20 +16,23 @@ class AssetMovementRequest extends FormRequest {
     public function rules(): array {
         return [
             'purpose'          => ['required', 'string', 'in:issue,receipt,transfer,transfer_and_issue'],
-            'transaction_date' => ['required', 'date'],
-            'branch_id'        => ['nullable', 'string', 'exists:branches,id'],
-            'reference_type'   => ['nullable', 'string'],
-            'reference_id'     => ['nullable', 'string'],
+            'transaction_date' => ['required', 'date', ...InputBounds::DATE],
+            'branch_id'        => ['nullable', 'string', new ExistsExcludingTrashed('branches'), new UsableCompanyBranch($this->route('assetMovement')?->branch_id)],
+            'reference_type'   => ['nullable', 'string', 'max:255'],
+            'reference_id'     => ['nullable', 'string', 'max:26'],
             'items'            => ['required', 'array', 'min:1'],
             // Aset harus terjangkau cabang pengguna (scope cabang `Asset`); tanpa ini draft bisa menampilkan aset cabang lain.
             'items.*.asset.id'           => ['required', 'string', 'distinct', fn (string $attribute, mixed $value, Closure $fail) => Asset::whereKey($value)->exists() || $fail(__('asset/service.asset_not_in_branch'))],
             'items.*.asset.*'            => ['nullable'],
-            'items.*.source_location.id' => ['nullable', 'string', 'exists:asset_locations,id'],
+            'items.*.source_location'    => ['nullable', 'array', 'required_array_keys:id'],
+            'items.*.source_location.id' => ['nullable', 'string', new ExistsExcludingTrashed('asset_locations')],
             'items.*.source_location.*'  => ['nullable'],
-            'items.*.target_location.id' => ['nullable', 'string', 'different:items.*.source_location.id', 'exists:asset_locations,id', $this->targetInUsableBranch()],
+            'items.*.target_location'    => ['nullable', 'array', 'required_array_keys:id'],
+            'items.*.target_location.id' => ['nullable', 'string', 'different:items.*.source_location.id', new ExistsExcludingTrashed('asset_locations'), $this->targetInUsableBranch()],
             'items.*.target_location.*'  => ['nullable'],
             'items.*.from_custodian_id'  => ['nullable', 'string', 'exists:users,id'],
-            'items.*.to_custodian.id'    => ['nullable', 'string', 'exists:users,id'],
+            'items.*.to_custodian'       => ['nullable', 'array', 'required_array_keys:id'],
+            'items.*.to_custodian.id'    => ['nullable', 'string', new ExistsExcludingTrashed('users')],
             'items.*.to_custodian.*'     => ['nullable'],
         ];
     }
@@ -46,6 +52,18 @@ class AssetMovementRequest extends FormRequest {
                 $fail(__('asset/movement.target_not_in_branch'));
             }
         };
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array {
+        $attributes = ['purpose' => __('asset/movement.columns.purpose')];
+        foreach (['asset' => 'asset_id', 'source_location' => 'source_location_id', 'target_location' => 'target_location_id', 'to_custodian' => 'to_custodian_id'] as $relation => $column) {
+            $attributes["items.*.{$relation}.id"] = __("asset/movement.columns.{$column}");
+        }
+
+        return $attributes;
     }
 
     /**

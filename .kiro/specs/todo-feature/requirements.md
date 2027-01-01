@@ -83,6 +83,7 @@ Fitur ini dibangun di atas infrastruktur notifikasi (in-app bell, broadcast real
 2. WHEN sebuah record ToDo baru berhasil dibuat dengan assignee berupa Role tertentu, THE sistem SHALL mengirim notifikasi individual ke SETIAP user yang memegang role tersebut (fan-out), masing-masing lewat channel per-user yang sudah ada — bukan satu notifikasi broadcast ke channel role baru.
 3. IF assignee dari sebuah ToDo adalah user yang sama dengan pembuatnya (assign ke diri sendiri), THEN THE sistem SHALL tidak mengirim notifikasi untuk user itu. Jika assignee adalah Role dan pembuat ToDo termasuk anggota role tersebut, user lain dalam role yang sama TETAP menerima notifikasi seperti biasa (hanya pembuat yang di-skip).
 4. WHEN pengguna mengklik notifikasi ToDo di bell navbar, THE sistem SHALL mengarahkan pengguna ke halaman detail ToDo yang bersangkutan.
+   Notifikasi sebuah ToDo dihapus saat ToDo-nya dihapus, dan isinya ditampilkan sebagai teks polos (1 Januari 2027, W9B-2, GAPC-H6).
 5. THE halaman detail ToDo SHALL menampilkan kode/label dokumen reference (mis. nomor Ticket, nomor PurchaseOrder) beserta link menuju dokumen tersebut, jika ToDo memiliki reference.
 6. IF ToDo memiliki `reference_type`/`reference_id` namun record dokumennya sudah tidak ada (terhapus), THEN THE halaman detail ToDo SHALL menampilkan indikator bahwa referensi tersebut sudah tidak tersedia, bukan link yang rusak.
 7. IF ToDo memiliki `allocated_to_type` = `role` namun record role-nya sudah dihapus, THEN THE sistem SHALL tidak mengirim notifikasi ke siapapun untuk ToDo tersebut dan tidak boleh menyebabkan error (fan-out ke koleksi kosong, bukan exception).
@@ -141,3 +142,7 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 - Disetujui pemilik produk 31 Desember 2026 (alasan: peran nonaktif tidak berlaku). Peran nonaktif tidak dihitung untuk penerima dan daftar tugas ToDo dan tiket, pengingat, notifikasi perubahan status, pembagian kartu dan grafik, serta pemilihan desk (`User::activeRoles`). Daftar dan penyuntingan peran pengguna tetap menampilkan semua.
 - Menurut Aturan Cabang butir 1 dan 10 (31 Desember 2026): pencarian command dan "terakhir dibuka" menampilkan ToDo hanya bila cabang dokumen rujukannya lolos aturan daftar.
+
+### Perbaikan temuan QA (1 Januari 2027)
+
+- `reference_type` harus kelas model (selain itu 422), tanggal dibatasi rentang database, dan deskripsi maksimum 16000 karakter (AST-24).

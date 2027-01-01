@@ -100,11 +100,17 @@ export function formatNumber(value, options = {}) {
     }
   } else {
     // Pertahankan desimal apa adanya, hindari notasi ilmiah.
-    const plain = absValue.toLocaleString("en-US", {
+    // Dengan `minDecimalScale` (isian angka), 15 digit signifikan membuang sisa pembulatan float (0.1 + 0.2).
+    const exact =
+      minDecimalScale === undefined
+        ? absValue
+        : Number(absValue.toPrecision(15));
+    const plain = exact.toLocaleString("en-US", {
       useGrouping: false,
       maximumFractionDigits: 20,
     });
     [integerStr, fractionStr = ""] = plain.split(".");
+    fractionStr = fractionStr.padEnd(minDecimalScale ?? 0, "0");
   }
 
   // Sisip group separator tiap 3 digit pada bagian integer.

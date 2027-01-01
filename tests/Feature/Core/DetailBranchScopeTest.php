@@ -12,6 +12,7 @@ use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Purchase\PurchaseOrder;
+use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
@@ -239,7 +240,9 @@ class DetailBranchScopeTest extends TestCase {
         $other = $this->makeIn(SalesOrder::class, $this->branchB);
 
         // Sesi masih menyimpan cabang lama yang bukan milik pengguna: middleware memilih cabang sahnya sebelum binding.
-        $this->httpAs($this->branchB->id)->getJson(route('salesOrders.email.preview', $own))->assertOk();
+        $fields = $this->httpAs($this->branchB->id)->getJson(route('salesOrders.email.preview', $own))->assertOk()->json('resolvedFields.*.id');
+        $this->assertContains('doc.code', $fields);
+        $this->assertSame([], array_intersect(['doc.keyModel', 'doc.thisModel', 'doc.route'], $fields), 'kolom internal tidak ditawarkan');
         $this->httpAs($this->branchB->id)->getJson(route('salesOrders.email.preview', $other))->assertNotFound();
     }
 
@@ -272,6 +275,20 @@ class DetailBranchScopeTest extends TestCase {
                 ->assertJsonPath('props.lang', 'en');
             $this->assertSame($this->branchA->id, session('currentBranch'));
         }
+    }
+
+    public function test_creating_from_a_source_in_another_owned_branch_asks_confirmation(): void {
+        PurchaseReceipt::initPermissions();
+        $this->permissions[PurchaseReceipt::class] = [0 => [['model' => PurchaseReceipt::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'create' => true, 'write' => true]]]];
+        $source                                    = $this->makeIn(PurchaseOrder::class, $this->branchC);
+
+        $this->httpAs($this->branchA->id)
+            ->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => app(HandleInertiaRequests::class)->version(request()) ?? ''])
+            ->get('/purchaseReceipts/create/purchaseOrder/' . $source->id)
+            ->assertOk()
+            ->assertJsonPath('component', 'Core/BranchConfirm')
+            ->assertJsonPath('props.documentBranch.id', $this->branchC->id);
+        $this->assertSame($this->branchA->id, session('currentBranch'));
     }
 
     public function test_confirmation_never_names_a_branch_outside_the_reach_of_the_user(): void {

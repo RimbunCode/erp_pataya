@@ -14,4 +14,5 @@ return [
     ],
     'quick_list_failed'     => 'Failed to load Quick List data.',
     'dashboard_save_failed' => 'Failed to save dashboard changes.',
+    'dashboard_saved'       => 'Dashboard saved.',
 ];

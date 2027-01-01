@@ -48,14 +48,15 @@ export default function NumberCardBlock({
         <Link
           href={route("numberCards.show", block.numberCard.id)}
           className="absolute right-2 top-2 hidden items-center justify-center rounded-md border bg-background p-1.5 text-muted-foreground shadow-sm transition-colors hover:text-foreground group-hover:flex"
-          title="Edit Number Card"
+          title={t("core.dashboard.edit_number_card")}
+          aria-label={t("core.dashboard.edit_number_card")}
         >
           <PencilIcon className="size-3.5" />
         </Link>
       )}
       {canEdit && (
         <BlockEditDialog
-          title="Edit Number Card"
+          title={t("core.dashboard.edit_number_card")}
           block={block}
           canEdit={canEdit}
           initialDraft={{ numberCard: block.numberCard }}

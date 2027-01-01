@@ -66,8 +66,6 @@ tagih.
 2. Isi baris dengan jumlah yang dikoreksi.
 3. Klik **Simpan**, lalu **Ajukan**.
 
-![Formulir Nota Kredit dengan Retur Terhadap Sales Invoice dan akun Retur Penjualan](/manual-book-images/retur/form-nota-kredit.png)
-
 Nota Kredit ini juga melewati **langkah persetujuan** sebelum berlaku.
 Begitu **disetujui**, jumlah yang ditagih pada pesanan penjualan terkait
 berkurang, piutang ke pelanggan itu ikut berkurang di pembukuan, dan
@@ -87,12 +85,6 @@ pemasok.
 2. Isi jumlah barang yang dikembalikan per baris, dan pilih dari gudang
    mana barangnya diambil untuk dikembalikan.
 3. Klik **Simpan**, lalu **Ajukan**.
-
-![Daftar Purchase Receipts yang bisa di-retur](/manual-book-images/retur/list-purchase-receipts.png)
-
-![Formulir Purchase Return: mencentang Apakah Retur memunculkan field Retur Terhadap Purchase Receipt](/manual-book-images/retur/form-purchase-return.png)
-
-![Formulir Purchase Return terisi: pesanan, pemasok, dan barang otomatis dari penerimaan asli](/manual-book-images/retur/form-purchase-return-terisi.png)
 
 Dokumen retur ini melewati **langkah persetujuan** yang sama seperti
 penerimaan barang biasa — statusnya jadi **Butuh Persetujuan** sampai

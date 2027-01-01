@@ -124,7 +124,11 @@ final class YearEndClosingService {
             } else {
                 $open = $periods->filter(fn (FiscalPeriod $period): bool => $period->isOpen());
                 if ($open->isNotEmpty()) {
-                    $blockers[] = $this->blocker('period_open', ['periods' => $open->pluck('name')->take(5)->implode(', ')]);
+                    $names = $open->pluck('name')->take(5)->implode(', ');
+                    if ($open->count() > 5) {
+                        $names .= ' ' . __('finances/yearEndClosing.and_more', ['count' => $open->count() - 5]);
+                    }
+                    $blockers[] = $this->blocker('period_open', ['periods' => $names]);
                 }
                 if ($last->isHardClosed()) {
                     $blockers[] = $this->blocker('last_period_hard_closed', ['period' => $last->name]);

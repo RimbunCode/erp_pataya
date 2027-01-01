@@ -109,18 +109,34 @@ class ChartService {
                 default   => "COUNT(*) as {$alias}",
             };
 
+            // Beberapa isi `status` (array JSON) berlabel sama: digabung dulu, baru dibatasi jumlah grupnya.
+            $isStatus = in_array($meta['type'] ?? null, ['formStatus', 'formStatuses'], true);
+
             $rows = $query
-                ->selectRaw($grammar->wrap($sqlColumn) . " as group_key, {$selectRaw}")
+                ->selectRaw($grammar->wrap($sqlColumn) . " as group_key, COUNT(*) as group_size, {$selectRaw}")
                 ->groupBy($sqlColumn)
                 ->orderByDesc($alias)
-                ->when($chart->number_of_groups, fn ($q) => $q->limit($chart->number_of_groups))
+                ->when($chart->number_of_groups && ! $isStatus, fn ($q) => $q->limit($chart->number_of_groups))
                 ->get();
 
             $labels = $this->resolveGroupLabels($rows->pluck('group_key')->all(), $meta, $canSelectRelated);
+            $values = $rows->pluck($alias)->map(fn ($v) => (float) $v)->all();
+
+            if ($isStatus) {
+                $groups = collect($labels)->zip($values, $rows->pluck('group_size'))
+                    ->groupBy(fn ($row) => $row[0])
+                    ->map(fn ($same) => $aggFunc === 'average'
+                        ? $same->sum(fn ($row) => $row[1] * $row[2]) / $same->sum(fn ($row) => $row[2])
+                        : (float) $same->sum(fn ($row) => $row[1]))
+                    ->sortDesc()
+                    ->when($chart->number_of_groups, fn ($all) => $all->take($chart->number_of_groups));
+                $labels = $groups->keys()->all();
+                $values = $groups->values()->all();
+            }
 
             return [
                 'labels'   => $labels,
-                'datasets' => [['name' => $chart->chart_name, 'values' => $rows->pluck($alias)->map(fn ($v) => (float) $v)->all()]],
+                'datasets' => [['name' => $chart->chart_name, 'values' => $values]],
             ];
         });
     }

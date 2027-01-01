@@ -27,6 +27,15 @@ class PaymentEntry extends Model {
     ];
     protected $guarded = ['id'];
 
+    protected static function booted(): void {
+        // Nilai dalam mata uang dasar, dipakai total panel pembayaran di faktur (W10A-9).
+        static::saving(function (PaymentEntry $entry): void {
+            if ($entry->isDirty(['paid_amount', 'exchange_rate'])) {
+                $entry->base_paid_amount = round((float) $entry->paid_amount * ((float) $entry->exchange_rate ?: 1.0), 2);
+            }
+        });
+    }
+
     public static function templateLink() {
         return ':code';
     }

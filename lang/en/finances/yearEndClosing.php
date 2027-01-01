@@ -135,4 +135,5 @@ return [
         'year_changed'                   => 'The status of this fiscal year changed while it was being processed. Reload the page, then try again.',
         'lock_conflict'                  => 'Another posting or closing is running on the same data, so this operation was cancelled and nothing was saved. Try again shortly.',
     ],
+    'and_more' => 'and :count more',
 ];

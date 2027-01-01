@@ -1,5 +1,11 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  act,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const usePageMock = vi.fn();
@@ -463,6 +469,17 @@ describe("MasterLayout", () => {
 
       expect(saveAsDraft).toHaveBeenCalledTimes(1);
     });
+
+    it("tombol save as draft disembunyikan bila tidak ada draf (dashboard)", () => {
+      setDirtyFormStore({ showAlert: true, saveAsDraft: null });
+      render(<MasterLayout>child</MasterLayout>);
+
+      expect(
+        screen.queryByRole("button", {
+          name: "core.form.leave.save_as_draft",
+        }),
+      ).not.toBeInTheDocument();
+    });
   });
 
   describe("AlertDialogs: alert draft belum selesai (unfinished)", () => {
@@ -498,6 +515,25 @@ describe("MasterLayout", () => {
       );
 
       expect(cancel).toHaveBeenCalledTimes(1);
+    });
+
+    it("sesudah ditutup, fokus ke isian pertama form di dialog", async () => {
+      const page = (key) => (
+        <MasterLayout key={key}>
+          <div role="alertdialog">
+            <form>
+              <input aria-label="Nama" />
+            </form>
+          </div>
+        </MasterLayout>
+      );
+      setDraftFormStore({ showAlert: true });
+      const { rerender } = render(page("terbuka"));
+
+      setDraftFormStore({ showAlert: false });
+      rerender(page("tertutup"));
+
+      await waitFor(() => expect(screen.getByLabelText("Nama")).toHaveFocus());
     });
 
     it("klik tombol continue memanggil continue() dari useAlertDraftForm", async () => {

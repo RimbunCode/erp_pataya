@@ -15,6 +15,7 @@
 // diturunkan dari tipe kolom (columnSearch.js); klik chip existing utk edit
 // memakai widget nilai yang SAMA (bukan editor operator terpisah).
 
+import useConfirmRemoveSaved from "../Filter/useConfirmRemoveSaved";
 import { Command } from "@/Components/ui/command";
 import {
   Popover,
@@ -341,6 +342,8 @@ export default function SearchBar({
     },
     [activeFid, onTreeChange],
   );
+  const [askRemoveSaved, removeSavedDialog] =
+    useConfirmRemoveSaved(removeSavedFilter);
 
   // Alias -- revisi 4 (§13.3) menghapus hydrate anak kolom relasi: leaf BARU
   // untuk kolom relation dibentuk dari record utuh hasil live-suggestion
@@ -1346,6 +1349,7 @@ export default function SearchBar({
                     <input
                       ref={inputRef}
                       value={inputValue}
+                      aria-label={placeholder}
                       placeholder={
                         mode === "value" && valueColumn
                           ? t("core.datatable.search.value_placeholder", {
@@ -1407,7 +1411,7 @@ export default function SearchBar({
                           loadingSaved={loadingSaved}
                           sourceId={sourceSaved?.id}
                           onPickSaved={pickSaved}
-                          onRemoveSaved={removeSavedFilter}
+                          onRemoveSaved={askRemoveSaved}
                           filter={draftTree}
                           saveItems={
                             sourceSaved && dirty && !sourceSaved.is_shared
@@ -1532,6 +1536,7 @@ export default function SearchBar({
           )}
         </div>
       </PopoverAnchor>
+      {removeSavedDialog}
     </Popover>
   );
 }

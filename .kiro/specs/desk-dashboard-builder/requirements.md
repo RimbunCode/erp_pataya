@@ -139,3 +139,7 @@ Riset langsung terhadap ERPNext v16 (instance lokal via Docker) mengonfirmasi po
 - Drop schema `user_dashboards`/`User::dashboards()` — mekanisme lama route `/dashboard-view` dinonaktifkan dari aplikasi (Requirement 4.1) tapi TABEL dan RELASI-nya dibiarkan ada (tidak ada migration drop) — pembersihan schema, jika diperlukan, adalah spec/task terpisah.
 - Dependency library baru (`@editorjs/editorjs` atau sejenis) — Kanvas dibangun native dengan `@dnd-kit` yang sudah dipakai di codebase.
 - Dynamic filter expression runtime (mis. `frappe.defaults.get_user_default(...)` ala ERPNext) untuk `quick_list`/`shortcut.stats_filter` — filter yang didukung spec ini adalah nilai statis (dipilih/diketik saat konfigurasi), bukan expression yang dievaluasi ulang tiap request.
+
+## Pembaruan 1 Januari 2027
+
+- Menghapus desk ikut menghapus dashboard dan widgetnya; payload widget dibatasi 128 baris (W9B-12, W6-B2).

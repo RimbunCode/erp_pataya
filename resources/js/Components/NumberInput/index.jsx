@@ -11,7 +11,7 @@ import { cn, mergeRefs } from "@/lib/utils";
 import { formatNumber, formatTyping, normalizeSign } from "./formatNumber";
 
 import { cleanNumber } from "./cleanNumber";
-import { parseNumberFormat } from "./parseNumberFormat";
+import { distinctDecimal, parseNumberFormat } from "./parseNumberFormat";
 import { parsePastedNumber } from "./parsePastedNumber";
 import { resolveCurrencyInput, useCurrency } from "./useCurrency";
 import { fetchCompanyRate, fetchExchangeRate } from "./fetchExchangeRate";
@@ -213,7 +213,7 @@ const countDigits = (str) => {
  * @param {boolean} [props.allowNegativeValue] izinkan mengetik nilai negatif; default tidak (nilai negatif dari data tetap tampil)
  * @param {string} [props.groupSeparator] override pemisah ribuan
  * @param {string} [props.decimalSeparator] override pemisah desimal
- * @param {number} [props.decimalScale] override jumlah desimal (pembulatan saat onBlur)
+ * @param {number} [props.decimalScale] override jumlah desimal (pembulatan saat onBlur); tanpa ini desimal ketikan dipertahankan
  * @param {number} [props.minDecimalScale] hanya tampilan: nol desimal di ujung dibuang sampai tersisa sekian digit (nilai yang diterima dan dikirim tidak berubah); default tidak aktif
  * @param {string} [props.numberFormat] pola `#,###.##`; bila di-set, override grp/dec/scale
  * @param {number} [props.min] saat onBlur, nilai di bawah ini di-clamp ke `min`
@@ -307,11 +307,18 @@ export default forwardRef(function NumberInput(
       numberFormat || preferences?.default_number_format,
     );
 
+    // Tanpa `decimalScale` eksplisit, presisi ketikan dipertahankan (qty, kurs); format hanya menentukan desimal minimum.
+    const keepPrecision = decimalScale === undefined;
+    const group = groupSeparator ?? base.groupSeparator;
+    const decimal = decimalSeparator ?? base.decimalSeparator;
+
     const resolved = {
-      groupSeparator: groupSeparator ?? base.groupSeparator,
-      decimalSeparator: decimalSeparator ?? base.decimalSeparator,
-      decimalScale: decimalScale ?? base.decimalScale,
-      minDecimalScale,
+      groupSeparator: group,
+      // Format tanpa desimal (`#.###`) tetap butuh pemisah desimal yang beda dari pemisah ribuan.
+      decimalSeparator: distinctDecimal(decimal, group),
+      decimalScale,
+      minDecimalScale:
+        minDecimalScale ?? (keepPrecision ? base.decimalScale : undefined),
       // Tampilan tidak pernah membuang tanda minus dari data; yang dibatasi hanya ketikan.
       allowNegativeValue: allowNegativeValue ?? true,
     };
@@ -660,6 +667,9 @@ export default forwardRef(function NumberInput(
     let allowed = `0-9\\${sep}`;
     if (canTypeNegative) allowed += "\\-";
     let sanitized = input.replace(new RegExp(`[^${allowed}]`, "g"), "");
+    // Ketikan yang dibuang harus diberi tahu, bukan diubah diam-diam (GAPC-A14).
+    if (!canTypeNegative && input.includes("-"))
+      toast.warning(t("core.form.number_negative_not_allowed"));
 
     // Normalisasi minus: hanya boleh satu dan di posisi paling depan.
     // Mengetik "-" di tengah (mis. "12-3", "5-") tetap berarti nilai negatif.
@@ -696,8 +706,11 @@ export default forwardRef(function NumberInput(
     if (
       maxLength !== undefined &&
       maxLength !== null &&
-      countDigits(sanitized) > maxLength
+      countDigits(sanitized) > maxLength &&
+      // Nilai dari data yang sudah lebih panjang tetap bisa dihapus/diperbaiki.
+      countDigits(sanitized) > countDigits(displayValue)
     ) {
+      toast.warning(t("core.form.number_too_long", { max: maxLength }));
       const prevDigitsBefore = countDigitsBefore(input, caret) - 1;
       const restoreCaret = indexAfterNthDigit(displayValue, prevDigitsBefore);
       el.value = displayValue;
@@ -794,8 +807,8 @@ export default forwardRef(function NumberInput(
 
     // onBlur: format penuh termasuk pembulatan decimalScale (round half-up).
     const formatted = formatNumber(float, config);
-    // Isian bilangan bulat: yang dikirim harus sama dengan yang tampil sesudah dibulatkan.
-    if (!allowDecimals) float = toFloatOrNull(cleanNumber(formatted, config));
+    // Yang dikirim harus sama dengan yang tampil sesudah dibulatkan.
+    float = toFloatOrNull(cleanNumber(formatted, config));
     setDisplayValue(formatted);
     emit(String(float), formatted);
 

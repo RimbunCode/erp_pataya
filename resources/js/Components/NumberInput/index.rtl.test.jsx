@@ -99,6 +99,68 @@ describe("NumberInput", () => {
     expect(input).toHaveValue("1.01");
   });
 
+  it("GAPB-18: tanpa decimalScale, desimal kecil tampil dan terkirim utuh", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onValueChange = vi.fn();
+    renderInput(<NumberInput onValueChange={onValueChange} />);
+
+    const input = screen.getByRole("textbox");
+    await user.type(input, "0.00001");
+    await user.tab();
+
+    expect(input).toHaveValue("0.00001");
+    expect(onValueChange).toHaveBeenLastCalledWith(0.00001, expect.anything());
+  });
+
+  it.each([
+    [1234567.89, "1,234,567.89"],
+    [150000000000.35, "150,000,000,000.35"],
+    [0.00001, "0.00001"],
+    [0.1 + 0.2, "0.30"],
+  ])("GAPB-18: nilai %s tampil %s tanpa sisa pembulatan", (value, shown) => {
+    renderInput(<NumberInput value={value} />);
+
+    expect(screen.getByRole("textbox")).toHaveValue(shown);
+  });
+
+  it("nilai dari data yang melebihi maxLength tetap bisa dihapus", async () => {
+    const user = userEvent.setup({ delay: null });
+    renderInput(<NumberInput value={150000000000.35} />);
+    const input = screen.getByRole("textbox");
+
+    await user.type(input, "{Backspace}");
+
+    expect(input).toHaveValue("150,000,000,000.3");
+  });
+
+  it("format tanpa desimal: desimal ketikan tetap terkirim", async () => {
+    usePageMock.mockReturnValue({
+      props: { preferences: { default_number_format: "#.###" } },
+    });
+    const user = userEvent.setup({ delay: null });
+    const onValueChange = vi.fn();
+    renderInput(<NumberInput onValueChange={onValueChange} />);
+    const input = screen.getByRole("textbox");
+
+    await user.type(input, "15750,25");
+    await user.tab();
+
+    expect(input).toHaveValue("15.750,25");
+    expect(onValueChange).toHaveBeenLastCalledWith(15750.25, expect.anything());
+  });
+
+  it("GAPC-A14: ketikan minus yang ditolak memberi peringatan", async () => {
+    const user = userEvent.setup({ delay: null });
+    toastWarning.mockClear();
+    renderInput(<NumberInput />);
+
+    await user.type(screen.getByRole("textbox"), "-5");
+
+    expect(toastWarning).toHaveBeenCalledWith(
+      "TR:core.form.number_negative_not_allowed",
+    );
+  });
+
   it("onBlur meng-clamp ke min/max", async () => {
     const user = userEvent.setup({ delay: null });
     renderInput(<NumberInput min={0} max={100} decimalScale={0} />);

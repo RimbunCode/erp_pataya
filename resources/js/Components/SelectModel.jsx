@@ -283,6 +283,8 @@ export default memo(
                 variant="primary"
                 size="lg"
                 className="h-8 p-2 size-fit"
+                // Saat memuat, baris yang tampil masih milik tampilan lama (W10B-8).
+                disabled={loading}
                 onClick={confirmSelection}
               >
                 {t("core.form.select")}

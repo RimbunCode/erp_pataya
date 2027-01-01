@@ -42,7 +42,7 @@ describe("MobileRowShell", () => {
         <span>c</span>
       </MobileRowShell>,
     );
-    expect(screen.queryByRole("forminput")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     unmount();
 
     render(
@@ -50,15 +50,13 @@ describe("MobileRowShell", () => {
         <span>c</span>
       </MobileRowShell>,
     );
-    expect(
-      screen.getByRole("forminput", { name: "Pilih" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Pilih" })).toBeInTheDocument();
   });
 
   it("klik checkbox memanggil onToggle(!checked)", () => {
     const { onToggle } = setup({ selectionMode: true, checked: false });
 
-    fireEvent.click(screen.getByRole("forminput", { name: "Pilih baris" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Pilih baris" }));
 
     expect(onToggle).toHaveBeenCalledWith(true);
   });

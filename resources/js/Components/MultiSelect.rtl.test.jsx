@@ -232,7 +232,7 @@ describe("MultiSelect", () => {
       await user.click(screen.getByRole("textbox"));
       await screen.findByText("TR:core.form.all");
 
-      const allCheckbox = screen.getByRole("forminput", {
+      const allCheckbox = screen.getByRole("checkbox", {
         name: "TR:core.form.all",
       });
       expect(allCheckbox).toHaveAttribute("data-state", "indeterminate");
@@ -346,7 +346,7 @@ describe("MultiSelect", () => {
       await user.click(screen.getByRole("textbox"));
       await user.click(await screen.findByText("Alpha"));
 
-      expect(screen.getByRole("forminput", { name: "Alpha" })).toHaveAttribute(
+      expect(screen.getByRole("checkbox", { name: "Alpha" })).toHaveAttribute(
         "data-state",
         "checked",
       );
@@ -511,13 +511,13 @@ describe("MultiSelect", () => {
 
       // aria-label checkbox tidak ikut ter-split <mark> spt teks highlight-nya.
       expect(
-        screen.getByRole("forminput", { name: "Beta" }),
+        screen.getByRole("checkbox", { name: "Beta" }),
       ).toBeInTheDocument();
       expect(
-        screen.queryByRole("forminput", { name: "Alpha" }),
+        screen.queryByRole("checkbox", { name: "Alpha" }),
       ).not.toBeInTheDocument();
       expect(
-        screen.queryByRole("forminput", { name: "Gamma" }),
+        screen.queryByRole("checkbox", { name: "Gamma" }),
       ).not.toBeInTheDocument();
     });
 
@@ -542,7 +542,7 @@ describe("MultiSelect", () => {
       await user.click(input);
       await user.type(input, "a");
       // aria-label checkbox tidak ikut ter-split <mark> spt teks highlight-nya.
-      await user.click(screen.getByRole("forminput", { name: "Alpha" }));
+      await user.click(screen.getByRole("checkbox", { name: "Alpha" }));
 
       // Klik checkbox BUKAN lagi jalur buat regenerasi teks -- input tetap
       // apa yg lagi diketik user ("a"), bukan diganti jadi "Alpha".

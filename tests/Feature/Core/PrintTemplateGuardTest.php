@@ -59,6 +59,13 @@ class PrintTemplateGuardTest extends TestCase {
         $this->assertNotSame([], (new PrintTemplateGuard('localhost'))->violations($html, $css, $project));
     }
 
+    public function test_external_images_are_dropped_from_the_asset_library(): void {
+        $guard   = new PrintTemplateGuard('erp.test');
+        $project = $guard->withoutExternalAssets(['assets' => ['https://luar.example/a.png', ['src' => '//luar.example/b.png'], ['src' => '/files/1/view'], 'data:image/png;base64,AA'], 'pages' => []]);
+
+        $this->assertSame(['assets' => [['src' => '/files/1/view'], 'data:image/png;base64,AA'], 'pages' => []], $project);
+    }
+
     public function test_keeps_handlebars_and_own_resources(): void {
         $html = '<table><tbody><!--{{#each doc.items}}--><tr><td>{{qty}}</td></tr><!--{{/each}}--></tbody></table>'
             . '<img src="{{company.logo}}"><img src="http://localhost/files/1"><a href="https://contoh.test">x</a>';

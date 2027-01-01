@@ -17,9 +17,12 @@ import { useIsDirtyForm } from "@/Hooks/useIsDirtyForm";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
 import useTheme from "@/Hooks/useTheme";
+import { FIRST_FIELD } from "@/lib/firstField";
+import { setSearchNumberFormat } from "@/Components/Table/Search/columnSearch";
 
 const AlertDialogs = memo(() => {
-  const { lang } = usePage().props;
+  const { lang, preferences } = usePage().props;
+  setSearchNumberFormat(preferences?.default_number_format);
   const { t, setLocale } = useLaravelReactI18n();
 
   useEffect(() => {
@@ -69,9 +72,11 @@ const AlertDialogs = memo(() => {
               >
                 {t("core.form.leave.leave")}
               </AlertDialogCancel>
-              <AlertDialogAction className="h-8" onClick={saveAsDraft}>
-                {t("core.form.leave.save_as_draft")}
-              </AlertDialogAction>
+              {saveAsDraft && (
+                <AlertDialogAction className="h-8" onClick={saveAsDraft}>
+                  {t("core.form.leave.save_as_draft")}
+                </AlertDialogAction>
+              )}
             </AlertDialogFooter>
           </AlertDialogHeader>
         </AlertDialogContent>
@@ -79,7 +84,21 @@ const AlertDialogs = memo(() => {
 
       {/* Alert for continue draft form */}
       <AlertDialog open={showAlertDrafForm} onOpenChange={setShowAlertDrafForm}>
-        <AlertDialogContent forceAsDialog align="center">
+        <AlertDialogContent
+          forceAsDialog
+          align="center"
+          onCloseAutoFocus={(e) => {
+            // Form di dialog: fokus ke isian pertamanya, bukan ke body.
+            const field = [
+              ...document.querySelectorAll('[role="alertdialog"] form'),
+            ]
+              .at(-1)
+              ?.querySelector(FIRST_FIELD);
+            if (!field) return;
+            e.preventDefault();
+            field.focus();
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>
               {t("core.form.unfinished.title")}

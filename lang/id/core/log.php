@@ -5,6 +5,10 @@ return [
     'name'  => 'Log',
 
     'columns' => [
+        'activity'            => 'Isi aktivitas',
+        'loggable_type'       => 'Modul',
+        'id'                  => 'ID',
+        'notes'               => 'Catatan',
         'code'                => 'Kode',
         'action'              => 'Aksi',
         'activity_text'       => 'Aktivitas',

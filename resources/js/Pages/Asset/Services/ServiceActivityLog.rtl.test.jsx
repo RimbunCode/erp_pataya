@@ -185,6 +185,24 @@ describe("ServiceActivityLog", () => {
     expect(typeof ActivityFormDialog).toBe("function");
   });
 
+  it("form dikosongkan lagi tiap dialog dibuka", async () => {
+    const user = userEvent.setup({ delay: null });
+    const dialog = (open) => (
+      <ActivityFormDialog
+        assetService={baseAssetService()}
+        open={open}
+        onOpenChange={() => {}}
+      />
+    );
+    const { rerender } = render(dialog(true));
+    await user.type(screen.getByRole("textbox"), "Bongkar");
+
+    rerender(dialog(false));
+    rerender(dialog(true));
+
+    expect(screen.getByRole("textbox")).toHaveValue("");
+  });
+
   it("activities kosong: menampilkan empty state, tombol Complete tidak tampil", () => {
     render(<ServiceActivityLog assetService={baseAssetService()} />);
 

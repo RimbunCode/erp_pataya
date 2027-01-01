@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createInitialState, reconcileDrafts } from "./allocationState";
 import { applyDraftData, buildDraftData } from "./draftData";
-import { buildSubmissionDrafts, validateSubmissionDrafts } from "./reviewData";
+import {
+  buildSubmissionDrafts,
+  draftErrorLabel,
+  draftErrorMessage,
+  validateSubmissionDrafts,
+} from "./reviewData";
 
 const sources = [
   {
@@ -36,6 +41,7 @@ function completeState() {
       items: data.items.map((item) => ({
         ...item,
         target_warehouse: { id: "warehouse-1" },
+        taxes: [{ id: "tax-1" }],
         rate: 12,
       })),
     });
@@ -121,5 +127,24 @@ describe("batch PO review payload", () => {
       "drafts.1.payment_schedules.0.due_date": expect.any(String),
       "drafts.1.payment_schedules.0.invoice_portion": expect.any(String),
     });
+  });
+});
+
+describe("draftErrorMessage / draftErrorLabel (Y1-5)", () => {
+  const t = (key, params) => `TR:${key}${params ? params.row : ""}`;
+
+  it("menerjemahkan kunci sendiri dan membiarkan teks server", () => {
+    const key = "purchase.purchaseOrder.from_requests.errors.tax";
+
+    expect(draftErrorMessage(key, t)).toBe(`TR:${key}`);
+    expect(draftErrorMessage(["Stok tidak cukup.", key], t)).toBe(
+      `Stok tidak cukup., TR:${key}`,
+    );
+  });
+
+  it("menamai path baris item", () => {
+    expect(draftErrorLabel("items.1.taxes", t)).toBe(
+      "TR:purchase.purchaseOrder.from_requests.row2, TR:purchase.purchaseOrder.from_requests.fields.taxes",
+    );
   });
 });

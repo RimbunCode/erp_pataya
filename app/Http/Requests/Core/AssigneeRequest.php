@@ -4,6 +4,7 @@ namespace App\Http\Requests\Core;
 
 use App\Enums\TodoType;
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Validation\Rule;
@@ -25,11 +26,11 @@ class AssigneeRequest extends BaseFormRequest {
             'allocated_to.type'    => ['nullable', 'string', 'in:user,role'],
             'type'                 => ['nullable', 'string', Rule::in(TodoType::values())],
             'reminder_lead_days'   => ['nullable', 'array'],
-            'reminder_lead_days.*' => ['integer', 'min:1'],
-            'description'          => ['nullable', 'string'],
+            'reminder_lead_days.*' => ['integer', 'min:1', 'max:36500'],
+            'description'          => ['nullable', 'string', 'max:16000'],
             'priority'             => ['nullable', 'string', 'in:low,medium,high'],
-            'date'                 => ['nullable', 'date'],
-            'due_date'             => ['nullable', 'date', 'after_or_equal:date'],
+            'date'                 => ['nullable', 'date', ...InputBounds::DATE],
+            'due_date'             => ['nullable', 'date', 'after_or_equal:date', ...InputBounds::DATE],
         ];
     }
 }

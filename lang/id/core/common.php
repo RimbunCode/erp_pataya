@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'enabled'            => 'Aktif',
+    'disabled'           => 'Nonaktif',
     'cancel'             => 'Batal',
     'rows_per_page'      => 'Baris per Halaman',
     'upload'             => 'Unggah',

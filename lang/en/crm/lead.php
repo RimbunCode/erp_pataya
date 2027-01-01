@@ -39,4 +39,7 @@ return [
         ],
         'created_at' => 'Created at',
     ],
+    'errors' => [
+        'customer_name_taken' => 'A customer named ":name" already exists (it may have been deleted). Rename the lead company before converting.',
+    ],
 ];

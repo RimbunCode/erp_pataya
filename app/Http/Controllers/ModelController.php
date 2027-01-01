@@ -1183,6 +1183,8 @@ class ModelController extends Controller {
     }
 
     public function selectData(Request $request) {
+        // Hanya melayani permintaan data, sama dengan `__invoke` (PUR-9).
+        abort_unless($request->ajax() || $request->expectsJson(), 404);
         LookupGuard::activate($request);
         DataTableScope::assertRequestShape($request);
         $parent = $this->modelFromRequest(\is_string($request->model) ? \str_replace('/', '\\', $request->model) : null);

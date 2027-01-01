@@ -863,7 +863,8 @@ export default function Form() {
                 >
                   <NumberInput
                     className="text-left"
-                    decimalScale={2}
+                    decimalScale={8}
+                    minDecimalScale={2}
                     value={data.exchange_rate}
                     onValueChange={(value) => {
                       setData("exchange_rate", value);
@@ -1034,6 +1035,7 @@ export default function Form() {
         <div className="grid grid-cols-2 gap-x-4 gap-y-4">
           <FormTable
             name="SalesInvoiceItems"
+            errorKey="items"
             className="col-start-1 col-span-2"
             form={<ItemForm />}
             columns={itemColumns}

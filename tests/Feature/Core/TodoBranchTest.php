@@ -99,7 +99,7 @@ class TodoBranchTest extends TestCase {
         $this->asLimited()->post(route('todos.store'), $this->payload($ref))->assertForbidden();
         $this->asLimited()->put(route('todos.update', $free), $this->payload($ref))->assertForbidden();
         $this->asLimited()->put(route('todos.update', $free), $this->payload(['reference_id' => $reference]))->assertSessionHasErrors('reference_type');
-        $this->asLimited()->post(route('todos.store'), $this->payload(['reference_type' => 'BukanModel', 'reference_id' => $reference]))->assertForbidden();
+        $this->asLimited()->post(route('todos.store'), $this->payload(['reference_type' => 'BukanModel', 'reference_id' => $reference]))->assertSessionHasErrors('reference_type');
     }
 
     public function test_reference_is_shown_as_identity_only(): void {

@@ -36,9 +36,10 @@ vi.mock("@/lib/gooeyToast", () => ({
 // yang memanggil onValueChange(json, html) sesuai signature aslinya.
 vi.mock("@/Components/TiptapEditor", () => ({
   default: React.forwardRef(function TiptapEditorStub(
-    { value, onValueChange },
+    { value, onValueChange, mentionSource },
     _ref,
   ) {
+    mentionSources.body = mentionSource;
     return (
       <textarea
         data-testid="body-editor-stub"
@@ -49,21 +50,29 @@ vi.mock("@/Components/TiptapEditor", () => ({
   }),
 }));
 
+const mentionSources = {};
+
 // react-mentions (Mention/MentionsInput) juga berat -- stub input polos yang
 // tetap memanggil onChange(event, value) sesuai signature yang dipakai source.
 vi.mock("@/Components/Mention", () => ({
   // `children` (elemen <Mention/> asli) HARUS didestruktur di sini supaya
   // TIDAK ikut ...props -- kalau tidak, ia ke-spread ke <input> yang
   // merupakan void element (React menolak <input> punya prop children).
-  MentionsInput: ({ value, onChange, children: _children, ...props }) => (
-    <input
-      data-testid="subject-mentions-stub"
-      value={value}
-      onChange={(e) => onChange?.(e, e.target.value)}
-      {...props}
-    />
+  MentionsInput: ({ value, onChange, children, ...props }) => (
+    <>
+      <input
+        data-testid="subject-mentions-stub"
+        value={value}
+        onChange={(e) => onChange?.(e, e.target.value)}
+        {...props}
+      />
+      {children}
+    </>
   ),
-  Mention: () => null,
+  Mention: ({ data }) => {
+    mentionSources.subject = data;
+    return null;
+  },
 }));
 
 // UploadDialog diuji terpisah (UploadDialog.rtl.test.jsx) -- stub agar test
@@ -184,10 +193,10 @@ describe("EmailSendDialog", () => {
     await renderDialog();
     await screen.findByDisplayValue("Invoice #123");
 
-    const pdfCheckbox = screen.getByRole("forminput", { name: /invoice.pdf/ });
+    const pdfCheckbox = screen.getByRole("checkbox", { name: /invoice.pdf/ });
     expect(pdfCheckbox).toHaveAttribute("data-state", "checked");
 
-    const nonPdfCheckbox = screen.getByRole("forminput", {
+    const nonPdfCheckbox = screen.getByRole("checkbox", {
       name: /attachment.docx/,
     });
     expect(nonPdfCheckbox).toHaveAttribute("data-state", "unchecked");
@@ -198,7 +207,7 @@ describe("EmailSendDialog", () => {
     await renderDialog();
     await screen.findByDisplayValue("Invoice #123");
 
-    const nonPdfCheckbox = screen.getByRole("forminput", {
+    const nonPdfCheckbox = screen.getByRole("checkbox", {
       name: /attachment.docx/,
     });
     expect(nonPdfCheckbox).toHaveAttribute("data-state", "unchecked");
@@ -232,7 +241,7 @@ describe("EmailSendDialog", () => {
     await user.click(screen.getByText("stub-upload-attach"));
 
     expect(screen.getByText("new-file.pdf")).toBeInTheDocument();
-    const newFileCheckbox = screen.getByRole("forminput", {
+    const newFileCheckbox = screen.getByRole("checkbox", {
       name: /new-file.pdf/,
     });
     expect(newFileCheckbox).toHaveAttribute("data-state", "checked");
@@ -300,5 +309,21 @@ describe("EmailSendDialog", () => {
     );
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("EmailSendDialog: label saran mention (Y2-7)", () => {
+  it("subjek dan body menampilkan terjemahan label", async () => {
+    await renderDialog();
+
+    const subject = vi.fn();
+    mentionSources.subject("", subject);
+
+    expect(subject).toHaveBeenCalledWith([
+      { id: "{{customer.name}}", display: "TR:Customer Name" },
+    ]);
+    await expect(mentionSources.body("tr:cust")).resolves.toEqual([
+      { id: "{{customer.name}}", label: "TR:Customer Name" },
+    ]);
   });
 });

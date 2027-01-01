@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\CRM;
 
+use App\Http\Requests\Inventory\InputBounds;
+use App\Rules\ExistsExcludingTrashed;
 use App\Rules\PhoneNumber;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -31,8 +33,8 @@ class LeadRequest extends FormRequest {
             'status' => ['required', 'string', Rule::in($this->route('lead')?->converted_customer_id
                 ? ['converted']
                 : ['new', 'contacted', 'qualified', 'unqualified'])],
-            'notes'                       => ['nullable', 'string'],
-            'assigned_to.id'              => ['nullable', 'string', 'exists:users,id'],
+            'notes'                       => ['nullable', 'string', 'max:16000'],
+            'assigned_to.id'              => ['nullable', 'string', new ExistsExcludingTrashed('users')],
             'street'                      => ['nullable', 'string', 'max:255'],
             'city'                        => ['nullable', 'string', 'max:255'],
             'province'                    => ['nullable', 'string', 'max:255'],
@@ -42,10 +44,10 @@ class LeadRequest extends FormRequest {
             'activities.*.id'             => ['nullable', 'string'],
             'activities.*.type'           => ['required_with:activities', 'string', 'in:task,call,meeting,email'],
             'activities.*.subject'        => ['required_with:activities', 'string', 'max:255'],
-            'activities.*.description'    => ['nullable', 'string'],
-            'activities.*.scheduled_at'   => ['nullable', 'date'],
+            'activities.*.description'    => ['nullable', 'string', 'max:16000'],
+            'activities.*.scheduled_at'   => ['nullable', 'date', ...InputBounds::DATE],
             'activities.*.status'         => ['required_with:activities', 'string', 'in:open,closed'],
-            'activities.*.assigned_to.id' => ['nullable', 'string', 'exists:users,id'],
+            'activities.*.assigned_to.id' => ['nullable', 'string', new ExistsExcludingTrashed('users')],
         ];
     }
 }

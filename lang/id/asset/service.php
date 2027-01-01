@@ -17,6 +17,7 @@ return [
     'not_currently_rented'                 => 'Aset ini sedang tidak disewakan, sehingga tidak bisa ditagih ke penyewa.',
     'consumed_item_quantity_exceeded'      => 'Kuantitas yang diserahkan tidak boleh melebihi kuantitas consumed item yang dipakai untuk servis ini.',
     'no_stock_available'                   => 'Tidak ada stok tersedia untuk memulai pekerjaan.',
+    'duplicate_activity'                   => 'Aktivitas yang sama persis sudah tercatat.',
     'activity_locked_after_completed'      => 'Activity tidak dapat ditambahkan lagi setelah pekerjaan selesai.',
     'action_date_before_first'             => 'Tanggal aktivitas tidak boleh sebelum aktivitas pertama.',
     'completed_action_date_must_be_latest' => 'Tanggal aktivitas "selesai" harus setelah aktivitas terakhir yang sudah ada.',

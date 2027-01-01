@@ -52,6 +52,8 @@ return [
             'next_period_not_open' => 'Periode berikutnya tidak berstatus terbuka, sehingga pembalikan otomatis tidak dapat diposting.',
             'role_unmapped'        => 'Peran akun untung/rugi belum terealisasi belum dipetakan di Posting Profile.',
 
+            'already_posted' => 'Revaluasi periode ini sudah diposting. Balik revaluasi itu lebih dulu bila perlu merevaluasi ulang.',
+
             'previous_reversal_pending' => 'Pembalikan revaluasi periode sebelumnya belum diposting. Balik dulu revaluasi itu (otomatis, atau manual di riwayat di bawah) sebelum merevaluasi periode ini.',
         ],
         'summary' => [

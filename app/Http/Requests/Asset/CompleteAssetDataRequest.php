@@ -3,8 +3,10 @@
 namespace App\Http\Requests\Asset;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetLocation;
+use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Validation\Validator;
 
 class CompleteAssetDataRequest extends BaseFormRequest {
@@ -43,12 +45,12 @@ class CompleteAssetDataRequest extends BaseFormRequest {
             'mode'                     => ['required', 'in:single,split'],
             'source_document_type'     => ['required', 'in:purchase_receipt,purchase_invoice'],
             'source_document_id'       => ['required', 'string'],
-            'asset_category_id'        => [$isSplit ? 'nullable' : 'required', 'string', 'exists:asset_categories,id'],
-            'asset_location_id'        => [$isSplit ? 'nullable' : 'required', 'string', 'exists:asset_locations,id', AssetLocation::inUserBranch()],
+            'asset_category_id'        => [$isSplit ? 'nullable' : 'required', 'string', new ExistsExcludingTrashed('asset_categories')],
+            'asset_location_id'        => [$isSplit ? 'nullable' : 'required', 'string', new ExistsExcludingTrashed('asset_locations'), AssetLocation::inUserBranch()],
             'rows'                     => [$isSplit ? 'required' : 'nullable', 'array', 'min:1'],
-            'rows.*.asset_category_id' => ['required_with:rows', 'string', 'exists:asset_categories,id'],
-            'rows.*.asset_location_id' => ['required_with:rows', 'string', 'exists:asset_locations,id', AssetLocation::inUserBranch()],
-            'rows.*.quantity'          => ['required_with:rows', 'integer', 'min:1'],
+            'rows.*.asset_category_id' => ['required_with:rows', 'string', new ExistsExcludingTrashed('asset_categories')],
+            'rows.*.asset_location_id' => ['required_with:rows', 'string', new ExistsExcludingTrashed('asset_locations'), AssetLocation::inUserBranch()],
+            'rows.*.quantity'          => ['required_with:rows', 'integer', 'min:1', InputBounds::QUANTITY],
         ];
     }
 

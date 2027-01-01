@@ -8,7 +8,6 @@ use App\Http\Requests\Sales\SalesOrderRequest;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Core\Branch;
-use App\Models\Inventory\Item;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\Unit;
@@ -37,8 +36,7 @@ class InternalOrderRequestReferenceableTest extends TestCase {
         InternalOrder::initPermissions();
     }
 
-    private function makeItemUnit(): ItemUnit {
-        $item = Item::factory()->create();
+    private function makeItemUnit(ItemVariant $variant): ItemUnit {
         $unit = Unit::create([
             'code'              => 'PCS-' . fake()->unique()->numerify('####'),
             'name'              => 'Pieces',
@@ -47,7 +45,7 @@ class InternalOrderRequestReferenceableTest extends TestCase {
         ]);
 
         return ItemUnit::create([
-            'item_id'           => $item->id,
+            'item_id'           => $variant->item_id,
             'unit_id'           => $unit->id,
             'conversion_factor' => 1,
             'is_default'        => true,
@@ -101,13 +99,14 @@ class InternalOrderRequestReferenceableTest extends TestCase {
 
     #[Test]
     public function rejects_referenceable_asset_service_not_approved(): void {
+        $variant      = ItemVariant::factory()->create();
         $assetService = AssetService::factory()->create(['status' => [FormStatus::DRAFT]]);
 
         $validator = $this->validateInternalOrder([[
             'id'            => (string) Str::ulid(),
-            'item'          => ['id' => ItemVariant::factory()->create()->id],
+            'item'          => ['id' => $variant->id],
             'quantity'      => 1,
-            'unit'          => ['id' => $this->makeItemUnit()->id],
+            'unit'          => ['id' => $this->makeItemUnit($variant)->id],
             'referenceable' => ['type' => AssetService::class, 'id' => $assetService->id],
         ]]);
 
@@ -117,6 +116,7 @@ class InternalOrderRequestReferenceableTest extends TestCase {
 
     #[Test]
     public function consumed_item_used_by_sales_order_rejected_by_internal_order(): void {
+        $variant      = ItemVariant::factory()->create();
         $consumedItem = AssetServiceConsumedItem::factory()->create();
         $consumedItem->assetService->update(['status' => [FormStatus::APPROVED]]);
 
@@ -139,9 +139,9 @@ class InternalOrderRequestReferenceableTest extends TestCase {
 
         $validator = $this->validateInternalOrder([[
             'id'            => (string) Str::ulid(),
-            'item'          => ['id' => ItemVariant::factory()->create()->id],
+            'item'          => ['id' => $variant->id],
             'quantity'      => (float) $consumedItem->quantity,
-            'unit'          => ['id' => $this->makeItemUnit()->id],
+            'unit'          => ['id' => $this->makeItemUnit($variant)->id],
             'referenceable' => ['type' => AssetServiceConsumedItem::class, 'id' => $consumedItem->id],
         ]]);
 
@@ -173,7 +173,7 @@ class InternalOrderRequestReferenceableTest extends TestCase {
         $consumedItemA->assetService->update(['status' => [FormStatus::APPROVED]]);
         $consumedItemB->assetService->update(['status' => [FormStatus::APPROVED]]);
 
-        $unit      = $this->makeItemUnit();
+        $unit      = $this->makeItemUnit($sharedItemVariant);
         $branch    = Branch::create(['name' => 'Test Branch', 'is_main_branch' => true]);
         $warehouse = Warehouse::create([
             'branch_id' => $branch->id,
@@ -206,7 +206,7 @@ class InternalOrderRequestReferenceableTest extends TestCase {
     #[Test]
     public function distinct_rule_still_applies_to_non_referenceable_rows(): void {
         $sharedItemVariant = ItemVariant::factory()->create();
-        $unit              = $this->makeItemUnit();
+        $unit              = $this->makeItemUnit($sharedItemVariant);
 
         $validator = $this->validateInternalOrder([
             [

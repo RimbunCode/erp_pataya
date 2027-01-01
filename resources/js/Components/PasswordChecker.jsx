@@ -98,7 +98,10 @@ function PasswordChecker({ password }) {
             >
               {req.text}
               <span className="sr-only">
-                {req.met ? " - Requirement met" : " - Requirement not met"}
+                {" - "}
+                {req.met
+                  ? t("auth.register.password.strengths.met")
+                  : t("auth.register.password.strengths.unmet")}
               </span>
             </span>
           </li>

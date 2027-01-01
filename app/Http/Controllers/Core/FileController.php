@@ -76,6 +76,16 @@ class FileController extends Controller {
         return $this->{$method}(...array_values($parameters));
     }
 
+    /** Berkas tidak punya halaman rincian. */
+    public function show() {
+        return redirect()->route('dashboard');
+    }
+
+    /** Berkas dilepas lewat dokumennya; tidak ada hapus langsung. */
+    public function destroy(mixed $id) {
+        abort(405);
+    }
+
     /**
      * Display the specified resource.
      */

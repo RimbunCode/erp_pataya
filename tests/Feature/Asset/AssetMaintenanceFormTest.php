@@ -40,6 +40,19 @@ class AssetMaintenanceFormTest extends TestCase {
             ->json($method, $uri, $data);
     }
 
+    public function test_deleting_a_team_in_use_is_refused_with_422(): void {
+        $this->user->branches()->attach(Branch::create(['name' => 'Utama', 'code' => 'UT', 'is_main_branch' => true])->id);
+        $team = AssetMaintenanceTeam::factory()->create();
+        AssetMaintenance::factory()->create(['maintenance_team_id' => $team->id]);
+        $grant = ['model' => AssetMaintenanceTeam::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'delete' => true]];
+
+        $this->actingAs($this->user)->withSession(['permissions' => [AssetMaintenanceTeam::class => [0 => [$grant]]]])
+            ->deleteJson(route('assetMaintenanceTeams.destroy', $team->id))
+            ->assertUnprocessable()->assertJsonValidationErrors('status');
+
+        $this->assertNotSoftDeleted($team);
+    }
+
     public function test_ui_payload_creates_updates_and_removes_tasks(): void {
         // Rincian dijaga menurut cabang; aset di sini tanpa lokasi, jadi hanya pengguna cabang utama yang bisa membukanya.
         $this->user->branches()->attach(Branch::create(['name' => 'Utama', 'code' => 'UT', 'is_main_branch' => true])->id);

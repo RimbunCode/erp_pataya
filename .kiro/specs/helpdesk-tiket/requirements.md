@@ -142,7 +142,7 @@ Fitur **Ticket Helpdesk** adalah modul baru (`Helpdesk`) yang memungkinkan pengg
 3. Tiket mengabaikan izin peran untuk melihat dan membuat: semua pengguna yang login boleh membuka dan membuat tiket.
 4. THE aksi mengubah (Update Ticket, Mark Done, `PUT /tickets/{id}`), menghapus, dan melepas lampiran, tag, atau penerima tugas SHALL hanya boleh dilakukan pembuat tiket, penerima tugas (langsung atau lewat peran), dan admin. Admin = pemegang izin `write` atas Ticket (bawaan: System Manager). Pengguna lain mendapat 403 (`Ticket::canBeChangedBy`).
 5. THE show page SHALL menyembunyikan tombol "Mark Done" dan "Update Ticket" bagi pengguna yang tidak boleh mengubah (`canChange`).
-6. Menambah komentar, tag, lampiran, dan penerima tugas tetap terbuka bagi pembaca tiket, sama dengan dokumen lain.
+6. Menambah komentar, tag, lampiran, dan penerima tugas tetap terbuka bagi pembaca tiket, sama dengan dokumen lain. Mention di komentarnya juga terbuka, dengan nama pengguna saja (1 Januari 2027, QA Y2-6); dokumen lain tetap menuntut izin `select`.
 
 ---
 
@@ -173,3 +173,8 @@ Disetujui pemilik produk. Berlaku untuk tiket dan balasan tiket (Requirement 7).
 ## Aturan tambahan, 31 Desember 2026
 
 - Disetujui pemilik produk 31 Desember 2026 (alasan: isi tiket dirender sebagai HTML). Isi tiket dan balasannya memakai aturan yang sama dengan komentar (`CommentHtmlSanitizer`, di klien `sanitizeCommentHTML`), untuk HTML dan JSON editor: hanya tag dan atribut yang ditulis editor (heading, daftar, kutipan, blok kode, garis, tebal, miring, garis bawah, coret, tautan, gambar, perataan); `class` hanya mention dan tautan, `style` hanya perataan teks, tanpa `id`. Komentar ikut mempertahankan format editor yang sama. JSON editor yang sudah tersimpan tidak ditulis ulang.
+
+### Perbaikan temuan QA (1 Januari 2027)
+
+- Tiket berstatus Done ditolak diubah di server, penerima tugas harus sesuai jenisnya, dan tenggat tidak boleh sebelum tanggal mulai (AST-19, AST-22, AST-26).
+- Tautan di tiket, balasan, dan komentar juga menyimpan `target` dan `rel`, selalu dijadikan `_blank` dan `noopener noreferrer`.

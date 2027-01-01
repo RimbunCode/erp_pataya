@@ -17,4 +17,9 @@ return [
     'select_all'                 => 'Select All',
     'hiden_column'               => 'Hiden Column',
     'showed_column'              => 'Showed Column',
+    'move_row'                   => 'Move Row',
+    'previous_row'               => 'Previous Row',
+    'next_row'                   => 'Next Row',
+    'move_column'                => 'Move Column',
+    'remove_column'              => 'Remove Column',
 ];

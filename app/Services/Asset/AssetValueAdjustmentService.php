@@ -5,6 +5,7 @@ namespace App\Services\Asset;
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
 use App\Events\Asset\AssetValueAdjustmentApproved;
+use App\Exceptions\Finances\UnresolvedAccountRoleException;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\FormatingSeries;
@@ -146,24 +147,28 @@ class AssetValueAdjustmentService implements SubmitableService {
         }
         $this->assertAccounts($model);
 
-        DB::transaction(function () use ($model, $bookingDate) {
-            // Selisih dihitung dari nilai buku saat diajukan; nilai atau status yang berubah membuatnya basi.
-            SubmittedAssetState::assertUnchanged($model, [$model->asset_id], true);
-            $statusValues   = array_map(fn (FormStatus $s) => $s->value, $model->status ?? []);
-            $statusValues   = array_values(array_diff($statusValues, [FormStatus::DRAFT->value, FormStatus::NEED_APPROVAL->value]));
-            $statusValues[] = FormStatus::SUBMITTED->value;
+        try {
+            DB::transaction(function () use ($model, $bookingDate) {
+                // Selisih dihitung dari nilai buku saat diajukan; nilai atau status yang berubah membuatnya basi.
+                SubmittedAssetState::assertUnchanged($model, [$model->asset_id], true);
+                $statusValues   = array_map(fn (FormStatus $s) => $s->value, $model->status ?? []);
+                $statusValues   = array_values(array_diff($statusValues, [FormStatus::DRAFT->value, FormStatus::NEED_APPROVAL->value]));
+                $statusValues[] = FormStatus::SUBMITTED->value;
 
-            $model->update(['status' => array_map(fn (string $v) => FormStatus::from($v), $statusValues)]);
+                $model->update(['status' => array_map(fn (string $v) => FormStatus::from($v), $statusValues)]);
 
-            if ((float) $model->difference_amount !== 0.0) {
-                GlPostingStatus::create([
-                    'referenceable_type' => AssetValueAdjustment::class,
-                    'referenceable_id'   => $model->id,
-                    'status'             => 'pending',
-                ]);
-                event(new AssetValueAdjustmentApproved($model, $bookingDate, Auth::id() === null ? null : (string) Auth::id()));
-            }
-        });
+                if ((float) $model->difference_amount !== 0.0) {
+                    GlPostingStatus::create([
+                        'referenceable_type' => AssetValueAdjustment::class,
+                        'referenceable_id'   => $model->id,
+                        'status'             => 'pending',
+                    ]);
+                    event(new AssetValueAdjustmentApproved($model, $bookingDate, Auth::id() === null ? null : (string) Auth::id()));
+                }
+            });
+        } catch (UnresolvedAccountRoleException $e) {
+            throw $e->toValidationException();
+        }
 
         return null;
     }

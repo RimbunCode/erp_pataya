@@ -18,7 +18,7 @@ class ApprovalInstanceStepApprover extends Model {
         'acted_at' => 'datetime',
         'config'   => Json::class,
     ];
-    protected $with = ['approver'];
+    protected $with = ['approver', 'actedBy'];
 
     public static function templateLink() {
         return ':status';
@@ -33,6 +33,6 @@ class ApprovalInstanceStepApprover extends Model {
     }
 
     public function actedBy() {
-        return $this->belongsTo(User::class, 'acted_by_id');
+        return $this->belongsTo(User::class, 'acted_by_id')->withTrashed();
     }
 }

@@ -247,6 +247,25 @@ function PrintTemplate({
   // registrasi variableDropListener, dan konfigurasi mode mobile/desktop
   const onEditor = (editor) => {
     let isBootstrapping = true;
+    // Berkas bukan gambar yang berakhiran gambar tetap masuk daftar aset; tolak dengan pesan.
+    editor.on("asset:add", (asset) => {
+      // Aset dari proyek tersimpan (saat muat awal) tidak diperiksa: gagal muat sesaat tidak boleh menghapusnya.
+      if (isBootstrapping || asset.get("type") !== "image") {
+        return;
+      }
+      const image = new Image();
+      image.onerror = () => {
+        editor.AssetManager.remove(asset);
+        toast.error(t("core.printTemplate.editor.invalid_image"));
+      };
+      image.src = asset.get("src");
+    });
+
+    // GrapesJS menolak berkas yang gagal dimuat sebelum `asset:add` (W13-19).
+    editor.on("asset:upload:error", () => {
+      toast.error(t("core.printTemplate.editor.invalid_image"));
+    });
+
     let removeCanvasEmptyClickListener = null;
     let clearSelectionTimeoutId = null;
 
@@ -299,7 +318,7 @@ function PrintTemplate({
           margin-top: 2px;
           margin-bottom: 2px;
         }
-        [data-gjs-type]:not([data-gjs-type=""]) {
+        [data-gjs-type]:not([data-gjs-type=""]):not([data-gjs-type="wrapper"]) {
           outline: 1px dashed transparent;
           padding: 2px;
           margin: 1px 0;
@@ -424,7 +443,7 @@ function PrintTemplate({
     // Register multi-function container block (Requirements: 17.1, 17.5)
     editor.BlockManager.add("multiContainer", {
       label: t("core.printTemplate.editor.multi_container"),
-      category: "Basic",
+      category: t("core.printTemplate.editor.basic_category"),
       content: { type: "multiContainer" },
     });
 
@@ -688,14 +707,15 @@ function PrintTemplate({
         }}
         plugins={[
           gjsTemplateStorage,
-          gjsTable,
-          gjsDocHeader,
+          (editor) => gjsTable(editor, { t }),
+          (editor) => gjsDocHeader(editor, { t }),
           (editor) =>
             resolveGjsPlugin(gjsBlockBasicModule)(editor, {
               blocks: ["text", "link", "image"],
+              category: t("core.printTemplate.editor.basic_category"),
             }),
           (editor) => gjsRelationsTable(editor),
-          gjsStaticHTML,
+          (editor) => gjsStaticHTML(editor, { t }),
           (editor) => gjsSignature(editor, { t }),
           editorFlattenMediaPlugin,
         ]}

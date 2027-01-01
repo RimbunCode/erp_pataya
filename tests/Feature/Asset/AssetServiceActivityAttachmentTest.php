@@ -203,12 +203,12 @@ class AssetServiceActivityAttachmentTest extends TestCase {
         $this->actingAs($user)
             ->withSession($this->permissions())
             ->post(route('assetServices.activities.addFile', $activity), ['filesId' => [$file->id]])
-            ->assertStatus(500);
+            ->assertSessionHasErrors('status');
 
         $this->actingAs($user)
             ->withSession($this->permissions())
             ->delete(route('assetServices.activities.removeFile', [$activity, $file]))
-            ->assertStatus(500);
+            ->assertSessionHasErrors('status');
     }
 
     public function test_remove_activity_file_soft_deletes_only_that_link(): void {

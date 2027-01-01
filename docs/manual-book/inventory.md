@@ -45,8 +45,6 @@ masing-masing punya stoknya sendiri per gudang.
 Buka menu **Inventory → Items** untuk melihat daftar produk, lalu klik
 **Tambah Barang**.
 
-![Daftar Barang (Items)](/manual-book-images/inventory/list-items.png)
-
 1. Di tab **Detail**, isi **No. Part** dan **Nama** produk, pilih
    **Kategori**, dan tentukan **Unit Bawaan** (satuan dasar — misalnya
    pcs, kg, atau box).
@@ -54,8 +52,6 @@ Buka menu **Inventory → Items** untuk melihat daftar produk, lalu klik
    (mis. **Merupakan Aset Tetap** untuk barang modal). Untuk barang fisik
    biasa, biarkan default.
 3. Klik **Simpan**.
-
-![Formulir Barang Baru tab Detail dengan tabel Satuan Ukur](/manual-book-images/inventory/form-item-detail.png)
 
 ### Menambah Satuan Lain (opsional)
 
@@ -71,13 +67,7 @@ kapan pun satuan yang berbeda dipakai dalam transaksi.
 Atribut pembeda (Warna, Ukuran, dll.) disiapkan lebih dulu di menu
 **Inventory → Attributes**. Isi **Nama** atribut dan daftar **Nilai**-nya.
 
-![Formulir Atribut Baru: Warna dengan nilai Merah dan Biru](/manual-book-images/inventory/form-atribut.png)
-
-![Daftar Atribut](/manual-book-images/inventory/list-atribut.png)
-
 Setelah itu, buka detail produk lalu masuk tab **Varian**.
-
-![Halaman detail Item dengan tab Detail, Varian, Barcode, Level Stok](/manual-book-images/inventory/detail-item.png)
 
 1. Pilih **Atribut** (mis. Warna), lalu centang **Nilai** yang berlaku
    (mis. Merah, Biru). Isi juga **Format Varian** — pola nama untuk tiap
@@ -88,15 +78,11 @@ Setelah itu, buka detail produk lalu masuk tab **Varian**.
    sendiri-sendiri — terpisah satu sama lain meski berasal dari produk
    induk yang sama.
 
-![Tab Varian: kombinasi atribut Warna dengan Format Varian](/manual-book-images/inventory/form-varian.png)
-
 ### Menambahkan Barcode (opsional)
 
 Buka tab **Barcode** untuk mendaftarkan barcode per Variant dan per
 satuan — berguna untuk mempercepat pencarian barang saat input transaksi
 (misalnya lewat pemindai barcode).
-
-![Tab Barcode: kolom Barcode dan Unit per varian](/manual-book-images/inventory/tab-barcode.png)
 
 ## Langkah 3 — Mengisi Stok Awal
 
@@ -107,10 +93,6 @@ Buka menu **Inventory → Stock Entries**, klik **Tambah Entri Stok**,
 pilih tipe **Penerimaan Item**, lalu isi barang, jumlah, dan gudang
 tujuan yang mau dicatat sebagai stok awal.
 
-![Daftar Entri Stok](/manual-book-images/inventory/list-stock-entries.png)
-
-![Formulir Entri Stok tipe Penerimaan Item](/manual-book-images/inventory/form-stock-entry-penerimaan.png)
-
 Dokumen ini juga melewati **langkah persetujuan** setelah diajukan.
 Setelah disetujui, barang tersebut siap dipilih sebagai pilihan di
 transaksi penjualan maupun pembelian.
@@ -120,8 +102,6 @@ transaksi penjualan maupun pembelian.
 Sebelum bisa mencatat stok, pastikan gudangnya sudah terdaftar. Buka menu
 **Inventory → Warehouses**, klik **Tambah Gudang**, isi nama gudang dan
 tentukan siapa penanggung jawabnya.
-
-![Daftar Gudang](/manual-book-images/inventory/list-gudang.png)
 
 ## Memindahkan Barang Antar Gudang atau Menyesuaikan Stok
 
@@ -145,8 +125,6 @@ Setelah diajukan, dokumen masuk ke **langkah persetujuan** dengan status
 **Butuh Persetujuan** — stok belum bergerak. Begitu approver
 menyetujuinya, stok otomatis berkurang di gudang asal dan bertambah di
 gudang tujuan.
-
-![Formulir Entri Stok tipe Transfer Item dengan gudang asal dan tujuan](/manual-book-images/inventory/form-stock-entry-transfer.png)
 
 > 💡 Kalau dokumen Stock Entry-nya ditolak atau dibatalkan, semua
 > perubahan stok yang sudah sempat terjadi akan otomatis dikembalikan —
@@ -172,8 +150,6 @@ Halaman Kartu Stok (menu **Inventory → Stock Ledgers**) hanya untuk
 dilihat — tidak ada input manual di sana, karena semua catatannya dibuat
 otomatis oleh sistem setiap kali dokumen terkait disetujui.
 
-![Buku Besar Stok / Kartu Stok dengan kolom perubahan dan nilai saldo](/manual-book-images/inventory/kartu-stok.png)
-
 > 💡 **Bagaimana harga pokok dihitung?** Sistem memakai metode
 > "masuk pertama, keluar pertama" — artinya stok yang masuk lebih dulu
 > dianggap sebagai stok yang dipakai/dijual lebih dulu. Ini menentukan
@@ -193,10 +169,6 @@ disiapkan lebih dulu:
 - **Atribut** (menu **Inventory → Attributes**) — atribut pembeda Variant
   seperti warna atau ukuran, yang nanti dipakai saat membuat kombinasi
   Variant di Langkah 2.
-
-![Daftar Kategori](/manual-book-images/inventory/list-kategori.png)
-
-![Daftar Satuan dengan kolom Grup](/manual-book-images/inventory/list-satuan.png)
 
 ## Kalau Ada Barang yang Dikembalikan
 
@@ -222,5 +194,3 @@ asal-usulnya.
 Buka halaman detail produk yang ingin dicek, lalu buka tab **Level Stok**
 — di sana ada rincian Kuantitas Nyata, Masuk, Disewa, dan Dipesan per
 gudang.
-
-![Tab Level Stok pada detail produk](/manual-book-images/inventory/tab-level-stok.png)

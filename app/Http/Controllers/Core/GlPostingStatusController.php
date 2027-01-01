@@ -61,7 +61,9 @@ class GlPostingStatusController extends Controller {
         // Cabang dokumen sumber diperiksa lebih dulu dari status, dan dijawab 404 seperti dokumen yang tidak ada, supaya
         // pengguna berbatas cabang tidak dapat menebak keberadaan atau status dokumen cabang lain (M-7). Sumber dibaca
         // dari kolom tersimpan tanpa global scope; relasi `referenceable` tersaring cabang sesi dan bisa bernilai null.
-        abort_unless(app(FinanceBranchAccess::class)->canAccessSource(
+        // Pengguna cabang utama tidak dibatasi cabang aktifnya (Aturan Cabang butir 3).
+        $access = app(FinanceBranchAccess::class);
+        abort_unless($access->isUnrestricted() || $access->canAccessSource(
             $glPostingStatus->getRawOriginal('referenceable_type'),
             $glPostingStatus->getRawOriginal('referenceable_id'),
         ), 404);
@@ -94,6 +96,14 @@ class GlPostingStatusController extends Controller {
         });
 
         event($event);
+
+        // Kegagalan posting inline hanya dicatat pada baris status, jadi dibaca ulang supaya pengguna diberi tahu.
+        $glPostingStatus->refresh();
+        if ($glPostingStatus->status === FormStatus::FAILED) {
+            throw ValidationException::withMessages([
+                'retry' => __('core/glPostingStatus.retry_failed', ['error' => $glPostingStatus->last_error]),
+            ]);
+        }
 
         return back();
     }

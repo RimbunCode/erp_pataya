@@ -13,6 +13,7 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Sales\SalesOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Core\SourceDocumentGuard;
+use App\Services\Finances\ReturnPrefill;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Settlement\AllocationPanel;
 use App\Services\Finances\Settlement\DerivedDocumentBranch;
@@ -70,7 +71,7 @@ class SalesInvoiceController extends Controller {
                         // memegang `select` saja, keputusan 10 Desember 2026; termasuk aturan "hanya milik sendiri"). Id yang tidak ada,
                         // cabang lain, dan izin kurang dijawab sama: 404.
                         abort_unless($so !== null
-                            && app(FinanceBranchAccess::class)->canAccessDocument(SalesOrder::class, $so->id)
+                            && app(FinanceBranchAccess::class)->canUseAsSource(SalesOrder::class, $so->id)
                             && FinancePermission::allows(SalesOrder::class, 'select', $so), 404);
                         // Pesanan "Selesai" tidak ditawarkan sebagai sumber.
                         if (! \in_array(FormStatus::COMPLETED, (array) $so->status, true)) {
@@ -145,7 +146,7 @@ class SalesInvoiceController extends Controller {
                     case 'salesInvoice':
                         $salesInvoice = SalesInvoice::find($split[1]);
                         // Retur atas faktur cabang lain atau yang tidak boleh dibaca tidak menyalin isinya (P3); dijawab 404 sama seperti faktur yang tidak ada.
-                        abort_unless($salesInvoice !== null && (app(FinanceBranchAccess::class)->canAccessDocument(SalesInvoice::class, $salesInvoice->id) && FinancePermission::allows(SalesInvoice::class, 'read', $salesInvoice)), 404);
+                        abort_unless($salesInvoice !== null && (app(FinanceBranchAccess::class)->canUseAsSource(SalesInvoice::class, $salesInvoice->id) && FinancePermission::allows(SalesInvoice::class, 'read', $salesInvoice)), 404);
                         if ($salesInvoice) {
                             $salesInvoiceTarget = SalesInvoice::where('return_against_id', $salesInvoice->id)
                                 ->whereRaw('json_overlaps(`status`, ?)', [json_encode(['draft'])])
@@ -167,14 +168,10 @@ class SalesInvoiceController extends Controller {
                                 'amount'          => $salesInvoice?->amount,
                                 'discount_on'     => $salesInvoice?->discount_on,
                                 'discount_rate'   => $salesInvoice?->discount_rate,
-                                'discount_amount' => $salesInvoice?->discount_amount,
+                                'discount_amount' => ReturnPrefill::discountAmount($salesInvoice->discount_amount, $salesInvoice->items),
                                 'exchange_rate'   => $salesInvoice?->exchange_rate,
                                 'external_note'   => $salesInvoice?->external_note,
-                                'items'           => $salesInvoice?->items->map(fn ($item) => [
-                                    ...$item->toArray(),
-                                    'id'                     => Utils::generateRandom(5),
-                                    'return_against_item_id' => $item->id,
-                                ]),
+                                'items'           => ReturnPrefill::items($salesInvoice->items),
 
                                 'payment_schedules' => $salesInvoice?->paymentSchedules->map(fn ($paymentSchedule) => [
                                     ...$paymentSchedule->toArray(),

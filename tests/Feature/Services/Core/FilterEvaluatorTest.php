@@ -146,6 +146,18 @@ class FilterEvaluatorTest extends TestCase {
         ]);
     }
 
+    /** W5B-22: `%`, `_`, dan `!` dicari apa adanya. */
+    public function test_like_wildcards_typed_by_the_user_are_literal(): void {
+        $this->seedRecords();
+        FilterTestRecord::query()->where('id', 'r1')->update(['name' => 'Diskon 50%!']);
+        FilterTestRecord::query()->where('id', 'r2')->update(['name' => 'Diskon 500_']);
+        $matches = fn (string $value): array => $this->applyAnd(['i' => ['k' => 'name', 'o' => 'matches', 'v' => $value]])->pluck('id')->all();
+
+        $this->assertSame(['r1'], $matches('50%'));
+        $this->assertSame(['r2'], $matches('0_'));
+        $this->assertSame(['r1'], $matches('%!'));
+    }
+
     public function test_string_operators(): void {
         $this->seedRecords();
         $this->assertEquals(['r1'], $this->applyAnd(['i' => ['k' => 'name', 'o' => '=', 'v' => 'Apple']])->pluck('id')->all());
@@ -311,6 +323,9 @@ class FilterEvaluatorTest extends TestCase {
             ['id' => 'r2', 'category_id' => 'c2', 'name' => 'B', 'is_active' => true, 'is_example' => false, 'created_at' => now(), 'updated_at' => now()],
             ['id' => 'r3', 'category_id' => null, 'name' => 'C', 'is_active' => true, 'is_example' => false, 'created_at' => now(), 'updated_at' => now()],
         ]);
+
+        // "Bukan" pada relasinya sendiri, termasuk yang kosong.
+        $this->assertEqualsCanonicalizing(['r2', 'r3'], $this->applyAnd(['i' => ['k' => 'category', 'o' => '!=', 'v' => ['id' => 'c1']]])->pluck('id')->all());
 
         // category.type = service → hanya r1
         $this->assertEqualsCanonicalizing(

@@ -14,6 +14,7 @@ import React, {
 import { ArrowLeftRightIcon, Loader2Icon } from "lucide-react";
 import { Button } from "@/Components/ui/button";
 import { FormCheckbox } from "@/Components/ui/checkbox";
+import NumberInput from "@/Components/NumberInput";
 import FormInput from "@/Components/FormInput";
 import { Input } from "@/Components/ui/input";
 import QueryString from "qs";
@@ -235,10 +236,10 @@ export default function Form() {
               required={true}
               label={t("inventory.unit.columns.conversion_factor")}
             >
-              <Input
-                pattern="^\d*(\.\d+)?$"
+              <NumberInput
+                minDecimalScale={0}
                 value={data.conversion_factor}
-                onChange={(e) => setData("conversion_factor", e.target.value)}
+                onValueChange={(val) => setData("conversion_factor", val)}
               />
             </FormInput>
           )}

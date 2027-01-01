@@ -10,6 +10,7 @@ return [
     'delete.confirm'     => 'Hapus',
     'cancel'             => 'Batal',
     'columns'            => [
+        'id'                 => 'ID',
         'name'               => 'Nama',
         'title'              => 'Kode',
         'code'               => 'Kode',

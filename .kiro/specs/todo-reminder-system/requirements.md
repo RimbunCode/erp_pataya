@@ -81,6 +81,7 @@ Karena `event`/`meeting` secara wajar berulang pada dokumen dan assignee yang sa
 1. THE sistem SHALL mencatat setiap reminder yang berhasil terkirim ke ledger sebelum mengirim notifikasi ke penerima.
 2. IF sebuah kombinasi (ToDo, stage, offset, tanggal jatuh tempo saat itu) sudah pernah tercatat di ledger, THEN THE sistem SHALL TIDAK mengirim reminder itu lagi maupun mencatat ulang.
 3. WHEN sweep dijalankan dua kali pada hari yang sama (baik terjadwal maupun manual), THE sistem SHALL menghasilkan jumlah notifikasi yang identik dengan menjalankannya satu kali.
+   Pengingat `overdue` paling banyak satu kali per hari untuk tenggat yang sama, juga saat mengejar ketertinggalan jadwal (1 Januari 2027, W5C-5).
 4. WHEN `due_date` sebuah ToDo diubah SETELAH satu atau lebih reminder untuk tanggal lama sudah terkirim, THE sistem SHALL memperlakukan reminder untuk tanggal baru sebagai belum pernah terkirim (termasuk perhitungan ulang eskalasi overdue), TANPA menghapus riwayat reminder untuk tanggal lama.
 
 ### Requirement 6: Penerima dan channel reminder

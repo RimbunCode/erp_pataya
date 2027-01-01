@@ -26,8 +26,9 @@ const reveal = (element) => {
 /**
  * Untuk wrapper field (FormInput, sel FormTable): sebarkan `fieldProps` ke elemen pembungkus dan tampilkan `message`.
  * @param name
+ * @param label
  */
-export function useFieldValidity(name) {
+export function useFieldValidity(name, label) {
   const { t } = useLaravelReactI18n();
   const [message, setMessage] = useState(null);
   const control = useRef(null);
@@ -42,7 +43,11 @@ export function useFieldValidity(name) {
         once: true,
       });
       setMessage(
-        t(`core.form.validation.${messageKey(validity)}`, { min, max }),
+        // <select>/<textarea> tidak punya `min`/`max`; pengganti `undefined` membuat `t()` melempar.
+        t(`core.form.validation.${messageKey(validity)}`, {
+          min: min ?? "",
+          max: max ?? "",
+        }),
       );
     },
     [t],
@@ -62,7 +67,33 @@ export function useFieldValidity(name) {
     if (e.target.validity?.valid) setMessage(null);
   }, []);
 
-  return { message, fieldProps: { onInvalid, onInput, "data-field": name } };
+  // Galat server untuk sel tabel (`items.0.quantity`) dikirim `useRevealFirstError` lewat event DOM.
+  const serverRef = useCallback(
+    (element) => {
+      if (!element) return;
+      const show = (e) => {
+        // Kontrol lama dari galat klien tidak boleh menghapus pesan server.
+        control.current = null;
+        setMessage(
+          e.detail
+            ? e.detail.message
+                .replace(e.detail.key, label ?? name)
+                // Laravel mengganti `_` dengan spasi pada nama atribut di pesan.
+                .replace(e.detail.key.replaceAll("_", " "), label ?? name)
+            : null,
+        );
+      };
+      element.addEventListener("field:error", show);
+      return () => element.removeEventListener("field:error", show);
+    },
+    [label, name],
+  );
+
+  return {
+    message,
+    serverRef,
+    fieldProps: { onInvalid, onInput, "data-field": name },
+  };
 }
 
 /**
@@ -96,7 +127,13 @@ const findField = (container, key) => {
       (element) => element.dataset.field === name,
     );
   if (column !== undefined && /^\d+$/.test(index)) {
-    const cell = byName(column)[Number(index)];
+    // `data-row` hanya ada pada sel tabel, jadi field header yang senama tidak ikut terpilih.
+    // `data-root` dipasang bila dua tabel satu form punya kolom senama.
+    const cell = byName(column).find(
+      (element) =>
+        element.dataset.row === index &&
+        (element.dataset.root ?? root) === root,
+    );
     if (cell) return cell;
   }
   return byName(key)[0] ?? byName(root)[0];
@@ -117,6 +154,11 @@ export function useRevealFirstError({ errors, menus, selected, select }) {
   const [step, setStep] = useState(0);
 
   useEffect(() => {
+    containerRef.current
+      ?.querySelectorAll("[data-field]")
+      .forEach((element) =>
+        element.dispatchEvent(new CustomEvent("field:error", { detail: null })),
+      );
     const key = Object.keys(errors ?? {})[0];
     search.current = key ? { key, origin: null, tried: new Set() } : null;
     if (key) setStep((value) => value + 1);
@@ -132,6 +174,12 @@ export function useRevealFirstError({ errors, menus, selected, select }) {
       const field = findField(container, state.key);
       if (field && !field.closest('[role="tabpanel"][data-state="inactive"]')) {
         search.current = null;
+        Object.entries(errors).forEach(([key, message]) => {
+          if (!/^\w+\.\d+\.\w+(\.|$)/.test(key)) return;
+          findField(container, key)?.dispatchEvent(
+            new CustomEvent("field:error", { detail: { key, message } }),
+          );
+        });
         reveal(field);
         return;
       }
@@ -147,7 +195,7 @@ export function useRevealFirstError({ errors, menus, selected, select }) {
       }
     }, 0);
     return () => clearTimeout(timer);
-  }, [step, selected, menus, select]);
+  }, [step, selected, menus, select, errors]);
 
   return containerRef;
 }

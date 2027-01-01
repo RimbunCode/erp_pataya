@@ -579,6 +579,22 @@ describe("PurchaseOrders Form", () => {
     });
   });
 
+  it.each([
+    ["#,###.##", "1 USD = 15,750.25 IDR"],
+    ["#.###", "1 USD = 15.750,25 IDR"],
+  ])("keterangan kurs memuat kurs terisi (format %s)", (format, text) => {
+    setPageProps({
+      preferences: {
+        default_currency_id: "idr",
+        default_number_format: format,
+      },
+    });
+    formPageSeed = { currency: { code: "usd" }, exchange_rate: 15750.25 };
+    render(<Form />);
+
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
   describe("mergeItems (import dari WorkOrder/PurchaseRequest)", () => {
     it("klik tombol import (SelectModel) menambah baris baru ke data.items", async () => {
       const user = userEvent.setup({ delay: null });

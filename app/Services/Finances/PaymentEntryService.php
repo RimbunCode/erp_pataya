@@ -201,6 +201,9 @@ class PaymentEntryService implements SubmitableService {
      */
     private function assertBranchAccess(array $paymentBranches, array $documents): void {
         $access = app(FinanceBranchAccess::class);
+        if ($access->isUnrestricted()) {
+            return;
+        }
 
         foreach ($paymentBranches as $branchId) {
             if (! $access->canAccess($branchId)) {
@@ -392,6 +395,10 @@ class PaymentEntryService implements SubmitableService {
                 app(PaymentRateOverride::class)->assertRecorded($locked);
             }
 
+            // Periode tertutup ditolak sebagai galat `date` sebelum nomor dibuat (CLS-5).
+            $periods = app(FiscalPeriodService::class);
+            $periods->assertDocumentDateCanBeSubmitted($periods->bookingDate($locked->date ?? now()), Auth::user(), $locked);
+
             $paymentEntry->refresh();
             $paymentEntry->update([
                 'code' => FormatingSeries::generate(PaymentEntry::class, $paymentEntry),
@@ -459,11 +466,6 @@ class PaymentEntryService implements SubmitableService {
             }
             $this->assertStoredBranchAccess($locked);
             $this->assertTransferCanBeApplied($locked);
-            // Tanggal pembukuan = tanggal dokumen (D-21): periode tertutup ditolak sebelum efek apa pun, sebagai galat
-            // validasi pada `date` seperti dokumen lain, bukan galat server dari `JournalService`.
-            $periods = app(FiscalPeriodService::class);
-            $periods->assertDocumentDateCanBePosted($periods->bookingDate($locked->date ?? now()), Auth::user());
-
             $this->markPaidAndPost($locked, app(PaymentSettlementSwitch::class)->isEnabled());
 
             return $locked;
@@ -592,6 +594,10 @@ class PaymentEntryService implements SubmitableService {
      * Selagi nyala, kurs ketikan tanpa pelaku berizin menggulung seluruh persetujuan (keputusan 5 Desember 2026, P1).
      */
     private function markPaidAndPost(PaymentEntry $paymentEntry, bool $settlement): void {
+        // Penyetuju menentukan boleh tidaknya periode soft closed; galatnya 422, bukan 500 dari jurnal (CLS-5).
+        $periods = app(FiscalPeriodService::class);
+        $periods->assertDocumentDateCanBePosted($periods->bookingDate($paymentEntry->date ?? now()), Auth::user());
+
         if ($settlement) {
             app(PaymentRateOverride::class)->assertRecorded($paymentEntry);
         }

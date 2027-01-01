@@ -17,6 +17,7 @@ return [
     'not_currently_rented'                 => 'This asset is not currently rented out, so it cannot be billed to a renter.',
     'consumed_item_quantity_exceeded'      => 'The delivered quantity cannot exceed the consumed item quantity used for this service.',
     'no_stock_available'                   => 'No stock available to start work.',
+    'duplicate_activity'                   => 'An identical activity has already been recorded.',
     'activity_locked_after_completed'      => 'Activity can no longer be added after the work is completed.',
     'action_date_before_first'             => 'Activity date cannot be before the first activity.',
     'completed_action_date_must_be_latest' => 'The "completed" activity date must be after the latest existing activity.',

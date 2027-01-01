@@ -303,12 +303,13 @@ describe("NumberCardDisplay — badge tren (percentage)", () => {
     expect(container.querySelector("svg.lucide-arrow-down-right")).toBeTruthy();
   });
 
-  it("percentage tepat 0 -> dianggap tren positif (isPositiveTrend pakai >= 0)", async () => {
+  it("percentage tepat 0 -> netral tanpa panah", async () => {
     axiosPost.mockResolvedValue({ data: { value: 10, percentage: 0 } });
     const { container } = await renderSettled({ numberCard: baseNumberCard });
 
     await waitFor(() => expect(screen.getByText("0.0%")).toBeInTheDocument());
-    expect(container.querySelector("svg.lucide-arrow-up-right")).toBeTruthy();
+    expect(container.querySelector("svg.lucide-arrow-up-right")).toBeNull();
+    expect(container.querySelector("svg.lucide-arrow-down-right")).toBeNull();
   });
 
   it("percentage terisi -> teks interval terjemahan default 'daily' saat stats_time_interval tidak di-set", async () => {

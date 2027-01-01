@@ -272,6 +272,14 @@ export function formatIsoDate(value, locale) {
     : value;
 }
 
+// Timestamp ISO ke tanggal (dan jam) menurut zona browser pengguna.
+export function formatDateTime(value, locale, pattern = "PPp") {
+  const date = new Date(value ?? "");
+  return Number.isNaN(date.getTime())
+    ? ""
+    : format(date, pattern, { locale: getLocaleDate(locale) });
+}
+
 export function getValueObject(obj, key) {
   const keys = key.split(".");
   // `templateLink` menulis nama relasi (`approvalInstance`), JSON Eloquent mengirimnya snake_case.

@@ -3,10 +3,12 @@
 namespace App\Http\Requests\Finances;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
+use Symfony\Component\Uid\Ulid;
 
 class PaymentTermTemplateRequest extends BaseFormRequest {
     /**
@@ -38,10 +40,10 @@ class PaymentTermTemplateRequest extends BaseFormRequest {
             // validasi. Kolom DB-nya string biasa (tanpa enum), jadi konsistensi
             // nilai murni dijaga di sini.
             'items.*.due_date_based_on' => ['required', 'string', 'in:days_after_invoice_date,weeks_after_invoice_week,months_after_invoice_month'],
-            'items.*.credit_period'     => ['required', 'numeric', 'min:0', 'max:3650'],
-            'items.*.invoice_portion'   => ['required', 'numeric', 'min:0', 'max:100'],
-            'items.*.discount_type'     => ['nullable', 'string'],
-            'items.*.discount'          => ['nullable', 'numeric', 'required_with:items.*.discount_type'],
+            'items.*.credit_period'     => ['required', 'integer', 'min:0', 'max:3650'],
+            'items.*.invoice_portion'   => ['required', 'numeric', 'gt:0', 'max:100'],
+            'items.*.discount_type'     => ['nullable', 'string', 'in:percentage,amount'],
+            'items.*.discount'          => ['nullable', 'numeric', 'min:0', InputBounds::MONEY, 'required_with:items.*.discount_type'],
             'items.*.description'       => ['nullable', 'string'],
             'items.*.payment_method'    => ['nullable', 'array'],
             'items.*.payment_method.id' => ['nullable', new ExistsExcludingTrashed('payment_methods')],
@@ -53,6 +55,18 @@ class PaymentTermTemplateRequest extends BaseFormRequest {
             $items = $this->input('items', []);
             if (! \is_array($items) || $items === []) {
                 return;
+            }
+
+            // Id baris tersimpan (ULID) harus milik template ini; baris baru memakai id pendek dari form (FIN-7).
+            $template = $this->route('paymentTermTemplate');
+            if ($template !== null) {
+                $own = $template->items()->pluck('id')->all();
+                foreach ($items as $index => $item) {
+                    $id = $item['id'] ?? null;
+                    if (\is_string($id) && Ulid::isValid($id) && ! \in_array($id, $own, true)) {
+                        $validator->errors()->add("items.{$index}.id", __('validation.exists', ['attribute' => "items.{$index}.id"]));
+                    }
+                }
             }
 
             $totalInvoicePortion = \array_sum(\array_map(

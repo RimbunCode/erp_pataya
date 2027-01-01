@@ -136,3 +136,7 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 - WHEN faktur penjualan (juga sebagian) dibuat dari SO berdiskon persen, nominal diskon SHALL = persen x nilai baris yang difakturkan (`net_total`: nilai baris; `grand_total`: ditambah pajak penambah), sejak form dibuka dan saat disimpan. Server tidak menyimpan nominal diskon SO penuh yang dikirim klien, dan pemeriksaan toleransi tagihan memakai hitungan yang sama.
 - Batasan: SO tidak menyimpan apakah diskonnya diketik sebagai persen atau nominal (keduanya punya persen turunan), jadi diskon nominal SO juga dibagi sebanding pada faktur sebagian.
+
+## Perbaikan 1 Januari 2027 (QA sev 2/1)
+
+- Penolakan diskon di atas basis juga berlaku saat basis 0 (W10A-11).

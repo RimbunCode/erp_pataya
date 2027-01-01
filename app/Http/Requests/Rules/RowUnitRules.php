@@ -12,9 +12,21 @@ use Illuminate\Contracts\Validation\Validator;
  */
 final class RowUnitRules {
     /**
-     * @param  array<int|string, array{0: ?string, 1: ?string}>  $rows  index baris => [id ItemVariant, id ItemUnit]
+     * Pasangan [barang, satuan] dari baris form apa adanya.
+     *
+     * @return array<int|string, array{0: ?string, 1: ?string}>
      */
-    public static function validate(Validator $validator, array $rows): void {
+    public static function rows(mixed $rows, string $key = 'unit'): array {
+        $string = static fn (mixed $value): ?string => \is_string($value) ? $value : null;
+
+        return array_map(static fn (mixed $row): array => [$string(data_get($row, 'item.id')), $string(data_get($row, "{$key}.id"))], (array) $rows);
+    }
+
+    /**
+     * @param  array<int|string, array{0: ?string, 1: ?string}>  $rows  index baris => [id ItemVariant, id ItemUnit]
+     * @param  string  $key  nama isian satuan pada baris
+     */
+    public static function validate(Validator $validator, array $rows, string $key = 'unit'): void {
         $rows = array_filter($rows, static fn (array $row): bool => filled($row[0]) && filled($row[1]));
         if ($rows === []) {
             return;
@@ -27,7 +39,7 @@ final class RowUnitRules {
             $itemId = $items[strtolower($variantId)] ?? null;
             $owner  = $units[strtolower($unitId)] ?? null;
             if ($itemId !== null && $owner !== null && strcasecmp($owner, $itemId) !== 0) {
-                $validator->errors()->add("items.{$index}.unit.id", __('validation.exists', ['attribute' => 'unit']));
+                $validator->errors()->add("items.{$index}.{$key}.id", __('validation.exists', ['attribute' => 'unit']));
             }
         }
     }

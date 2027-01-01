@@ -134,7 +134,7 @@ export default function FormDetail({
         />
         <Tooltip>
           <TooltipTrigger asChild>
-            <span className="inline-flex min-w-0">
+            <span className="flex min-w-0 rounded-sm" tabIndex={0}>
               <FormCheckbox
                 checked={isStockItem}
                 disabled
@@ -156,7 +156,7 @@ export default function FormDetail({
           ) : (
             <Tooltip>
               <TooltipTrigger asChild>
-                <span className="inline-flex min-w-0">
+                <span className="flex min-w-0 rounded-sm" tabIndex={0}>
                   <FormCheckbox
                     checked={data.is_fixed_asset ?? false}
                     disabled
@@ -256,7 +256,9 @@ export default function FormDetail({
           ignoreDiff={isVariant}
         >
           <UnitLinkModel
-            readOnly={isVariant ? item.have_transations : data.have_transations}
+            readOnly={
+              isVariant ? item.have_transactions : data.have_transactions
+            }
             placeholder={t("inventory.item.columns.default_unit.placeholder")}
             disabled={isVariant}
             value={isVariant ? item.default_unit : data.default_unit}

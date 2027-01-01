@@ -1788,6 +1788,9 @@ describe("SearchBar — Panel (kolom Filter, Group, Kolom)", () => {
       screen.getAllByTitle("TR:core.datatable.filter.delete.label")[0],
     );
 
+    await user.click(
+      await screen.findByRole("button", { name: "TR:core.datatable.delete" }),
+    );
     await waitFor(() =>
       expect(axiosDelete).toHaveBeenCalledWith(
         'saved-filters.destroy/{"savedFilter":2}',

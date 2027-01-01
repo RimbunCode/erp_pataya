@@ -233,7 +233,6 @@ export default function Form() {
               readOnly={
                 attributes.readOnly || (dataRow.readOnly && !dataRow.isCustom)
               }
-              decimalScale={2}
               value={data}
               onValueChange={(value) => {
                 setData("quantity", value);
@@ -449,7 +448,7 @@ export default function Form() {
         </div>
       </FormPageContent>
       <FormPageContent title={t("inventory.stockEntry.items")} value="detail">
-        <div className="grid gap-x-4 gap-y-4 md:grid-cols-2 ">
+        <div className="grid grid-cols-1 gap-x-4 gap-y-4 md:grid-cols-2">
           {(data.type == "item_transfer" ||
             data.type == "item_issue" ||
             data.type == "item_consumption") && (
@@ -516,6 +515,7 @@ export default function Form() {
             ref={itemsTableRef}
             className="col-span-full"
             name="StockEntryItems"
+            errorKey="items"
             readOnly={disabled}
             columns={itemColumns}
             value={data?.items ?? []}
@@ -561,6 +561,7 @@ export default function Form() {
       >
         <FormTable
           name="StockEntryAdditionalCosts"
+          errorKey="additional_costs"
           readOnly={disabled}
           columns={additionalCostColumns}
           value={data?.additional_costs ?? []}

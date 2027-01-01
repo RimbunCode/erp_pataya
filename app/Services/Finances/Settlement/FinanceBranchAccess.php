@@ -310,6 +310,16 @@ final class FinanceBranchAccess {
     }
 
     /**
+     * Dokumen sebagai sumber dokumen turunan: pengguna cabang utama boleh dari cabang mana pun tanpa berpindah cabang
+     * (Aturan Cabang butir 3), pengguna lain hanya dari cabang aktifnya.
+     *
+     * @param  class-string<Model>  $class
+     */
+    public function canUseAsSource(string $class, mixed $id): bool {
+        return $this->isUnrestricted() || $this->canAccessDocument($class, $id);
+    }
+
+    /**
      * Jalur HTTP untuk satu dokumen: lolos bila cabangnya boleh diakses. Bila tidak, jawabannya 404 seragam (sama dengan
      * dokumen yang tidak ada). Pengecualian (keputusan pemilik produk 8 Desember 2026): pengguna yang memiliki cabang
      * dokumen tetapi belum punya cabang terpilih atau bawaan yang sah mendapat pesan yang bisa ditindaklanjuti, karena
@@ -333,7 +343,8 @@ final class FinanceBranchAccess {
      */
     public function assertDocumentsAccessible(string $class, array $ids): void {
         $allowed = $this->allowedBranchIds();
-        if ($allowed === null) {
+        // Aksi ubah: pengguna cabang utama tidak dibatasi cabang aktifnya (Aturan Cabang butir 3).
+        if ($allowed === null || $this->isUnrestricted()) {
             return;
         }
 
@@ -623,7 +634,7 @@ final class FinanceBranchAccess {
      * @throws ValidationException pada `$field`
      */
     public function assertCanActOn(Model $document, string $field, string $message): void {
-        if (! $this->canAccess($document->getAttribute('branch_id'))) {
+        if (! $this->isUnrestricted() && ! $this->canAccess($document->getAttribute('branch_id'))) {
             throw ValidationException::withMessages([$field => $message]);
         }
     }
@@ -646,9 +657,10 @@ final class FinanceBranchAccess {
     /**
      * Saringan daftar alokasi (M-5): mengikuti cabang Payment Entry, atau cabang dokumen sumber bila alokasinya tanpa
      * Payment Entry (nota kredit). Faktur tujuan juga harus boleh diakses, karena baris alokasi memuat nilainya (UI-1).
+     * Pengguna cabang utama melihat semua cabang apa pun cabang aktifnya (Aturan Cabang butir 1).
      */
     public function scopeAllocations(EloquentBuilder $query): void {
-        $allowed = $this->allowedBranchIds();
+        $allowed = $this->isUnrestricted() ? null : $this->allowedBranchIds();
         if ($allowed === null) {
             return;
         }

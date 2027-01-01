@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Core;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Core\PrintTemplateRequest;
 use App\Models\Core\PrintTemplate;
+use App\Models\User\Permission;
 use App\Services\Core\PrintTemplate\ExampleDataService;
 use App\Services\Core\PrintTemplate\PrintTemplateGuard;
 use App\Services\Core\PrintTemplate\PrintTemplateProjectBuilder;
@@ -69,7 +70,7 @@ class PrintTemplateController extends Controller {
             );
 
             $printTemplate->update([
-                'template'       => $templateData,
+                'template'       => \is_array($templateData) ? $this->templateGuard()->withoutExternalAssets($templateData) : $templateData,
                 'html'           => $html,
                 'css'            => $request->pagesHtml[0]['css'],
                 'used_relations' => $usedRelations,
@@ -83,9 +84,7 @@ class PrintTemplateController extends Controller {
         }
         $data = $request->validated();
         DB::beginTransaction();
-        $data['permission_id'] = isset($data['permission']) ? $data['permission']['id'] : null;
-        $data['model']         = isset($data['permission']) ? $data['permission']['model'] : null;
-        $data['name_model']    = isset($data['permission']) ? $data['permission']['name'] : null;
+        $data = [...$data, ...$this->documentAttributes($data['permission']['model'] ?? null)];
 
         $data['letter_head_id'] = isset($data['letter_head']) ? $data['letter_head']['id'] : null;
 
@@ -95,10 +94,24 @@ class PrintTemplateController extends Controller {
         return redirect()->route('printTemplates.show', $printTemplate)->with('id', $printTemplate->id);
     }
 
+    /**
+     * Id dan nama modul diambil dari tabel `permissions` (satu baris per model), bukan dari kiriman.
+     *
+     * @return array{permission_id: ?string, model: ?string, name_model: ?string}
+     */
+    private function documentAttributes(?string $model): array {
+        $permission = $model === null ? null : Permission::query()->where('model', $model)->first();
+
+        return ['permission_id' => $permission?->id, 'model' => $model, 'name_model' => $permission?->name];
+    }
+
+    private function templateGuard(): PrintTemplateGuard {
+        return new PrintTemplateGuard(parse_url((string) config('app.url'), PHP_URL_HOST) ?: null);
+    }
+
     /** Skrip, handler event, URL aktif, dan sumber daya luar ditolak sebelum disimpan. */
     private function assertSafeTemplate(mixed $html, mixed $css, mixed $project): void {
-        $guard = new PrintTemplateGuard(parse_url((string) config('app.url'), PHP_URL_HOST) ?: null);
-        $found = $guard->violations(\is_string($html) ? $html : '', \is_string($css) ? $css : '', $project);
+        $found = $this->templateGuard()->violations(\is_string($html) ? $html : '', \is_string($css) ? $css : '', $project);
         if ($found !== []) {
             throw ValidationException::withMessages([
                 'html' => __('core/printTemplate.unsafe_content', ['items' => implode(', ', $found)]),
@@ -245,16 +258,15 @@ class PrintTemplateController extends Controller {
     public function update(PrintTemplateRequest $request, PrintTemplate $printTemplate) {
         $data = $request->validated();
         DB::beginTransaction();
-        $data['permission_id'] = isset($data['permission']) ? $data['permission']['id'] : null;
-        $data['model']         = isset($data['permission']) ? $data['permission']['model'] : null;
-        $data['name_model']    = isset($data['permission']) ? $data['permission']['name'] : null;
+        $data = [...$data, ...$this->documentAttributes($data['permission']['model'] ?? null)];
 
         $data['letter_head_id'] = isset($data['letter_head']) ? $data['letter_head']['id'] : null;
 
-        $printTemplate->fillForUpdate($data['is_letter_head'] ? [
-            'is_letter_head' => $data['is_letter_head'],
+        $isLetterHead = $data['is_letter_head'] ?? $printTemplate->is_letter_head;
+        $printTemplate->fillForUpdate($isLetterHead ? [
+            'is_letter_head' => $isLetterHead,
             'name'           => $data['name'],
-            'is_default'     => $data['is_default'],
+            'is_default'     => $data['is_default'] ?? $printTemplate->is_default,
         ] : $data);
 
         // Re-extract used_relations if model changed and template has content

@@ -14,7 +14,10 @@ import { useLaravelReactI18n } from "laravel-react-i18n";
 
 export default function Form() {
   const { t } = useLaravelReactI18n();
-  const { data, setData } = useFormPage();
+  const { data, setData } = useFormPage(
+    { stage: "identified" },
+    { trackDefaultValue: false },
+  );
 
   return (
     <>

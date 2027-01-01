@@ -214,7 +214,8 @@ class GlPostingStatusSourceBranchTest extends TestCase {
         Event::fake([$event]);
         $status = $this->statusFor($type, $this->sourceIn($type, $this->other));
 
-        $this->retryAs($this->main, $status, $this->mainBranch->id)->assertSessionDoesntHaveErrors();
+        // Cabang aktifnya bukan cabang dokumen: tetap boleh (Aturan Cabang butir 3).
+        $this->retryAs($this->main, $status, $this->own->id)->assertSessionDoesntHaveErrors();
 
         $this->assertEquals(FormStatus::PENDING, $status->fresh()->status);
         Event::assertDispatched($event);

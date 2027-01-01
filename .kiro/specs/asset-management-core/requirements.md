@@ -196,3 +196,12 @@ Spec ini adalah **Fase 1 dari 5 fase modul Asset Management**, mengadaptasi mode
 ## Pembuat dokumen kosong (31 Desember 2026, temuan uji browser RT35A-5)
 
 WHEN dokumen submitable tidak punya pembuat (`created_by_id` null, mis. aset buatan job pembelian), THE halaman rincian SHALL menampilkan tombol Ajukan, Batal, dan Amend menurut izin saja. Izin "data sendiri" tidak pernah meloloskan dokumen tanpa pembuat. Pembuat tidak diisi dari penyetuju pembelian, karena staf yang melengkapi aset biasanya orang lain.
+
+### Perbaikan temuan QA (1 Januari 2027)
+
+- Penolakan aturan aset (status, jumlah tersedia, isian penyusutan) dijawab 422 dengan pesannya, dan lokasi aset tidak boleh menjadi induk dirinya sendiri (AST-15, W5B-34).
+- Referensi ke data terhapus ditolak di request aset, kecuali pemegang lama pada Asset Movement (W5A-19).
+
+## Perbaikan 1 Januari 2027 (QA sev 2/1)
+
+- Cabang pada Lokasi Aset dan Value Adjustment harus cabang perusahaan yang boleh dipakai pengguna (pengguna cabang utama bebas); nilai tersimpan yang tidak diubah tetap diterima (W5A-18).

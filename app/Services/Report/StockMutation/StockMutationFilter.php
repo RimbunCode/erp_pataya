@@ -2,6 +2,8 @@
 
 namespace App\Services\Report\StockMutation;
 
+use App\Models\Inventory\ItemVariant;
+use App\Models\Inventory\Warehouse;
 use App\Services\Report\ReportFilter;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -49,10 +51,10 @@ final class StockMutationFilter extends ReportFilter {
             $summary[__('report.filter.date_to')] = $this->dateTo;
         }
         if ($this->itemVariantId !== null) {
-            $summary[__('report.filter.item')] = $this->itemVariantId;
+            $summary[__('report.filter.item')] = (string) (ItemVariant::query()->whereKey($this->itemVariantId)->value('code') ?? $this->itemVariantId);
         }
         if ($this->warehouseId !== null) {
-            $summary[__('report.filter.warehouse')] = $this->warehouseId;
+            $summary[__('report.filter.warehouse')] = (string) (Warehouse::query()->whereKey($this->warehouseId)->value('name') ?? $this->warehouseId);
         }
 
         return $summary;

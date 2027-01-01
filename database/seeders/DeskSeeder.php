@@ -429,10 +429,7 @@ class DeskSeeder extends Seeder {
         $this->menuItem('Number Card', 'Gauge', 'numberCards.*', NumberCard::class, [Domain::Core], 22, group: 'Dashboard Widgets');
         $this->menuItem('Chart', 'Gauge', 'charts.*', Chart::class, [Domain::Core], 23, group: 'Dashboard Widgets');
 
-        // Settings: Files berdiri sendiri — bukan bagian empat sub-grup di atas
-        $this->menuItem('Files', 'Folder', 'files.*', File::class, [Domain::Core], 24);
-
-        // Logs — feedback user: posisi di bawah, setelah Files (section
+        // Logs — feedback user: posisi di bawah (section
         // tunggal, tidak butuh folder)
         $this->menuItem('Logs', 'HistoryIcon', 'logs.*', Log::class, [Domain::Core], 25);
 
@@ -1097,7 +1094,10 @@ class DeskSeeder extends Seeder {
     private function seedDashboardForCore(Dashboard $dashboard): void {
         $this->openingSection($dashboard, 'Ringkasan Core');
 
-        $this->card($dashboard, ['label' => 'Total Branch', 'function' => 'count', 'model_class' => Branch::class], null, 1);
+        $this->card($dashboard, [
+            'label'   => 'Total Branch', 'function' => 'count', 'model_class' => Branch::class,
+            'filters' => $this->filterTree([['is_company', '=', 1]]),
+        ], null, 1);
         $this->card($dashboard, ['label' => 'Total File', 'function' => 'count', 'model_class' => File::class], null, 2);
         $this->card($dashboard, [
             'label'                 => 'Aktivitas Hari Ini', 'function' => 'count', 'model_class' => Log::class,
@@ -1120,7 +1120,7 @@ class DeskSeeder extends Seeder {
             'Log Terbaru',
             Log::class,
             ['action', 'user', 'created_at'],
-            null,
+            $this->filterTree([['type', '=', 'log']]),
             'created_at',
         ), null, 5, 12);
 

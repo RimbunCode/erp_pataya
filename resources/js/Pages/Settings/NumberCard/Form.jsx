@@ -41,7 +41,9 @@ export default function Form() {
     const reloadData = setTimeout(() => {
       if (!modelClass) {
         setColumns([]);
-        setData("aggregate_function_based_on", null);
+        // Hanya bila ada isinya: menulis key kosong membuat dialog baru terhitung berubah.
+        if (data?.aggregate_function_based_on)
+          setData("aggregate_function_based_on", null);
         return;
       }
       axios
@@ -262,7 +264,7 @@ export default function Form() {
         {!data?.is_shared_all && (
           <FormTable
             name="NumberCardAssignables"
-            label="Bagikan ke Role/User"
+            label={t("core.dashboard.share_role_user")}
             className="mt-2"
             columns={nestedColumns}
             value={data?.assignables ?? []}

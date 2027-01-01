@@ -24,7 +24,7 @@ Spec ini SENGAJA dibatasi hanya pada mekanisme Movement generik. Fitur terkait y
 #### Acceptance Criteria
 
 1. THE system SHALL menyediakan model `AssetMovement` dengan field: `code` (via `FormatingSeries`), `purpose` (enum: `issue`/`receipt`/`transfer`/`transfer_and_issue`), `transaction_date`, `branch_id`, `reference_type`/`reference_id` (nullable, morphTo generik untuk integrasi dokumen pemicu di spec masa depan). `branch_id` diisi dari cabang aset saat dicatat (cabang asal). Aset dari beberapa cabang asal dalam satu dokumen SHALL ditolak (422) saat simpan dan diperiksa lagi saat ajukan; aset tanpa cabang tidak dihitung; dokumen lama tidak diubah dan perpindahan otomatis dari Delivery Note tidak terkena (satu aset) (31 Desember 2026, disetujui pemilik produk; alasan: satu dokumen hanya bisa punya satu cabang), begitu pula Asset Value Adjustment (31 Desember 2026, Aturan Cabang; data lama diisi migrasi). Data lama diisi dari lokasi asal baris; bila baris tanpa lokasi asal, dari cabang aset. Batas: Asset Value Adjustment lama tidak menyimpan lokasi, jadi memakai cabang aset saat migrasi (31 Desember 2026).
-2. THE system SHALL menyediakan model `AssetMovementItem` sebagai child table dari `AssetMovement`, dengan field: `asset_id` (FK → Asset), `source_location_id`/`target_location_id` (FK nullable → AssetLocation), `from_custodian_id`/`to_custodian_id` (FK nullable → User).
+2. THE system SHALL menyediakan model `AssetMovementItem` sebagai child table dari `AssetMovement`, dengan field: `asset_id` (FK → Asset), `source_location_id`/`target_location_id` (FK nullable → AssetLocation), `from_custodian_id`/`to_custodian_id` (FK nullable → User). Kolom `to_custodian` tampil secara bawaan di tabel item (1 Januari 2027, QA GAPC-A6).
 3. THE `AssetMovement` model SHALL menggunakan trait `Submitable` penuh, termasuk approval chain wajib (`AssetMovementService implements SubmitableService`) — konsisten pola Asset/SalesOrder/PurchaseOrder.
 4. WHEN 1 AssetMovement disimpan, THE system SHALL mengizinkan banyak `AssetMovementItem` sekaligus dalam 1 dokumen (1 Movement bisa memindahkan banyak Asset).
 
@@ -100,3 +100,11 @@ Disetujui pemilik produk. Alasan: pola ERP lazim (dokumen basi tidak boleh diter
 1. Persetujuan Asset Movement ditolak dengan pesan jelas bila lokasi, pemegang, atau status aset sudah berubah sejak dokumen diajukan; keputusan digulung seluruhnya (dokumen tetap menunggu persetujuan). Jalan keluarnya: tolak, lalu amend (dokumen ditolak berstatus `rejected`, tidak diajukan ulang). Status penyusutan tidak dihitung sebagai perubahan.
 2. Pola yang sama untuk Asset Value Adjustment (termasuk nilai buku yang berubah); nilai buku saat ini dibaca ulang setiap kali diajukan, jadi selisih bisa berbeda dari yang terlihat di draft. Asset Service tipe Repair ditolak disetujui bila asetnya sudah berstatus terminal.
 3. Dokumen yang macet `need_approval` sebelum perbaikan ini tidak di-backfill (belum ada data produksi).
+
+### Perbaikan temuan QA (1 Januari 2027)
+
+- Pemilih aset pada Asset Movement hanya menampilkan aset berstatus `active` (W5C-D1).
+
+## Perbaikan 1 Januari 2027 (QA sev 2/1)
+
+- Cabang dokumen mengikuti aturan cabang perusahaan yang sama, dan isian lokasi atau pemegang tanpa id ditolak 422 (W5A-18, W5A-22).

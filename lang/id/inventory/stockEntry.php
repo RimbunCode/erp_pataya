@@ -24,7 +24,7 @@ return [
         'received_date'            => 'Tanggal Diterima',
         'total_outgoing_value'     => 'Total Nilai Keluar',
         'total_incoming_value'     => 'Total Nilai Masuk',
-        'total_amount'             => 'Total Pembayaran',
+        'total_amount'             => 'Total Nilai',
         'total_quantity'           => 'Total Kuantitas',
         'default_source_warehouse' => 'Gudang Asal Default',
         'default_target_warehouse' => 'Gudang Tujuan Default',

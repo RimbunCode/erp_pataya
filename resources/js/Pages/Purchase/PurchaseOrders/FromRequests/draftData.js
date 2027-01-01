@@ -54,7 +54,13 @@ export function buildDraftData(state, draftId, defaultDate) {
   return {
     ...data,
     date,
-    required_date: requiredDate,
+    // Header mengikuti tanggal baris paling awal bila belum diisi (W5B-40).
+    required_date:
+      data.required_date ??
+      items
+        .map((item) => item.required_date)
+        .sort((a, b) => new Date(a) - new Date(b))[0] ??
+      requiredDate,
     supplier: data.supplier ?? { id: draft.supplier_id },
     items,
   };

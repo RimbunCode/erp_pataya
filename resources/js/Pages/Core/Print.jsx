@@ -225,9 +225,9 @@ function Print({ data: _data, printTemplate, lang }) {
             : t("core.form.print_preview")
         }
       />
-      <div className="flex items-center border-b justify-between py-2 mb-4 bg-background">
+      <div className="flex flex-wrap items-center gap-2 border-b justify-between py-2 mb-4 bg-background">
         <h3 className="text-lg font-bold">{t("core.form.print_preview")}</h3>
-        <div className="flex items-center gap-x-4">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-x-4">
           <Button variant="outline" asChild>
             <Link href={route("printTemplates.editor", template.id)}>
               <Edit2Icon />

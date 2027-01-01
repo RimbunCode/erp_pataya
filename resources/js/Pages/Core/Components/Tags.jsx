@@ -79,7 +79,8 @@ function Tags() {
         preserveScroll: true,
         preserveState: true,
         replace: true,
-        onSuccess: () => {},
+        // Ditolak server: chip sementara dibuang.
+        onError: () => setTags((prev) => prev.filter((t) => !t.isLoading)),
       },
     );
     setSearch("");

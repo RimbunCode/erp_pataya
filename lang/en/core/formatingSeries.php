@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'new'              => 'New Formatting Series',
     'formating_series' => 'Formating Series',
     'title'            => 'Formating Series',
     'columns'          => [

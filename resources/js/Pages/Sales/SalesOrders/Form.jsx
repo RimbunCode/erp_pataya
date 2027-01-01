@@ -306,6 +306,7 @@ export default memo(function Form() {
           };
           if (newItem.quantity <= 0) {
             itemMap.delete(key);
+            return;
           }
           if (itemMap.has(key)) {
             // update quantity sesuai newItem
@@ -588,9 +589,13 @@ export default memo(function Form() {
             {...attributes}
             disabled={!dataRow?.item || !dataRow?.item?.is_stock_item}
             readOnly={true}
+            decimalScale={4}
+            minDecimalScale={0}
             value={
               dataRow?.item?.is_stock_item
-                ? (additionalData?.available_stock ?? 0)
+                ? // Stok dalam satuan dasar, ditampilkan dalam satuan baris (SAL-22).
+                  (additionalData?.available_stock ?? 0) /
+                  (Number(dataRow?.unit?.conversion_factor) || 1)
                 : "∞"
             }
           />
@@ -895,7 +900,8 @@ export default memo(function Form() {
                       setData("exchange_rate", result.rate);
                     }
                   }}
-                  decimalScale={2}
+                  decimalScale={8}
+                  minDecimalScale={2}
                   value={data.exchange_rate}
                   onValueChange={(value) => {
                     setData("exchange_rate", value);
@@ -1006,6 +1012,7 @@ export default memo(function Form() {
           </FormInput>
           <FormTable
             name="SalesOrderItems"
+            errorKey="items"
             form={<ItemForm />}
             className="col-start-1 col-span-full"
             classNameDialog="max-w-(--breakpoint-lg)! w-full!"

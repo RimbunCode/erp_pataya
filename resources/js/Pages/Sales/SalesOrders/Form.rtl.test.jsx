@@ -781,15 +781,7 @@ describe("Sales Order Form.jsx", () => {
       expect(stateRef.data.items[0].referenceable_id).toBe(501);
     });
 
-    it("BUG: quantity hasil merge <= 0 TIDAK benar-benar menghapus baris (delete lalu langsung re-insert)", async () => {
-      // CATATAN BUG PRODUKSI (dilaporkan, tidak diperbaiki): mergeItems
-      // (Form.jsx baris ~139-151) melakukan `itemMap.delete(key)` saat
-      // quantity<=0, TAPI langsung diikuti `if (itemMap.has(key)) {...} else
-      // { itemMap.set(key, newItem) }` TANPA else-if/return -- karena entry
-      // baru saja dihapus, itemMap.has(key) jadi false, sehingga jatuh ke
-      // cabang else yang MENAMBAHKAN KEMBALI baris tsb (dengan quantity 0,
-      // id baru). Komentar kode "hapus baris yang quantity<=0" tidak sesuai
-      // perilaku aktual -- baris tidak pernah benar-benar hilang dari array.
+    it("quantity hasil merge <= 0 menghapus baris", async () => {
       const user = userEvent.setup({ delay: null });
       const { stateRef } = renderForm({
         data: {
@@ -816,10 +808,7 @@ describe("Sales Order Form.jsx", () => {
         }),
       );
 
-      // Perilaku AKTUAL: baris tetap ada (panjang 1), quantity jadi 0 --
-      // BUKAN terhapus seperti yang dimaksudkan komentar source.
-      expect(stateRef.data.items).toHaveLength(1);
-      expect(stateRef.data.items[0].quantity).toBe(0);
+      expect(stateRef.data.items).toHaveLength(0);
     });
 
     it("useEffect loadFrom memanggil loadFromModel lalu mergeItems hasilnya ke data.items", async () => {

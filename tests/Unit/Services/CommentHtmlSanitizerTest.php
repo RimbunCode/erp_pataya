@@ -38,4 +38,10 @@ class CommentHtmlSanitizerTest extends TestCase {
             $clean['content'][0]['attrs'],
         );
     }
+
+    public function test_keeps_new_tab_links_without_opener(): void {
+        $clean = $this->clean('<a href="/a" target="_blank" rel="opener">a</a><a href="/b" target="top">b</a>');
+
+        $this->assertSame('<a href="/a" target="_blank" rel="noopener noreferrer">a</a><a href="/b">b</a>', $clean);
+    }
 }

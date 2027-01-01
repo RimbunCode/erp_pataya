@@ -28,7 +28,7 @@ class UnitRequest extends BaseFormRequest {
                 'min:2',
                 'max:20',
                 'regex:/^[\w\-\.]*$/',
-                Rule::unique('units')->whereNull('deleted_at')->ignore($this->id),
+                Rule::unique('units')->whereNull('deleted_at')->ignore($this->route('unit')),
             ],
             'name'              => ['required', 'string', 'min:2', 'max:255'],
             'customable'        => ['nullable', 'boolean'],
@@ -36,6 +36,7 @@ class UnitRequest extends BaseFormRequest {
                 $this->customable == true ? 'nullable' : 'required',
                 'numeric',
                 'gt:0',
+                InputBounds::QUANTITY,
             ],
         ];
     }

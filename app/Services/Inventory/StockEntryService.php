@@ -332,7 +332,7 @@ class StockEntryService implements SubmitableService {
                     $itemLabel = "{$item->item->code} - {$item->item->item_name}";
 
                     if (! $stock) {
-                        $errorItems[] = "Item {$itemLabel} is not in {$item->sourceWarehouse->name} stock";
+                        $errorItems[] = __('inventory/stock.not_in_warehouse', ['item' => $itemLabel, 'warehouse' => $item->sourceWarehouse->name]);
 
                         continue;
                     }

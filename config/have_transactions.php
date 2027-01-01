@@ -59,7 +59,17 @@ return [
 
     // Induk => tabel anak miliknya sendiri: baris ini bukan transaksi atas induknya (INV-5).
     'excluded_child_relations' => [
-        'items' => ['item_variants', 'item_units', 'item_attributes', 'item_default_taxes'],
+        'items'        => ['item_variants', 'item_units', 'item_attributes', 'item_default_taxes'],
+        'roles'        => ['role_permissions'],
+        'number_cards' => ['number_card_assignables'],
+        'charts'       => ['chart_assignables'],
+    ],
+
+    // Rujukan nyata yang tabelnya tidak punya foreign key: tabel anak => [kolom => tabel induk].
+    'extra_references' => [
+        'user_role'       => ['role_id' => 'roles'],
+        'branches'        => ['shipping_country_id' => 'countries', 'billing_country_id' => 'countries'],
+        'payment_entries' => ['base_currency_code' => 'currencies'],
     ],
 
     'excluded_target_tables' => [

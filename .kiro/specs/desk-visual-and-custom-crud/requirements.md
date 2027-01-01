@@ -161,3 +161,7 @@ Spec ini menutup kedua gap tersebut, termasuk migrasi `DeskController` ke pola `
 8. THE `DeskController::index()` (non-mode-edit, tampilan normal) SHALL TIDAK menyertakan Desk dengan `is_hidden=true` (preferensi user yang sedang login) dalam grid yang ditampilkan.
 9. THE `DeskController::reorder()` SHALL diperluas untuk menerima dan menyimpan `is_hidden` per Desk, bukan hanya urutan — operasi `upsert` ke `desk_user_preferences` berdasarkan `(user_id, desk_id)`.
 10. Preferensi `desk_user_preferences` SHALL TIDAK mempengaruhi `DeskResolverService::visibleDesksFor()` (dipakai resolusi desk aktif/switch/sidebar) — Desk yang disembunyikan di grid `/desks` tetap bisa di-switch/diakses via mekanisme lain (mis. link langsung, MenuItem), hanya TIDAK muncul di grid.
+
+## Pembaruan 1 Januari 2027
+
+- Simpan desk memakai transaksi dan memeriksa pola ikon serta warna; panel komentar, tag, lampiran, dan aktivitas di rincian desk terisi (W5A-10, W5D-23, REP-9).

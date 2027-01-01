@@ -67,3 +67,8 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
 | 44 | Tombol membuat Sales Invoice dari Delivery Note tidak ditambah. | Alurnya sudah bisa lewat Sales Invoice | SAL-4 | Tidak ada perubahan kode |
+
+## Perbaikan 1 Januari 2027 (QA sev 2/1)
+
+- Delivery Note penjualan: cabang pelanggan harus milik pelanggan dokumen. Yang nonaktif hanya diterima bila sudah tersimpan di dokumen, pesanan sumber, atau Delivery Note yang diretur (W5A-18).
+- Kuantitas baris minimum 0,0001 (W5A-21).

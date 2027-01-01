@@ -105,7 +105,7 @@ class ReportExportRecountTest extends TestCase {
 
         // Judul, filter aktif, dan KPI ada di atas header (Req 7.3 dan 7.6).
         $this->assertStringContainsString('Mutasi Stock', $content);
-        $this->assertStringContainsString('Gudang: ' . $warehouseA, $content);
+        $this->assertStringContainsString('Gudang: ' . DB::table('warehouses')->where('id', $warehouseA)->value('name'), $content);
         $this->assertStringContainsString('Total Transaksi', $content);
 
         // Seluruh baris hasil filter (3), bukan baris gudang lain (Req 7.2).
@@ -122,7 +122,7 @@ class ReportExportRecountTest extends TestCase {
             ->assertOk()
             ->getContent();
 
-        $this->assertSame('2026-02-01 01:00:00', $this->csvTableRows($content)[0][0]);
+        $this->assertSame('01-02-2026 01:00', $this->csvTableRows($content)[0][0]);
     }
 
     #[Test]

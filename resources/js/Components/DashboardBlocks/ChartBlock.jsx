@@ -41,14 +41,15 @@ export default function ChartBlock({
         <Link
           href={route("charts.show", block.chart.id)}
           className="absolute right-2 top-2 hidden items-center justify-center rounded-md border bg-background p-1.5 text-muted-foreground shadow-sm transition-colors hover:text-foreground group-hover:flex"
-          title="Edit Chart"
+          title={t("core.dashboard.edit_chart")}
+          aria-label={t("core.dashboard.edit_chart")}
         >
           <PencilIcon className="size-3.5" />
         </Link>
       )}
       {canEdit && (
         <BlockEditDialog
-          title="Edit Chart"
+          title={t("core.dashboard.edit_chart")}
           block={block}
           canEdit={canEdit}
           initialDraft={{ chart: block.chart }}

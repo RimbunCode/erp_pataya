@@ -2,6 +2,7 @@
 
 namespace App\Services\Helpdesk;
 
+use App\Exceptions\Core\BusinessRuleException;
 use App\Models\Core\FormatingSeries;
 use App\Models\Helpdesk\Ticket;
 use App\Models\Helpdesk\TicketResponse;
@@ -54,11 +55,19 @@ class TicketService {
     }
 
     public function update(Ticket $ticket, array $data): Ticket {
+        $this->assertNotDone($ticket);
         $data = Arr::except([...$data, ...$this->assigneeAttributes($data)], ['content', 'content_json']);
 
         $ticket->fillForUpdate($data);
 
         return $ticket;
+    }
+
+    /** Tiket selesai tidak diubah lagi (spec `helpdesk-tiket` 3). */
+    private function assertNotDone(Ticket $ticket): void {
+        if ($ticket->status->value === 'done') {
+            throw new BusinessRuleException(__('helpdesk/ticket.already_done'));
+        }
     }
 
     public function markDone(Ticket $ticket): Ticket {
@@ -120,6 +129,7 @@ class TicketService {
     }
 
     public function updateTicket(Ticket $ticket, array $data): TicketResponse {
+        $this->assertNotDone($ticket);
         $assignee = $this->assigneeAttributes($data);
 
         if (($data['status'] ?? null) === 'done' && ($data['progress'] ?? 0) < 100) {

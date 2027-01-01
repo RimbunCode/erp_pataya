@@ -172,7 +172,7 @@ class SalesInvoiceRequestAssetItemsTest extends TestCase {
         $request->setContainer(app());
         $rules = $request->rules();
 
-        $this->assertSame(['required', 'array', 'min:1'], $rules['items']);
+        $this->assertSame(['required', 'array', 'min:1'], array_slice($rules['items'], 0, 3));
         $this->assertArrayNotHasKey('asset_items', $rules);
         $this->assertArrayNotHasKey('asset_items.*.asset.id', $rules);
         $this->assertContains('required_without_all:items.*.item.id,items.*.asset.id', $rules['items.*.sales_order_item.id']);

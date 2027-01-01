@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 
@@ -201,8 +201,8 @@ describe("FormPage", () => {
   );
 
   it.each([
-    ["active", "core.form.cancel", "core.form.amend"],
-    ["canceled", "core.form.amend", "core.form.cancel"],
+    ["active", "core.form.cancel_document", "core.form.amend"],
+    ["canceled", "core.form.amend", "core.form.cancel_document"],
   ])(
     "halaman Aset berstatus %s menampilkan %s (asset-cancel-and-purchase-return 1)",
     (status, shown, hidden) => {
@@ -273,7 +273,7 @@ describe("FormPage", () => {
       </FormPage>,
     );
     await userEvent.click(
-      screen.getByRole("button", { name: "core.form.cancel" }),
+      screen.getByRole("button", { name: "core.form.cancel_document" }),
     );
 
     expect(
@@ -311,7 +311,7 @@ describe("FormPage", () => {
     rerender(page(false));
 
     await userEvent.click(
-      screen.getByRole("button", { name: "core.form.cancel" }),
+      screen.getByRole("button", { name: "core.form.cancel_document" }),
     );
     await userEvent.click(
       await screen.findByRole("button", {
@@ -526,5 +526,101 @@ describe("FormPage", () => {
     // disabled tidak melempar error di seluruh render tree (banner/print/
     // save button ikut kena kondisi disabled tanpa exception).
     expect(screen.getByText("Konten")).toBeInTheDocument();
+  });
+
+  it("W5D-48: Ctrl+S pada dokumen baru menyimpan, bukan membuka konfirmasi pengajuan", () => {
+    const requestSubmit = vi
+      .spyOn(HTMLFormElement.prototype, "requestSubmit")
+      .mockImplementation(() => {});
+    render(
+      <FormPage name="purchaseOrder" submitable isCreate>
+        <FormPageContent value="detail" title="Detail">
+          <p>x</p>
+        </FormPageContent>
+      </FormPage>,
+    );
+
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+
+    expect(requestSubmit).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByText("core.form.confirmation_submit.title"),
+    ).not.toBeInTheDocument();
+    requestSubmit.mockRestore();
+  });
+
+  it.each([
+    ["popover (daftar LinkModel)", true, 1],
+    ["dialog modal", false, 0],
+  ])("Ctrl+S saat %s terbuka", (_label, isPopper, calls) => {
+    const requestSubmit = vi
+      .spyOn(HTMLFormElement.prototype, "requestSubmit")
+      .mockImplementation(() => {});
+    const overlay = document.createElement("div");
+    if (isPopper) overlay.setAttribute("data-radix-popper-content-wrapper", "");
+    overlay.innerHTML = '<div role="dialog" data-state="open"></div>';
+    document.body.appendChild(overlay);
+    render(
+      <FormPage name="purchaseOrder" isCreate>
+        <FormPageContent value="detail" title="Detail">
+          <p>x</p>
+        </FormPageContent>
+      </FormPage>,
+    );
+
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+
+    expect(requestSubmit).toHaveBeenCalledTimes(calls);
+    overlay.remove();
+    requestSubmit.mockRestore();
+  });
+
+  it("Ctrl+S pada draft yang tidak berubah membuka konfirmasi pengajuan", async () => {
+    usePageMock.mockReturnValue({
+      props: basePageProps({
+        purchaseOrder: {
+          id: "po-1",
+          code: "PO-0001",
+          status: ["draft"],
+          created_by_id: 1,
+        },
+      }),
+    });
+    render(
+      <FormPage name="purchaseOrder" submitable>
+        <FormPageContent value="detail" title="Detail">
+          <p>x</p>
+        </FormPageContent>
+      </FormPage>,
+    );
+
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+
+    expect(
+      await screen.findByText("core.form.confirmation_submit.title"),
+    ).toBeInTheDocument();
+  });
+
+  it("W9C-6: tab kedua muncul tanpa memasang ulang isian tab pertama", () => {
+    const page = (withSecondTab) => (
+      <FormPage name="purchaseOrder" isCreate>
+        <FormPageContent value="detail" title="Detail">
+          <input aria-label="tetap" />
+        </FormPageContent>
+        {withSecondTab && (
+          <FormPageContent value="lain" title="Lain">
+            <p>x</p>
+          </FormPageContent>
+        )}
+      </FormPage>
+    );
+    const { rerender } = render(page(false));
+    const input = screen.getByLabelText("tetap");
+    input.focus();
+
+    rerender(page(true));
+
+    expect(screen.getByLabelText("tetap")).toBe(input);
+    expect(input).toHaveFocus();
   });
 });

@@ -16,26 +16,6 @@ import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
 
 /**
- * Resolusi tautan notifikasi ke halaman dokumen — mapping FQCN backend
- * (documentType) ke nama route plural Ziggy. Model baru yang butuh
- * notifikasi cukup ditambahkan di sini, tidak perlu ubah backend.
- */
-const DOCUMENT_TYPE_ROUTE_MAP = {
-  "App\\Models\\Core\\Todo": "todos",
-};
-
-function resolveNotificationUrl(documentType, documentId) {
-  if (!documentType || !documentId) return null;
-  const routeName = DOCUMENT_TYPE_ROUTE_MAP[documentType];
-  if (!routeName) return null;
-  try {
-    return route(`${routeName}.show`, documentId);
-  } catch {
-    return null;
-  }
-}
-
-/**
  * @returns {JSX.Element}
  */
 function Notifications() {
@@ -99,10 +79,7 @@ function Notifications() {
         );
         setUnreadCount((prev) => Math.max(0, prev - 1));
 
-        const url = resolveNotificationUrl(
-          res.data?.documentType,
-          res.data?.documentId,
-        );
+        const url = res.data?.url;
         if (url) {
           setOpen(false);
           router.visit(url);

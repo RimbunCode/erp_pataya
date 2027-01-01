@@ -842,3 +842,13 @@ Konteks: setelah Revisi 6 (feedback), search box mencerminkan centangan sebagai 
 
 1. THE test `SearchBar.rtl.test.jsx` SHALL mencakup: konversi `|` → chip (list, boolean, relation, text, number) dengan dropdown tetap terbuka; tombol ×; navigasi ArrowLeft/Right + Backspace/Delete 2 langkah; Enter = selesai (semua vmode, dropdown tertutup, Enter berikutnya apply); pesan bila label tak cocok; resolusi relation async; negasi `!`; prefill chip saat edit; Tab completion (kolom, opsi, saran date); boolean satu chip.
 2. THE test `columnSearch.test.js` SHALL mencakup helper baru (komposisi leaf dari chip) bila ada.
+
+### Judul kolom tanpa terjemahan (1 Januari 2027)
+
+- Panel cari, pilihan kolom, dan header tidak pernah menampilkan kunci terjemahan mentah. Kolom `id` dan `position` memakai label umum `core.form.*`; kolom lain yang belum punya terjemahan memakai namanya yang dirapikan (`LinkModel::computeColumnsFlat`). Temuan QA W5B-23.
+
+### Angka berformat pengguna pada filter kolom (1 Januari 2027, QA Y1-3)
+
+- Ketikan pada kolom angka/mata uang (nilai tunggal, `!`, `>`/`>=`/`<`/`<=`, `a..b`, dan chip banyak nilai) SHALL dibaca menurut `preferences.default_number_format`: `#.###,##` menerima `1.109.999,99` dan `1109999,99`, dan `222.000` berarti 222000. Bentuk `1109999.99` tetap diterima. Teks berhuruf tetap ditolak.
+- Leaf, filter tersimpan, dan URL tetap menyimpan number biasa; prefill saat chip diedit memakai pemisah desimal pengguna.
+- `SearchBar` tetap tidak memakai `usePage`: formatnya dipasang `MasterLayout` lewat `setSearchNumberFormat`.

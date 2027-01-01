@@ -114,12 +114,24 @@ class EmailTemplateController extends Controller {
             return response()->json([]);
         }
 
-        $columns = array_values(array_filter(
-            DataTableColumnPresenter::forFrontend($modelClass::getColumns(2)),
-            fn ($col) => ($col['name'] ?? null) !== ($col['primaryKey'] ?? null),
-        ));
+        return response()->json($this->mergeFields(DataTableColumnPresenter::forFrontend($modelClass::getColumns(2))));
+    }
 
-        return response()->json($columns);
+    /** Tanpa kunci utama dan kolom internal aplikasi, juga di dalam relasi. */
+    private function mergeFields(array $columns): array {
+        $fields = [];
+        foreach ($columns as $column) {
+            $name = $column['name'] ?? null;
+            if ($name === ($column['primaryKey'] ?? null) || in_array($name, DataTableColumnPresenter::INTERNAL_COLUMNS, true)) {
+                continue;
+            }
+            if (! empty($column['columns'])) {
+                $column['columns'] = $this->mergeFields($column['columns']);
+            }
+            $fields[] = $column;
+        }
+
+        return $fields;
     }
 
     /**

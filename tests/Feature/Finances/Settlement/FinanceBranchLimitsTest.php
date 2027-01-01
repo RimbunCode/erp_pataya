@@ -287,12 +287,20 @@ class FinanceBranchLimitsTest extends TestCase {
     }
 
     /**
-     * Pengguna cabang utama yang memilih cabang biasa (A) dibatasi ke cabang itu (U-10-4): global scope cabang sesi tidak
-     * menyaringnya, jadi yang menolak adalah penjaga di `create()`, dengan 404 tegas.
+     * Pengguna cabang utama boleh membuat dokumen turunan dari cabang mana pun, apa pun cabang aktifnya (keputusan pemilik
+     * produk 11 dan 21 Desember 2026, Aturan Cabang butir 3; diubah 1 Januari 2027 dari 404).
      */
-    public function test_return_form_of_an_invoice_in_another_branch_is_not_found_for_a_main_user_on_a_regular_branch(): void {
-        $this->http($this->user, $this->branchA->id)->get(route('salesInvoices.create', "salesInvoice/{$this->salesB->id}"))->assertNotFound();
-        $this->http($this->user, $this->branchA->id)->get(route('purchaseInvoices.create', "purchaseInvoice/{$this->purchaseB->id}"))->assertNotFound();
+    public function test_a_main_user_on_a_regular_branch_may_use_an_invoice_of_another_branch_as_source(): void {
+        // SQLite tidak punya `json_overlaps`, dipakai form retur.
+        DB::connection()->getPdo()->sqliteCreateFunction('json_overlaps', fn (?string $a, ?string $b): int => array_intersect((array) json_decode($a ?? '[]', true), (array) json_decode($b ?? '[]', true)) !== [] ? 1 : 0, 2);
+        $schedule = PaymentSchedule::query()->where('payment_scheduleable_id', $this->salesB->id)->firstOrFail();
+
+        $this->http($this->user, $this->branchA->id)->get(route('salesInvoices.create', "salesInvoice/{$this->salesB->id}"))->assertOk();
+        $this->http($this->user, $this->branchA->id)->get(route('purchaseInvoices.create', "purchaseInvoice/{$this->purchaseB->id}"))->assertOk();
+        // Faktur B sudah punya pembayaran draft milik pengguna ini, jadi draft itu yang dibuka.
+        $this->http($this->user, $this->branchA->id)->get(route('paymentEntries.create', "salesInvoice/{$this->salesB->id}"))->assertRedirect(route('paymentEntries.show', $this->paymentB));
+        $this->http($this->user, $this->branchA->id)->get(route('paymentEntries.create', "purchaseInvoice/{$this->purchaseB->id}"))->assertOk();
+        $this->http($this->user, $this->branchA->id)->get(route('paymentEntries.create', "paymentSchedule/{$schedule->id}"))->assertOk();
     }
 
     /**
@@ -446,7 +454,8 @@ class FinanceBranchLimitsTest extends TestCase {
         $oursId   = $ours->steps()->where('sequence', 0)->firstOrFail()->id;
         $theirsId = $theirs->steps()->where('sequence', 0)->firstOrFail()->id;
 
-        // Jenis dokumen yang tidak berbatas cabang tetap tampil bagi pengguna berbatas.
+        // Jenis dokumen lain mengikuti aturan daftar yang sama: cabang sendiri tampil.
+        $this->purchaseOrder->forceFill(['branch_id' => $this->branchA->id])->saveQuietly();
         $unlimited   = $this->twoStepApprovalOn(PurchaseOrder::class, $this->limited, $this->purchaseOrder);
         $unlimitedId = $unlimited->steps()->where('sequence', 0)->firstOrFail()->id;
 
@@ -546,13 +555,14 @@ class FinanceBranchLimitsTest extends TestCase {
 
     // ---- Mengubah draft tidak memindahkan cabang, dan kontrol positif aksi cabang sendiri --------------------------
 
-    public function test_a_draft_of_another_branch_cannot_be_saved(): void {
+    public function test_a_main_branch_user_may_change_a_draft_of_another_branch_without_switching(): void {
         $draft = $this->inBranch(SalesInvoice::create(['date' => now(), 'status' => [FormStatus::DRAFT], 'branch_id' => $this->branchA->id, 'created_by_id' => $this->limited->id]), $this->branchA);
 
-        // Pengguna cabang utama yang sedang memilih cabang B tidak boleh menyimpan draft milik cabang A (dijawab 404).
-        // Bahwa cabang dokumen tak berpindah saat disimpan diuji di InvoiceRateOverrideTest (payload sah).
-        $this->http($this->user, $this->branchB->id)->putJson(route('salesInvoices.update', $draft->id), ['date' => now()->toDateString()])->assertNotFound();
+        // Aturan Cabang butir 3: lolos penjaga cabang, lalu ditolak hanya oleh isian yang memang kosong.
+        $this->http($this->user, $this->branchB->id)->putJson(route('salesInvoices.update', $draft->id), ['date' => now()->toDateString()])
+            ->assertUnprocessable()->assertJsonValidationErrors(['customer.id', 'items']);
         $this->assertSame($this->branchA->id, $draft->fresh()->branch_id);
+        $this->assertSame($this->branchB->id, session('currentBranch'));
     }
 
     #[DataProvider('documentRoutes')]

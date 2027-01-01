@@ -1,4 +1,5 @@
 import { Deferred, router, usePage } from "@inertiajs/react";
+import ActionConfirmDialog from "@/Components/Table/RowActions/ActionConfirmDialog";
 import { Dialog, DialogTrigger } from "@/Components/ui/dialog";
 import { FileTextIcon, Paperclip, Plus, X } from "lucide-react";
 import React, { memo, useCallback, useState } from "react";
@@ -33,6 +34,7 @@ export default memo(function Attachments() {
       }))
     : propAttachments;
   const [openAttachment, setOpenAttachment] = useState(false);
+  const [pendingRemoval, setPendingRemoval] = useState(null);
 
   const removeFile = useCallback(
     (id) => {
@@ -95,8 +97,11 @@ export default memo(function Attachments() {
                   variant="ghost"
                   size="icon"
                   className="rounded-full p-0!"
+                  aria-label={t("core.form.remove_attachment")}
                   onClick={() => {
-                    removeFile(id);
+                    // Di form baru berkas belum tersimpan di dokumen; tidak perlu konfirmasi.
+                    if (isCreate) removeFile(id);
+                    else setPendingRemoval({ id, name });
                   }}
                 >
                   <X />
@@ -110,6 +115,18 @@ export default memo(function Attachments() {
 
   return (
     <>
+      <ActionConfirmDialog
+        open={!!pendingRemoval}
+        destructive
+        title={t("core.form.remove_attachment")}
+        description={pendingRemoval?.name}
+        confirmLabel={t("core.datatable.delete")}
+        onOpenChange={(open) => !open && setPendingRemoval(null)}
+        onConfirm={() => {
+          removeFile(pendingRemoval.id);
+          setPendingRemoval(null);
+        }}
+      />
       <div className="flex w-full items-center gap-2 rounded-md py-2 text-left outline-none  [&>svg]:size-4 [&>svg]:shrink-0 h-8 text-base ">
         <Paperclip />
         <span className="flex-1">{t("core.form.attachments")}</span>

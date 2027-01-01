@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Inventory;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Models\Inventory\ItemAlternative;
 use App\Models\Inventory\ItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -14,6 +15,10 @@ class ItemAlternativeRequest extends BaseFormRequest {
      */
     public function authorize(): bool {
         return true;
+    }
+
+    protected function prepareForValidation(): void {
+        $this->dropNullFlags(['two_way']);
     }
 
     /**
@@ -40,6 +45,18 @@ class ItemAlternativeRequest extends BaseFormRequest {
             $isTwoWay      = $this->boolean('two_way');
 
             if (! \is_string($itemId) || ! \is_string($alternativeId)) {
+                return;
+            }
+
+            $exists = ItemAlternative::query()
+                ->when($this->route('itemAlternative'), fn ($query, ItemAlternative $current) => $query->whereKeyNot($current->id))
+                ->where(fn ($query) => $query
+                    ->where(fn ($pair) => $pair->where('item_id', $itemId)->where('alternative_item_id', $alternativeId))
+                    ->orWhere(fn ($pair) => $pair->where('item_id', $alternativeId)->where('alternative_item_id', $itemId)))
+                ->exists();
+            if ($exists) {
+                $validator->errors()->add('alternative.id', __('validation.unique', ['attribute' => __('inventory/itemAlternative.columns.alternative')]));
+
                 return;
             }
 

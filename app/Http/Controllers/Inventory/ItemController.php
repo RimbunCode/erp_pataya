@@ -72,7 +72,10 @@ class ItemController extends Controller {
         $this->service->updateBarcodes($itemVariant, $data['barcodes'] ?? []);
         DB::commit();
         if ($itemVariant) {
-            return back()->with('id', $itemVariant->id);
+            // Hanya dari halaman buat penuh; dialog LinkModel mengandalkan back() + flash `id`.
+            $fromCreatePage = parse_url(url()->previous(), PHP_URL_PATH) === parse_url(route('items.create'), PHP_URL_PATH);
+
+            return ($fromCreatePage ? redirect()->route('items.show', $item) : back())->with('id', $itemVariant->id);
         }
 
         return back();
@@ -97,6 +100,8 @@ class ItemController extends Controller {
                 $item->loadRelations([], withTrashed: true);
                 $item->uoms = $item->uoms();
                 $itemArray  = $item->toArray();
+                // Transaksi menempel pada varian; tanpa ini Unit Bawaan tampak bisa diubah padahal diabaikan.
+                $itemArray['have_transactions'] = $item->have_transactions || $item->variantsHaveTransactions();
                 // Pajak default untuk form Item: objek pajak berurut `position` (nama field sama dengan field request).
                 $itemArray['default_sales_taxes']    = $item->salesDefaultTaxes->toArray();
                 $itemArray['default_purchase_taxes'] = $item->purchaseDefaultTaxes->toArray();

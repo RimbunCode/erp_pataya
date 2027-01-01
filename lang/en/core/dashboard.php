@@ -56,6 +56,7 @@ return [
     'eject_from_section'      => 'Move out of Section',
     'delete_block_confirm'    => 'Delete this block and all its contents?',
     'add_menu'                => 'Add Menu',
+    'add_custom_group'        => 'Custom Group',
     'search_menu'             => 'Search menu ...',
     'no_menu_available'       => 'No menu available.',
     'add_count'               => 'Add (:count)',
@@ -83,4 +84,10 @@ return [
     'add_desk'                => 'Add Desk',
     'hidden'                  => 'Hidden',
     'new_desk'                => 'New Desk',
+    'edit_chart'              => 'Edit Chart',
+    'edit_number_card'        => 'Edit Number Card',
+    'block_actions'           => 'Block actions',
+    'move_block'              => 'Move block',
+    'edit_block'              => 'Edit block',
+    'delete_block'            => 'Delete block',
 ];

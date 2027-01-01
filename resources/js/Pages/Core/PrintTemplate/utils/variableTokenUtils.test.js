@@ -341,6 +341,11 @@ describe("getHandlebarToken", () => {
 });
 
 describe("getDisplayLabel", () => {
+  it("memakai nama saat kunci terjemahan tidak ditemukan", () => {
+    const variable = { titleTrans: "x.title", name: "doc" };
+    expect(getDisplayLabel(variable, (key) => key)).toBe("doc");
+  });
+
   it("returns title when available", () => {
     const variable = { title: "Nama Pelanggan", name: "customer_name" };
     expect(getDisplayLabel(variable, () => "")).toBe("Nama Pelanggan");

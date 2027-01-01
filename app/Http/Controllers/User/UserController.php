@@ -10,6 +10,7 @@ use App\Http\Requests\User\SignatureUploadRequest;
 use App\Http\Requests\User\UserRequest;
 use App\Models\Core\Branch;
 use App\Models\Core\File;
+use App\Models\Helpdesk\Ticket;
 use App\Models\User\Role;
 use App\Models\User\User;
 use App\Notifications\UserInvitedNotification;
@@ -66,6 +67,11 @@ class UserController extends Controller {
             return true;
         }
 
+        // Daftar nama untuk mention: izinnya diperiksa terhadap dokumen di `restrictToDocumentReaders()`.
+        if ($method === 'index' && $this->isMentionLookup(request())) {
+            return true;
+        }
+
         if (
             \in_array($method, [
                 'show',
@@ -83,6 +89,10 @@ class UserController extends Controller {
         ) {
             return true;
         }
+    }
+
+    private function isMentionLookup(Request $request): bool {
+        return ! Utils::isInertiaRequest($request) && $request->filled('document_model');
     }
 
     protected function enforcePermission($method) {
@@ -117,7 +127,9 @@ class UserController extends Controller {
         // Pemanggil harus bisa membaca modul dokumen itu. Tanpa cek ini, endpoint membocorkan
         // siapa saja yang bisa membaca dokumen (IDOR).
         $checker = PermissionChecker::forUser($request);
-        if (! $checker->can($modelClass, Permission::Select)) {
+        // Hanya tiket yang terbuka untuk semua pengguna (spec `helpdesk-tiket`).
+        $open = $modelClass === Ticket::class;
+        if (! $open && ! $checker->can($modelClass, Permission::Select)) {
             abort(403);
         }
 
@@ -128,7 +140,7 @@ class UserController extends Controller {
 
             // Pemanggil only_creator hanya boleh memakai dokumen miliknya sendiri.
             if (
-                $checker->isOnlyCreator($modelClass, Permission::Select)
+                ! $open && $checker->isOnlyCreator($modelClass, Permission::Select)
                 && ($document === null || (string) $document->getAttribute('created_by_id') !== (string) $request->user()->id)
             ) {
                 abort(403);
@@ -150,8 +162,10 @@ class UserController extends Controller {
     public function index(Request $request, MentionAudienceResolver $audience) {
         if (! Utils::isInertiaRequest($request)) {
             $users = User::query();
+            // Tanpa izin melihat pengguna, hanya nama yang boleh dicari dan ditampilkan.
+            $namesOnly = ! PermissionChecker::forUser($request)->can(User::class, Permission::Select);
             if ($request->has('search')) {
-                $users->whereAny(['name', 'email', 'username'], 'like', "%{$request->search}%");
+                $users->whereAny($namesOnly ? ['name'] : ['name', 'email', 'username'], 'like', "%{$request->search}%");
             }
 
             // Opsional, dipakai autocomplete mention di Comments: batasi kandidat ke user yang
@@ -160,7 +174,9 @@ class UserController extends Controller {
                 $users = $this->restrictToDocumentReaders($users, $request, $audience);
             }
 
-            return response()->json($users->get());
+            $found = $users->get();
+
+            return response()->json($namesOnly ? $found->map->only(['id', 'name']) : $found);
         }
         $this->setBreadcrumbs();
         // dd(json_decode(stripslashes($_COOKIE['datatable_columns'])));
@@ -219,6 +235,16 @@ class UserController extends Controller {
                     'signature' => $e->getMessage(),
                 ]);
             }
+        } else {
+            // Ditulis ulang supaya yang tersimpan hanya gambar, bukan byte kiriman klien.
+            $image = @imagecreatefromstring($bytes);
+            if ($image === false) {
+                throw ValidationException::withMessages(['signature' => __('user/signature.errors.unreadable_image')]);
+            }
+            imagesavealpha($image, true);
+            ob_start();
+            imagepng($image);
+            $bytes = (string) ob_get_clean();
         }
 
         DB::transaction(function () use ($user, $bytes) {

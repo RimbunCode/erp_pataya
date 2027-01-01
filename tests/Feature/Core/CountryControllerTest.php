@@ -8,6 +8,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LanguageMiddleware;
 use App\Models\Core\Country;
 use App\Models\User\User;
+use Database\Factories\Sales\CustomerFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -117,6 +118,18 @@ class CountryControllerTest extends TestCase {
             ->assertRedirect();
 
         $this->assertDatabaseMissing('countries', ['code' => 'DE']);
+    }
+
+    public function test_a_country_in_use_cannot_be_deleted(): void {
+        $country  = Country::factory()->create(['code' => 'DE']);
+        $customer = CustomerFactory::new()->create(['country_id' => 'DE']);
+
+        $this->actingAs($this->makeUser())
+            ->withSession($this->permissions())
+            ->deleteJson(route('countries.destroy', $country->code))
+            ->assertUnprocessable()->assertJsonValidationErrors('delete');
+
+        $this->assertDatabaseHas('customers', ['id' => $customer->id, 'country_id' => 'DE']);
     }
 
     public function test_store_requires_code_and_name(): void {

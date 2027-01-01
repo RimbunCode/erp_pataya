@@ -49,10 +49,9 @@ function PaymentSchedule({
         show: true,
         type: "text",
         width: 2,
-        cell({ dataRow, data, setData, attributes }) {
+        cell({ _dataRow, data, setData, attributes }) {
           return (
             <Textarea
-              disabled={!dataRow?.item}
               rows={1}
               value={data ?? ""}
               onChange={(e) => setData("description", e.target.value)}
@@ -94,7 +93,12 @@ function PaymentSchedule({
               disabled={!dataRow.invoice_portion}
               decimalScale={2}
               currencyCode={currencyCode}
-              value={data ?? additionalData?.payment_amount ?? 0}
+              // Draft menampilkan porsi x total terkini; dokumen final menampilkan yang tersimpan (GAPB-12).
+              value={
+                (readOnly
+                  ? (data ?? additionalData?.payment_amount)
+                  : (additionalData?.payment_amount ?? data)) ?? 0
+              }
               {...attributes}
             />
           );
@@ -195,7 +199,7 @@ function PaymentSchedule({
         },
       },
     ];
-  }, [date, currencyCode]);
+  }, [date, currencyCode, readOnly]);
   return (
     <FormPageContent
       value="terms"
@@ -213,6 +217,7 @@ function PaymentSchedule({
         </FormInput>
         <FormTable
           name="paymentSchedules"
+          errorKey="payment_schedules"
           className="col-start-1 col-span-2"
           readOnly={readOnly}
           additionalData={additionalData}

@@ -3,6 +3,8 @@
 namespace App\Http\Requests\Service;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Inventory\InputBounds;
+use App\Http\Requests\Rules\CustomerBranchRules;
 use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
@@ -28,11 +30,13 @@ class WorkOrderRequest extends BaseFormRequest {
         }
 
         return [
-            'date'                => ['required', 'date'],
-            'for_internal'        => ['nullable', 'boolean'],
-            'customer.id'         => [Rule::requiredIf(! $this->for_internal ?? false), new ExistsExcludingTrashed('customers')],
-            'customer.*'          => ['nullable'],
-            'customer_branch.id'  => ['required', new ExistsExcludingTrashed('branches')],
+            'date'               => ['required', 'date', ...InputBounds::DATE],
+            'for_internal'       => ['nullable', 'boolean'],
+            'customer.id'        => [Rule::requiredIf(! $this->for_internal ?? false), new ExistsExcludingTrashed('customers')],
+            'customer.*'         => ['nullable'],
+            'customer_branch.id' => ['required', new ExistsExcludingTrashed('branches'), ...($this->for_internal ? [] : CustomerBranchRules::make($this->input('customer.id'), $this->input('customer_branch.id'), [
+                'work_orders' => [$this->route('workOrder')?->id],
+            ]))],
             'customer_branch.*'   => ['nullable'],
             'item_service.id'     => ['required', new ExistsExcludingTrashed('item_variants')],
             'item_service.*'      => ['nullable'],
@@ -40,11 +44,11 @@ class WorkOrderRequest extends BaseFormRequest {
             'items.*.id'          => ['required', 'string'],
             'items.*.item.id'     => ['required', new ExistsExcludingTrashed('item_variants'), 'distinct'],
             'items.*.item.*'      => ['nullable'],
-            'items.*.description' => ['nullable', 'string'],
-            'items.*.quantity'    => ['required', 'numeric', 'gt:0'],
+            'items.*.description' => ['nullable', 'string', 'max:16000'],
+            'items.*.quantity'    => ['required', 'numeric', 'min:0.000001', InputBounds::QUANTITY],
             'items.*.unit.id'     => ['required', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'      => ['nullable'],
-            'external_note'       => ['nullable', 'string'],
+            'external_note'       => ['nullable', 'string', 'max:16000'],
         ];
     }
 }

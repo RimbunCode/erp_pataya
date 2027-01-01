@@ -38,6 +38,7 @@ class FilterTreeCleaner {
         'string'       => ['=', '!=', 'matches', '!matches', 'starts_with', 'ends_with', 'in', '!in'],
         'number'       => ['=', '!=', '>', '>=', '<', '<=', 'in', '!in', 'between', '!between'],
         'currency'     => ['=', '!=', '>', '>=', '<', '<=', 'in', '!in', 'between', '!between'],
+        'numeric'      => ['=', '!=', '>', '>=', '<', '<=', 'in', '!in', 'between', '!between'],
         'time'         => ['=', '!=', '>', '>=', '<', '<=', 'in', '!in', 'between', '!between'],
         'date'         => ['in_period', '!in_period'],
         'datetime'     => ['in_period', '!in_period'],
@@ -94,7 +95,7 @@ class FilterTreeCleaner {
      * @return array<string,mixed>
      */
     private function cleanGroup(array $group): array {
-        $children   = $group['c'] ?? $group['children'] ?? [];
+        $children   = (array) ($group['c'] ?? $group['children'] ?? []);
         $groupKey   = ($group['k'] ?? 'and') === 'or' ? 'or' : 'and';
         $cleanChild = [];
 
@@ -269,9 +270,9 @@ class FilterTreeCleaner {
         }
 
         return match ($type) {
-            'number', 'currency', 'progress' => $this->isNumeric($value),
-            'time'                           => $this->isTime($value),
-            default                          => $this->isFilled($value),
+            'number', 'currency', 'numeric', 'progress' => $this->isNumeric($value),
+            'time'                                      => $this->isTime($value),
+            default                                     => $this->isFilled($value),
         };
     }
 
@@ -490,15 +491,15 @@ class FilterTreeCleaner {
     private function isTypeCompatible(string $leftType, string $rightType): bool {
         $categorize = function (string $type): string {
             return match ($type) {
-                'number', 'currency'         => 'numeric',
-                'string'                     => 'string',
-                'date', 'datetime'           => 'date',
-                'time'                       => 'time',
-                'boolean'                    => 'boolean',
-                'relation', 'relations'      => 'relation',
-                'formStatus', 'formStatuses' => 'status',
-                'enum'                       => 'enum',
-                default                      => $type,
+                'number', 'currency', 'numeric' => 'numeric',
+                'string'                        => 'string',
+                'date', 'datetime'              => 'date',
+                'time'                          => 'time',
+                'boolean'                       => 'boolean',
+                'relation', 'relations'         => 'relation',
+                'formStatus', 'formStatuses'    => 'status',
+                'enum'                          => 'enum',
+                default                         => $type,
             };
         };
 

@@ -7,15 +7,19 @@ use App\Http\Requests\Core\PreviewFilterTemplateRequest;
 use App\Http\Requests\Core\StoreFilterTemplateRequest;
 use App\Http\Requests\Core\UpdateFilterTemplateRequest;
 use App\Models\Core\SavedFilter;
+use App\Services\Core\ColumnVisibility;
 use App\Services\Core\DataTable\Template\DataTableColumnPresenter;
 use App\Services\Core\FilterEvaluator;
 use App\Services\Core\Lookup\LookupColumns;
 use App\Services\Core\Lookup\LookupGuard;
+use App\Services\Core\PermissionChecker;
 use App\Services\Core\WidgetSource\FilterAccess;
 use App\Services\Core\WidgetSource\WidgetSourceAccess;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 
 class FilterTemplateController extends Controller {
@@ -150,15 +154,16 @@ class FilterTemplateController extends Controller {
             }
         }
 
-        // Kolom dibatasi show=true di getColumns (kolom yg memang tampil di
-        // list page model itu) — bukan safeLookupColumns ModelController
-        // (itu untuk endpoint publik lintas-user; preview sudah di-gate
-        // permission 'read' pada SavedFilter).
-        $visible = collect($columns)->where('show', true)->pluck('name')->push('id')->unique()->values();
-        $rows    = $query->limit(5)->get($visible->all());
+        // Hanya kolom tabel yang memang tampil di daftar model itu; relasi dan kolom hitungan tidak dimuat di preview.
+        $table   = Schema::getColumnListing((new $model)->getTable());
+        $visible = collect($columns)->filter(fn (array $column) => ($column['show'] ?? false) && in_array($column['name'], $table, true))->values();
+        $names   = $visible->pluck('name')->push('id')->unique()->values()->all();
+        $checker = PermissionChecker::forUser($request);
+        $rows    = $query->limit(5)->get()
+            ->map(fn (Model $row) => ColumnVisibility::redactArray($model, $row->only($names), $checker));
 
         return response()->json([
-            'columns' => DataTableColumnPresenter::forFrontend($columns),
+            'columns' => DataTableColumnPresenter::forFrontend($visible->all()),
             'data'    => $rows,
         ]);
     }

@@ -19,7 +19,7 @@ class DoubleDecliningBalanceDepreciationMethod implements DepreciationMethodCont
         foreach ($this->pendingPeriods($asset) as $period) {
             $date          = $this->periodDate($asset, $period + 1);
             $bookValueOpen = (float) $asset->total_asset_cost - $accumulated;
-            $amount        = $this->applyDailyProrataToFirstPeriod($asset, $period, $this->periodDate($asset, $period), $date, round($bookValueOpen * $rate, 2));
+            $amount        = $this->applyDailyProrataToFirstPeriod($asset, $period, $this->periodDate($asset, $period), $date, $this->bookValueShare($bookValueOpen, $rate));
             $amount        = min($amount, round(max(0.0, $depreciableBase - $accumulated), 2));
             $accumulated += $amount;
 

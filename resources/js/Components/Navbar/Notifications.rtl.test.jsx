@@ -145,7 +145,7 @@ describe("Notifications", () => {
       },
     });
     axiosPost.mockResolvedValue({
-      data: { documentType: "App\\Models\\Core\\Todo", documentId: 9 },
+      data: { url: "todos.show/9" },
     });
 
     render(<Notifications />);

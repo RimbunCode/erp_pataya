@@ -17,6 +17,11 @@ trait SplitsDepreciationPeriods {
         return min(1.0, (float) $asset->rate_of_depreciation / 100 * (int) $asset->frequency_of_depreciation / 12);
     }
 
+    /** Dibulatkan dua langkah: sisa hitungan float (48870,374999...) tidak boleh menurunkan nilai setengah sen. */
+    private function bookValueShare(float $bookValue, float $rate): float {
+        return round(round($bookValue * $rate, 6), 2);
+    }
+
     /** @return list<int> nomor periode (mulai 0) yang belum dibukukan di saldo awal */
     private function pendingPeriods(Asset $asset): array {
         $booked = max(0, (int) $asset->opening_number_of_booked_depreciations);

@@ -93,7 +93,7 @@ final class ReportCatalog {
                     'warehouse_name' => __('report.columns.warehouse'),
                     'unit_name'      => __('report.columns.unit'),
                     'quantity'       => __('report.columns.quantity'),
-                    'valuation_rate' => __('report.columns.unit_price'),
+                    'valuation_rate' => __('report_rows.stock_balance.columns.valuation_rate'),
                     'stock_value'    => __('report.columns.stock_value'),
                 ],
             ),

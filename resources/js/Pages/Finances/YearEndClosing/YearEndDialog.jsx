@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "@inertiajs/react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
@@ -30,9 +30,22 @@ export default function YearEndDialog({
   maxReasonLength = 1000,
   onClose,
 }) {
+  // Dialog dibuka tanpa DialogTrigger, jadi tombol pembukanya diingat untuk dikembalikan fokusnya.
+  const openerRef = useRef(null);
+
   return (
     <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent
+        onOpenAutoFocus={() => {
+          openerRef.current = document.activeElement;
+        }}
+        onCloseAutoFocus={(event) => {
+          if (openerRef.current?.isConnected) {
+            event.preventDefault();
+            openerRef.current.focus();
+          }
+        }}
+      >
         {target && (
           <ActionForm
             key={`${target.action}:${target.yearId}`}

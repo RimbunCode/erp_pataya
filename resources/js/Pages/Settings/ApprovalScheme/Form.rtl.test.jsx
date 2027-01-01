@@ -192,7 +192,7 @@ describe("ApprovalScheme Form", () => {
     // Section general (is_active) dan StepFormDialog (is_advanced) sama-sama
     // merender checkbox role="forminput" -- ambil checkbox PERTAMA (is_active
     // dirender lebih dulu dalam JSX, sebelum FormPageContent steps).
-    const checkbox = screen.getAllByRole("forminput")[0];
+    const checkbox = screen.getAllByRole("checkbox")[0];
     await user.click(checkbox);
 
     expect(checkbox).toHaveAttribute("data-state", "checked");
@@ -274,7 +274,7 @@ describe("ApprovalScheme Form", () => {
     renderForm(<Form />);
 
     // checkboxes[0] = is_active (section general), [1] = is_advanced (baris).
-    const checkboxes = screen.getAllByRole("forminput");
+    const checkboxes = screen.getAllByRole("checkbox");
     await user.click(checkboxes[1]);
 
     // Setelah toggle, kolom approver_type sudah beralih ke mode advanced.
@@ -300,7 +300,7 @@ describe("ApprovalScheme Form", () => {
     renderForm(<Form />);
 
     // checkboxes[0] = is_active (section general), [1] = is_advanced (baris).
-    const checkboxes = screen.getAllByRole("forminput");
+    const checkboxes = screen.getAllByRole("checkbox");
     await user.click(checkboxes[1]);
 
     // Kembali ke mode simple -- Select approver_type dirender lagi.

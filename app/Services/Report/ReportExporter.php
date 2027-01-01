@@ -123,7 +123,7 @@ final class ReportExporter {
             'generatedAt' => $this->companyNow()->format('d-m-Y H:i'),
             'filter'      => $this->filterText($filterSummary),
             'notes'       => $notes,
-            'kpi'         => collect($kpi)->map(fn ($value) => $value instanceof ExportValue ? $value->forExport(false) : $this->number((float) $value))->all(),
+            'kpi'         => collect($kpi)->map(fn ($value) => $value instanceof ExportValue ? $value->forExport(false) : (is_int($value) ? (string) $value : $this->number((float) $value)))->all(),
             'columns'     => array_values($definition->columns),
             'layout'      => $layout,
             'rows'        => $cells,
@@ -244,7 +244,7 @@ final class ReportExporter {
 
         // Baris KPI di atas header tabel (Req 7.6).
         foreach ($kpi as $label => $value) {
-            self::putCsv($out, [$label, $value instanceof ExportValue ? $value->forExport(true) : $value]);
+            self::putCsv($out, [$label, $value instanceof ExportValue ? $value->forExport(true) : (is_float($value) ? number_format($value, 2, '.', '') : $value)]);
         }
         self::putCsv($out, []);
 
@@ -293,7 +293,7 @@ final class ReportExporter {
             }
             // String instan (zona penyimpanan) dari view; string tanggal saja tidak cocok dan dibiarkan.
             if (\is_string($value) && \in_array($field, $instants, true) && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $value) === 1) {
-                $value = CarbonImmutable::parse($value, (string) config('app.timezone'))->setTimezone($this->companyTimezone())->format('Y-m-d H:i:s');
+                $value = CarbonImmutable::parse($value, (string) config('app.timezone'))->setTimezone($this->companyTimezone())->format('d-m-Y H:i');
             }
             $cells[] = $this->cell($value, $csv, \in_array($field, $numbers, true));
         }

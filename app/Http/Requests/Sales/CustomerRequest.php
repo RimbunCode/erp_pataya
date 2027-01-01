@@ -15,6 +15,10 @@ class CustomerRequest extends BaseFormRequest {
         return true;
     }
 
+    protected function prepareForValidation(): void {
+        $this->dropNullFlags(['is_disabled']);
+    }
+
     /**
      * Get the validation rules that apply to the request.
      *

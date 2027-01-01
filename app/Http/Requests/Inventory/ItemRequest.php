@@ -5,6 +5,8 @@ namespace App\Http\Requests\Inventory;
 use App\Http\Requests\BaseFormRequest;
 use App\Models\Core\File;
 use App\Models\Finances\Tax;
+use App\Models\Inventory\Attribute;
+use App\Models\Inventory\ItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\FormatVariantValidation;
 use App\Services\Core\FileAccess;
@@ -26,6 +28,7 @@ class ItemRequest extends BaseFormRequest {
      * diganti saat membuat SKU (V-25).
      */
     protected function prepareForValidation(): void {
+        $this->dropNullFlags(['is_disabled', 'allow_alternative_item', 'is_fixed_asset']);
         // Foto punya endpoint sendiri; form ubah mengirim balik id-nya sebagai string.
         if (\is_string($this->input('image'))) {
             $this->replace($this->except('image'));
@@ -48,6 +51,33 @@ class ItemRequest extends BaseFormRequest {
             static fn (array $found): string => isset($ids[$found[1]]) ? "@[{$found[1]}]({$ids[$found[1]]})" : $found[0],
             $format,
         )]);
+    }
+
+    /** Nilai varian wajib ada di atribut induk; nilai yang sudah tersimpan pada barang ini tetap diterima. */
+    private function assertAttributeValues(Validator $validator): void {
+        $rows = (array) $this->input('attributes');
+        if ($rows === []) {
+            return;
+        }
+
+        $ids        = array_map(static fn (array $row): string => (string) data_get($row, 'attribute.id'), $rows);
+        $attributes = Attribute::query()->whereKey($ids)->get()->keyBy('id');
+        $stored     = $this->route('item')?->attributes()->get()->keyBy('attribute_id');
+        foreach ($rows as $index => $row) {
+            $id      = (string) data_get($row, 'attribute.id');
+            $allowed = [
+                ...array_column((array) $attributes->get($id)?->values, 'value'),
+                ...(array) $stored?->get($id)?->values,
+            ];
+            $allowed = array_map(strval(...), array_filter($allowed, is_scalar(...)));
+            foreach ((array) $row['values'] as $value) {
+                if (! is_scalar($value) || ! \in_array((string) $value, $allowed, true)) {
+                    $validator->errors()->add("attributes.{$index}.values", __('validation.in', ['attribute' => __('inventory/item.columns.attribute_values')]));
+
+                    break;
+                }
+            }
+        }
     }
 
     /** Apakah dua kombinasi nilai atribut menghasilkan SKU yang sama. */
@@ -82,6 +112,8 @@ class ItemRequest extends BaseFormRequest {
                 $validator->errors()->add('format_variant', __('validation.distinct', ['attribute' => __('inventory/item.columns.format_variant')]));
             }
 
+            $this->assertAttributeValues($validator);
+
             foreach (['default_sales_taxes', 'default_purchase_taxes'] as $field) {
                 $rows  = [['taxes' => (array) $this->input($field, [])]];
                 $ids   = ItemTaxSelection::rowTaxIds($rows[0]);
@@ -109,10 +141,10 @@ class ItemRequest extends BaseFormRequest {
                 'min:3',
                 'max:255',
                 'regex:/^[\w\-\.]*$/',
-                Rule::unique('items')->whereNull('deleted_at')->ignore($this->id),
+                Rule::unique('items')->whereNull('deleted_at')->ignore($this->route('item')),
             ],
             'name'                          => ['required', 'string', 'min:3', 'max:255'],
-            'description'                   => ['nullable', 'string'],
+            'description'                   => ['nullable', 'string', 'max:16000'],
             'category.id'                   => ['required', 'string', new ExistsExcludingTrashed('categories')],
             'default_unit.id'               => ['required', 'string', new ExistsExcludingTrashed('units')],
             'is_disabled'                   => ['nullable', 'boolean'],
@@ -125,8 +157,8 @@ class ItemRequest extends BaseFormRequest {
             'uoms.*.readOnly'               => ['nullable', 'boolean'],
             'uoms.*.isManual'               => ['nullable', 'boolean'],
             'uoms.*.generatedByDefaultUnit' => ['nullable', 'boolean'],
-            ...($this->input('attributes') && \count($this->input('attributes')) > 0 ?
-                ['format_variant' => ['required', 'string', 'min:3', new FormatVariantValidation($this->get('attributes'))]] :
+            ...(\is_array($this->input('attributes')) && $this->input('attributes') !== [] ?
+                ['format_variant' => ['required', 'string', 'min:3', 'max:255', new FormatVariantValidation($this->get('attributes'))]] :
                 []),
             'attributes'                  => ['nullable', 'array'],
             'attributes.*.attribute.id'   => ['required', 'string', new ExistsExcludingTrashed('attributes')],
@@ -136,9 +168,11 @@ class ItemRequest extends BaseFormRequest {
                 'min:3',
                 'max:255',
             ],
-            'attributes.*.values'      => ['required', 'array', 'min:1'],
-            'barcodes'                 => ['nullable', 'array'],
-            'barcodes.*.barcode'       => ['required', 'string', 'min:3', 'max:255'],
+            'attributes.*.values' => ['required', 'array', 'min:1'],
+            'barcodes'            => ['nullable', 'array'],
+            'barcodes.*.barcode'  => ['required', 'string', 'min:3', 'max:255', 'distinct:ignore_case', Rule::unique('item_barcodes', 'barcode')->whereNull('deleted_at')->where(
+                fn ($query) => $query->whereNotIn('item_variant_id', ItemVariant::query()->where('item_id', $this->route('item')?->id)->whereNull('format_variant')->pluck('id')->all()),
+            )],
             'barcodes.*.basic_unit.id' => ['required', 'string', new ExistsExcludingTrashed('units')],
             'image'                    => ['nullable', 'array'],
             'image.*.id'               => ['required', 'string', new ExistsExcludingTrashed('files'), Rule::exists(File::class, 'id')->whereIn('mime_type', File::IMAGE_MIME_TYPES), function (string $attribute, mixed $value, Closure $fail): void {

@@ -110,4 +110,32 @@ class AccountParentTest extends TestCase {
 
         $this->assertSame($this->fixedAssetGroup->id, $account->fresh()->parent_id);
     }
+
+    #[Test]
+    public function the_parent_must_be_a_group_that_is_not_below_the_account(): void {
+        $leaf  = $this->makeAccount('1101', 'Kendaraan');
+        $child = $this->makeGroup('1110', 'Mesin', $this->fixedAssetGroup);
+
+        $this->http()->post(route('accounts.store'), $this->payload('1102', $leaf))->assertSessionHasErrors('parent_account.id');
+        $this->http()->put(route('accounts.update', $this->fixedAssetGroup), $this->payload('1100', $child))->assertSessionHasErrors('parent_account.id');
+    }
+
+    #[Test]
+    public function a_root_account_can_be_saved_without_a_parent(): void {
+        $payload = $this->payload('1000', $this->assetRoot);
+        unset($payload['parent_account']);
+        $payload['account_type'] = null;
+        $payload['is_group']     = true;
+
+        $this->http()->put(route('accounts.update', $this->assetRoot), $payload)->assertSessionHasNoErrors();
+
+        $this->assertSame(['asset', null], [$this->assetRoot->fresh()->root_type, $this->assetRoot->fresh()->parent_id]);
+    }
+
+    #[Test]
+    public function only_a_listed_account_type_can_be_saved(): void {
+        $this->http()->post(route('accounts.store'), [...$this->payload('1103', $this->fixedAssetGroup), 'account_type' => 'bukan_jenis'])
+            ->assertSessionHasErrors('account_type');
+        $this->http()->post(route('accounts.store'), $this->payload('1104', $this->fixedAssetGroup))->assertSessionHasNoErrors();
+    }
 }

@@ -211,6 +211,32 @@ describe("LinkModel", () => {
     await waitFor(() => expect(axiosPost).toHaveBeenCalledTimes(1));
   });
 
+  it("W6-8: Escape menutup daftar tanpa mengosongkan pilihan", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onValueChange = vi.fn();
+    await render(
+      <LinkModel
+        model="AppModelsItem"
+        value={{
+          id: 1,
+          templateLink: ":name",
+          name: "Widget",
+          thisModel: "AppModelsItem",
+        }}
+        onValueChange={onValueChange}
+      />,
+    );
+    const input = screen.getByRole("textbox");
+    input.focus();
+
+    await act(async () => {
+      await user.keyboard("{Escape}");
+    });
+
+    expect(input).toHaveValue("Widget");
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
   it("disabled mencegah input diedit", async () => {
     await render(<LinkModel model="AppModelsItem" disabled />);
     expect(screen.getByRole("textbox")).toBeDisabled();

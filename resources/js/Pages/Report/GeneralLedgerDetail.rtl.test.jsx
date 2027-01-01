@@ -154,7 +154,7 @@ describe("Report/GeneralLedgerDetail", () => {
       source_id: "s1",
     });
 
-    await user.click(screen.getByLabelText("Go to next page"));
+    await user.click(screen.getByLabelText("core.datatable.next_page"));
     expect(routerGet.mock.calls[1][1]).toEqual({
       date_from: "2026-02-01",
       account_id: "",

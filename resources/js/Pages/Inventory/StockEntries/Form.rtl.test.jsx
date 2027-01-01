@@ -436,7 +436,7 @@ describe("Inventory/StockEntries Form", () => {
       expect(
         screen.getByText("inventory.stockEntry.columns.using_transit"),
       ).toBeInTheDocument();
-      expect(document.querySelector('[role="forminput"]')).toBeInTheDocument();
+      expect(document.querySelector("[data-forminput]")).toBeInTheDocument();
     });
 
     it("section additional_costs disembunyikan ketika type null", () => {

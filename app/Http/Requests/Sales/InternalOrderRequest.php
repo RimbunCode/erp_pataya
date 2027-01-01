@@ -4,6 +4,7 @@ namespace App\Http\Requests\Sales;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Inventory\InputBounds;
+use App\Http\Requests\Rules\RowUnitRules;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Inventory\ItemVariant;
@@ -87,6 +88,7 @@ class InternalOrderRequest extends BaseFormRequest {
 
     public function withValidator(Validator $validator): void {
         $validator->after(function (Validator $validator): void {
+            RowUnitRules::validate($validator, RowUnitRules::rows($this->input('items')));
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }

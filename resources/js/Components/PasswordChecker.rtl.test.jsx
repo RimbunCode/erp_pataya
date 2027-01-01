@@ -14,6 +14,8 @@ vi.mock("laravel-react-i18n", () => ({
         "auth.register.password.strengths.status.medium": "Medium",
         "auth.register.password.strengths.status.good": "Good",
         "auth.register.password.strengths.status.strong": "Strong",
+        "auth.register.password.strengths.met": "Requirement met",
+        "auth.register.password.strengths.unmet": "Requirement not met",
       };
       return map[key] ?? key;
     },
