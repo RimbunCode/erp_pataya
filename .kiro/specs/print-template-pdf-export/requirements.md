@@ -136,3 +136,7 @@ tidak memaksa migrasi infrastruktur atau upgrade paket hosting.
   dari JS ke PHP) — versi ini memakai HTML hasil render client yang dikirim
   ke server.
 - Upgrade atau penggantian binary wkhtmltopdf secara otomatis/terjadwal.
+
+## Pembaruan 1 Januari 2027
+
+- Cadangan dompdf menyalin lebar `<col>` ke sel baris pertama dan memakai DejaVu Sans bila ada huruf di luar Latin Barat (W5D-2, W5D-3).
