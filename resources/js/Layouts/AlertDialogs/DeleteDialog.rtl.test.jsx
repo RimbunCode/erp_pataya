@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 // t stabil TR:<key> -- pola acuan dari BadgeStatus.rtl.test.jsx/Tags.rtl.test.jsx.
@@ -347,6 +347,29 @@ describe("DeleteDialog — tutup dialog (Cancel & Escape)", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(useDeleteModal.getState().isOpen).toBe(false);
     expect(routerDelete).not.toHaveBeenCalled();
+  });
+
+  it("fokus kembali ke tombol pembuka sesudah Cancel", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <button
+          onClick={() =>
+            useDeleteModal.getState().deleteItem("items.destroy", 5)
+          }
+        >
+          buka
+        </button>
+        <DeleteDialog />
+      </>,
+    );
+    const opener = screen.getByRole("button", { name: "buka" });
+    await user.click(opener);
+    await user.click(
+      screen.getByRole("button", { name: "TR:core.form.leave.cancel" }),
+    );
+
+    await waitFor(() => expect(opener).toHaveFocus());
   });
 
   it("menekan Escape menutup dialog (closeDeleteDialog via onOpenChange/handleKeyDown)", async () => {
