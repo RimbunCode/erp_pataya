@@ -213,7 +213,7 @@ const countDigits = (str) => {
  * @param {boolean} [props.allowNegativeValue] izinkan mengetik nilai negatif; default tidak (nilai negatif dari data tetap tampil)
  * @param {string} [props.groupSeparator] override pemisah ribuan
  * @param {string} [props.decimalSeparator] override pemisah desimal
- * @param {number} [props.decimalScale] override jumlah desimal (pembulatan saat onBlur); tanpa ini desimal ketikan dipertahankan (maks. 10)
+ * @param {number} [props.decimalScale] override jumlah desimal (pembulatan saat onBlur); tanpa ini desimal ketikan dipertahankan
  * @param {number} [props.minDecimalScale] hanya tampilan: nol desimal di ujung dibuang sampai tersisa sekian digit (nilai yang diterima dan dikirim tidak berubah); default tidak aktif
  * @param {string} [props.numberFormat] pola `#,###.##`; bila di-set, override grp/dec/scale
  * @param {number} [props.min] saat onBlur, nilai di bawah ini di-clamp ke `min`
@@ -308,12 +308,16 @@ export default forwardRef(function NumberInput(
     );
 
     // Tanpa `decimalScale` eksplisit, presisi ketikan dipertahankan (qty, kurs); format hanya menentukan desimal minimum.
-    const keepPrecision = decimalScale === undefined && base.decimalScale > 0;
+    const keepPrecision = decimalScale === undefined;
+    const group = groupSeparator ?? base.groupSeparator;
+    const decimal = decimalSeparator ?? base.decimalSeparator;
 
     const resolved = {
-      groupSeparator: groupSeparator ?? base.groupSeparator,
-      decimalSeparator: decimalSeparator ?? base.decimalSeparator,
-      decimalScale: keepPrecision ? 10 : (decimalScale ?? base.decimalScale),
+      groupSeparator: group,
+      // Format tanpa desimal (`#.###`) tetap butuh pemisah desimal yang beda dari pemisah ribuan.
+      decimalSeparator:
+        decimal === group ? (group === "," ? "." : ",") : decimal,
+      decimalScale,
       minDecimalScale:
         minDecimalScale ?? (keepPrecision ? base.decimalScale : undefined),
       // Tampilan tidak pernah membuang tanda minus dari data; yang dibatasi hanya ketikan.
@@ -703,7 +707,9 @@ export default forwardRef(function NumberInput(
     if (
       maxLength !== undefined &&
       maxLength !== null &&
-      countDigits(sanitized) > maxLength
+      countDigits(sanitized) > maxLength &&
+      // Nilai dari data yang sudah lebih panjang tetap bisa dihapus/diperbaiki.
+      countDigits(sanitized) > countDigits(displayValue)
     ) {
       toast.warning(t("core.form.number_too_long", { max: maxLength }));
       const prevDigitsBefore = countDigitsBefore(input, caret) - 1;

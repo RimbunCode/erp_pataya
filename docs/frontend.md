@@ -316,7 +316,7 @@ Setiap entitas bisnis umumnya punya set file konsisten di `Pages/{Modul}/{Entita
 
 Sub-export: `FormPageContent`, `FormPageLinkModelDialog`, `useFormPage`, `useFormPageMeta`.
 
-Tombol Back/Forward browser saat ada perubahan belum disimpan memunculkan dialog "Tinggalkan Halaman" (`Hooks/useBackGuard`, butuh Navigation API). "Revisi" (amend) meminta konfirmasi dulu. Ctrl/Cmd+S berlaku di seluruh halaman.
+Tombol Back/Forward browser saat ada perubahan belum disimpan memunculkan dialog "Tinggalkan Halaman" (`Hooks/useBackGuard`, butuh Navigation API). Dashboard yang sedang diubah memakai penjaga yang sama, tanpa pilihan "Simpan sebagai draf". "Revisi" (amend) meminta konfirmasi dulu. Ctrl/Cmd+S berlaku di seluruh halaman.
 
 ```jsx
 import { FormPage, FormPageContent } from "@/Pages/Core/FormPage";
@@ -475,7 +475,8 @@ const itemColumns = [
 | `value` | number/string/null | Nilai (float) |
 | `onValueChange` | `(float, values) => void` | Callback; `values = { float, formatted, value }` |
 | `currencyCode` | string \| object | Kode mata uang (`"idr"`/`"default"`) **atau** object `{ code, symbol }` untuk symbol prefix |
-| `decimalScale` | number | Jumlah desimal (pembulatan saat blur) |
+| `decimalScale` | number | Jumlah desimal (pembulatan saat blur). Tanpa ini desimal ketikan dipertahankan |
+| `minDecimalScale` | number | Desimal minimum yang ditampilkan (bawaan mengikuti format bila `decimalScale` kosong) |
 | `numberFormat` | string | Pola `#,###.##` — override grup/desimal/scale |
 | `allowDecimals` | boolean | `false` → integer (decimalScale 0) |
 | `min` / `max` | number | Batas nilai (clamp saat blur) |
@@ -486,6 +487,8 @@ const itemColumns = [
 <NumberInput value={data.price} currencyCode={data?.currency?.code}
   decimalScale={2} onValueChange={(v) => setData("price", v)} />
 ```
+
+Nilai yang dikirim saat blur sama dengan yang tampil. Tanpa `decimalScale`, presisi ketikan dipertahankan (juga pada format tanpa desimal seperti `#.###`); format perusahaan hanya menentukan desimal minimum. Isian yang kolom DB-nya berskala tetap (mis. qty `decimal(15,4)`) wajib memberi `decimalScale`. Ketikan minus pada isian tanpa minus dan digit di atas `maxLength` (bawaan 12) ditolak dengan toast; nilai dari data yang sudah lebih panjang tetap bisa dihapus.
 
 `onValueChange` tidak dipanggil bila isian hanya dilewati (fokus lalu blur tanpa mengetik), kecuali nilainya di luar `min`/`max`.
 

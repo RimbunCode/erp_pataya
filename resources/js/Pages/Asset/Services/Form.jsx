@@ -69,6 +69,8 @@ export default function Form() {
         cell({ data: value, setData, attributes }) {
           return (
             <NumberInput
+              decimalScale={4}
+              minDecimalScale={2}
               value={value}
               onValueChange={(val) => setData("quantity", val)}
               {...attributes}
