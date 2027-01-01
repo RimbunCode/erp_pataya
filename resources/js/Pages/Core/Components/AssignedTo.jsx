@@ -149,6 +149,7 @@ function AssignedTo() {
                     variant="ghost"
                     size="icon"
                     className="rounded-full p-0! m-0! w-auto h-auto group-data-[disabled=true]/form:hidden"
+                    aria-label={t("core.form.remove_assignment", { name })}
                     onClick={() => {
                       if (!isLoading) removeAssignee(id);
                     }}
@@ -177,6 +178,7 @@ function AssignedTo() {
           className="rounded-full p-0! "
           size="icon"
           type="button"
+          aria-label={t("core.form.add_assignment")}
           onClick={() => setDialogState({})}
         >
           <Plus />

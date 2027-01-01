@@ -7,6 +7,10 @@ return [
     'number_too_long'             => 'Angka paling banyak :max digit.',
     'close'                       => 'Tutup',
     'remove_attachment'           => 'Hapus Lampiran',
+    'remove_tag'                  => 'Lepas tag :name',
+    'remove_assignment'           => 'Lepas penugasan :name',
+    'add_tag'                     => 'Tambah tag',
+    'add_assignment'              => 'Tambah penugasan',
     'rejection_reason'            => 'Alasan penolakan',
     'unfinished'                  => [
         'title'    => 'Formulir Belum Selesai',

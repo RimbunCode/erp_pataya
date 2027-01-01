@@ -272,8 +272,7 @@ describe("Tags", () => {
 
     await render(<Tags />);
 
-    const tagChip = screen.getByText("hapus-saya").closest("div");
-    await user.click(tagChip.querySelector("button"));
+    await user.click(screen.getByRole("button", { name: /remove_tag/ }));
 
     expect(routerDelete).toHaveBeenCalledTimes(1);
     const [calledPath, options] = routerDelete.mock.calls[0];

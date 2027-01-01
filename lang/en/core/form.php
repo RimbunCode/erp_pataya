@@ -7,6 +7,10 @@ return [
     'number_too_long'             => 'A number can have at most :max digits.',
     'close'                       => 'Close',
     'remove_attachment'           => 'Remove Attachment',
+    'remove_tag'                  => 'Remove tag :name',
+    'remove_assignment'           => 'Remove assignment :name',
+    'add_tag'                     => 'Add tag',
+    'add_assignment'              => 'Add assignment',
     'rejection_reason'            => 'Rejection reason',
     'unfinished'                  => [
         'title'    => 'Unfinished Form',
