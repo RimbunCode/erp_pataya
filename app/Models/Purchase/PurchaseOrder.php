@@ -10,15 +10,18 @@ use App\Models\Model;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Purchase\PurchaseOrderService;
 use App\Traits\DataTable;
+use App\Traits\ExposesInvoicePrintTax;
 use App\Traits\Submitable;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PurchaseOrder extends Model {
-    use DataTable, HasUlids, SoftDeletes, Submitable;
+    use DataTable, ExposesInvoicePrintTax, HasUlids, SoftDeletes, Submitable;
 
     public static string $service = PurchaseOrderService::class;
     protected $guarded            = ['id'];
+    protected $appends            = ['withholding_amount'];
     protected $casts              = [
         'required_date'                 => 'datetime',
         'date'                          => 'datetime',
@@ -128,6 +131,11 @@ class PurchaseOrder extends Model {
     }
 
     protected array $configColumns = [
+        'withholding_amount' => [
+            'type'      => 'currency',
+            'show'      => false,
+            'dependsOn' => ['items'],
+        ],
         'code' => [
             'isLink' => true,
             'show'   => true,
@@ -218,6 +226,27 @@ class PurchaseOrder extends Model {
 
     public function items() {
         return $this->hasMany(PurchaseOrderItem::class)->orderBy('purchase_order_items.position')->orderBy('purchase_order_items.id');
+    }
+
+    /**
+     * Jumlah pajak potong tersimpan dari pivot `purchase_order_item_taxes` (order tidak punya kolom `withholding_amount`
+     * di tabel item seperti invoice). Null bila relasi `items` belum dimuat.
+     */
+    public function getWithholdingAmountAttribute(): ?float {
+        if (! $this->relationLoaded('items')) {
+            return null;
+        }
+        if ($this->items instanceof EloquentCollection) {
+            $this->items->loadMissing('taxLines');
+        }
+
+        return round((float) $this->items->sum(static function (mixed $item): float {
+            if ($item instanceof PurchaseOrderItem) {
+                return (float) $item->taxLines->sum('withholding_amount');
+            }
+
+            return (float) ($item->withholding_amount ?? 0);
+        }), 6);
     }
 
     public function paymentSchedules() {

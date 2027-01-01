@@ -331,6 +331,17 @@ class StandardPrintTemplateSeederTest extends TestCase {
         $this->assertStringContainsString('this.description', $request);
         $this->assertStringNotContainsString('this.rate', $request);
 
+        $purchaseOrder = $this->standardTemplate('Purchase Order')->html;
+        $this->assertStringContainsString('>Unit Price</th>', $purchaseOrder);
+        $this->assertStringContainsString('>Tax</th>', $purchaseOrder);
+        $this->assertStringContainsString('>Amount</th>', $purchaseOrder);
+        $this->assertStringNotContainsString('Harga Barang', $purchaseOrder);
+        $this->assertStringNotContainsString('>Potongan<', $purchaseOrder);
+        $this->assertStringContainsString('doc.printed_subtotal_amount', $purchaseOrder);
+        $this->assertStringContainsString('doc.printed_discount_amount', $purchaseOrder);
+        $this->assertStringContainsString('doc.printed_tax_amount', $purchaseOrder);
+        $this->assertStringContainsString('{{#if doc.withholding_amount}}', $purchaseOrder);
+
         $movement = $this->standardTemplate('Asset Movement')->html;
         $this->assertStringContainsString('this.source_location.location_name', $movement);
         $this->assertStringContainsString('this.target_location.location_name', $movement);
