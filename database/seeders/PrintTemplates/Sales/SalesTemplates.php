@@ -124,7 +124,7 @@ final class SalesTemplates {
     </colgroup>
     <thead>
       <tr>
-        <th>Part No</th>
+        <th>Item Code</th>
         <th>Description</th>
         <th class="so-num">Qty</th>
         <th>Unit</th>

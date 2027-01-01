@@ -485,7 +485,9 @@ class StandardPrintTemplateSeederTest extends TestCase {
             $html = $this->standardTemplate($label)->html;
 
             $this->assertStringContainsString('{{companyDetail "company_name"}}', $html, $label);
-            $this->assertStringContainsString('<th>Part No</th>', $html, $label);
+            // "Item Code" menurut docs/istilah.md; templat lain belum diputuskan.
+            $itemCode = \in_array($label, ['Sales Order', 'Purchase Order', 'Purchase Receipt'], true) ? 'Item Code' : 'Part No';
+            $this->assertStringContainsString("<th>{$itemCode}</th>", $html, $label);
             $this->assertStringContainsString('{{this.item.item_code}}', $html, $label);
             $this->assertStringContainsString('formatDate', $html, $label);
             $this->assertStringContainsString('{{this.quantity}}', $html, $label);
