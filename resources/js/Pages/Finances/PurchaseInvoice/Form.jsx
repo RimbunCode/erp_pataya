@@ -717,7 +717,8 @@ export default function Form() {
               required
             >
               <Input
-                value={data?.supplier_invoice}
+                maxLength={255}
+                value={data?.supplier_invoice ?? ""}
                 onValueChange={(val) => {
                   setData("supplier_invoice", val);
                 }}

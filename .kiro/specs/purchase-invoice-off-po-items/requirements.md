@@ -69,3 +69,8 @@ Diturunkan dari [design.md](design.md) (`design-first`). Purchase Invoice hanya 
 ## Batasan data lama (dicatat 27 Desember 2026, disetujui pemilik produk)
 
 Arti satuan `allocated_qty` berubah untuk jalur PO tanpa pengisian ulang data lama. Alokasi sebagian yang dibuat sebelum deploy, dengan satuan faktur berbeda dari satuan stok, kini dibaca dalam satuan faktur, sehingga sisa penerimaan bisa dinilai dengan harga PO, bukan harga faktur. Data lama tidak diperbaiki otomatis.
+
+## Nomor faktur pemasok wajib (1 Januari 2027, disetujui pemilik produk)
+
+- WHEN menyimpan atau mengubah Purchase Invoice (termasuk retur) lewat `PurchaseInvoiceRequest`, THE sistem SHALL mewajibkan `supplier_invoice` berupa string maksimal 255 karakter (sesuai lebar kolom database), dan mengembalikan galat 422 pada kunci `supplier_invoice` bila kosong, bukan string, atau melebihi 255 karakter. Alasan: menyamakan validasi server dengan form Purchase Invoice yang sudah mewajibkan nomor faktur pemasok, sekaligus mencegah galat panjang kolom di database.
+- Kolom `purchase_invoices.supplier_invoice` tetap `nullable` di database agar data lama, `amend`, seeder, dan jalur non-request tetap berjalan tanpa rusak.

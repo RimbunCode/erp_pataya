@@ -171,6 +171,7 @@ class PurchaseInvoiceRequestOffPoTest extends TestCase {
             'expense_head_account' => ['id' => $this->expense->id],
             'credit_account'       => ['id' => $this->credit->id],
             'supplier'             => ['id' => $this->supplier->id],
+            'supplier_invoice'     => 'INV-SUP-001',
             'items'                => $items,
         ], $extra);
 
@@ -275,6 +276,7 @@ class PurchaseInvoiceRequestOffPoTest extends TestCase {
             'expense_head_account' => ['id' => $this->expense->id],
             'credit_account'       => ['id' => $this->credit->id],
             'supplier'             => ['id' => $this->supplier->id],
+            'supplier_invoice'     => 'INV-SUP-001',
             'items'                => [$this->row(['purchase_order_item' => ['id' => $this->poItem->id]], ['quantity' => 1, 'rate' => 1010])],
         ];
         $request = PurchaseInvoiceRequest::create('/', 'POST', $data);

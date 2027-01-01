@@ -181,6 +181,7 @@ class PurchaseInvoiceBilledValueToleranceTest extends TestCase {
             'expense_head_account' => ['id' => $this->expense->id],
             'credit_account'       => ['id' => $this->credit->id],
             'supplier'             => ['id' => $this->supplier->id],
+            'supplier_invoice'     => 'INV-SUP-001',
             'items'                => $items,
         ], $extra);
 

@@ -104,3 +104,64 @@ describe("useFieldValidity pada kontrol tanpa min/max", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("useRevealFirstError lintas tab", () => {
+  it("berpindah ke tab yang memuat supplier_invoice dan memfokuskan isiannya", async () => {
+    const tabMenus = [{ value: "detail" }, { value: "terms" }];
+
+    function TabbedForm({ errors }) {
+      const [selected, setSelected] = React.useState("terms");
+      const ref = useRevealFirstError({
+        errors,
+        menus: tabMenus,
+        selected,
+        select: setSelected,
+      });
+
+      return (
+        <div ref={ref} data-testid="active-tab" data-tab={selected}>
+          {selected === "detail" && (
+            <div data-field="supplier_invoice">
+              <input aria-label="Supplier Invoice" />
+              {errors?.supplier_invoice && (
+                <span role="alert">{errors.supplier_invoice}</span>
+              )}
+            </div>
+          )}
+          {selected === "terms" && (
+            <div data-field="payment_schedules">
+              <input aria-label="Terms" />
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const { rerender } = render(<TabbedForm errors={{}} />);
+    expect(screen.getByTestId("active-tab")).toHaveAttribute(
+      "data-tab",
+      "terms",
+    );
+
+    rerender(
+      <TabbedForm
+        errors={{
+          supplier_invoice: "The supplier invoice field is required.",
+        }}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("active-tab")).toHaveAttribute(
+        "data-tab",
+        "detail",
+      ),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The supplier invoice field is required.",
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("Supplier Invoice")).toHaveFocus(),
+    );
+  });
+});
