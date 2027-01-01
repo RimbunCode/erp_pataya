@@ -47,8 +47,8 @@ class PrintTemplateRequest extends BaseFormRequest {
         }
 
         return [
-            'name'                 => ['required', 'string', 'min:3', 'max:255', "unique:print_templates,name,{$this->id}"],
-            'is_letter_head'       => ['nullable', 'boolean'],
+            'name'             => ['required', 'string', 'min:3', 'max:255', "unique:print_templates,name,{$this->id}"],
+            'is_letter_head'   => ['nullable', 'boolean'],
             'permission.model' => ['nullable', Rule::requiredIf(! ($this->is_letter_head ?? false)), 'string', static function (string $attribute, mixed $value, Closure $fail): void {
                 if (! is_string($value) || ! is_subclass_of($value, Model::class)) {
                     $fail('validation.exists')->translate();

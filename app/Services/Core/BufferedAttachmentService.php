@@ -81,7 +81,7 @@ class BufferedAttachmentService {
                 'type'            => ['string', 'in:user,role'],
                 'allocated_to_id' => ['nullable', 'string', Rule::exists('assignables', 'id')->where('type', \is_string($assignee['type']) ? $assignee['type'] : '')->whereNull('deleted_at')],
                 'description'     => ['nullable', 'string', 'max:16000'],
-                'priority'    => ['nullable', 'string', 'in:low,medium,high'],
+                'priority'        => ['nullable', 'string', 'in:low,medium,high'],
                 'date'            => ['nullable', 'date', ...InputBounds::DATE],
                 'due_date'        => ['nullable', 'date', ...InputBounds::DATE, 'after_or_equal:date'],
             ]);

@@ -58,20 +58,20 @@ class StockLedgerEntry extends Model {
         'valuation_rate' => [
             'type'         => 'currency',
             'decimalScale' => 2,
-            'show'  => true,
-            'order' => 4,
+            'show'         => true,
+            'order'        => 4,
         ],
         'balance_stock_value' => [
             'type'         => 'currency',
             'decimalScale' => 2,
-            'show'  => true,
-            'order' => 5,
+            'show'         => true,
+            'order'        => 5,
         ],
         'change_in_stock_value' => [
             'type'         => 'currency',
             'decimalScale' => 2,
-            'show'  => true,
-            'order' => 6,
+            'show'         => true,
+            'order'        => 6,
         ],
         'referenceable' => [
             'show'  => true,

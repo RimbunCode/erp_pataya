@@ -64,7 +64,7 @@ class TicketResponseRequest extends BaseFormRequest {
                     $fail(__('validation.exists', ['attribute' => $attribute]));
                 }
             }],
-            'buffered_assignees.*.id'              => ['nullable', 'string'],
+            'buffered_assignees.*.id' => ['nullable', 'string'],
             // 'type' di sini adalah assignee-kind (user/role) — BUKAN Todo::type
             // (task/event/meeting/deadline). Todo::type dikirim lewat key
             // 'todo_type' terpisah untuk menghindari tabrakan nama.

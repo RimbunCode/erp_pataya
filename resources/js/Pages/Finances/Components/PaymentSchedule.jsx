@@ -49,7 +49,7 @@ function PaymentSchedule({
         show: true,
         type: "text",
         width: 2,
-        cell({ dataRow, data, setData, attributes }) {
+        cell({ _dataRow, data, setData, attributes }) {
           return (
             <Textarea
               rows={1}

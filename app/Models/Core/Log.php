@@ -114,7 +114,7 @@ class Log extends Model {
     }
 
     protected static array $searchScope = ['activity', 'user.name'];
-    protected array $configColumns = [
+    protected array $configColumns      = [
         // Disembunyikan dari tabel; hanya supaya kotak pencarian punya kolom teks.
         'activity' => [
             'type'  => 'string',

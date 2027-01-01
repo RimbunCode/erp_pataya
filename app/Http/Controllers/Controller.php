@@ -634,7 +634,7 @@ abstract class Controller {
     }
 
     public function addAssignee(AssigneeRequest $request, $param) {
-        $data                   = $request->validated();
+        $data = $request->validated();
         $this->model::findOrFail($param);
         $data['reference_id']   = $param;
         $data['reference_type'] = $this->model;

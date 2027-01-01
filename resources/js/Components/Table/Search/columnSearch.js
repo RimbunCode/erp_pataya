@@ -35,7 +35,10 @@ export const setSearchNumberFormat = (format) => {
   decimalSeparator = numberSeparators(format).decimalSeparator;
 };
 
-/** Ketikan berformat angka pengguna (id `1.109.999,99`) menjadi number; `NaN` bila bukan angka. */
+/**
+ * Ketikan berformat angka pengguna (id `1.109.999,99`) menjadi number; `NaN` bila bukan angka.
+ * @param text
+ */
 export const toNumber = (text) => {
   // Bentuk diperiksa dulu: `parsePastedNumber` membuang pemisah berulang, jadi "1,2,3" atau "5jt" harus ditolak di sini.
   const typed = `${text ?? ""}`.trim();

@@ -94,9 +94,9 @@ class WorkOrder extends Model {
             'order'  => 0,
         ],
         'date' => [
-            'type'  => 'date',
-            'show'  => true,
-            'order' => 1,
+            'type'     => 'date',
+            'show'     => true,
+            'order'    => 1,
             'linkable' => true,
         ],
         'branch',

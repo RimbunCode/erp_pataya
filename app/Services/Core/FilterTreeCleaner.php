@@ -271,8 +271,8 @@ class FilterTreeCleaner {
 
         return match ($type) {
             'number', 'currency', 'numeric', 'progress' => $this->isNumeric($value),
-            'time'                           => $this->isTime($value),
-            default                          => $this->isFilled($value),
+            'time'                                      => $this->isTime($value),
+            default                                     => $this->isFilled($value),
         };
     }
 
@@ -492,14 +492,14 @@ class FilterTreeCleaner {
         $categorize = function (string $type): string {
             return match ($type) {
                 'number', 'currency', 'numeric' => 'numeric',
-                'string'                     => 'string',
-                'date', 'datetime'           => 'date',
-                'time'                       => 'time',
-                'boolean'                    => 'boolean',
-                'relation', 'relations'      => 'relation',
-                'formStatus', 'formStatuses' => 'status',
-                'enum'                       => 'enum',
-                default                      => $type,
+                'string'                        => 'string',
+                'date', 'datetime'              => 'date',
+                'time'                          => 'time',
+                'boolean'                       => 'boolean',
+                'relation', 'relations'         => 'relation',
+                'formStatus', 'formStatuses'    => 'status',
+                'enum'                          => 'enum',
+                default                         => $type,
             };
         };
 

@@ -22,10 +22,10 @@ class ItemVariantRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'is_disabled'              => ['nullable', 'boolean'],
-            'allow_alternative_item'   => ['nullable', 'boolean'],
+            'is_disabled'            => ['nullable', 'boolean'],
+            'allow_alternative_item' => ['nullable', 'boolean'],
             'description'            => ['nullable', 'string', 'max:16000'],
-            'barcodes'                 => ['nullable', 'array'],
+            'barcodes'               => ['nullable', 'array'],
             'barcodes.*.barcode'     => ['required', 'string', 'min:3', 'max:255', 'distinct:ignore_case', Rule::unique('item_barcodes', 'barcode')->whereNull('deleted_at')->where(
                 fn ($query) => $query->where('item_variant_id', '!=', $this->route('itemVariant')?->id),
             )],
