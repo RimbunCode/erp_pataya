@@ -64,7 +64,7 @@ class TicketService {
     }
 
     /** Tiket selesai tidak diubah lagi (spec `helpdesk-tiket` 3). */
-    public function assertNotDone(Ticket $ticket): void {
+    private function assertNotDone(Ticket $ticket): void {
         if ($ticket->status->value === 'done') {
             throw new BusinessRuleException(__('helpdesk/ticket.already_done'));
         }

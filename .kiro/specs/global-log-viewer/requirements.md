@@ -89,7 +89,7 @@ Belum ada halaman yang menampilkan **seluruh log lintas semua modul** dalam satu
 
 ## Aturan tambahan, 31 Desember 2026
 
-- Komentar hanya menyimpan dan menampilkan atribut yang ditulis editor komentar: `class` mention dan tautan, `style` perataan teks, `href`, `src`, `alt`, `title`; tanpa `id`. Server menentukan (`CommentHtmlSanitizer`), klien mengikuti (`sanitizeCommentHTML`). Komentar lama tetap tampil.
+- Komentar hanya menyimpan dan menampilkan atribut yang ditulis editor komentar: `class` mention dan tautan, `style` perataan teks, `href`, `src`, `alt`, `title`, serta `target`/`rel` pada tautan (selalu dijadikan `_blank` dan `noopener noreferrer`, 1 Januari 2027); tanpa `id`. Server menentukan (`CommentHtmlSanitizer`), klien mengikuti (`sanitizeCommentHTML`). Komentar lama tetap tampil.
 - Disetujui pemilik produk 31 Desember 2026 (alasan: log harus sama ketatnya dengan halamannya). Log kartu stok mengikuti cabang gudang barisnya, bukan cabang dokumen sumbernya (daftar, rincian, dashboard).
 - Menurut Aturan Cabang butir 1 (31 Desember 2026): pencarian command dan "terakhir dibuka" menampilkan log hanya bila lolos aturan daftar `/logs`.
 

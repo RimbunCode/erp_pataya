@@ -177,3 +177,4 @@ Disetujui pemilik produk. Berlaku untuk tiket dan balasan tiket (Requirement 7).
 ### Perbaikan temuan QA (1 Januari 2027)
 
 - Tiket berstatus Done ditolak diubah di server, penerima tugas harus sesuai jenisnya, dan tenggat tidak boleh sebelum tanggal mulai (AST-19, AST-22, AST-26).
+- Tautan di tiket, balasan, dan komentar juga menyimpan `target` dan `rel`, selalu dijadikan `_blank` dan `noopener noreferrer`.
