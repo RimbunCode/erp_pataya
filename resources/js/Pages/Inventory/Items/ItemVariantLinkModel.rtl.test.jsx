@@ -222,6 +222,24 @@ describe("ItemVariantLinkModel", () => {
     );
   });
 
+  it("includeInactive (master Item Alternative) tidak menyaring varian nonaktif", async () => {
+    const user = userEvent.setup({ delay: null });
+    await render(
+      <ItemVariantLinkModel includeInactive filters={{ code: "X" }} />,
+    );
+
+    await act(async () => {
+      await user.click(screen.getByRole("textbox"));
+    });
+
+    await waitFor(() =>
+      expect(axiosPost).toHaveBeenCalledWith(
+        "model",
+        expect.objectContaining({ filters: { code: "X" } }),
+      ),
+    );
+  });
+
   it("membuka dropdown menampilkan titleDialog (t('inventory.item.new')) sbg label tombol tambah", async () => {
     const user = userEvent.setup({ delay: null });
     await render(<ItemVariantLinkModel />);

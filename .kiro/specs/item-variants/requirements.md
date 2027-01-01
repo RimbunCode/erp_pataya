@@ -13,4 +13,5 @@
 ## Varian nonaktif pada dokumen (1 Januari 2027, disetujui pemilik produk)
 
 - THE sistem SHALL menolak varian nonaktif di baris dokumen baru (Sales Order, Internal Order, Quotation, Delivery Note, Sales Invoice, Purchase Request, Purchase Order, Purchase Receipt, Purchase Invoice, Stock Entry, Work Order, dan servis aset) dengan 422, dan menyembunyikannya dari pemilih barang. Varian yang `is_disabled`-nya kosong mengikuti barang induknya.
-- Varian yang sudah tersimpan di dokumen itu, dan baris yang berasal dari dokumen sumber (mis. faktur dari pesanan, retur), SHALL tetap diterima. Alasan: pesanan yang sedang berjalan harus bisa diselesaikan (pola Odoo).
+- Varian yang sudah tersimpan di dokumen itu, dan baris yang berasal dari dokumen sumber (mis. faktur dari pesanan, pesanan dari penawaran atau Work Order, retur), SHALL tetap diterima. Baris dianggap bersumber hanya bila varian yang sama memang ada di baris atau dokumen sumber yang ditautkan. Alasan: pesanan yang sedang berjalan harus bisa diselesaikan (pola Odoo).
+- Pemilih barang di luar dokumen itu (master Item Alternative) tetap menampilkan varian nonaktif.
