@@ -8,6 +8,7 @@ use App\Models\Helpdesk\Ticket;
 use App\Models\Helpdesk\TicketResponse;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class TicketService {
     /**
@@ -58,9 +59,25 @@ class TicketService {
         $this->assertNotDone($ticket);
         $data = Arr::except([...$data, ...$this->assigneeAttributes($data)], ['content', 'content_json']);
 
-        $ticket->fillForUpdate($data);
+        DB::transaction(function () use ($ticket, $data): void {
+            $ticket->fillForUpdate($data);
+
+            // PUT ikut masuk riwayat, hanya bila isian yang tampil di riwayat berubah (keputusan 1 Januari 2027).
+            if ($ticket->wasChanged(['assign_to_id', 'assign_to_type', 'type', 'priority', 'subject', 'status', 'progress', 'start_date', 'due_date', 'end_date'])) {
+                $this->recordSnapshot($ticket);
+            }
+        });
 
         return $ticket;
+    }
+
+    /** Riwayat berisi keadaan tiket saat ini, tanpa komentar. */
+    private function recordSnapshot(Ticket $ticket): void {
+        TicketResponse::create([
+            'ticket_id' => $ticket->id,
+            'user_id'   => Auth::id(),
+            ...$ticket->only(['assign_to_id', 'assign_to_type', 'type', 'priority', 'subject', 'status', 'progress', 'start_date', 'due_date', 'end_date']),
+        ]);
     }
 
     /** Tiket selesai tidak diubah lagi (spec `helpdesk-tiket` 3). */

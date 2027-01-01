@@ -4,6 +4,7 @@ namespace App\Http\Requests\CRM;
 
 use App\Http\Requests\Inventory\InputBounds;
 use App\Rules\ExistsExcludingTrashed;
+use App\Rules\NotInactiveUser;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -29,7 +30,7 @@ class OpportunityRequest extends FormRequest {
             'expected_value'      => ['nullable', 'numeric', 'min:0', InputBounds::MONEY],
             'probability'         => ['nullable', 'integer', 'min:0', 'max:100'],
             'expected_close_date' => ['nullable', 'date', ...InputBounds::DATE],
-            'assigned_to.id'      => ['nullable', 'string', new ExistsExcludingTrashed('users')],
+            'assigned_to.id'      => ['nullable', 'string', new ExistsExcludingTrashed('users'), new NotInactiveUser([$this->route('opportunity')?->assigned_to_id])],
             'notes'               => ['nullable', 'string', 'max:16000'],
         ];
     }

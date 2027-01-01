@@ -114,6 +114,7 @@ Fitur **Ticket Helpdesk** adalah modul baru (`Helpdesk`) yang memungkinkan pengg
 1. THE show page SHALL menampilkan daftar TicketResponse diurutkan dari terbaru ke terlama
 2. SETIAP TicketResponse SHALL menampilkan: user (yang membuat response), created_at, status, progress, assign_to, content (rendered HTML)
 3. THE list SHALL auto-refresh setelah Mark Done atau Update Ticket berhasil
+4. Perubahan lewat `PUT /tickets/{id}` SHALL juga membuat TicketResponse (tanpa komentar) bila penerima tugas, jenis, prioritas, subjek, status, progress, atau tanggal berubah; tanpa perubahan itu tidak ada riwayat baru (1 Januari 2027, disetujui pemilik produk; alasan: riwayat harus lengkap).
 
 ---
 

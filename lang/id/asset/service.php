@@ -19,6 +19,7 @@ return [
     'no_stock_available'                   => 'Tidak ada stok tersedia untuk memulai pekerjaan.',
     'duplicate_activity'                   => 'Aktivitas yang sama persis sudah tercatat.',
     'activity_locked_after_completed'      => 'Activity tidak dapat ditambahkan lagi setelah pekerjaan selesai.',
+    'action_date_in_future'                => 'Tanggal aktivitas tidak boleh sesudah waktu sekarang.',
     'action_date_before_first'             => 'Tanggal aktivitas tidak boleh sebelum aktivitas pertama.',
     'completed_action_date_must_be_latest' => 'Tanggal aktivitas "selesai" harus setelah aktivitas terakhir yang sudah ada.',
 

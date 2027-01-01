@@ -3,6 +3,7 @@
 namespace App\Models\Asset\Maintenance;
 
 use App\Models\Asset\Asset;
+use App\Models\Asset\AssetService;
 use App\Models\Model;
 use App\Services\Asset\Maintenance\AssetMaintenanceService;
 use App\Traits\DataTable;
@@ -27,6 +28,7 @@ class AssetMaintenance extends Model {
         static::saving(function (self $maintenance) {
             $maintenance->branch_id = static::branchIdOfAsset($maintenance->asset_id);
         });
+        static::deleting(fn (self $maintenance) => AssetService::assertNoOpenServices($maintenance->tasks()->pluck('id')));
     }
 
     public static function branchIdOfAsset(?string $assetId): ?string {

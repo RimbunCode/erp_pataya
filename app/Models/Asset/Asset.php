@@ -616,6 +616,29 @@ class Asset extends Model {
         $this->depreciationSchedules()->delete();
     }
 
+    /**
+     * Status "fully depreciated" mengikuti jadwal: semua baris terposting, atau tanpa baris karena nilai buku sudah di
+     * nilai sisa (baris bernilai 0 tidak dibuat). Dipanggil sesudah posting dan hitung ulang jadwal.
+     */
+    public function syncFullyDepreciated(): void {
+        $full = ! $this->depreciationSchedules()
+            ->whereDoesntHave('glPostingStatus', fn ($query) => $query->where('status', FormStatus::POSTED->value))
+            ->exists()
+            && ($this->depreciationSchedules()->exists()
+                // Biaya 0 berarti belum diketahui, bukan habis disusutkan.
+                || ((float) $this->total_asset_cost > 0
+                    && (float) $this->total_asset_cost - $this->accumulatedDepreciation() <= (float) $this->expected_value_after_useful_life + 0.005));
+        if ($full === (bool) $this->is_fully_depreciated) {
+            return;
+        }
+
+        $status = $this->removeStatuses([FormStatus::FULLY_DEPRECIATED]);
+        $this->update([
+            'status'               => $full ? [...$status, FormStatus::FULLY_DEPRECIATED] : $status,
+            'is_fully_depreciated' => $full,
+        ]);
+    }
+
     public function sell(): void {
         // Tanpa unit tersisa (disewa atau terjual habis) penjualan 0 unit malah membuat aset tampak aktif lagi.
         if ($this->available_quantity <= 0) {

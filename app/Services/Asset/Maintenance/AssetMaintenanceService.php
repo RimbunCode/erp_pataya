@@ -3,6 +3,7 @@
 namespace App\Services\Asset\Maintenance;
 
 use App\Contracts\CrudService;
+use App\Models\Asset\Asset;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\Maintenance\AssetMaintenance;
 use App\Models\Asset\Maintenance\AssetMaintenanceTask;
@@ -16,16 +17,40 @@ use Illuminate\Validation\ValidationException;
 
 class AssetMaintenanceService implements CrudService {
     /**
-     * Get-or-create AssetMaintenance by asset_id (Requirement 2.4).
+     * Satu jadwal per aset: membuat yang kedua ditolak (keputusan pemilik produk 1 Januari 2027).
      */
     public function create(array $data): Model {
         $this->assertAssetInBranch(AssetMaintenance::branchIdOfAsset($data['asset_id']));
 
-        // Tanpa scope cabang: satu maintenance per aset, juga bila cabangnya tidak terlihat oleh pengguna.
-        return AssetMaintenance::withoutGlobalScope('branch')->firstOrCreate(
-            ['asset_id' => $data['asset_id']],
-            Arr::only($data, ['maintenance_team_id']),
-        );
+        return DB::transaction(function () use ($data) {
+            $maintenance = $this->findOrRevive($data['asset_id'], $data);
+            if (! $maintenance->wasRecentlyCreated) {
+                throw ValidationException::withMessages(['asset.id' => __('asset/maintenance.already_exists')]);
+            }
+
+            return $maintenance;
+        });
+    }
+
+    /**
+     * Tanpa scope cabang: satu jadwal per aset, juga bila cabangnya tidak terlihat oleh pengguna. `asset_id` unik di
+     * database, jadi jadwal yang pernah dihapus dipulihkan sebagai jadwal baru (tugas lamanya tidak ikut kembali).
+     */
+    private function findOrRevive(string $assetId, array $data): AssetMaintenance {
+        $this->lockAsset($assetId);
+        $maintenance = AssetMaintenance::withoutGlobalScope('branch')->withTrashed()->where('asset_id', $assetId)->first();
+
+        if (! $maintenance) {
+            return AssetMaintenance::withoutGlobalScope('branch')->create(['asset_id' => $assetId, ...Arr::only($data, ['maintenance_team_id'])]);
+        }
+        if ($maintenance->trashed()) {
+            $maintenance->tasks()->delete();
+            $maintenance->restore();
+            $maintenance->update(['maintenance_team_id' => $data['maintenance_team_id'] ?? null]);
+            $maintenance->wasRecentlyCreated = true;
+        }
+
+        return $maintenance;
     }
 
     /**
@@ -52,7 +77,15 @@ class AssetMaintenanceService implements CrudService {
     }
 
     public function delete(Model $model): void {
-        $model->delete();
+        DB::transaction(function () use ($model): void {
+            $this->lockAsset($model->asset_id);
+            $model->delete();
+        });
+    }
+
+    /** Kunci yang sama dengan `generateDueTask`, supaya servis tidak lahir di antara pemeriksaan dan penghapusan. */
+    private function lockAsset(?string $assetId): void {
+        Asset::withoutGlobalScope('branch')->lockForUpdate()->whereKey($assetId)->first();
     }
 
     /**
@@ -61,12 +94,7 @@ class AssetMaintenanceService implements CrudService {
      * AssetService (Requirement 3.4).
      */
     public function createTaskForAsset(string $assetId, array $data): AssetMaintenanceTask {
-        $maintenance = AssetMaintenance::withoutGlobalScope('branch')->firstOrCreate(
-            ['asset_id' => $assetId],
-            Arr::only($data, ['maintenance_team_id']),
-        );
-
-        return $this->createTask($maintenance, $data);
+        return DB::transaction(fn () => $this->createTask($this->findOrRevive($assetId, $data), $data));
     }
 
     public function createTask(AssetMaintenance $assetMaintenance, array $data): AssetMaintenanceTask {
@@ -103,6 +131,9 @@ class AssetMaintenanceService implements CrudService {
     }
 
     public function deleteTask(AssetMaintenanceTask $task): void {
-        $task->delete();
+        DB::transaction(function () use ($task): void {
+            $this->lockAsset($task->assetMaintenance?->asset_id);
+            $task->delete();
+        });
     }
 }

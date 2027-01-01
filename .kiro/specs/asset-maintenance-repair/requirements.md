@@ -39,7 +39,7 @@ Selama brainstorming, ditemukan bahwa preventive maintenance (terjadwal, tim int
 1. THE AssetMaintenance SHALL memiliki `asset_id` dengan constraint unique — satu Asset hanya boleh memiliki satu record AssetMaintenance.
 2. THE AssetMaintenance SHALL memiliki `maintenance_team_id` (FK ke AssetMaintenanceTeam).
 3. THE AssetMaintenance SHALL memiliki relasi hasMany ke AssetMaintenanceTask.
-4. WHEN user membuat AssetMaintenanceTask baru untuk sebuah Asset yang belum memiliki AssetMaintenance, THE sistem SHALL membuat record AssetMaintenance secara otomatis (get-or-create), tanpa mengharuskan user membuat AssetMaintenance secara manual terlebih dahulu.
+4. WHEN tugas dibuat untuk Asset yang belum memiliki AssetMaintenance, THE sistem SHALL membuatnya otomatis. Membuat AssetMaintenance untuk Asset yang sudah memilikinya SHALL ditolak 422 "sudah ada", supaya tim yang dipilih tidak dibuang diam-diam; jadwal yang pernah dihapus dipulihkan sebagai jadwal baru tanpa tugas lamanya (1 Januari 2027, disetujui pemilik produk; menggantikan get-or-create pada pembuatan lewat form).
 5. AssetMaintenance TIDAK menggunakan trait Submitable — merupakan container, bukan dokumen transaksional.
 6. AssetMaintenance TIDAK terlibat pada jalur `AssetService` type=repair — repair tertaut langsung ke Asset (lihat Requirement 4).
 
@@ -52,6 +52,7 @@ Selama brainstorming, ditemukan bahwa preventive maintenance (terjadwal, tim int
 1. THE AssetMaintenanceTask SHALL memiliki `asset_maintenance_id` (FK ke AssetMaintenance, parent), `task_name`, `maintenance_type`, `periodicity`, `next_due_date`, `last_completion_date` (nullable), `assign_to_id` (FK ke User, nullable), `certificate_required` (boolean), dan `description`.
 2. AssetMaintenanceTask SHALL TIDAK menggunakan trait `DataTable` — tidak memiliki controller/halaman index maupun show sendiri. Route `assetMaintenanceTasks.show` hanya mengalihkan tautan tugas (mis. dari halaman Work Order) ke halaman AssetMaintenance induknya, dengan izin `read` AssetMaintenance (temuan QA GAPC-A11, 25 Desember 2026).
 3. THE AssetMaintenanceTask SHALL hanya dapat dibuat, diubah, atau dihapus melalui halaman show `AssetMaintenance` (nested form/table), bukan melalui endpoint mandiri.
+3a. Menghapus tugas atau jadwalnya SHALL ditolak 422 (pesan menyebut kode servisnya) selama masih ada servis terbuka (belum selesai, dibatalkan, atau ditolak; draft termasuk), supaya aset tidak tertinggal berstatus perawatan tanpa tugas (1 Januari 2027, disetujui pemilik produk).
 4. WHEN AssetMaintenanceTask baru dibuat oleh user, THE sistem SHALL langsung men-generate satu `AssetService` pertama dengan `type = maintenance_task`, tertaut ke AssetMaintenanceTask tersebut via `asset_maintenance_task_id`. Servis siklus berikutnya TIDAK disiapkan sebagai draft: ia dibuat dan diajukan oleh perintah terjadwal saat `next_due_date` tiba (Requirement 6.3; diputuskan pemilik produk 28 Desember 2026 ("buat saat jatuh tempo"): draft siklus yang menunggu berbulan-bulan tidak diperlukan dan menambah aturan perlindungan; disetujui pemilik produk).
 
 ### Requirement 4: AssetService sebagai dokumen kerja gabungan maintenance_task dan repair

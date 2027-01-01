@@ -16,12 +16,14 @@ use App\Services\Asset\AssetServiceService;
 use App\Services\Core\SourceDocumentGuard;
 use App\Traits\DataTable;
 use App\Traits\Submitable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use LogicException;
 
 class AssetService extends Model {
@@ -178,6 +180,27 @@ class AssetService extends Model {
 
     public function asset(): BelongsTo {
         return $this->belongsTo(Asset::class);
+    }
+
+    /** Servis terbuka: belum selesai, dibatalkan, atau ditolak (draft termasuk). */
+    public function scopeOpen(Builder $query): Builder {
+        return $query->whereNull('completion_date')
+            ->whereJsonDoesntContain('status', FormStatus::CANCELED->value)
+            ->whereJsonDoesntContain('status', FormStatus::COMPLETED->value)
+            ->whereJsonDoesntContain('status', FormStatus::REJECTED->value);
+    }
+
+    /**
+     * Menolak penghapusan tugas perawatan atau jadwalnya selama masih ada servis terbuka (keputusan 1 Januari 2027).
+     *
+     * @param  iterable<int, string>  $taskIds
+     */
+    public static function assertNoOpenServices(iterable $taskIds): void {
+        // Tanpa scope cabang: servis cabang lain juga menahan penghapusan.
+        $codes = static::withoutGlobalScope('branch')->open()->whereIn('asset_maintenance_task_id', $taskIds)->pluck('code');
+        if ($codes->isNotEmpty()) {
+            throw ValidationException::withMessages(['delete' => __('asset/maintenance.has_open_service', ['codes' => $codes->implode(', ')])]);
+        }
     }
 
     public function assetMaintenanceTask(): BelongsTo {
