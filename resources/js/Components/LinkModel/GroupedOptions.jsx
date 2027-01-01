@@ -1,4 +1,5 @@
 import { CheckIcon, ChevronRight } from "lucide-react";
+import { useEffect } from "react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 import { CommandItem } from "@/Components/ui/command";
@@ -17,6 +18,16 @@ export const GROUP_HEADER_PREFIX = "__linkmodel_group__";
 export const groupHeaderValue = (pathKey) => `${GROUP_HEADER_PREFIX}${pathKey}`;
 export const isGroupHeaderValue = (value) =>
   typeof value === "string" && value.startsWith(GROUP_HEADER_PREFIX);
+
+// Melaporkan value baris teratas selama ia terpasang (W9C-5).
+function FirstRow({ value, onChange }) {
+  useEffect(() => {
+    onChange(value);
+    return () => onChange(undefined);
+  }, [value, onChange]);
+
+  return null;
+}
 
 const indentStyle = (depth) => ({ paddingLeft: `${depth * 12 + 8}px` });
 
@@ -44,6 +55,7 @@ const indentStyle = (depth) => ({ paddingLeft: `${depth * 12 + 8}px` });
  * @param {number|string} [props.version]
  * @param {number} [props.sourceIndex] indeks sumber (LinkModel multi-model, sub model):
  *   nilai cmdk baris diberi prefiks `<indeks>:` agar id yang sama di model lain tak bentrok
+ * @param {(value: string|undefined) => void} [props.onFirstRow] value cmdk baris teratas (grup pertama), bila sudah dimuat
  * @param {number} [props.depthOffset] tambahan tingkat indentasi (baris/grup di dalam bagian sub)
  * @returns {React.JSX.Element}
  */
@@ -65,6 +77,7 @@ export default function GroupedOptions({
   version = 0,
   sourceIndex,
   depthOffset = 0,
+  onFirstRow,
 }) {
   const { t } = useLaravelReactI18n();
 
@@ -121,7 +134,7 @@ export default function GroupedOptions({
             {pager}
           </CommandItem>
         )}
-        renderRow={(row, { depth, index }) => {
+        renderRow={(row, { depth, index, isFirst }) => {
           const rawValue = `${row.id ?? `${depth}-${index}`}`;
           const value =
             sourceIndex == null ? rawValue : sourceValue(sourceIndex, rawValue);
@@ -144,6 +157,9 @@ export default function GroupedOptions({
                 />
               </div>
               {isSelected?.(row) && <CheckIcon className="size-4 shrink-0" />}
+              {isFirst && onFirstRow && (
+                <FirstRow value={value} onChange={onFirstRow} />
+              )}
             </CommandItem>
           );
         }}

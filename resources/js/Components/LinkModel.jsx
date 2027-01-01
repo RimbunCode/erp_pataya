@@ -957,14 +957,26 @@ export default memo(
       }
     }, [visibleValues, flatOptions, isGrouped, firstGroupValue]);
 
-    // Sesudah mengetik, sorotan kembali ke hasil teratas, bukan tertinggal di "Advanced Search" (W9C-5).
+    // Sesudah mengetik, sorotan kembali ke hasil teratas, bukan tertinggal di "Advanced Search" (W9C-5). Mode grup:
+    // barang pertama grup pertama begitu dimuat; selama debounce tetap di header supaya Enter tak memilih hasil lama.
+    const [firstRowValue, setFirstRowValue] = useState();
+    // Baris dimuat belakangan: jangan merebut sorotan yang sudah dipindah pengguna dengan panah.
+    const navigatedRef = useRef(false);
     const firstResultValue = isGrouped
-      ? firstGroupValue
+      ? (searchSettled && firstRowValue) || firstGroupValue
       : flatOptions?.length
         ? `${flatOptions[0].id ?? 0}`
         : undefined;
     useEffect(() => {
-      if (search && firstResultValue) setHighlightedValue(firstResultValue);
+      if (!search || !firstResultValue) return;
+      if (
+        navigatedRef.current &&
+        isGrouped &&
+        !isGroupHeaderValue(firstResultValue)
+      ) {
+        return;
+      }
+      setHighlightedValue(firstResultValue);
     }, [search, firstResultValue]);
 
     // Mode tunggal: navigasi nilai terpilih (customNavigation menerima prop `value`).
@@ -1051,6 +1063,7 @@ export default memo(
                 fetchingRoot={!cache && searched.isFetchingNextPage}
                 knownRef={knownRowsRef}
                 onPick={pickOption}
+                onFirstRow={setFirstRowValue}
                 isSelected={
                   isMultiple
                     ? (row) => selectedKeys.has(optionKey(row))
@@ -1164,6 +1177,7 @@ export default memo(
               value={highlightedValue}
               onValueChange={setHighlightedValue}
               onKeyDown={(e) => {
+                if (e.key.startsWith("Arrow")) navigatedRef.current = true;
                 // Tab CUMA nulis label opsi yg lagi di-highlight keyboard ke
                 // search (autocomplete) -- TIDAK langsung memilihnya. Commit
                 // beneran tetap lewat mekanisme exact-match on-close yg SUDAH
@@ -1268,6 +1282,7 @@ export default memo(
                         }
                         value={search}
                         onChange={(e) => {
+                          navigatedRef.current = false;
                           setAllowSearch(true);
                           setSearch(e.target.value);
                         }}

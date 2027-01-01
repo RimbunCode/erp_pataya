@@ -494,4 +494,136 @@ describe("LinkModel -- zero overhead tanpa grup", () => {
       expect.objectContaining({ id: 1 }),
     );
   });
+
+  it("W9C-5: ketik lalu Enter memilih barang pertama grup pertama, bukan header", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onValueChange = vi.fn();
+    mockGrouped({
+      level0: () => groupsPage([descriptor("alpha", 1), descriptor("beta", 1)]),
+      byPath: (path) =>
+        rowsPage(
+          path.includes("alpha") ? [row(1, "Alpha 1")] : [row(2, "Beta 1")],
+        ),
+    });
+    await render(
+      <LinkModel
+        model={MODEL}
+        group="category"
+        onValueChange={onValueChange}
+      />,
+    );
+
+    await act(async () => {
+      await user.type(screen.getByRole("textbox"), "a");
+    });
+    await waitFor(
+      () =>
+        expect(screen.getByRole("option", { name: /Alpha 1/ })).toHaveAttribute(
+          "data-selected",
+          "true",
+        ),
+      { timeout: 4000 },
+    );
+    await act(async () => {
+      await user.keyboard("{Enter}");
+    });
+
+    expect(onValueChange).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 1 }),
+    );
+  });
+
+  // Dua kelompok; isi tiap kelompok baru datang saat `release(nama)` dipanggil.
+  const mockHeld = () => {
+    const pending = {};
+    axiosPost.mockImplementation((url, payload) => {
+      if (url !== "model") return Promise.resolve({ data: {} });
+      if (payload.groupPath === undefined) {
+        return Promise.resolve({
+          data: groupsPage([descriptor("alpha", 1), descriptor("beta", 1)]),
+        });
+      }
+      const [name] = JSON.parse(payload.groupPath);
+      return new Promise((resolve) => {
+        pending[name] = () =>
+          resolve({
+            data: rowsPage([
+              name === "alpha" ? row(1, "Alpha 1") : row(2, "Beta 1"),
+            ]),
+          });
+      });
+    });
+    const release = async (name) => {
+      await waitFor(() => expect(pending[name]).toBeDefined(), {
+        timeout: 4000,
+      });
+      await act(async () => pending[name]());
+    };
+    return release;
+  };
+  const option = (name) => screen.findByRole("option", { name });
+
+  it("W9C-5: kelompok 2 dimuat lebih dulu, sorotan tetap ke barang kelompok 1", async () => {
+    const user = userEvent.setup({ delay: null });
+    const release = mockHeld();
+    await render(<LinkModel model={MODEL} group="category" />);
+
+    await act(async () => {
+      await user.type(screen.getByRole("textbox"), "a");
+    });
+    await release("beta");
+    expect(await option(/Beta 1/)).toHaveAttribute("data-selected", "false");
+    await release("alpha");
+
+    await waitFor(async () =>
+      expect(await option(/Alpha 1/)).toHaveAttribute("data-selected", "true"),
+    );
+  });
+
+  it("W9C-5: sorotan yang sudah dipindah dengan panah tidak direbut", async () => {
+    const user = userEvent.setup({ delay: null });
+    const release = mockHeld();
+    await render(<LinkModel model={MODEL} group="category" />);
+
+    await act(async () => {
+      await user.type(screen.getByRole("textbox"), "a");
+    });
+    await waitFor(
+      () =>
+        expect(screen.getAllByTestId("linkmodel-group-header")).toHaveLength(2),
+      { timeout: 4000 },
+    );
+    await act(async () => {
+      await user.keyboard("{ArrowDown}");
+    });
+    await release("alpha");
+
+    expect(await option(/Alpha 1/)).toHaveAttribute("data-selected", "false");
+  });
+
+  it("W9C-5: Enter sebelum hasil ketikan baru tiba tidak memilih barang lama", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onValueChange = vi.fn();
+    const release = mockHeld();
+    await render(
+      <LinkModel
+        model={MODEL}
+        group="category"
+        onValueChange={onValueChange}
+      />,
+    );
+
+    await act(async () => {
+      await user.type(screen.getByRole("textbox"), "a");
+    });
+    await release("alpha");
+    await waitFor(async () =>
+      expect(await option(/Alpha 1/)).toHaveAttribute("data-selected", "true"),
+    );
+    await act(async () => {
+      await user.type(screen.getByRole("textbox"), "x{Enter}");
+    });
+
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
 });

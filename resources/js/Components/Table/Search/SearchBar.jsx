@@ -1035,6 +1035,7 @@ export default function SearchBar({
         mode === "value"
           ? visibleValueChips.length > 0
           : displayChips.length > 0,
+      singleChip: mode === "value" && visibleValueChips.length === 1,
       chipFocused:
         mode === "value"
           ? highlightedValueChipKey !== null
