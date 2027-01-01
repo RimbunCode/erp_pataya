@@ -10,6 +10,7 @@ import {
   updateChip,
 } from "./searchChips";
 import { convertTemplateLink } from "@/lib/linkModelUtils";
+import { setSearchNumberFormat } from "./columnSearch";
 
 // Mock `t` sederhana yang menginterpolasi `:placeholder` secara generik dan
 // tetap assertable (dipanggil ulang di test dgn param yang sama utk
@@ -121,6 +122,20 @@ describe("isSearchGroup", () => {
 });
 
 describe("treeToChips", () => {
+  it("angka pada label chip memakai pemisah desimal pengguna", () => {
+    const amount = {
+      amount: { name: "amount", type: "currency", title: "Jumlah" },
+    };
+    const tree = {
+      root: { k: "and", c: { a: { k: "amount", o: ">", v: 1000.5 } } },
+    };
+    setSearchNumberFormat("#.###,##");
+    const [chip] = treeToChips(tree, amount, t);
+    setSearchNumberFormat("#,###.##");
+
+    expect(chip.label).toContain("1000,5");
+  });
+
   it("null/undefined tree -> []", () => {
     expect(treeToChips(null, columns, t)).toEqual([]);
     expect(treeToChips(undefined, columns, t)).toEqual([]);

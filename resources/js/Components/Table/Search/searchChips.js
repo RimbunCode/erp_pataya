@@ -10,6 +10,7 @@ import { compareLabels } from "@/lib/compareLabels";
 import {
   dateSignature,
   formatPeriodValue,
+  numberToText,
   resolveColumnPath,
 } from "./columnSearch";
 import { convertTemplateLink } from "@/lib/linkModelUtils";
@@ -118,7 +119,7 @@ const formatSingleValue = (value, column, t) => {
   // tetap. Number/currency TIDAK ikut -- itu bukan teks bebas.
   if (column?.type === "string") return `"${value}"`;
 
-  return `${value}`;
+  return numberToText(value);
 };
 
 const formatValueLabel = (value, column, t) => {
