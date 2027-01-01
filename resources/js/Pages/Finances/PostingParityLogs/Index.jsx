@@ -113,7 +113,7 @@ export default function Index({
             </Label>
             <Select
               id="filter-document-type"
-              className="w-48"
+              className="w-40"
               placeholder={t("finances.postingParityLog.filters.all")}
               value={filterForm.data.document_type}
               onValueChange={(value) =>
@@ -137,7 +137,7 @@ export default function Index({
             </Label>
             <Select
               id="filter-status"
-              className="w-48"
+              className="w-40"
               placeholder={t("finances.postingParityLog.filters.all")}
               value={filterForm.data.status}
               onValueChange={(value) =>
@@ -164,7 +164,7 @@ export default function Index({
             <DatetimePicker
               id="filter-date-from"
               type="date"
-              className="w-48"
+              className="w-40"
               value={filterForm.data.date_from}
               onValueChange={(value) =>
                 filterForm.setData("date_from", value ?? "")
@@ -178,7 +178,7 @@ export default function Index({
             <DatetimePicker
               id="filter-date-to"
               type="date"
-              className="w-48"
+              className="w-40"
               value={filterForm.data.date_to}
               onValueChange={(value) =>
                 filterForm.setData("date_to", value ?? "")

@@ -95,6 +95,14 @@ class GlPostingStatusController extends Controller {
 
         event($event);
 
+        // Kegagalan posting inline hanya dicatat pada baris status, jadi dibaca ulang supaya pengguna diberi tahu.
+        $glPostingStatus->refresh();
+        if ($glPostingStatus->status === FormStatus::FAILED) {
+            throw ValidationException::withMessages([
+                'retry' => __('core/glPostingStatus.retry_failed', ['error' => $glPostingStatus->last_error]),
+            ]);
+        }
+
         return back();
     }
 

@@ -67,10 +67,14 @@ function NumberCardDisplay({ numberCard, filters = {} }) {
       numberFormat: preferences?.default_number_format,
     });
 
-  const isPositiveTrend = (percentage ?? 0) >= 0;
-  const trendBadgeClass = isPositiveTrend
-    ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/20"
-    : "bg-rose-500/10 text-rose-600 border border-rose-500/20";
+  // Perubahan 0 netral: tanpa warna naik/turun dan tanpa panah.
+  const isPositiveTrend = percentage > 0;
+  const trendBadgeClass =
+    percentage === 0
+      ? "bg-muted text-muted-foreground border"
+      : isPositiveTrend
+        ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/20"
+        : "bg-rose-500/10 text-rose-600 border border-rose-500/20";
 
   return (
     <Card
@@ -116,11 +120,12 @@ function NumberCardDisplay({ numberCard, filters = {} }) {
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${trendBadgeClass}`}
                 >
-                  {isPositiveTrend ? (
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                  ) : (
-                    <ArrowDownRight className="h-3.5 w-3.5" />
-                  )}
+                  {percentage !== 0 &&
+                    (isPositiveTrend ? (
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    ) : (
+                      <ArrowDownRight className="h-3.5 w-3.5" />
+                    ))}
                   {Math.abs(percentage).toLocaleString(currentLocale(), {
                     minimumFractionDigits: 1,
                     maximumFractionDigits: 1,

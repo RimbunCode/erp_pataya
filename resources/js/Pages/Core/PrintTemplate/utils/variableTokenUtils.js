@@ -194,11 +194,7 @@ export function getHandlebarToken(variable) {
  * @returns {string} Label yang akan ditampilkan
  */
 export function getDisplayLabel(variable, t) {
-  return (
-    variable.title ||
-    (variable.titleTrans ? t(variable.titleTrans) : null) ||
-    variable.name
-  );
+  return resolveColumnDisplayLabel(variable, t, variable.name);
 }
 
 /**

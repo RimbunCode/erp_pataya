@@ -247,6 +247,20 @@ function PrintTemplate({
   // registrasi variableDropListener, dan konfigurasi mode mobile/desktop
   const onEditor = (editor) => {
     let isBootstrapping = true;
+    // Berkas bukan gambar yang berakhiran gambar tetap masuk daftar aset; tolak dengan pesan.
+    editor.on("asset:add", (asset) => {
+      // Aset dari proyek tersimpan (saat muat awal) tidak diperiksa: gagal muat sesaat tidak boleh menghapusnya.
+      if (isBootstrapping || asset.get("type") !== "image") {
+        return;
+      }
+      const image = new Image();
+      image.onerror = () => {
+        editor.AssetManager.remove(asset);
+        toast.error(t("core.printTemplate.editor.invalid_image"));
+      };
+      image.src = asset.get("src");
+    });
+
     let removeCanvasEmptyClickListener = null;
     let clearSelectionTimeoutId = null;
 

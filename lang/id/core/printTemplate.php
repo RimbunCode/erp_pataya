@@ -189,6 +189,7 @@ return [
         'time_minutes_ago'   => ':countm lalu',
         'time_hours_ago'     => ':countj lalu',
         'save_success'       => 'Template berhasil disimpan.',
+        'invalid_image'      => 'Berkas itu bukan gambar yang bisa dibaca.',
         'save_error_message' => 'Terjadi kesalahan saat menyimpan template.',
 
         // PreviewModal
