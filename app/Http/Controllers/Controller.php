@@ -597,9 +597,11 @@ abstract class Controller {
     }
 
     public function removeTag(Request $request, $param, Tag $id) {
-        Taggable::where('taggable_id', $param)
-            ->where('taggable_type', operator: $this->model)
-            ->where('tag_id', $id->id)->delete();
+        DB::transaction(function () use ($param, $id): void {
+            if (Taggable::where('taggable_id', $param)->where('taggable_type', $this->model)->where('tag_id', $id->id)->delete()) {
+                Log::recordRemoval($this->model, $param, ':user removed the tag', ':user melepas tag', (string) $id->name);
+            }
+        });
 
         return back();
     }
@@ -623,13 +625,11 @@ abstract class Controller {
     }
 
     public function removeFile(Request $request, $param, File $id) {
-        try {
-            Fileable::where('fileable_id', $param)
-                ->where('fileable_type', $this->model)
-                ->where('file_id', $id->id)->delete();
-        } catch (Exception $e) {
-            // dd($e);
-        }
+        DB::transaction(function () use ($param, $id): void {
+            if (Fileable::where('fileable_id', $param)->where('fileable_type', $this->model)->where('file_id', $id->id)->delete()) {
+                Log::recordRemoval($this->model, $param, ':user removed the attachment', ':user melepas lampiran', (string) $id->name);
+            }
+        });
 
         return back();
     }
