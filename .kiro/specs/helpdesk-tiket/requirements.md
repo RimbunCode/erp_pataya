@@ -115,7 +115,7 @@ Fitur **Ticket Helpdesk** adalah modul baru (`Helpdesk`) yang memungkinkan pengg
 2. SETIAP TicketResponse SHALL menampilkan: user (yang membuat response), created_at, status, progress, assign_to, content (rendered HTML)
 3. THE list SHALL auto-refresh setelah Mark Done atau Update Ticket berhasil
 4. Perubahan lewat `PUT /tickets/{id}` SHALL juga membuat TicketResponse (tanpa komentar) bila penerima tugas, jenis, prioritas, subjek, status, progress, atau tanggal berubah; tanpa perubahan itu tidak ada riwayat baru (1 Januari 2027, disetujui pemilik produk; alasan: riwayat harus lengkap).
-5. Dialog "Update Ticket" (`PUT /tickets/{id}/update-ticket`) memakai aturan deteksi perubahan yang sama: bila tidak ada nilai tiket yang berubah dan isi komentar (`content`) kosong secara visual (mis. `""`, `<p></p>`, `<p><br></p>`, spasi/`&nbsp;`), tidak ada TicketResponse baru yang dibuat; bila ada isi komentar (termasuk gambar) atau minimal satu nilai berubah, riwayat tetap dicatat (1 Januari 2027, disetujui pemilik produk; alasan: konsisten dengan jalur PUT dan mencegah riwayat kosong).
+5. Dialog "Update Ticket" (`PUT /tickets/{id}/updateTicket`) memakai aturan deteksi perubahan yang sama: bila tidak ada nilai tiket yang berubah dan isi komentar (`content`) kosong secara visual (mis. `""`, `<p></p>`, `<p><br></p>`, spasi/`&nbsp;`), tidak ada TicketResponse baru yang dibuat; bila ada isi komentar (termasuk gambar) atau minimal satu nilai berubah, riwayat tetap dicatat (1 Januari 2027, disetujui pemilik produk; alasan: konsisten dengan jalur PUT dan mencegah riwayat kosong).
 
 ---
 
