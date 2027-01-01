@@ -492,6 +492,12 @@ class UserController extends Controller {
         if ($user->is($request->user())) {
             throw ValidationException::withMessages(['status' => __('user/user.active.self')]);
         }
+        // Izin ubah saja tidak cukup untuk mengunci pengelola aplikasi (disetujui pemilik produk 1 Januari 2027).
+        $isSystemManager = static fn (User $member): bool => $member->roles()->where('name', Role::SYSTEM_MANAGER)->exists();
+        if ($isSystemManager($user) && ! $isSystemManager($request->user())
+            && ! PermissionChecker::forUser($request)->canAction(User::class, 'manage_roles')) {
+            throw ValidationException::withMessages(['status' => __('user/user.active.system_manager')]);
+        }
 
         Role::keepingActiveSystemManager(function () use ($user, $active, $sessions): void {
             $locked = User::query()->lockForUpdate()->findOrFail($user->getKey());

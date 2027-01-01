@@ -58,6 +58,7 @@ return [
         'deactivated'            => 'User deactivated.',
         'activated'              => 'User activated.',
         'self'                   => 'You cannot deactivate or activate your own account.',
+        'system_manager'         => 'Only a System Manager or someone allowed to manage roles can deactivate or activate a System Manager.',
         'awaiting_activation'    => 'This account is still waiting for invitation activation.',
     ],
     'connect_provider' => [

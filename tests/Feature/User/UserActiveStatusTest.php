@@ -7,6 +7,8 @@ use App\Models\User\Role;
 use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
@@ -28,14 +30,14 @@ class UserActiveStatusTest extends TestCase {
         $this->actor = User::factory()->create(['status' => FormStatus::ACTIVE]);
     }
 
-    private function setActive(User $user, mixed $active, bool $write = true) {
+    private function setActive(User $user, mixed $active, bool $write = true, bool $manageRoles = false) {
         return $this
             ->withSession([
                 'permissions' => [User::class => [0 => [[
                     'model'        => User::class,
                     'level'        => 0,
                     'only_creator' => false,
-                    'permissions'  => ['select' => true, 'read' => true, 'write' => $write],
+                    'permissions'  => ['select' => true, 'read' => true, 'write' => $write, 'manage_roles' => $manageRoles],
                 ]]]],
                 'permissions_version' => '0|0|0|0',
                 'currentBranch'       => null,
@@ -104,16 +106,49 @@ class UserActiveStatusTest extends TestCase {
         $this->assertGuest('web');
     }
 
+    public function test_only_a_system_manager_or_role_manager_may_change_a_system_manager(): void {
+        $role    = Role::create(['name' => Role::SYSTEM_MANAGER]);
+        $manager = User::factory()->create(['status' => FormStatus::ACTIVE]);
+        $manager->roles()->attach($role->id);
+        User::factory()->create(['status' => FormStatus::ACTIVE])->roles()->attach($role->id);
+
+        $this->setActive($manager, false)->assertSessionHasErrors('status');
+        $this->assertSame(FormStatus::ACTIVE, $manager->fresh()->status);
+
+        $this->setActive($manager, false, manageRoles: true)->assertSessionHasNoErrors();
+        $this->assertSame(FormStatus::INACTIVE, $manager->fresh()->status);
+
+        $this->setActive($manager, true)->assertSessionHasErrors('status');
+        $this->actor->roles()->attach($role->id);
+        $this->setActive($manager, true)->assertSessionHasNoErrors();
+        $this->assertSame(FormStatus::ACTIVE, $manager->fresh()->status);
+    }
+
+    public function test_an_inactive_user_cannot_reset_the_password(): void {
+        Notification::fake();
+        $user  = User::factory()->create(['status' => FormStatus::INACTIVE]);
+        $old   = $user->password;
+        $token = Password::createToken($user);
+
+        $this->post(route('password.email'), ['email' => $user->email])->assertSessionHasNoErrors();
+        Notification::assertNothingSentTo($user);
+
+        $this->post(route('password.store'), [
+            'token' => $token, 'email' => $user->email, 'password' => 'Baru-2027-xyz', 'password_confirmation' => 'Baru-2027-xyz',
+        ])->assertSessionHasErrors('email');
+        $this->assertSame($old, $user->fresh()->password);
+    }
+
     public function test_the_last_active_system_manager_cannot_be_deactivated(): void {
         $role    = Role::create(['name' => Role::SYSTEM_MANAGER]);
         $manager = User::factory()->create(['status' => FormStatus::ACTIVE]);
         $manager->roles()->attach($role->id);
 
-        $this->setActive($manager, false)->assertSessionHasErrors('status');
+        $this->setActive($manager, false, manageRoles: true)->assertSessionHasErrors('status');
         $this->assertSame(FormStatus::ACTIVE, $manager->fresh()->status);
 
         User::factory()->create(['status' => FormStatus::ACTIVE])->roles()->attach($role->id);
-        $this->setActive($manager, false)->assertSessionHasNoErrors();
+        $this->setActive($manager, false, manageRoles: true)->assertSessionHasNoErrors();
         $this->assertSame(FormStatus::INACTIVE, $manager->fresh()->status);
     }
 }

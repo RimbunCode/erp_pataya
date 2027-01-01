@@ -58,6 +58,7 @@ return [
         'deactivated'            => 'Pengguna dinonaktifkan.',
         'activated'              => 'Pengguna diaktifkan.',
         'self'                   => 'Anda tidak bisa menonaktifkan atau mengaktifkan akun sendiri.',
+        'system_manager'         => 'Hanya System Manager atau pemegang izin kelola peran yang bisa menonaktifkan atau mengaktifkan System Manager.',
         'awaiting_activation'    => 'Akun ini masih menunggu aktivasi undangan.',
     ],
     'connect_provider' => [

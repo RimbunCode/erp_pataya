@@ -30,10 +30,10 @@ class PasswordResetLinkController extends Controller {
         ]);
 
         // Jawaban selalu sama (terkirim, email tak dikenal, atau kena pembatas) agar tidak membocorkan akun terdaftar (V-14).
-        // Akun undangan dikecualikan: kata sandinya hanya dibuat lewat tautan undangan (SEC-12).
+        // Akun undangan dikecualikan: kata sandinya hanya dibuat lewat tautan undangan (SEC-12). Akun nonaktif juga (1 Januari 2027).
         Password::sendResetLink([
             ...$request->only('email'),
-            'status' => fn ($query) => $query->where('status', '!=', FormStatus::INVITED->value),
+            'status' => fn ($query) => $query->whereNotIn('status', [FormStatus::INVITED->value, FormStatus::INACTIVE->value]),
             // Email yang baru diganti harus diverifikasi ulang dulu.
             'verified' => User::excludeUnverifiedEmailChange(...),
         ]);
