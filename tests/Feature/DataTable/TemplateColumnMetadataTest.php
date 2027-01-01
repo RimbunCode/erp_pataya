@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\DataTable;
 
-use App\Models\Core\Branch;
+use App\Models\Core\Country;
 use App\Models\Model;
 use App\Services\Core\DataTableConfigCache;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -334,7 +334,7 @@ class TemplateColumnMetadataTest extends TestCase {
 
     #[Test]
     public function models_without_new_config_keep_their_column_shape(): void {
-        foreach (DataTableConfigCache::flat(Branch::class) as $column) {
+        foreach (DataTableConfigCache::flat(Country::class) as $column) {
             $this->assertArrayNotHasKey('virtual', $column, $column['name']);
             $this->assertArrayNotHasKey('template', $column, $column['name']);
             if (($column['type'] ?? null) === 'attribute') {

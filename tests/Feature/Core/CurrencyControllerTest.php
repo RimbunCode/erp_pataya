@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LanguageMiddleware;
 use App\Models\Core\Currency;
+use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
 use Database\Factories\Sales\SalesOrderFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -127,6 +128,7 @@ class CurrencyControllerTest extends TestCase {
     }
 
     public function test_a_currency_in_use_cannot_be_deleted(): void {
+        SalesOrder::initPermissions();
         $currency = Currency::factory()->create(['code' => 'GBP']);
         $order    = SalesOrderFactory::new()->create(['currency_code' => 'GBP']);
 

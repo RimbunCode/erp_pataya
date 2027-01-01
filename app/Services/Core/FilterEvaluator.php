@@ -1026,6 +1026,8 @@ class FilterEvaluator {
         }
 
         $isMorph = ($column['typeRelation'] ?? 'basic') === 'morph';
+        // `!=` tidak dipecah menjadi `!` + `=` oleh pemanggil.
+        $negate = $negate || $base === '!=';
 
         // has / !has → existence
         if ($base === 'has') {

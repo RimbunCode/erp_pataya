@@ -4,7 +4,6 @@ namespace Tests\Feature\Asset;
 
 use App\Enums\FormStatus;
 use App\Events\Asset\AssetValueAdjustmentApproved;
-use App\Exceptions\Finances\UnresolvedAccountRoleException;
 use App\Http\Requests\Asset\AssetValueAdjustmentRequest;
 use App\Listeners\Asset\Depreciation\PostValueAdjustmentEntry;
 use App\Models\Asset\AssetValueAdjustment;
@@ -18,6 +17,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\AssertsPostingParity;
 use Tests\Support\BuildsAssetFixtures;
@@ -200,8 +200,8 @@ class AssetValueAdjustmentAccountFieldsRemovedTest extends TestCase {
         try {
             app(AssetValueAdjustmentService::class)->onApproved($adjustment);
             $this->fail('Kegagalan posting inline harus sampai ke pengguna (Requirement 9.3 dan 13.7).');
-        } catch (UnresolvedAccountRoleException $e) {
-            $this->assertNotSame('', $e->role);
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('asset_revaluation', $e->errors()['status'][0]);
         }
 
         $statuses = array_map(fn (FormStatus $s) => $s->value, $adjustment->fresh()->status);

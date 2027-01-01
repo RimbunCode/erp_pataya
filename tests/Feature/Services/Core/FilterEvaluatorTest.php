@@ -324,6 +324,9 @@ class FilterEvaluatorTest extends TestCase {
             ['id' => 'r3', 'category_id' => null, 'name' => 'C', 'is_active' => true, 'is_example' => false, 'created_at' => now(), 'updated_at' => now()],
         ]);
 
+        // "Bukan" pada relasinya sendiri, termasuk yang kosong.
+        $this->assertEqualsCanonicalizing(['r2', 'r3'], $this->applyAnd(['i' => ['k' => 'category', 'o' => '!=', 'v' => ['id' => 'c1']]])->pluck('id')->all());
+
         // category.type = service → hanya r1
         $this->assertEqualsCanonicalizing(
             ['r1'],

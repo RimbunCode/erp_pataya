@@ -5,8 +5,8 @@ namespace Tests\Feature\Core;
 use App\Enums\DeskType;
 use App\Enums\Permission as PermissionEnum;
 use App\Models\Core\Desk;
-use App\Models\Core\File;
 use App\Models\Core\MenuItem;
+use App\Models\Core\NumberCard;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseRequest;
 use App\Models\Sales\SalesOrder;
@@ -238,7 +238,7 @@ class ResolveActiveDeskTest extends TestCase {
         (new DeskSeeder)->run();
         $user = User::factory()->create();
         $this->grantSelectPermission($user, SalesOrder::class);
-        $this->grantSelectPermission($user, File::class);
+        $this->grantSelectPermission($user, NumberCard::class);
         $this->grantSelectPermission($user, User::class);
         $desks = Desk::where('type', DeskType::System)->get()->keyBy(fn (Desk $desk) => $desk->domain->value);
 

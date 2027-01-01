@@ -3,7 +3,9 @@
 namespace Tests\Feature\Services\Core;
 
 use App\Models\Model as AppModel;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 use ReflectionClass;
 use Tests\TestCase;
 
@@ -31,6 +33,21 @@ class DependsOnAuditTest extends TestCase {
         'route', 'keyModel', 'thisModel', 'canDelete', 'disabledOn',
         'templateLink', 'appendStatus',
     ];
+
+    protected function setUp(): void {
+        parent::setUp();
+
+        // Pilihan modul pada log aktivitas dibaca dari tabel ini.
+        if (! Schema::hasTable('permissions')) {
+            Schema::create('permissions', function (Blueprint $table): void {
+                $table->ulid('id')->primary();
+                $table->string('name');
+                $table->string('model');
+                $table->timestamps();
+                $table->softDeletes();
+            });
+        }
+    }
 
     public function test_all_arrayable_appends_have_depends_on(): void {
         $offenders = [];

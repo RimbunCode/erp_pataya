@@ -60,7 +60,7 @@ class ItemRowOrderTest extends TestCase {
         $this->actingAs(User::factory()->create());
         $branch = Branch::create(['name' => 'A', 'code' => 'A']);
         $row    = function (string $code, ?string $id = null): array {
-            $variant = ItemVariant::factory()->create();
+            $variant = ItemVariant::factory()->create(['code' => $code]);
 
             return ['id' => $id ?? Str::random(5), 'item' => ['id' => $variant->id, 'code' => $code], 'unit' => ['id' => null], 'quantity' => 1];
         };

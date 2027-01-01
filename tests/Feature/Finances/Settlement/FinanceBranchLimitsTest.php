@@ -450,7 +450,8 @@ class FinanceBranchLimitsTest extends TestCase {
         $oursId   = $ours->steps()->where('sequence', 0)->firstOrFail()->id;
         $theirsId = $theirs->steps()->where('sequence', 0)->firstOrFail()->id;
 
-        // Jenis dokumen yang tidak berbatas cabang tetap tampil bagi pengguna berbatas.
+        // Jenis dokumen lain mengikuti aturan daftar yang sama: cabang sendiri tampil.
+        $this->purchaseOrder->forceFill(['branch_id' => $this->branchA->id])->saveQuietly();
         $unlimited   = $this->twoStepApprovalOn(PurchaseOrder::class, $this->limited, $this->purchaseOrder);
         $unlimitedId = $unlimited->steps()->where('sequence', 0)->firstOrFail()->id;
 

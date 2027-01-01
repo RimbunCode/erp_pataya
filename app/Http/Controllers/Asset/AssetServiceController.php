@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Asset;
 
+use App\Exceptions\Core\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Asset\AssetServiceActivityRequest;
 use App\Http\Requests\Asset\AssetServiceRequest;
@@ -15,7 +16,6 @@ use App\Services\Core\BufferedAttachmentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
-use LogicException;
 
 class AssetServiceController extends Controller {
     private AssetServiceService $assetServiceService;
@@ -194,7 +194,7 @@ class AssetServiceController extends Controller {
 
     private function assertApproved(AssetService $assetService): void {
         if (! $assetService->hasPassedApproval()) {
-            throw new LogicException(__('asset/service.activity_requires_approval'));
+            throw new BusinessRuleException(__('asset/service.activity_requires_approval'));
         }
     }
 }
