@@ -4,7 +4,11 @@ import axios from "axios";
 import { gooeyToast } from "@/lib/gooeyToast";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
-/** Konstanta internal: view "SELF" = lihat model induk (bukan relasi spesifik). */
+/**
+ * Konstanta internal: view "SELF" = lihat model induk (bukan relasi spesifik).
+ * @param cls
+ * @param t
+ */
 // Sebelum server mengirim `translateKey`: tebak dari nama kelas (`...\\Purchase\\PurchaseRequest`), kalau tidak ada
 // terjemahannya tampilkan namanya dengan spasi (GAPB-15).
 const classTitle = (cls, t) => {

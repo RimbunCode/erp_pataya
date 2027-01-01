@@ -18,11 +18,11 @@ return [
         504       => 'Waktu tunggu ke server habis.',
     ],
     'page_title' => [
-        403 => 'Akses Ditolak',
-        404 => 'Halaman Tidak Ditemukan',
+        403         => 'Akses Ditolak',
+        404         => 'Halaman Tidak Ditemukan',
         'back_home' => 'Kembali ke beranda',
-        500 => 'Kesalahan Server',
-        503 => 'Layanan Tidak Tersedia',
+        500         => 'Kesalahan Server',
+        503         => 'Layanan Tidak Tersedia',
     ],
     'network' => [
         'title'       => 'Koneksi gagal',

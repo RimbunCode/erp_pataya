@@ -629,14 +629,14 @@ class FilterEvaluator {
         $categorize = function (string $type): string {
             return match ($type) {
                 'number', 'currency', 'numeric' => 'numeric',
-                'string'                     => 'string',
-                'date', 'datetime'           => 'date',
-                'time'                       => 'time',
-                'boolean'                    => 'boolean',
-                'relation', 'relations'      => 'relation',
-                'formStatus', 'formStatuses' => 'status',
-                'enum'                       => 'enum',
-                default                      => $type,
+                'string'                        => 'string',
+                'date', 'datetime'              => 'date',
+                'time'                          => 'time',
+                'boolean'                       => 'boolean',
+                'relation', 'relations'         => 'relation',
+                'formStatus', 'formStatuses'    => 'status',
+                'enum'                          => 'enum',
+                default                         => $type,
             };
         };
 
@@ -983,7 +983,7 @@ class FilterEvaluator {
             return;
         }
 
-        $child  = new self($related::getColumns(1, true), true);
+        $child = new self($related::getColumns(1, true), true);
         // Placeholder yang berupa relasi (`:item`) diturunkan ke placeholder templat model terkaitnya.
         $deps   = $child->expandRelationDeps($deps);
         $method = $this->method($boolean, $negate ? 'whereDoesntHave' : 'whereHas');

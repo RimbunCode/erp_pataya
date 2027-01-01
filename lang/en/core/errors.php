@@ -18,11 +18,11 @@ return [
         504       => 'The server request timed out.',
     ],
     'page_title' => [
-        403 => 'Forbidden',
-        404 => 'Page Not Found',
+        403         => 'Forbidden',
+        404         => 'Page Not Found',
         'back_home' => 'Back to home',
-        500 => 'Server Error',
-        503 => 'Service Unavailable',
+        500         => 'Server Error',
+        503         => 'Service Unavailable',
     ],
     'network' => [
         'title'       => 'Connection failed',

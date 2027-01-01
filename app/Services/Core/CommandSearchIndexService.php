@@ -167,7 +167,7 @@ class CommandSearchIndexService {
             $needle = mb_strtolower($searchQuery);
             $builder->orderByRaw('CASE WHEN LOWER(title) = ? THEN 0 WHEN LOWER(title) LIKE ? THEN 1 ELSE 2 END', [$needle, $needle . '%']);
         }
-        $rows           = $builder
+        $rows = $builder
             ->orderBy('title')
             ->limit($candidateLimit)
             ->get();

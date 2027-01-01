@@ -149,12 +149,12 @@ return [
     'ulid'        => 'Isian :attribute harus berupa ULID yang valid.',
     'uuid'        => 'Isian :attribute harus berupa UUID yang valid.',
 
-    'upload_empty'     => 'Isian :attribute tidak boleh berkas kosong.',
-    'upload_dangerous' => 'Tipe :attribute tidak diizinkan demi keamanan.',
+    'upload_empty'      => 'Isian :attribute tidak boleh berkas kosong.',
+    'upload_dangerous'  => 'Tipe :attribute tidak diizinkan demi keamanan.',
     'upload_folder'     => 'Folder tidak bisa dilampirkan. Pilih berkas.',
     'upload_incomplete' => 'Setiap berkas harus punya nama dan pengaturan visibilitas.',
-    'upload_image'     => 'Berkas harus berupa gambar PNG, JPG, GIF, atau WebP.',
-    'own_image'        => 'Gambar dari situs lain tidak diizinkan. Hapus gambarnya, atau pakai gambar yang tersimpan di aplikasi ini.',
+    'upload_image'      => 'Berkas harus berupa gambar PNG, JPG, GIF, atau WebP.',
+    'own_image'         => 'Gambar dari situs lain tidak diizinkan. Hapus gambarnya, atau pakai gambar yang tersimpan di aplikasi ini.',
 
     'custom' => [
         'attribute-name' => [

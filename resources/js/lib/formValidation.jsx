@@ -26,6 +26,7 @@ const reveal = (element) => {
 /**
  * Untuk wrapper field (FormInput, sel FormTable): sebarkan `fieldProps` ke elemen pembungkus dan tampilkan `message`.
  * @param name
+ * @param label
  */
 export function useFieldValidity(name, label) {
   const { t } = useLaravelReactI18n();

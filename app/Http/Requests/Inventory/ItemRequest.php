@@ -168,8 +168,8 @@ class ItemRequest extends BaseFormRequest {
                 'min:3',
                 'max:255',
             ],
-            'attributes.*.values'      => ['required', 'array', 'min:1'],
-            'barcodes'                 => ['nullable', 'array'],
+            'attributes.*.values' => ['required', 'array', 'min:1'],
+            'barcodes'            => ['nullable', 'array'],
             'barcodes.*.barcode'  => ['required', 'string', 'min:3', 'max:255', 'distinct:ignore_case', Rule::unique('item_barcodes', 'barcode')->whereNull('deleted_at')->where(
                 fn ($query) => $query->whereNotIn('item_variant_id', ItemVariant::query()->where('item_id', $this->route('item')?->id)->whereNull('format_variant')->pluck('id')->all()),
             )],

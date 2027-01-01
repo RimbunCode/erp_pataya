@@ -67,7 +67,7 @@ class HandleInertiaRequests extends Middleware {
             // Cabang yang tampil saat halaman dimuat: klien mengirimnya kembali (`X-Branch-Id`) pada permintaan ubah data.
             'activeBranchId' => fn () => $request->user() ? $request->session()->get('currentBranch') : null,
             // Daftar rute hanya untuk SSR pada muat penuh; klien memakai `@routes`.
-            'ziggy'          => fn () => [
+            'ziggy' => fn () => [
                 ...($request->header('X-Inertia') ? [] : (new Ziggy)->toArray()),
                 'location' => $request->url(),
                 'query'    => \count($request->query()) > 0 ? $request->query() : null,

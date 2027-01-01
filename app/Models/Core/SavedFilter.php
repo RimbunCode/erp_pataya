@@ -20,9 +20,8 @@ use Illuminate\Validation\Rule;
 class SavedFilter extends Model {
     use DataTable, HasFactory, HasUlids;
 
-    protected $guarded = ['id'];
-    protected $appends = ['model_label'];
-
+    protected $guarded                = ['id'];
+    protected $appends                = ['model_label'];
     private static array $modelLabels = [];
 
     // Filter sementara (belum diberi nama) tidak dicatat di log aktivitas.
