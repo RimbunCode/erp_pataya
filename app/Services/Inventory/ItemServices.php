@@ -222,6 +222,7 @@ class ItemServices {
                     return isset($attribute_map[$name]) ? "@[$name]({$attribute_map[$name]})" : $matches[0];
                 }, $formatVariants);
             }
+            $previous = $item->attributes()->get()->pluck('values', 'attribute_id')->all();
             foreach ($attributes as $attribute) {
                 $item->attributes()->updateOrCreate([
                     'attribute_id' => $attribute['attribute']['id'],
@@ -245,8 +246,10 @@ class ItemServices {
             }
             $dataVariants = ItemVariant::with('values')->where('item_id', $item->id)->get();
             $this->generateVariants($dataVariants, $item, $attributes);
+            $this->syncRemovedValues($item, array_column(array_map(fn (array $row) => [$row['attribute']['id'], $row['values']], $attributes), 1, 0), $previous);
         } else {
             $item->attributes()->delete();
+            $this->syncRemovedValues($item, [], []);
             $itemVariant = ItemVariant::updateOrCreate([
                 'item_id'        => $item->id,
                 'format_variant' => null,
@@ -262,6 +265,37 @@ class ItemServices {
             ]);
 
             return $itemVariant;
+        }
+    }
+
+    /**
+     * Varian yang nilai atributnya sudah dilepas dari barang dinonaktifkan, atau dihapus bila belum pernah dipakai
+     * (keputusan pemilik produk 1 Januari 2027). Nilai yang dipasang lagi mengaktifkan varian lamanya; varian yang
+     * dinonaktifkan pengguna tidak disentuh oleh simpan biasa. Varian tanpa nilai atribut tidak terpengaruh.
+     *
+     * @param  array<string, array<int, mixed>>  $current  attribute_id => nilai yang kini terpasang
+     * @param  array<string, array<int, mixed>|null>  $previous  attribute_id => nilai sebelum disimpan
+     */
+    private function syncRemovedValues(Item $item, array $current, array $previous): void {
+        $has = fn (array $map, object $row): bool => \in_array((string) $row->value, array_map(strval(...), (array) ($map[$row->attribute_id] ?? [])), true);
+
+        foreach (ItemVariant::with('values')->where('item_id', $item->id)->get() as $variant) {
+            if ($variant->values->isEmpty()) {
+                continue;
+            }
+
+            if ($variant->values->every(fn ($row) => $has($current, $row))) {
+                if ($variant->is_disabled && ! $variant->values->every(fn ($row) => $has($previous, $row))) {
+                    // null = keadaan bawaan varian (tidak diatur).
+                    $variant->update(['is_disabled' => null]);
+                }
+            } elseif ($variant->have_transactions) {
+                $variant->update(['is_disabled' => true]);
+            } else {
+                $variant->values()->delete();
+                $variant->barcodes()->delete();
+                $variant->delete();
+            }
         }
     }
 
