@@ -126,7 +126,9 @@ class UserController extends Controller {
         // Pemanggil harus bisa membaca modul dokumen itu. Tanpa cek ini, endpoint membocorkan
         // siapa saja yang bisa membaca dokumen (IDOR).
         $checker = PermissionChecker::forUser($request);
-        if (! $checker->can($modelClass, Permission::Select)) {
+        // Model yang mengabaikan izin (tiket) terbuka untuk semua pengguna, sama dengan `MentionAudienceResolver::readableBy()`.
+        $open = method_exists($modelClass, 'ignoresPermission') && $modelClass::ignoresPermission();
+        if (! $open && ! $checker->can($modelClass, Permission::Select)) {
             abort(403);
         }
 
@@ -137,7 +139,7 @@ class UserController extends Controller {
 
             // Pemanggil only_creator hanya boleh memakai dokumen miliknya sendiri.
             if (
-                $checker->isOnlyCreator($modelClass, Permission::Select)
+                ! $open && $checker->isOnlyCreator($modelClass, Permission::Select)
                 && ($document === null || (string) $document->getAttribute('created_by_id') !== (string) $request->user()->id)
             ) {
                 abort(403);
