@@ -169,6 +169,7 @@ export default function Form() {
           amount: data.discount_amount ?? 0,
           latestKey: discountKeyOf(data),
         },
+        minorUnit: data.currency?.minor_unit,
       }),
     [
       grossAmounts,
@@ -177,6 +178,7 @@ export default function Form() {
       data.discount_rate,
       data.discount_amount,
       data.discount_type,
+      data.currency?.minor_unit,
       data.sales_order,
     ],
   );
@@ -690,6 +692,7 @@ export default function Form() {
         amount: data.discount_amount ?? 0,
         latestKey: discountKeyOf(data),
       },
+      minorUnit: data.currency?.minor_unit,
     });
     return {
       ...item,

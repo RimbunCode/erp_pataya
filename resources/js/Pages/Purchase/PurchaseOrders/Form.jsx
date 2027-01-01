@@ -156,6 +156,7 @@ export function PurchaseOrderFields({
       data.discount_rate,
       data.discount_amount,
       data.discount_type,
+      data.currency?.minor_unit,
       taxRuleVersions,
     ],
   );
@@ -830,6 +831,7 @@ export function PurchaseOrderFields({
                     amount: data.discount_amount ?? 0,
                     latestKey: discountKeyOf(data),
                   },
+                  minorUnit: data.currency?.minor_unit,
                 });
                 return {
                   ...item,

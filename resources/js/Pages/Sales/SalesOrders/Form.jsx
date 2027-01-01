@@ -250,6 +250,7 @@ export default memo(function Form() {
           amount: data.discount_amount ?? 0,
           latestKey: discountKeyOf(data),
         },
+        minorUnit: data.currency?.minor_unit,
       }),
     [
       rawLines,
@@ -258,6 +259,7 @@ export default memo(function Form() {
       data.discount_rate,
       data.discount_amount,
       data.discount_type,
+      data.currency?.minor_unit,
     ],
   );
 
@@ -766,6 +768,7 @@ export default memo(function Form() {
         amount: data.discount_amount ?? 0,
         latestKey: discountKeyOf(data),
       },
+      minorUnit: data.currency?.minor_unit,
     });
     return {
       ...item,

@@ -97,6 +97,36 @@ describe("previewInvoiceLine(s)", () => {
     ]);
   });
 
+  it("diskon persen dibulatkan dulu lalu dibagi ke baris, sama dengan nominal yang setara", () => {
+    const preview = (discount) =>
+      previewInvoiceLines({
+        grossAmounts: [33.34, 66.62],
+        entriesList: [[], []],
+        discount: { on: "net_total", ...discount },
+      }).map((line) => line.discount_amount);
+
+    expect(preview({ rate: 10, latestKey: "discount_rate" })).toEqual([
+      3.34, 6.66,
+    ]);
+    expect(preview({ amount: 10, latestKey: "discount_amount" })).toEqual([
+      3.34, 6.66,
+    ]);
+  });
+
+  it("pajak mengikuti jumlah desimal mata uang dokumen (JPY tanpa desimal)", () => {
+    const tax = (minorUnit) =>
+      previewInvoiceLine({
+        grossAmounts: [1005],
+        entriesList: [entries({ taxes: [PPN] })],
+        index: 0,
+        discount: {},
+        minorUnit,
+      }).tax_amount;
+
+    expect(tax(0)).toBe(111);
+    expect(tax(undefined)).toBe(110.55);
+  });
+
   it("dpp_amount mengikuti PPN walau PPN bukan pajak pertama", () => {
     const preview = previewInvoiceLine({
       grossAmounts: gross,

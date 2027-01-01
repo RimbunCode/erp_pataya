@@ -4,22 +4,46 @@
  * pratinjau sebelum simpan, memakai rumus yang sama dengan `DocumentDiscountCalculator::allocate` (lihat
  * `discountAllocation.js`) dan `InvoiceItemTaxCalculator` (agregat item).
  */
-import { allocateDiscount } from "./discountAllocation";
+import { BASIS_GRAND_TOTAL, allocateDiscount } from "./discountAllocation";
 import { dppSourceOf } from "./taxRules";
 
 // Setengah ke atas menjauhi nol, sama dengan `TaxEngine`; 1e-6 menutup sisa pecahan biner (mis. 5,4999999 = 5,5).
-const round2 = (value) =>
-  (Math.sign(value) * Math.round(Math.abs(value) * 100 + 1e-6)) / 100;
+const roundTo = (value, digits) =>
+  (Math.sign(value) * Math.round(Math.abs(value) * 10 ** digits + 1e-6)) /
+  10 ** digits;
+const round2 = (value) => roundTo(value, 2);
+
+/** Sama dengan `DocumentTaxSnapshot::DEFAULT_MINOR_UNIT` (dokumen tanpa mata uang). */
+const DEFAULT_MINOR_UNIT = 2;
 
 /**
  * Pajak satu baris. Versi `per_document` dibulatkan server sekali untuk seluruh dokumen, jadi di sini tidak dibulatkan.
  * @param net
  * @param rule
  * @param rate
+ * @param minorUnit jumlah desimal mata uang dokumen
  */
-const lineTax = (net, rule, rate) => {
-  const tax = (round2(net) * rule.dppFactor * rate) / 100;
-  return rule.roundsPerDocument ? tax : round2(tax);
+const lineTax = (net, rule, rate, minorUnit) => {
+  const tax = (roundTo(net, minorUnit) * rule.dppFactor * rate) / 100;
+  return rule.roundsPerDocument ? tax : roundTo(tax, minorUnit);
+};
+
+/**
+ * Nominal diskon dokumen. Diskon persen dibulatkan dulu lalu dibagi ke baris, sama dengan
+ * `DocumentDiscountCalculator::syncDiscount` di server.
+ * @param lines
+ * @param discount
+ */
+const documentDiscount = (lines, discount) => {
+  if ((discount?.latestKey ?? "discount_rate") === "discount_amount") {
+    return discount?.amount ?? 0;
+  }
+  const column = discount?.on === BASIS_GRAND_TOTAL ? "amount" : "basic_amount";
+  const basis = allocateDiscount(lines, null, 0, 0).reduce(
+    (sum, line) => sum + line[column],
+    0,
+  );
+  return round2((basis * (discount?.rate ?? 0)) / 100);
 };
 
 /**
@@ -91,18 +115,25 @@ export function copiedDiscountType(source) {
  * @param {number[]} params.grossAmounts nilai kotor semua baris tabel
  * @param {Array<ReturnType<import("./taxRules").rulesOf>>} params.entriesList pajak berversi tiap baris
  * @param {{on?: string|null, rate?: number, amount?: number, latestKey?: string}} params.discount diskon dokumen
+ * @param {number|null} [params.minorUnit] jumlah desimal mata uang dokumen (`currencies.minor_unit`)
  * @returns {Array<{discount_amount: number, dpp_amount: number, tax_amount: number, allocated_tax_amount: number, withholding_amount: number, net_amount: number, tax_lines: Array<{id: string, name: string, rate: number, additive: boolean, tax_amount: number}>}>}
  */
-export function previewInvoiceLines({ grossAmounts, entriesList, discount }) {
+export function previewInvoiceLines({
+  grossAmounts,
+  entriesList,
+  discount,
+  minorUnit,
+}) {
+  const digits = minorUnit ?? DEFAULT_MINOR_UNIT;
   const lines = grossAmounts.map((gross, i) =>
     allocationLine(gross, entriesList[i] ?? []),
   );
   const allocated = allocateDiscount(
     lines,
     discount?.on,
-    discount?.rate ?? 0,
-    discount?.amount ?? 0,
-    discount?.latestKey ?? "discount_rate",
+    0,
+    discount?.on ? documentDiscount(lines, discount) : 0,
+    "discount_amount",
   );
 
   return lines.map((line, index) => {
@@ -122,7 +153,7 @@ export function previewInvoiceLines({ grossAmounts, entriesList, discount }) {
         name: entry.tax?.name,
         rate,
         additive,
-        tax_amount: entry.rule ? lineTax(net, entry.rule, rate) : 0,
+        tax_amount: entry.rule ? lineTax(net, entry.rule, rate, digits) : 0,
       };
     });
     const sumTax = (additive) =>
@@ -153,6 +184,7 @@ export function previewInvoiceLines({ grossAmounts, entriesList, discount }) {
  * @param {Array<ReturnType<import("./taxRules").rulesOf>>} params.entriesList
  * @param {number} params.index
  * @param {object} params.discount
+ * @param {number|null} [params.minorUnit]
  * @returns {ReturnType<typeof previewInvoiceLines>[number]}
  */
 export function previewInvoiceLine({
@@ -160,8 +192,14 @@ export function previewInvoiceLine({
   entriesList,
   index,
   discount,
+  minorUnit,
 }) {
-  const previews = previewInvoiceLines({ grossAmounts, entriesList, discount });
+  const previews = previewInvoiceLines({
+    grossAmounts,
+    entriesList,
+    discount,
+    minorUnit,
+  });
 
   return previews[index] ?? previews[0];
 }

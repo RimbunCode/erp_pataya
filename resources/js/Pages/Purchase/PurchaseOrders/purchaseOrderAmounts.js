@@ -32,6 +32,7 @@ export function calculatePurchaseOrderAmounts(data, taxRuleVersions = []) {
       amount: data.discount_amount ?? 0,
       latestKey: discountKeyOf(data),
     },
+    minorUnit: data.currency?.minor_unit,
   });
   const net_amount = calculateArray(previews, "net_amount", "+");
   const tax_amount = calculateArray(previews, "tax_amount", "+");
