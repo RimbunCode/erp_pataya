@@ -5,7 +5,7 @@ import {
   allocationLine,
   previewInvoiceLine,
   previewInvoiceLines,
-  roundInvoiceTotal,
+  roundAmount,
   summarizeTaxLines,
 } from "./invoiceTaxPreview";
 import { rulesOf } from "./taxRules";
@@ -124,8 +124,8 @@ describe("previewInvoiceLine(s)", () => {
         minorUnit,
       }).tax_amount;
 
-    expect(roundInvoiceTotal(136228.08, 0)).toBe(136228);
-    expect(roundInvoiceTotal(10.005)).toBe(10.01);
+    expect(roundAmount(136228.08, 0)).toBe(136228);
+    expect(roundAmount(10.005)).toBe(10.01);
     expect(tax(0)).toBe(111);
     expect(tax(undefined)).toBe(110.55);
   });

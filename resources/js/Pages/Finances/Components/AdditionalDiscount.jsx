@@ -5,7 +5,11 @@ import FormInput from "@/Components/FormInput";
 import { FormPageContent } from "@/Pages/Core/FormPage";
 import Select from "@/Components/Select";
 import { calculateArray } from "@/lib/utils";
-import { discountKeyOf, discountTypeOf } from "@/lib/invoiceTaxPreview";
+import {
+  discountKeyOf,
+  discountTypeOf,
+  roundAmount,
+} from "@/lib/invoiceTaxPreview";
 import useDidMountEffect from "@/Hooks/useDidMountEffect";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
@@ -70,7 +74,7 @@ function AdditionalDiscount({
       if (key == "discount_rate") {
         discount_type = "percentage";
         discount_rate = value;
-        discount_amount = (total * discount_rate) / 100;
+        discount_amount = roundAmount((total * discount_rate) / 100);
       }
       if (key == "discount_amount") {
         discount_type = "amount";

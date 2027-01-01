@@ -52,7 +52,7 @@ import {
   copiedDiscountType,
   discountKeyOf,
   previewInvoiceLines,
-  roundInvoiceTotal,
+  roundAmount,
   summarizeTaxLines,
 } from "@/lib/invoiceTaxPreview";
 
@@ -251,7 +251,7 @@ export default function Form() {
   // gross - discountForLine persis basic_amount hasil alokasi per baris.
   const amount = useMemo(
     () =>
-      roundInvoiceTotal(
+      roundAmount(
         net_amount + tax_amount - withholding_amount,
         data.currency?.minor_unit,
       ),

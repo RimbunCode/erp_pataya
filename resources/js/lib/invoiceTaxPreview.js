@@ -17,11 +17,11 @@ const round2 = (value) => roundTo(value, 2);
 const DEFAULT_MINOR_UNIT = 2;
 
 /**
- * Total faktur, dibulatkan ke satuan terkecil mata uang seperti di server (`applyItemTaxes`).
+ * Membulatkan nominal ke satuan terkecil mata uang seperti di server; tanpa `minorUnit` ke 2 desimal.
  * @param {number} value
  * @param {number|null} [minorUnit]
  */
-export const roundInvoiceTotal = (value, minorUnit) =>
+export const roundAmount = (value, minorUnit) =>
   roundTo(value, minorUnit ?? DEFAULT_MINOR_UNIT);
 
 /**

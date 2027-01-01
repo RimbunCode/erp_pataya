@@ -25,7 +25,7 @@ import {
   discountKeyOf,
   previewInvoiceLine,
   previewInvoiceLines,
-  roundInvoiceTotal,
+  roundAmount,
   summarizeTaxLines,
 } from "@/lib/invoiceTaxPreview";
 
@@ -261,7 +261,7 @@ export default function Form() {
           ? rawNetAmount
           : null;
     if (base === null) return;
-    const discount_amount = (base * data.discount_rate) / 100;
+    const discount_amount = roundAmount((base * data.discount_rate) / 100);
     if (discount_amount !== data.discount_amount) {
       setData((prev) => ({ ...prev, discount_amount }));
     }
@@ -279,7 +279,7 @@ export default function Form() {
 
   // Sama dengan total server (`applyItemTaxes`): diskon dokumen sudah ada di diskon tiap baris.
   const amount = useMemo(() => {
-    return roundInvoiceTotal(
+    return roundAmount(
       net_amount + tax_amount - withholding_amount,
       data.currency?.minor_unit,
     );
