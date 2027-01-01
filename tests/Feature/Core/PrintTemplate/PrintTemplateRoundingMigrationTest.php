@@ -2,14 +2,17 @@
 
 namespace Tests\Feature\Core\PrintTemplate;
 
+use App\Models\Asset\AssetService;
 use App\Models\Core\PrintTemplate;
 use App\Models\CRM\Quotation;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Inventory\DeliveryNote;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseOrderItemTax;
 use App\Models\Purchase\PurchaseReceipt;
+use App\Models\Sales\InternalOrder;
 use App\Models\Sales\SalesOrder;
 use App\Services\Core\PrintTemplate\PrintTemplateProjectBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -120,20 +123,23 @@ class PrintTemplateRoundingMigrationTest extends TestCase {
         );
     }
 
-    public function test_untouched_order_templates_say_item_code_instead_of_part_no(): void {
+    public function test_untouched_templates_say_item_code_instead_of_part_no(): void {
         $builder  = app(PrintTemplateProjectBuilder::class);
         $html     = '<table><thead><tr><th>Part No</th><th class="x">Part No</th></tr></thead></table>';
         $project  = $builder->build($html, '');
         $pristine = array_map(
             fn (string $model): string => $this->template(class_basename($model), $model, $html, $project),
-            [PurchaseOrder::class, PurchaseReceipt::class, SalesOrder::class],
+            [
+                SalesOrder::class, InternalOrder::class, DeliveryNote::class,
+                PurchaseOrder::class, PurchaseReceipt::class, PurchaseInvoice::class, AssetService::class,
+            ],
         );
         $untouched = [
             $this->template('disunting', SalesOrder::class, $html, ['pages' => [], 'custom' => true]),
-            $this->template('model-lain', Quotation::class, $html, $project),
+            $this->template('penawaran-suku-cadang', Quotation::class, $html, $project),
         ];
 
-        $migration = require database_path('migrations/2027_01_03_400002_rename_part_no_in_stored_order_print_templates.php');
+        $migration = require database_path('migrations/2027_01_03_400002_rename_part_no_in_stored_print_templates.php');
         $migration->up();
         $migration->up();
 

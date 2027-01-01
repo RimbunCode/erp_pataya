@@ -11,7 +11,7 @@ Keputusan pemilik produk — 1 Januari 2027 (UIX-12 & UIX-19, disetujui pemilik 
 | Konsep | Indonesia | Inggris | Catatan |
 | --- | --- | --- | --- |
 | Item (barang/produk) | Barang | Item | Jangan ubah "item" yang berarti butir umum (mis. butir checklist, baris array validasi, open item akuntansi, item menu/panel) atau placeholder `:item`. |
-| Item Code | Kode Barang | Item Code | Menggantikan variasi lama: "Kode Item", "No. Part", "Part No", "Part No.". Templat cetak Purchase Order, Purchase Receipt, dan Sales Order (berbahasa Inggris) memakai "Item Code" (disetujui pemilik produk, 1 Januari 2027). |
+| Item Code | Kode Barang | Item Code | Menggantikan variasi lama: "Kode Item", "No. Part", "Part No", "Part No.". Templat cetak memakai "Item Code", kecuali Quotation yang tetap "Part No" karena dibaca pelanggan suku cadang (disetujui pemilik produk, 1 Januari 2027). |
 | Customer | Pelanggan | Customer | — |
 | Supplier | Pemasok | Supplier | — |
 | Warehouse | Gudang | Warehouse | — |

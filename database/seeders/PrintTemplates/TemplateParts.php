@@ -596,7 +596,7 @@ CSS;
     }
 
     /**
-     * Tabel item yang dimulai langsung dari kolom pertama (mis. Part No) dan
+     * Tabel item yang dimulai langsung dari kolom pertama (mis. Item Code) dan
      * menyatukan baris ringkasan (Potongan, SubTotal, Pajak, Grand Total) di
      * bagian bawah tabel yang sama memakai `colspan`. Baris ringkasan terakhir
      * diberi latar abu-abu sebagai Grand Total.
