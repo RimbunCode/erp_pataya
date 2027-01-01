@@ -1,5 +1,14 @@
 import { create } from "zustand";
 
+// Item menu ikut hilang saat menunya tertutup, jadi pembukanya adalah tombol menu itu.
+const findOpener = () => {
+  const active = document.activeElement;
+  const menu = active?.closest('[role="menu"]');
+  return (
+    document.getElementById(menu?.getAttribute("aria-labelledby")) ?? active
+  );
+};
+
 const useDeleteModal = create((set) => ({
   isOpen: false,
   route: null,
@@ -12,7 +21,7 @@ const useDeleteModal = create((set) => ({
       route,
       id,
       attributes,
-      opener: document.activeElement,
+      opener: findOpener(),
     });
   },
   close: () => set({ isOpen: false, route: null, id: null }),
