@@ -72,4 +72,5 @@ return [
         'title' => 'Ticket History',
         'empty' => 'No yet.',
     ],
+    'already_done' => 'A completed ticket can no longer be changed.',
 ];

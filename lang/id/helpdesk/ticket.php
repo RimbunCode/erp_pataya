@@ -69,7 +69,8 @@ return [
     ],
 
     'responses' => [
-        'title' => 'Riwayat Tickets',
+        'title' => 'Riwayat Tiket',
         'empty' => 'Belum ada.',
     ],
+    'already_done' => 'Tiket yang sudah selesai tidak dapat diubah.',
 ];

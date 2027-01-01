@@ -169,7 +169,7 @@ export function sanitizeHTML(html, rules = {}) {
 // Sama dengan `CommentHtmlSanitizer` di server.
 const EDITOR_RULES = {
   tags: ["blockquote", "pre", "code", "s", "u", "hr"],
-  attributes: ["start"],
+  attributes: ["start", "target", "rel"],
 };
 const COMMENT_CLASSES = ["mention", "tiptap-link"];
 const COMMENT_STYLE = /^\s*text-align:\s*(left|center|right|justify)\s*;?\s*$/i;
@@ -203,6 +203,16 @@ export function sanitizeCommentHTML(html) {
       element.setAttribute("style", `text-align: ${align[1].toLowerCase()}`);
     } else {
       element.removeAttribute("style");
+    }
+
+    // Tautan hanya boleh membuka tab baru, dan tab itu tidak diberi akses ke halaman asal.
+    const newTab =
+      element.tagName === "A" && element.getAttribute("target") === "_blank";
+    element.removeAttribute("target");
+    element.removeAttribute("rel");
+    if (newTab) {
+      element.setAttribute("target", "_blank");
+      element.setAttribute("rel", "noopener noreferrer");
     }
   }
 

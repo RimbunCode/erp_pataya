@@ -4,8 +4,11 @@ namespace App\Http\Requests\Helpdesk;
 
 use App\Enums\TodoType;
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Services\Core\PrintTemplate\CommentHtmlSanitizer;
 use App\Services\Core\PrintTemplate\OwnImageGuard;
+use Closure;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class TicketResponseRequest extends BaseFormRequest {
@@ -40,12 +43,12 @@ class TicketResponseRequest extends BaseFormRequest {
             'priority'       => ['required', 'string', 'in:low,medium,high,critical'],
             'subject'        => ['required', 'string', 'max:255'],
             'assign_to'      => ['required', 'array'],
-            'assign_to.id'   => ['required', 'string', Rule::exists('assignables', 'id')->whereNull('deleted_at')],
+            'assign_to.id'   => ['required', 'string', Rule::exists('assignables', 'id')->where('type', \is_string($type = $this->input('assign_to.type')) ? $type : '')->whereNull('deleted_at')],
             'assign_to.type' => ['required', 'string', 'in:user,role'],
             'status'         => ['required', 'string', 'in:new,in_progress,on_hold,resolved,done'],
             'progress'       => ['required', 'integer', 'min:0', 'max:100'],
-            'start_date'     => ['required', 'date'],
-            'due_date'       => ['nullable', 'date'],
+            'start_date'     => ['required', 'date', ...InputBounds::DATE],
+            'due_date'       => ['nullable', 'date', ...InputBounds::DATE, 'after_or_equal:start_date'],
             'content'        => ['nullable', 'string'],
             'content_json'   => ['nullable', 'array'],
 
@@ -55,20 +58,25 @@ class TicketResponseRequest extends BaseFormRequest {
             'buffered_tags.*.isNew' => ['nullable', 'boolean'],
 
             'buffered_assignees'                   => ['nullable', 'array'],
-            'buffered_assignees.*.allocated_to_id' => ['nullable', 'string'],
+            'buffered_assignees.*.allocated_to_id' => ['nullable', 'string', function (string $attribute, mixed $value, Closure $fail): void {
+                $type = $this->input(str_replace('allocated_to_id', 'type', $attribute));
+                if (! DB::table('assignables')->where('id', $value)->where('type', \is_string($type) ? $type : '')->whereNull('deleted_at')->exists()) {
+                    $fail(__('validation.exists', ['attribute' => $attribute]));
+                }
+            }],
             'buffered_assignees.*.id'              => ['nullable', 'string'],
             // 'type' di sini adalah assignee-kind (user/role) — BUKAN Todo::type
             // (task/event/meeting/deadline). Todo::type dikirim lewat key
             // 'todo_type' terpisah untuk menghindari tabrakan nama.
-            'buffered_assignees.*.type'                 => ['required_with:buffered_assignees.*', 'string'],
+            'buffered_assignees.*.type'                 => ['required_with:buffered_assignees.*', 'string', 'in:user,role'],
             'buffered_assignees.*.name'                 => ['nullable', 'string'],
             'buffered_assignees.*.todo_type'            => ['nullable', 'string', Rule::in(TodoType::values())],
             'buffered_assignees.*.reminder_lead_days'   => ['nullable', 'array'],
             'buffered_assignees.*.reminder_lead_days.*' => ['integer', 'min:1'],
             'buffered_assignees.*.priority'             => ['nullable', 'string'],
-            'buffered_assignees.*.description'          => ['nullable', 'string'],
-            'buffered_assignees.*.date'                 => ['nullable', 'date'],
-            'buffered_assignees.*.due_date'             => ['nullable', 'date'],
+            'buffered_assignees.*.description'          => ['nullable', 'string', 'max:16000'],
+            'buffered_assignees.*.date'                 => ['nullable', 'date', ...InputBounds::DATE],
+            'buffered_assignees.*.due_date'             => ['nullable', 'date', ...InputBounds::DATE],
 
             'filesId'   => ['nullable', 'array'],
             'filesId.*' => ['nullable', 'string'],

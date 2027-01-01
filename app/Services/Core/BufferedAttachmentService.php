@@ -2,6 +2,7 @@
 
 namespace App\Services\Core;
 
+use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Core\File;
 use App\Models\Core\Fileable;
 use App\Models\Core\Tag;
@@ -9,6 +10,7 @@ use App\Models\Core\Taggable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class BufferedAttachmentService {
     public static function attach(Model $model, Request $request): void {
@@ -75,11 +77,13 @@ class BufferedAttachmentService {
             }
             $allocatedToId = $assignee['allocated_to_id'] ?? $assignee['id'] ?? null;
 
-            $validator = Validator::make($assignee, [
-                'description' => ['nullable', 'string'],
+            $validator = Validator::make([...$assignee, 'allocated_to_id' => $allocatedToId], [
+                'type'            => ['string', 'in:user,role'],
+                'allocated_to_id' => ['nullable', 'string', Rule::exists('assignables', 'id')->where('type', \is_string($assignee['type']) ? $assignee['type'] : '')->whereNull('deleted_at')],
+                'description'     => ['nullable', 'string', 'max:16000'],
                 'priority'    => ['nullable', 'string', 'in:low,medium,high'],
-                'date'        => ['nullable', 'date'],
-                'due_date'    => ['nullable', 'date', 'after_or_equal:date'],
+                'date'            => ['nullable', 'date', ...InputBounds::DATE],
+                'due_date'        => ['nullable', 'date', ...InputBounds::DATE, 'after_or_equal:date'],
             ]);
             $validator->validate();
 

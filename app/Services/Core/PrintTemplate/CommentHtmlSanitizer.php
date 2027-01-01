@@ -13,7 +13,7 @@ class CommentHtmlSanitizer extends HTMLSanitizerService {
     public function __construct() {
         parent::__construct(
             extraAllowedTags: ['blockquote', 'pre', 'code', 's', 'u', 'hr'],
-            allowedAttributesOverride: ['class', 'style', 'href', 'src', 'alt', 'title', 'start'],
+            allowedAttributesOverride: ['class', 'style', 'href', 'src', 'alt', 'title', 'start', 'target', 'rel'],
         );
     }
 
@@ -23,6 +23,12 @@ class CommentHtmlSanitizer extends HTMLSanitizerService {
 
         if (isset($document['class'])) {
             $document['class'] = \is_string($document['class']) ? ($this->allowedClasses($document['class']) ?: null) : null;
+        }
+        if (isset($document['target']) && $document['target'] !== '_blank') {
+            $document['target'] = null;
+        }
+        if (isset($document['rel'])) {
+            $document['rel'] = 'noopener noreferrer';
         }
         if (isset($document['style'])) {
             $document['style'] = null;
@@ -48,6 +54,17 @@ class CommentHtmlSanitizer extends HTMLSanitizerService {
         }
 
         parent::processNode($node, $removedTags, $removedAttributes);
+
+        // Tautan hanya boleh membuka tab baru, dan tab itu tidak diberi akses ke halaman asal.
+        if ($node instanceof \DOMElement && $node->parentNode !== null) {
+            $newTab = $node->nodeName === 'a' && $node->getAttribute('target') === '_blank';
+            $node->removeAttribute('target');
+            $node->removeAttribute('rel');
+            if ($newTab) {
+                $node->setAttribute('target', '_blank');
+                $node->setAttribute('rel', 'noopener noreferrer');
+            }
+        }
     }
 
     private function allowedClasses(string $classes): string {

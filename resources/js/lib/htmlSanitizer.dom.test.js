@@ -123,6 +123,16 @@ describe("sanitizeHTML: skema alamat", () => {
 });
 
 describe("sanitizeCommentHTML", () => {
+  it("tautan tab baru dipertahankan tanpa akses ke halaman asal", () => {
+    expect(
+      sanitizeCommentHTML(
+        '<a href="/a" target="_blank" rel="opener">a</a><a href="/b" target="top">b</a>',
+      ),
+    ).toBe(
+      '<a href="/a" target="_blank" rel="noopener noreferrer">a</a><a href="/b">b</a>',
+    );
+  });
+
   it("hanya mempertahankan atribut editor komentar", () => {
     const html = sanitizeCommentHTML(
       '<p id="a" style="text-align: center">x</p><a href="/y" class="tiptap-link fixed" style="position:fixed">z</a><span class="mention">@a</span>',

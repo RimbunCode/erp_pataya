@@ -112,6 +112,7 @@ class TicketController extends Controller {
 
     public function update(TicketRequest $request, Ticket $ticket) {
         $this->authorizeRecordChange($ticket);
+        $this->service->assertNotDone($ticket);
         DB::beginTransaction();
         $this->service->update($ticket, $request->validated());
         DB::commit();
@@ -130,6 +131,7 @@ class TicketController extends Controller {
 
     public function updateTicket(TicketResponseRequest $request, Ticket $ticket) {
         $this->authorizeRecordChange($ticket);
+        $this->service->assertNotDone($ticket);
         DB::beginTransaction();
         $this->service->updateTicket($ticket, $request->validated());
         BufferedAttachmentService::attach($ticket, $request);
