@@ -161,3 +161,7 @@ langsung di sana tanpa perlu konfigurasi tambahan di server.
 6. WHEN user membuka halaman `/changelogs`, THE system SHALL automatically mark all visible changelog entries as read untuk user tersebut (triggered on page load, not on explicit button click).
 7. THE layout/navbar SHALL display an unread changelogs count badge untuk semua authenticated user, diupdate via shared Inertia props.
 8. WHEN semua changelog sudah dibaca, THE unread badge SHALL not be displayed.
+
+## Pembaruan 1 Januari 2027
+
+- `deployed_at` hanya berubah untuk versi baru atau versi yang isinya berubah (W5C-6).

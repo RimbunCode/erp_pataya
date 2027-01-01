@@ -47,7 +47,8 @@ class DashboardWidgetRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'widgets'        => ['present', 'array'],
+            'widgets'        => ['present', 'array', 'max:128'],
+            'widgets.*'      => ['array'],
             'widgets.*.type' => ['required', 'string', Rule::in(array_keys(DashboardWidget::VALID_PARENTS))],
             // number-card-chart-redesign: `widget` (Widget lama) pecah jadi
             // `numberCard`/`chart` — masing-masing hanya wajib utk type-nya
@@ -65,6 +66,7 @@ class DashboardWidgetRequest extends BaseFormRequest {
             // field keamanan kritis (link_to, dst) tetap divalidasi ketat
             // lewat rule spesifik di bawah.
             'widgets.*.config.*'             => ['nullable'],
+            'widgets.*.config.model_id'      => ['nullable', 'string'],
             'widgets.*.config.label.*'       => ['nullable'], // section: config.label = {json, html}
             'widgets.*.config.description.*' => ['nullable'], // section: config.description = {json, html}|null
             'widgets.*.width'                => ['required', 'integer', 'min:1', 'max:12'],
@@ -120,6 +122,10 @@ class DashboardWidgetRequest extends BaseFormRequest {
 
     public function withValidator(Validator $validator): void {
         $validator->after(function (Validator $validator) {
+            // Pemeriksaan di bawah mengandalkan bentuk baris yang sudah benar.
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
             $this->validateMenuItemLinks($validator);
             $this->validateNestingDepth($validator);
         });

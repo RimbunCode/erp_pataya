@@ -366,7 +366,8 @@ class DataTableScope implements Scope {
                 ?? $request->cookie('datatable_show')
                 ?? (app(SettingsService::class)->get(CoreSetting::class)->num_per_page ?? 25)
             );
-            $show = $show <= 0 ? 25 : $show;
+            // Batas atas: satu halaman tidak boleh menghabiskan memori server.
+            $show = $show <= 0 ? 25 : min($show, 500);
             // Kalau `show` datang dari query param, persist ke cookie pada path yang
             // diakses agar konsisten di kunjungan berikutnya tanpa query param.
             if ($showFromQuery !== null) {

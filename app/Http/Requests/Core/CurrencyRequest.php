@@ -18,10 +18,11 @@ class CurrencyRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'code'          => ['required', 'string', 'max:10', Rule::unique('currencies', 'code')->ignore($this->route('currency'), 'code')],
+            'code'   => ['required', 'string', 'max:10', 'alpha:ascii', Rule::unique('currencies', 'code')->ignore($this->route('currency'), 'code')],
             'name'          => ['required', 'string', 'max:255'],
             'symbol'        => ['nullable', 'string', 'max:10'],
-            'number_format' => ['nullable', 'string', 'max:20'],
+            // Pola angka: `#`/`0` dengan pemisah, mis. `#,###.##` atau `#.###`.
+            'number_format' => ['nullable', 'string', 'max:20', 'regex:/^[#0]+([^#0\p{L}\p{N}<>]?[#0]+)*$/u'],
         ];
     }
 }
