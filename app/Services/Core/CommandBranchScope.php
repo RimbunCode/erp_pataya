@@ -136,7 +136,7 @@ class CommandBranchScope {
         if ($warehouses !== null) {
             $visible[StockLedgerEntry::class] = StockLedgerEntry::query()->withoutGlobalScopes()->select('id')->whereIn('warehouse_id', $warehouses);
         }
-        $visible[ApprovalInstanceStep::class] = ApprovalInstanceStep::withTrashed()->select('id')
+        $visible[ApprovalInstanceStep::class] = ApprovalInstanceStep::query()->withoutGlobalScopes()->select('id')
             ->whereIn('approval_instance_id', $visible[ApprovalInstance::class]);
 
         foreach ($visible as $class => $ids) {

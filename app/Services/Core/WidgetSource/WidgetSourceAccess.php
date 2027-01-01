@@ -168,6 +168,11 @@ final class WidgetSourceAccess {
             return 'u' . $user->getKey() . '@' . $branch;
         }
 
+        // Model anak tanpa kolom cabang yang barisnya disaring scope `lookup_*` (kartu stok, ToDo, jadwal penyusutan, ...).
+        if (\array_any(\array_keys((new $class)->getGlobalScopes()), static fn (int|string $scope): bool => \str_starts_with((string) $scope, 'lookup_'))) {
+            return 'u' . $user->getKey() . '@' . $branch;
+        }
+
         if (\method_exists($class, 'getBranchColumn') && ! BranchAccess::isMainBranchUser($user)) {
             return 'b' . $branch;
         }

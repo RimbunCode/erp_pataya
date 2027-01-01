@@ -8,7 +8,10 @@ use App\Enums\FormStatus;
 use App\Models\Model;
 use App\Models\User\Role;
 use App\Models\User\User;
+use App\Services\Core\CommandBranchScope;
+use App\Services\Core\Lookup\LookupGuard;
 use App\Traits\DataTable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Collection;
@@ -25,6 +28,15 @@ class ApprovalInstanceStep extends Model {
     ];
     protected $with             = ['approver', 'actedBy', 'approvers'];
     public string $translateKey = 'core.approvalInstance.steps';
+
+    /** Di endpoint lookup umum, kartu, dan grafik: hanya langkah untuk dokumen yang terlihat menurut aturan daftar cabang. */
+    protected static function booted(): void {
+        static::addGlobalScope('lookup_parent_branch', static function (Builder $query): void {
+            if (LookupGuard::isActive()) {
+                $query->whereHas('approvalInstance', static fn (Builder $instance) => app(CommandBranchScope::class)->constrainMorphed($instance, 'document_type', 'document_id'));
+            }
+        });
+    }
 
     public static function ignoresPermission(): bool {
         return true;
