@@ -2,7 +2,7 @@
 
 return [
     'title'                        => 'Buku Besar Stok',
-    'add'                          => 'Tambah Stok',
+    'add'                          => 'Stok Baru',
     'stocks'                       => 'Stok',
     'new'                          => 'Stok Baru',
     'detail'                       => 'Detail',
@@ -36,7 +36,7 @@ return [
         'warehouse'                  => 'Gudang',
         'referenceable'              => 'Referensi Ke',
         'stock_queue'                => 'Antrian Stok',
-        'item'                       => 'Item',
-        'unit'                       => 'Unit',
+        'item'                       => 'Barang',
+        'unit'                       => 'Satuan',
     ],
 ];

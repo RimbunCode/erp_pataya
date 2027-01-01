@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'title'       => 'Asset Items',
+    'title'       => 'Barang Aset',
     'description' => 'Jika ada transaksi asset, gunakan section ini.',
-    'asset'       => 'Asset',
+    'asset'       => 'Aset',
 ];

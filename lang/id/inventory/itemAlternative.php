@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Barang Alternatif',
-    'add'                => 'Tambah Barang Alternatif',
+    'add'                => 'Barang Alternatif Baru',
     'new'                => 'Barang Alternatif Baru',
     'delete'             => 'Hapus Barang Alternatif',
     'delete.description' => 'Apakah Anda yakin ingin menghapus barang alternatif ini?',

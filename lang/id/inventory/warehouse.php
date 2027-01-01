@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Gudang',
-    'add'                => 'Tambah Gudang',
+    'add'                => 'Gudang Baru',
     'new'                => 'Gudang Baru',
     'detail'             => 'Detail',
     'delete'             => 'Hapus Gudang',

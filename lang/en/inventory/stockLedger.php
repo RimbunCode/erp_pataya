@@ -2,7 +2,7 @@
 
 return [
     'title'                        => 'Stock Ledgers',
-    'add'                          => 'Add Stock',
+    'add'                          => 'New Stock',
     'stocks'                       => 'Stocks',
     'new'                          => 'New Stock',
     'detail'                       => 'Detail',

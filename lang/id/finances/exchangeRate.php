@@ -37,7 +37,7 @@ return [
         'delete'              => 'Hapus Kurs',
         'delete_title'        => 'Hapus kurs ini?',
         'delete_description'  => 'Kurs dihapus permanen dan tercatat di log audit. Hanya kurs yang belum dipakai transaksi yang dapat dihapus.',
-        'add'                 => 'Tambah Kurs',
+        'add'                 => 'Kurs Baru',
         'import'              => 'Impor CSV',
         'correct'             => 'Koreksi Kurs',
         'save'                => 'Simpan',

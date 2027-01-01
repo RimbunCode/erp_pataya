@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Jadwal Pembayaran',
-    'add'                => 'Tambah Jadwal Pembayaran',
+    'add'                => 'Jadwal Pembayaran Baru',
     'new'                => 'Jadwal Pembayaran Baru',
     'delete'             => 'Hapus Jadwal Pembayaran',
     'delete.description' => 'Apakah Anda yakin ingin menghapus Jadwal Pembayaran ini?',

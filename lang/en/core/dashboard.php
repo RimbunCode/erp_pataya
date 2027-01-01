@@ -81,7 +81,7 @@ return [
     'hide_desk'               => 'Hide desk',
     'desk_options'            => 'Desk options',
     'done'                    => 'Done',
-    'add_desk'                => 'Add Desk',
+    'add_desk'                => 'New Desk',
     'hidden'                  => 'Hidden',
     'new_desk'                => 'New Desk',
     'edit_chart'              => 'Edit Chart',

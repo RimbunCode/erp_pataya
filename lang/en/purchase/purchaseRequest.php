@@ -7,7 +7,7 @@ return [
         'status' => 'Status',
     ],
     'title'              => 'Purchase Requests',
-    'add'                => 'Add Purchase Request',
+    'add'                => 'New Purchase Request',
     'new'                => 'New Purchase Request',
     'delete'             => 'Delete Work_order',
     'delete.description' => 'Are you sure you want to delete this Purchase Request?',

@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Email Templates',
-    'add'                => 'Add Email Template',
+    'add'                => 'New Email Template',
     'emailTemplates'     => 'Email Templates',
     'new'                => 'New Email Template',
     'delete'             => 'Delete Email Template',

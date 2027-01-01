@@ -8,7 +8,7 @@ return [
         'total' => 'Total',
     ],
     'title'                                            => 'Sales Invoices',
-    'add'                                              => 'New Sales Invoices',
+    'add'                                              => 'New Sales Invoice',
     'customer'                                         => 'Customer',
     'branch'                                           => 'Customer Branch',
     'new'                                              => 'New Sales Invoice',

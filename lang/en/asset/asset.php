@@ -3,7 +3,7 @@
 return [
     'location_not_in_branch' => 'The asset location must belong to your active branch.',
     'title'                  => 'Asset',
-    'add'                    => 'Add Asset',
+    'add'                    => 'New Asset',
     'new'                    => 'New Asset',
     'delete'                 => 'Delete Asset',
     'delete.description'     => 'Are you sure you want to delete this asset?',

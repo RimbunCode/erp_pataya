@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Warehouses',
-    'add'                => 'Add Warehouse',
+    'add'                => 'New Warehouse',
     'new'                => 'New Warehouse',
     'detail'             => 'Detail',
     'delete'             => 'Delete Warehouse',

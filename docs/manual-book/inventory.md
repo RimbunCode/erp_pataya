@@ -43,10 +43,10 @@ masing-masing punya stoknya sendiri per gudang.
 ## Langkah 1 — Mendaftarkan Produk Baru (Item)
 
 Buka menu **Inventory → Items** untuk melihat daftar produk, lalu klik
-**Tambah Barang**.
+**Barang Baru**.
 
-1. Di tab **Detail**, isi **No. Part** dan **Nama** produk, pilih
-   **Kategori**, dan tentukan **Unit Bawaan** (satuan dasar — misalnya
+1. Di tab **Detail**, isi **Kode Barang** dan **Nama** produk, pilih
+   **Kategori**, dan tentukan **Satuan Bawaan** (satuan dasar — misalnya
    pcs, kg, atau box).
 2. Kalau produk ini jasa yang tidak punya stok, centang sesuai kebutuhan
    (mis. **Merupakan Aset Tetap** untuk barang modal). Untuk barang fisik
@@ -89,7 +89,7 @@ satuan — berguna untuk mempercepat pencarian barang saat input transaksi
 Stok **tidak diisi langsung** di form produk. Untuk mencatat stok awal,
 kamu perlu membuat dokumen **Stock Entry** bertipe penerimaan:
 
-Buka menu **Inventory → Stock Entries**, klik **Tambah Entri Stok**,
+Buka menu **Inventory → Stock Entries**, klik **Entri Stok Baru**,
 pilih tipe **Penerimaan Item**, lalu isi barang, jumlah, dan gudang
 tujuan yang mau dicatat sebagai stok awal.
 
@@ -100,7 +100,7 @@ transaksi penjualan maupun pembelian.
 ## Mendaftarkan Gudang
 
 Sebelum bisa mencatat stok, pastikan gudangnya sudah terdaftar. Buka menu
-**Inventory → Warehouses**, klik **Tambah Gudang**, isi nama gudang dan
+**Inventory → Warehouses**, klik **Gudang Baru**, isi nama gudang dan
 tentukan siapa penanggung jawabnya.
 
 ## Memindahkan Barang Antar Gudang atau Menyesuaikan Stok
@@ -114,7 +114,7 @@ Selain dari pembelian dan penjualan, stok juga bisa berubah lewat
 - **Pengeluaran** — mengeluarkan barang untuk kebutuhan internal di luar
   penjualan.
 
-Buka menu **Inventory → Stock Entries**, klik **Tambah Entri Stok**,
+Buka menu **Inventory → Stock Entries**, klik **Entri Stok Baru**,
 pilih tipe yang sesuai kebutuhan (**Transfer Item**, **Penerimaan Item**,
 atau **Pengeluaran Item**), isi barang dan jumlahnya, lalu **Ajukan**.
 Kalau ini transfer antar gudang, isi **Gudang Asal** dan **Gudang

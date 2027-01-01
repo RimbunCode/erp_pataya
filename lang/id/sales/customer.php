@@ -2,7 +2,7 @@
 
 return [
     'title'           => 'Kelola Pelanggan (Customer)',
-    'add'             => 'Tambah Pelanggan',
+    'add'             => 'Pelanggan Baru',
     'basic_info'      => 'Informasi Dasar',
     'customers'       => 'Pelanggan',
     'customer_detail' => 'Detail Pelanggan',

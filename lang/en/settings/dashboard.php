@@ -2,8 +2,8 @@
 
 return [
     'title'         => 'Dashboards',
-    'add'           => 'Add Dashboard',
-    'new'           => 'Create Dashboard',
+    'add'           => 'New Dashboard',
+    'new'           => 'New Dashboard',
     'edit'          => 'Edit Dashboard',
     'description'   => 'Description',
     'detail'        => 'Detail',

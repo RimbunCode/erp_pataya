@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Payment Terms',
-    'add'                => 'Add Payment Term',
+    'add'                => 'New Payment Term',
     'new'                => 'New Payment Term',
     'delete'             => 'Delete Payment Term',
     'delete.description' => 'Are you sure you want to delete this Payment Term?',

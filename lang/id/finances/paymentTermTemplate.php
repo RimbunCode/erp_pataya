@@ -3,7 +3,7 @@
 return [
     'title'                 => 'Template Syarat Pembayaran',
     'label'                 => 'Template Syarat Pembayaran',
-    'add'                   => 'Tambah Template Syarat Pembayaran',
+    'add'                   => 'Template Syarat Pembayaran Baru',
     'new'                   => 'Template Syarat Pembayaran Baru',
     'delete'                => 'Hapus Template Syarat Pembayaran',
     'delete.description'    => 'Apakah Anda yakin ingin menghapus Template Syarat Pembayaran ini?',

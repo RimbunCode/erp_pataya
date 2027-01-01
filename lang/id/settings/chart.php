@@ -2,8 +2,8 @@
 
 return [
     'title'       => 'Chart',
-    'add'         => 'Tambah Chart',
-    'new'         => 'Buat Chart',
+    'add'         => 'Chart Baru',
+    'new'         => 'Chart Baru',
     'details'     => 'Detail',
     'time_series' => 'Deret Waktu',
     'sharing'     => 'Berbagi',

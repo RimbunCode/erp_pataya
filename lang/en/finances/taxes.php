@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Taxes',
-    'add'                => 'Add Tax',
+    'add'                => 'New Tax',
     'new'                => 'New Tax',
     'delete'             => 'Delete Tax',
     'delete.description' => 'Are you sure you want to delete this Tax?',

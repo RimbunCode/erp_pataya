@@ -8,7 +8,7 @@ return [
         'total'  => 'Total',
     ],
     'title'                             => 'Pembayaran',
-    'add'                               => 'Tambah Pembayaran',
+    'add'                               => 'Pembayaran Baru',
     'new'                               => 'Pembayaran Baru',
     'delete'                            => 'Hapus Pembayaran',
     'delete.description'                => 'Apakah Anda yakin ingin menghapus Pembayaran ini?',

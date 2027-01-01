@@ -7,7 +7,7 @@ return [
         'status' => 'Status',
     ],
     'title'   => 'Internal Orders',
-    'add'     => 'New Internal Orders',
+    'add'     => 'New Internal Order',
     'branch'  => 'Customer Branch',
     'new'     => 'New Internal Order',
     'items'   => 'Items',

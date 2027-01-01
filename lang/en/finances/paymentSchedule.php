@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Payment Schedules',
-    'add'                => 'Add Payment Schedule',
+    'add'                => 'New Payment Schedule',
     'new'                => 'New Payment Schedule',
     'delete'             => 'Delete Payment Schedule',
     'delete.description' => 'Are you sure you want to delete this Payment Schedule?',

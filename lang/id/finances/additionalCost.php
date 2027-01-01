@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Biaya Tambahan',
-    'add'                => 'Tambah Biaya Tambahan',
+    'add'                => 'Biaya Tambahan Baru',
     'additional_costs'   => 'Biaya Tambahan',
     'new'                => 'Biaya Tambahan Baru',
     'delete'             => 'Hapus Biaya Tambahan',

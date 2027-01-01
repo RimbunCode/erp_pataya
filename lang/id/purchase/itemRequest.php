@@ -2,7 +2,7 @@
 
 return [
     'title'     => 'Item Request',
-    'empty'     => 'Tidak ada kebutuhan item yang shortage.',
+    'empty'     => 'Tidak ada kebutuhan barang yang kurang.',
     'selectRow' => 'Pilih baris',
     'actions'   => [
         'createPurchaseRequest' => 'Buat PR',
@@ -10,21 +10,21 @@ return [
         'moreActions'           => 'Aksi lainnya',
     ],
     'filters' => [
-        'warehouse'      => 'Warehouse',
-        'allWarehouses'  => 'Semua Warehouse',
-        'branch'         => 'Branch',
-        'allBranches'    => 'Semua Branch',
+        'warehouse'      => 'Gudang',
+        'allWarehouses'  => 'Semua Gudang',
+        'branch'         => 'Cabang',
+        'allBranches'    => 'Semua Cabang',
         'sourceType'     => 'Dokumen Sumber',
         'allSourceTypes' => 'Semua Dokumen Sumber',
     ],
     'columns' => [
-        'item'      => 'Item',
+        'item'      => 'Barang',
         'source'    => 'Sumber',
-        'warehouse' => 'Warehouse',
-        'branch'    => 'Branch',
+        'warehouse' => 'Gudang',
+        'branch'    => 'Cabang',
         'required'  => 'Dibutuhkan',
         'covered'   => 'Sudah Dicover',
         'available' => 'Tersedia',
-        'shortage'  => 'Shortage',
+        'shortage'  => 'Kekurangan',
     ],
 ];

@@ -2,8 +2,8 @@
 
 return [
     'title'              => 'Peran (Roles)',
-    'add'                => 'Tambah Peran',
-    'new'                => 'Buat Peran',
+    'add'                => 'Peran Baru',
+    'new'                => 'Peran Baru',
     'delete'             => 'Hapus Peran',
     'delete.description' => 'Apakah Anda yakin ingin menghapus peran ini?',
     'delete.confirm'     => 'Hapus',
@@ -44,7 +44,7 @@ return [
         'amend'                   => 'Revisi',
         'manage_roles'            => 'Kelola Peran',
         'manage_branches'         => 'Kelola Cabang',
-        'manage_off_source_items' => 'Kelola Item di Luar Dokumen Sumber',
+        'manage_off_source_items' => 'Kelola Barang di Luar Dokumen Sumber',
         'override_exchange_rate'  => 'Ganti Kurs Dokumen',
         'manage_rule_versions'    => 'Kelola Versi Aturan Pajak',
     ],

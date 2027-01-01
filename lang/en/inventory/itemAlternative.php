@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Item Alternatives',
-    'add'                => 'Add Item Alternative',
+    'add'                => 'New Item Alternative',
     'new'                => 'New Item Alternative',
     'delete'             => 'Delete Item Alternative',
     'delete.description' => 'Are you sure you want to delete this item alternative?',

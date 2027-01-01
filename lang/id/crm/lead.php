@@ -2,17 +2,17 @@
 
 return [
     'title'               => 'Kelola Lead',
-    'add'                 => 'Tambah Lead',
+    'add'                 => 'Lead Baru',
     'lead_detail'         => 'Detail Lead',
     'address'             => 'Alamat Lead',
     'conversion'          => 'Konversi',
     'leads'               => 'Lead',
     'new'                 => 'Lead Baru',
-    'convert_to_customer' => 'Konversi ke Customer',
-    'converted_to'        => 'Dikonversi menjadi customer:',
+    'convert_to_customer' => 'Konversi ke Pelanggan',
+    'converted_to'        => 'Dikonversi menjadi pelanggan:',
     'columns'             => [
         'converted_at'            => 'Dikonversi Pada',
-        'converted_customer_id'   => 'Customer Hasil Konversi',
+        'converted_customer_id'   => 'Pelanggan Hasil Konversi',
         'company_name'            => 'Nama Perusahaan',
         'contact_name'            => 'Nama Kontak',
         'email'                   => 'Email',

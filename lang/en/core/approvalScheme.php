@@ -4,7 +4,7 @@ return [
     'approvalScheme'     => 'Approval Scheme',
     'approvalSchemes'    => 'Approval Schemes',
     'title'              => 'Approval Schemes',
-    'add'                => 'Add Approval Scheme',
+    'add'                => 'New Approval Scheme',
     'new'                => 'New Approval Scheme',
     'delete'             => 'Delete Approval Scheme',
     'delete.description' => 'Are you sure you want to delete this Approval Scheme?',

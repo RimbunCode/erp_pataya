@@ -2,10 +2,10 @@
 
 return [
     'title' => 'Tiket Helpdesk',
-    'add'   => 'Ticket Baru',
-    'name'  => 'Ticket',
-    'new'   => 'Ticket Baru',
-    'edit'  => 'Edit Ticket',
+    'add'   => 'Tiket Baru',
+    'name'  => 'Tiket',
+    'new'   => 'Tiket Baru',
+    'edit'  => 'Edit Tiket',
 
     'columns' => [
         'code'       => 'Kode',
@@ -52,7 +52,7 @@ return [
 
     'actions' => [
         'mark_done'         => 'Tandai Selesai',
-        'update_ticket'     => 'Update Ticket',
+        'update_ticket'     => 'Perbarui Tiket',
         'assign_to_creator' => 'Tugaskan ke Pembuat',
     ],
 
@@ -63,8 +63,8 @@ return [
     ],
 
     'update_dialog' => [
-        'title'       => 'Update Ticket',
-        'description' => 'Tambahkan balasan atau pembaruan untuk ticket ini. Perubahan pada Ditugaskan Ke, Status, dan Progres akan diterapkan ke ticket.',
+        'title'       => 'Perbarui Tiket',
+        'description' => 'Tambahkan balasan atau pembaruan untuk tiket ini. Perubahan pada Ditugaskan Ke, Status, dan Progres akan diterapkan ke tiket.',
         'confirm'     => 'Simpan Pembaruan',
     ],
 

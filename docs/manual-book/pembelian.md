@@ -50,8 +50,8 @@ sebelum barang tiba (misalnya kamu bayar di muka).
 ## Langkah 1 — Mengajukan Permintaan Pembelian (opsional)
 
 Kalau perusahaan kamu perlu persetujuan kebutuhan sebelum memesan barang,
-buka menu **Purchase → Purchase Requests**, klik **Tambah Purchase
-Request**, isi barang apa saja yang dibutuhkan dan kapan dibutuhkannya,
+buka menu **Purchase → Purchase Requests**, klik **Purchase Request
+Baru**, isi barang apa saja yang dibutuhkan dan kapan dibutuhkannya,
 lalu **Ajukan**. Permintaan masuk ke **langkah persetujuan** dengan
 status **Butuh Persetujuan**. Setelah disetujui, statusnya berubah jadi
 siap dipesan.
@@ -61,7 +61,7 @@ Langkah 2.
 
 ## Langkah 2 — Membuat Pesanan Pembelian (Purchase Order)
 
-Buka menu **Purchase → Purchase Orders**, klik **Tambah Purchase Order**.
+Buka menu **Purchase → Purchase Orders**, klik **Purchase Order Baru**.
 
 1. Pilih pemasok tujuan pemesanan.
 2. Tambahkan barang yang mau dipesan satu per satu: jenis/varian barang,
@@ -122,7 +122,7 @@ Detail perhitungan pajak (DPP dan Jumlah Pajak) dijelaskan di panduan
 
 ## Langkah 5 — Membayar Pemasok (Payment Entry)
 
-1. Buka detail Purchase Invoice, klik **Aksi → Buat Entri Pembayaran**.
+1. Buka detail Purchase Invoice, klik **Aksi → Buat Pembayaran**.
 2. Pastikan tipe pembayarannya **Bayar** (uang keluar ke pemasok), dan
    pemasoknya benar sebagai penerima.
 3. Klik **Simpan**, lalu **Ajukan**. Entri pembayaran masuk ke **langkah
@@ -182,7 +182,7 @@ retur yang berlaku; kalau hanya perlu ditutup, pakai **Tandai Selesai**.
 ## Mencatat Data Pemasok
 
 Sebelum membuat pesanan, pastikan data pemasoknya sudah ada. Buka menu
-**Purchase → Suppliers**, klik **Tambah Pemasok** — isi nama, Email,
+**Purchase → Suppliers**, klik **Pemasok Baru** — isi nama, Email,
 Telepon, rekening bank untuk pembayaran (tabel **Bank**), dan alamatnya.
 
 ## Kalau Ada Barang yang Dikembalikan ke Pemasok

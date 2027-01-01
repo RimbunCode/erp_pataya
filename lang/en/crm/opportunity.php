@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Manage Opportunities',
-    'add'                => 'Add Opportunity',
+    'add'                => 'New Opportunity',
     'opportunity_detail' => 'Opportunity Details',
     'opportunities'      => 'Opportunities',
     'new'                => 'New Opportunity',
