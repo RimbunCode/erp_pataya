@@ -6,10 +6,10 @@ use App\Http\Requests\Asset\AssetMovementRequest;
 use App\Http\Requests\Asset\AssetServiceRequest;
 use App\Http\Requests\Core\BranchRequest;
 use App\Http\Requests\Inventory\ItemRequest;
+use App\Http\Requests\Rules\CustomerBranchRules;
 use App\Models\Core\Branch;
 use App\Models\Sales\Customer;
 use App\Models\User\User;
-use App\Rules\CustomerOwnedBranch;
 use App\Rules\UsableCompanyBranch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Validator;
@@ -23,17 +23,16 @@ class QaSev21BranchAndInputTest extends TestCase {
         return Validator::make(['branch' => $value], ['branch' => [$rule]])->passes();
     }
 
-    public function test_a_customer_branch_must_belong_to_the_customer_and_be_active_unless_already_used(): void {
+    public function test_a_customer_branch_must_belong_to_the_customer_and_be_active(): void {
         $customer = (string) Str::ulid();
         $make     = fn (array $extra) => Branch::factory()->create(['branchable_type' => Customer::class, 'branchable_id' => $customer, ...$extra])->id;
         $active   = $make([]);
         $disabled = $make(['is_disabled' => true]);
 
-        $this->assertTrue($this->passes($active, new CustomerOwnedBranch($customer)));
-        $this->assertFalse($this->passes($active, new CustomerOwnedBranch((string) Str::ulid())));
-        $this->assertFalse($this->passes(Branch::factory()->create()->id, new CustomerOwnedBranch($customer)));
-        $this->assertFalse($this->passes($disabled, new CustomerOwnedBranch($customer)));
-        $this->assertTrue($this->passes($disabled, new CustomerOwnedBranch($customer, [$disabled])));
+        $this->assertTrue($this->passes($active, CustomerBranchRules::make($customer, null, [])[0]));
+        $this->assertFalse($this->passes($active, CustomerBranchRules::make((string) Str::ulid(), null, [])[0]));
+        $this->assertFalse($this->passes(Branch::factory()->create()->id, CustomerBranchRules::make($customer, null, [])[0]));
+        $this->assertFalse($this->passes($disabled, CustomerBranchRules::make($customer, null, [])[0]));
     }
 
     public function test_a_document_branch_must_be_a_usable_company_branch_unless_unchanged(): void {

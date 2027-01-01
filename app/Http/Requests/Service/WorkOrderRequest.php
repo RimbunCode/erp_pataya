@@ -4,7 +4,7 @@ namespace App\Http\Requests\Service;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Inventory\InputBounds;
-use App\Rules\CustomerOwnedBranch;
+use App\Http\Requests\Rules\CustomerBranchRules;
 use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
@@ -30,13 +30,13 @@ class WorkOrderRequest extends BaseFormRequest {
         }
 
         return [
-            'date'                => ['required', 'date', ...InputBounds::DATE],
-            'for_internal'        => ['nullable', 'boolean'],
-            'customer.id'         => [Rule::requiredIf(! $this->for_internal ?? false), new ExistsExcludingTrashed('customers')],
-            'customer.*'          => ['nullable'],
-            'customer_branch.id' => ['required', new ExistsExcludingTrashed('branches'), ...($this->for_internal ? [] : [
-                new CustomerOwnedBranch($this->input('customer.id'), [$this->route('workOrder')?->customer_branch_id]),
-            ])],
+            'date'               => ['required', 'date', ...InputBounds::DATE],
+            'for_internal'       => ['nullable', 'boolean'],
+            'customer.id'        => [Rule::requiredIf(! $this->for_internal ?? false), new ExistsExcludingTrashed('customers')],
+            'customer.*'         => ['nullable'],
+            'customer_branch.id' => ['required', new ExistsExcludingTrashed('branches'), ...($this->for_internal ? [] : CustomerBranchRules::make($this->input('customer.id'), $this->input('customer_branch.id'), [
+                'work_orders' => [$this->route('workOrder')?->id],
+            ]))],
             'customer_branch.*'   => ['nullable'],
             'item_service.id'     => ['required', new ExistsExcludingTrashed('item_variants')],
             'item_service.*'      => ['nullable'],

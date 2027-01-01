@@ -6,6 +6,7 @@ use App\Enums\FormStatus;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\ValidatesDerivedBranch;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
+use App\Http\Requests\Rules\CustomerBranchRules;
 use App\Http\Requests\Rules\RowUnitRules;
 use App\Http\Requests\Sales\Rules\OffSourceItemRules;
 use App\Models\Asset\AssetServiceConsumedItem;
@@ -16,7 +17,6 @@ use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
-use App\Rules\CustomerOwnedBranch;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\UsableWarehouse;
 use App\Services\Core\Setting\ToleranceCalculator;
@@ -78,16 +78,10 @@ class DeliveryNoteRequest extends BaseFormRequest {
 
     /** Delivery Note penjualan: cabang pelanggan milik pelanggannya; Internal Order memakai cabang perusahaan (W5A-18). */
     private function customerBranchRules(): array {
-        if ($this->input('referenceable_type') !== SalesOrder::class) {
-            return [];
-        }
-        $branchOf = fn (string $table, mixed $id): ?string => \is_string($id) ? DB::table($table)->where('id', $id)->value('customer_branch_id') : null;
-
-        return [new CustomerOwnedBranch($this->input('customer.id'), [
-            $this->route('deliveryNote')?->customer_branch_id,
-            $branchOf('sales_orders', $this->input('referenceable_id')),
-            $branchOf('delivery_notes', $this->input('return_against.id')),
-        ])];
+        return $this->input('referenceable_type') !== SalesOrder::class ? [] : CustomerBranchRules::make($this->input('customer.id'), $this->input('customer_branch.id'), [
+            'delivery_notes' => [$this->route('deliveryNote')?->id, $this->input('return_against.id')],
+            'sales_orders'   => [$this->input('referenceable_id')],
+        ]);
     }
 
     public function withValidator(Validator $validator): void {
