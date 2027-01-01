@@ -127,7 +127,7 @@ function SetupUser({ user, hasPassword, isWaiting }) {
                     ) : (
                       <>
                         {t("user.user.columns.name")}{" "}
-                        {<span className="text-red-500">*</span>}
+                        {<span className="text-destructive">*</span>}
                       </>
                     )}
                   </Label>
@@ -215,7 +215,7 @@ function SetupUser({ user, hasPassword, isWaiting }) {
                     ) : (
                       <>
                         {t("user.user.columns.username")}{" "}
-                        {<span className="text-red-500">*</span>}
+                        {<span className="text-destructive">*</span>}
                       </>
                     )}
                   </Label>
@@ -237,7 +237,7 @@ function SetupUser({ user, hasPassword, isWaiting }) {
                     ) : (
                       <>
                         {t("user.user.columns.email")}{" "}
-                        {<span className="text-red-500">*</span>}
+                        {<span className="text-destructive">*</span>}
                       </>
                     )}
                   </Label>
@@ -256,7 +256,7 @@ function SetupUser({ user, hasPassword, isWaiting }) {
                       <InputGroupAddon align="inline-start">
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <ShieldCheckIcon className="text-green-500 size-5" />
+                            <ShieldCheckIcon className="text-success-text size-5" />
                           </TooltipTrigger>
                           <TooltipContent align="center" side="bottom">
                             {t("user.user.columns.email.verified")}
@@ -322,7 +322,7 @@ function SetupUser({ user, hasPassword, isWaiting }) {
                                 ? "user.user.manage_password.columns.password"
                                 : "user.user.columns.password",
                             )}{" "}
-                            {<span className="text-red-500">*</span>}
+                            {<span className="text-destructive">*</span>}
                           </>
                         )}
                       </Label>
@@ -350,7 +350,7 @@ function SetupUser({ user, hasPassword, isWaiting }) {
                                 ? "user.user.manage_password.columns.password_confirmation"
                                 : "user.user.columns.confirm_password",
                             )}{" "}
-                            {<span className="text-red-500">*</span>}
+                            {<span className="text-destructive">*</span>}
                           </>
                         )}
                       </Label>

@@ -16,7 +16,7 @@
 @layer base {
   :root {
     --background: var(--color-white);
-    --background-accent:var(--color-blue-500);
+    --background-accent: var(--color-blue-500);
     --foreground: var(--color-zinc-950);
     --card: var(--color-white);
     --card-foreground: var(--color-zinc-950);
@@ -32,6 +32,9 @@
     --accent-foreground: var(--color-zinc-900);
     --destructive: var(--color-red-600);
     --destructive-foreground: var(--color-white);
+    --destructive-text: var(--color-red-700);
+    --success-text: var(--color-green-800);
+    --warning-text: var(--color-amber-700);
     --chart-1: var(--color-blue-500);
     --chart-2: var(--color-green-500);
     --chart-3: var(--color-yellow-500);
@@ -79,6 +82,9 @@
     --accent-foreground: var(--color-zinc-50);
     --destructive: var(--color-red-600);
     --destructive-foreground: var(--color-white);
+    --destructive-text: var(--color-red-400);
+    --success-text: var(--color-green-400);
+    --warning-text: var(--color-amber-400);
     --chart-1: var(--color-blue-500);
     --chart-2: var(--color-green-500);
     --chart-3: var(--color-yellow-500);
@@ -196,6 +202,10 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  /* Warna teks saja (termasuk varian hover/focus/opacity); latar `bg-destructive` tetap. */
+  --text-color-destructive: var(--destructive-text);
+  --color-success-text: var(--success-text);
+  --color-warning-text: var(--warning-text);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -854,4 +864,55 @@ html {
 .gooey-header > .gooey-timestamp,
 .gooey-timestamp {
   display: none;
+}
+
+/* Warna bawaan goey-toast di mode terang (#4CAF50 2,78:1, #E53935 4,23:1, #C49000 2,86:1, #1E88E5 3,68:1)
+   dan tombol aksi di mode gelap berada di bawah 4,5:1; ditimpa terpusat di sini. */
+.gooey-wrapper .gooey-titleSuccess {
+  color: var(--color-green-700);
+}
+.gooey-wrapper .gooey-titleError {
+  color: var(--color-red-700);
+}
+.gooey-wrapper .gooey-titleWarning {
+  color: var(--color-amber-700);
+}
+.gooey-wrapper .gooey-titleInfo {
+  color: var(--color-blue-700);
+}
+.gooey-wrapper .gooey-actionSuccess {
+  color: var(--color-green-800);
+}
+.gooey-wrapper .gooey-actionError {
+  color: var(--color-red-800);
+}
+.gooey-wrapper .gooey-actionWarning {
+  color: var(--color-amber-900);
+}
+.gooey-wrapper .gooey-actionInfo {
+  color: var(--color-blue-800);
+}
+.gooey-wrapper[data-theme="dark"] .gooey-titleSuccess {
+  color: var(--color-green-400);
+}
+.gooey-wrapper[data-theme="dark"] .gooey-titleError {
+  color: var(--color-red-400);
+}
+.gooey-wrapper[data-theme="dark"] .gooey-titleWarning {
+  color: var(--color-amber-400);
+}
+.gooey-wrapper[data-theme="dark"] .gooey-titleInfo {
+  color: var(--color-blue-400);
+}
+.gooey-wrapper[data-theme="dark"] .gooey-actionSuccess {
+  color: var(--color-green-200);
+}
+.gooey-wrapper[data-theme="dark"] .gooey-actionError {
+  color: var(--color-red-100);
+}
+.gooey-wrapper[data-theme="dark"] .gooey-actionWarning {
+  color: var(--color-amber-200);
+}
+.gooey-wrapper[data-theme="dark"] .gooey-actionInfo {
+  color: var(--color-blue-200);
 }

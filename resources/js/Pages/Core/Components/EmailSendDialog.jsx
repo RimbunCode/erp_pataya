@@ -264,7 +264,7 @@ export default function EmailSendDialog({
               <div>
                 <Label>
                   {t("core.emailTemplate.columns.body")}{" "}
-                  <span className="text-red-500">*</span>
+                  <span className="text-destructive">*</span>
                 </Label>
                 <TiptapEditor
                   ref={editorRef}

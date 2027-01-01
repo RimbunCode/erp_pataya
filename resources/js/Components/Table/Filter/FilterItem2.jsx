@@ -322,9 +322,7 @@ function FilterItem2({ id, depth = 0 }) {
             className={cn(
               "col-start-5",
               isOnlyChild && "opacity-50 cursor-not-allowed",
-              !isOnlyChild &&
-                branchWillBeTooDeep &&
-                "text-amber-600 hover:text-amber-700 dark:text-amber-400",
+              !isOnlyChild && branchWillBeTooDeep && "text-warning-text",
             )}
             size="icon"
             variant="ghost"

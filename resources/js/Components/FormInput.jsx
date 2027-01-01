@@ -92,7 +92,7 @@ function FormInput({
       {...validity.fieldProps}
     >
       <Label htmlFor={id} className="min-w-0 wrap-break-word mb-2 h-auto">
-        {label} {_required && <span className="text-red-500">*</span>}
+        {label} {_required && <span className="text-destructive">*</span>}
       </Label>
       {isRenderProp
         ? children({

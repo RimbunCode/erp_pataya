@@ -195,8 +195,8 @@ describe("Textarea -- valueBefore & diff highlight (dibungkus Tooltip)", () => {
     await user.hover(textarea);
 
     const tooltip = await screen.findByRole("tooltip");
-    const removed = tooltip.querySelector(".line-through.text-red-500");
-    const added = tooltip.querySelector(".text-green-500.font-bold");
+    const removed = tooltip.querySelector(".line-through.text-destructive");
+    const added = tooltip.querySelector(".text-success-text.font-bold");
 
     expect(removed).toHaveTextContent("1111");
     expect(added).toHaveTextContent("2222");

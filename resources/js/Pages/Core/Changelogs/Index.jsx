@@ -1,10 +1,11 @@
 import AppLayout from "@/Layouts/AppLayout";
+import { formatDateTime } from "@/lib/utils";
 import { Head } from "@inertiajs/react";
 
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 function ChangelogCard({ changelog }) {
-  const { t } = useLaravelReactI18n();
+  const { t, currentLocale } = useLaravelReactI18n();
 
   return (
     <div className="rounded-lg border bg-card p-6 shadow-sm">
@@ -23,11 +24,7 @@ function ChangelogCard({ changelog }) {
           </span>
         </div>
         <span className="shrink-0 text-xs text-muted-foreground">
-          {new Date(changelog.deployed_at).toLocaleDateString(undefined, {
-            day: "numeric",
-            month: "long",
-            year: "numeric",
-          })}
+          {formatDateTime(changelog.deployed_at, currentLocale?.(), "PPP")}
         </span>
       </div>
 

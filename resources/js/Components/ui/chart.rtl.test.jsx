@@ -248,7 +248,22 @@ describe("ChartTooltipContent", () => {
 
     expect(screen.getByText("Januari")).toBeInTheDocument();
     expect(screen.getByText("Pendapatan")).toBeInTheDocument();
-    expect(screen.getByText((1500).toLocaleString())).toBeInTheDocument();
+    expect(
+      screen.getByText((1500).toLocaleString("en-US")),
+    ).toBeInTheDocument();
+  });
+
+  it("memformat angka tooltip sesuai locale aplikasi saat prop locale diberikan", () => {
+    renderTooltip({
+      active: true,
+      label: "Januari",
+      payload: basePayload,
+      locale: "id",
+    });
+
+    expect(
+      screen.getByText((1500).toLocaleString("id-ID")),
+    ).toBeInTheDocument();
   });
 
   it("hideLabel=true menyembunyikan label", () => {
