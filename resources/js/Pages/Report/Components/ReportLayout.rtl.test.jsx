@@ -43,6 +43,16 @@ describe("ReportLayout", () => {
     ).toHaveAttribute("href", "/reports.export/csv?warehouse_id=a");
   });
 
+  it("menampilkan alasan ekspor ditolak", () => {
+    usePageMock.mockReturnValue({
+      url: "/reports/sales",
+      props: { report: { key: "sales" }, errors: { export: "PDF dibatasi" } },
+    });
+    render(<ReportLayout />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("PDF dibatasi");
+  });
+
   it("melaporkan masalah dengan kunci laporan, bukan judulnya", async () => {
     const user = userEvent.setup();
     axios.post.mockResolvedValue({ data: { ticketCode: "T-1" } });

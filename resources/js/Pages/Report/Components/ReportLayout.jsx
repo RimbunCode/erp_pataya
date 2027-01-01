@@ -20,7 +20,7 @@ export default function ReportLayout({
 }) {
   const { t } = useLaravelReactI18n();
   const page = usePage();
-  const { report, canRecount = false } = page.props;
+  const { report, canRecount = false, errors = {} } = page.props;
   const [recounted, setRecounted] = useState(null);
 
   // Query string halaman aktif. Saat render di server tidak ada `window`, jadi dibaca dari alamat halaman Inertia.
@@ -63,6 +63,14 @@ export default function ReportLayout({
         />
       )}
       {filters}
+      {errors.export && (
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm"
+        >
+          {errors.export}
+        </p>
+      )}
       <div className="flex flex-wrap justify-end gap-2">
         <a
           href={exportUrl("pdf")}

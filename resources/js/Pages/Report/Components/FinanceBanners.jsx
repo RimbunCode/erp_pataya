@@ -65,7 +65,7 @@ function ReportCheckButton({ checkKey, reportKey, rowCount, filters }) {
   );
 }
 
-// Banner laporan keuangan: galat filter/ekspor, peringatan (posting lag, ringkasan saldo, kualitas data), dan hasil
+// Banner laporan keuangan: galat filter (galat ekspor ditampilkan ReportLayout), peringatan (posting lag, ringkasan saldo, kualitas data), dan hasil
 // pemeriksaan konsistensi.
 export default function FinanceBanners({
   notices = [],
@@ -75,7 +75,9 @@ export default function FinanceBanners({
   const { t } = useLaravelReactI18n();
   const { report, filters = {}, errors = {}, preferences } = usePage().props;
   const numberFormat = preferences?.default_number_format;
-  const messages = Object.values(errors);
+  const messages = Object.entries(errors)
+    .filter(([key]) => key !== "export")
+    .map(([, message]) => message);
 
   return (
     <div className="flex flex-col gap-2">

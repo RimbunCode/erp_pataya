@@ -613,7 +613,7 @@ return [
             ],
         ],
         'export' => [
-            'pdf_too_large' => 'The General Ledger PDF is limited to :limit rows. Narrow the range or account, or download CSV.',
+            'pdf_too_large' => 'The report PDF is limited to :limit rows. Narrow the filter, or download CSV.',
         ],
         'page' => [
             'aging' => [

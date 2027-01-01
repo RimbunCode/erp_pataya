@@ -22,6 +22,9 @@ use Illuminate\Support\Str;
  * aktif, dan waktu pembuatan di bagian atas (Req 7.3), serta seluruh baris hasil filter (Req 7.2).
  */
 final class ReportExporter {
+    /** dompdf menahan seluruh tabel di memori: sekitar 0,3 sampai 0,45 MB per baris (diukur 1 Januari 2027). */
+    private const string PDF_MEMORY = '512M';
+
     private ?string $companyTimezone = null;
 
     /**
@@ -75,6 +78,12 @@ final class ReportExporter {
      * @param  list<string>  $notes  banner dan hasil pemeriksaan konsistensi laporan
      */
     public function pdf(ReportDefinition $definition, array $filterSummary, array $kpi, Collection $rows, array $notes = []): string {
+        $memory = ini_parse_quantity((string) \ini_get('memory_limit'));
+        if ($memory > 0 && $memory < ini_parse_quantity(self::PDF_MEMORY)) {
+            ini_set('memory_limit', self::PDF_MEMORY);
+        }
+        set_time_limit(120);
+
         $instants = $this->columnsOfType($definition, 'datetime');
         $numbers  = $this->columnsOfType($definition, 'numeric', 'number', 'currency');
         $html     = view('reports.export', [

@@ -215,7 +215,8 @@ supaya bisa saya lampirkan ke email atau olah lebih lanjut.
 1. WHEN pengguna membuka laporan THEN sistem SHALL menyediakan tombol unduh PDF
    dan tombol unduh CSV.
 2. WHEN pengguna mengunduh THEN sistem SHALL menyertakan seluruh baris hasil
-   filter, bukan hanya baris pada halaman yang sedang ditampilkan.
+   filter, bukan hanya baris pada halaman yang sedang ditampilkan (PDF paling banyak
+   1.000 baris, lihat aturan tambahan 31 Desember 2026).
 3. WHEN berkas diunduh THEN sistem SHALL mencantumkan nama laporan, filter yang
    aktif, dan waktu pembuatan di bagian atas berkas.
 4. WHEN PDF dibuat THEN sistem SHALL memakai mekanisme PDF yang sudah ada di
@@ -537,3 +538,4 @@ Keputusan 27 Desember 2026 (disetujui pemilik produk): ekspor CSV/PDF laporan me
 
 - Laporan Penjualan, Pembelian, Faktur Penjualan, Faktur Pembelian, Monitoring Work Order, Pemakaian Sparepart, dan Aktivitas Tim mengikuti Aturan Cabang butir 1 (tabel, angka ringkasan, grafik, ekspor, dashboard, dan lookup atas model baris laporan). Cabang baris = cabang dokumennya (servis aset: cabang dokumen servis); dokumen tanpa cabang hanya tampil bagi pengguna cabang utama. View memuat `branch_id` (migrasi `2026_12_31_200006`); penyaringnya `ScopesReportRowsByBranch`. Laporan faktur tetap diiris juga dengan cabang yang boleh diakses pengguna.
 - Ekspor CSV memakai aturan kutip standar (RFC 4180, tanpa karakter escape); teks yang bisa dibaca sebagai rumus tetap dinetralkan.
+- PDF semua laporan dibatasi 1.000 baris (batas yang sama dengan Buku Besar, U-5-5); selebihnya ditolak dengan pesan di halaman laporan, CSV tanpa batas. Mengubah Requirement 7.2 untuk PDF. Batas memori saat membuat PDF dinaikkan ke 512 MB karena 1.000 baris melebihi bawaan PHP 128 MB (temuan uji browser 1 Januari 2027).
