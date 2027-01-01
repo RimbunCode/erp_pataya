@@ -549,10 +549,9 @@ class FinanceBranchLimitsTest extends TestCase {
     public function test_a_main_branch_user_may_change_a_draft_of_another_branch_without_switching(): void {
         $draft = $this->inBranch(SalesInvoice::create(['date' => now(), 'status' => [FormStatus::DRAFT], 'branch_id' => $this->branchA->id, 'created_by_id' => $this->limited->id]), $this->branchA);
 
-        // Aturan Cabang butir 3: tidak 404; hasil akhirnya ditentukan validasi isian, dan cabang aktif tidak berpindah.
-        $status = $this->http($this->user, $this->branchB->id)->putJson(route('salesInvoices.update', $draft->id), ['date' => now()->toDateString()])->getStatusCode();
-
-        $this->assertNotContains($status, [403, 404]);
+        // Aturan Cabang butir 3: lolos penjaga cabang, lalu ditolak hanya oleh isian yang memang kosong.
+        $this->http($this->user, $this->branchB->id)->putJson(route('salesInvoices.update', $draft->id), ['date' => now()->toDateString()])
+            ->assertUnprocessable()->assertJsonValidationErrors(['customer.id', 'items']);
         $this->assertSame($this->branchA->id, $draft->fresh()->branch_id);
         $this->assertSame($this->branchB->id, session('currentBranch'));
     }
