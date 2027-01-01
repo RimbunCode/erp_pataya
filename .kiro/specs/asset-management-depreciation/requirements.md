@@ -28,7 +28,8 @@ Spec ini murni backend + posting akuntansi — TIDAK termasuk halaman FE baru ke
 
 #### Acceptance Criteria
 
-1. WHEN `Asset.onApproved()` dipanggil AND `calculate_depreciation === true`, THE system SHALL generate baris `AssetDepreciationSchedule` sejumlah `total_number_of_depreciations`, masing-masing dengan `schedule_date` berjarak `frequency_of_depreciation` bulan dari `depreciation_start_date` (atau `available_for_use_date` jika `depreciation_start_date` kosong). Tanggal dihitung dari tanggal mulai tanpa melompati bulan pendek (31 Jan, 28 Feb, 31 Mar). Aset `is_depreciable = false` tidak mendapat jadwal; `is_depreciable` diturunkan dari kategori saat kategori pertama kali diisi, termasuk aset dari pembelian (31 Desember 2026, temuan QA).
+1. WHEN `Asset.onApproved()` dipanggil AND `calculate_depreciation === true`, THE system SHALL generate baris `AssetDepreciationSchedule` sejumlah `total_number_of_depreciations` (kecuali periode bernilai 0, butir 1a), masing-masing dengan `schedule_date` berjarak `frequency_of_depreciation` bulan dari `depreciation_start_date` (atau `available_for_use_date` jika `depreciation_start_date` kosong). Tanggal dihitung dari tanggal mulai tanpa melompati bulan pendek (31 Jan, 28 Feb, 31 Mar). Aset `is_depreciable = false` tidak mendapat jadwal; `is_depreciable` diturunkan dari kategori saat kategori pertama kali diisi, termasuk aset dari pembelian (31 Desember 2026, temuan QA).
+1a. Periode bernilai 0 SHALL tidak dibuat barisnya, karena tidak ada jurnal yang bisa diposting (1 Januari 2027, disetujui pemilik produk). Saat hitung ulang, baris belum terposting yang menjadi 0 dihapus permanen; bila nilai naik lagi, hanya periode yang tanggalnya belum lewat (dan periode tambahan umur) yang dibuat. Jadwal asli yang lengkap dan sudah terposting semua tidak diubah. Aset berbiaya lebih dari 0 tanpa sisa nilai untuk disusutkan berstatus `fully_depreciated`, dan status itu dicabut bila baris bernilai muncul lagi.
 2. WHEN `Asset.onApproved()` dipanggil AND `calculate_depreciation === false`, THE system SHALL NOT generate baris schedule apapun.
 3. THE system SHALL menghitung `depreciation_amount` tiap baris sesuai `depreciation_method` yang dipilih (lihat Requirement 2).
 4. THE system SHALL memastikan akumulasi `accumulated_depreciation_amount` pada baris terakhir TIDAK melebihi `total_asset_cost - expected_value_after_useful_life` (salvage value floor).
@@ -61,7 +62,7 @@ Spec ini murni backend + posting akuntansi — TIDAK termasuk halaman FE baru ke
 4. IF `AssetCategoryAccount` untuk branch Asset tidak ditemukan, THEN THE system SHALL skip baris tersebut, mencatat log peringatan, DAN TIDAK menghentikan pemrosesan baris/Asset lain dalam batch yang sama.
 5. WHEN posting berhasil, THE system SHALL menandai baris `posted = true` DAN mengisi `journal_entry_id`.
 6. THE system SHALL memposting TANPA melalui approval workflow (`checkApproval()`) — posting berjalan langsung dalam 1 database transaction per baris.
-7. WHEN seluruh baris schedule milik 1 Asset berstatus `posted = true`, THE system SHALL mengubah `Asset.status` menjadi `FULLY_DEPRECIATED` DAN memperbarui `Asset.is_fully_depreciated = true`.
+7. WHEN seluruh baris schedule milik 1 Asset berstatus `posted = true` (atau tidak ada baris dan nilai buku sudah di nilai sisa, Requirement 1.1a), THE system SHALL mengubah `Asset.status` menjadi `FULLY_DEPRECIATED` DAN memperbarui `Asset.is_fully_depreciated = true`.
 8. THE command SHALL bersifat idempotent — dijalankan berkali-kali pada hari yang sama TIDAK menghasilkan posting duplikat.
 
 ### Requirement 4: Write-off saat Scrap

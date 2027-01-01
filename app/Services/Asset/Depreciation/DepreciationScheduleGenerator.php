@@ -26,19 +26,24 @@ class DepreciationScheduleGenerator {
         }
 
         $strategy = DepreciationMethodFactory::make($asset->depreciation_method);
-        $rows     = $strategy->calculate($asset);
+        // Baris bernilai 0 tidak dibuat (keputusan pemilik produk 1 Januari 2027): tidak ada jurnal yang bisa diposting.
+        $rows = array_filter($strategy->calculate($asset), fn (array $row) => round((float) $row['depreciation_amount'], 2) > 0);
 
-        AssetDepreciationSchedule::insert(array_map(fn (array $row) => $this->row($asset, $row['schedule_date'], $row['depreciation_amount'], $row['accumulated_depreciation_amount']), $rows));
+        AssetDepreciationSchedule::insert(array_values(array_map(fn (array $row) => $this->row($asset, $row['schedule_date'], $row['depreciation_amount'], $row['accumulated_depreciation_amount']), $rows)));
+        if ($rows === []) {
+            $asset->syncFullyDepreciated();
+        }
     }
 
     /**
      * Hitung ulang jadwal yang belum diposting sesudah biaya, nilai, atau umur aset berubah (keputusan pemilik produk
      * 26 Desember 2026, no. 23 dan 29). Baris terposting tidak disentuh; baris lama diperbarui di tempat dan tidak pernah
-     * dihapus, karena alur batal penjualan memulihkan semua baris terhapus. Pemanggil berada dalam transaksi dan memegang
-     * kunci aset. Aset tanpa baris belum terposting tidak diubah.
+     * di-soft delete, karena alur batal penjualan memulihkan semua baris terhapus: baris yang menjadi bernilai 0 dihapus
+     * permanen (1 Januari 2027). Periode asli yang tidak punya baris dan tanggalnya sudah lewat dianggap selesai.
+     * Pemanggil berada dalam transaksi dan memegang kunci aset.
      */
     public function recalculate(Asset $asset): void {
-        if (! $asset->calculate_depreciation || \in_array(FormStatus::SCRAPPED, $asset->status ?? [], true) || $asset->isCanceled() || $asset->isFullySold()) {
+        if (! $asset->calculate_depreciation || $asset->is_depreciable === false || \in_array(FormStatus::SCRAPPED, $asset->status ?? [], true) || $asset->isCanceled() || $asset->isFullySold()) {
             return;
         }
 
@@ -47,9 +52,6 @@ class DepreciationScheduleGenerator {
             ->whereDoesntHave('glPostingStatus', fn ($query) => $query->where('status', FormStatus::POSTED->value))
             ->lockForUpdate()
             ->get();
-        if ($unposted->isEmpty()) {
-            return;
-        }
 
         $frequency = max(1, (int) $asset->frequency_of_depreciation);
         // `increase_in_asset_life` dalam bulan (kumulatif di aset); sisa bulan yang tidak genap satu periode diabaikan.
@@ -57,19 +59,32 @@ class DepreciationScheduleGenerator {
         $booked = max(0, (int) $asset->opening_number_of_booked_depreciations);
         // Periode yang sudah dibukukan di saldo awal tidak punya baris jadwal.
         $target = max(0, $life - $booked);
+        // Jadwal asli yang lengkap dan sudah terposting semua tidak diubah.
+        if ($unposted->isEmpty() && $all->count() >= (int) $asset->total_number_of_depreciations - $booked) {
+            return;
+        }
         $posted = $all->count() - $unposted->count();
-        $left   = max(0, $target - $posted);
+        $skipped = 0;
 
-        $lastDate = Carbon::parse($all->last()->schedule_date);
+        $lastStored = $all->last() ? Carbon::parse($all->last()->schedule_date) : null;
+        $lastDate   = $lastStored?->copy() ?? now();
         for ($i = $all->count(); $i < $target; $i++) {
             $lastDate = ($asset->depreciation_start_date ?? $asset->available_for_use_date) ? $this->periodDate($asset, $booked + $i + 1) : $lastDate->copy()->addMonthsNoOverflow($frequency);
+            // Periode yang sudah ada barisnya, dan periode umur asli yang tidak dibuat (bernilai 0) dan sudah lewat, tidak dibuat.
+            if (($lastStored && $lastDate->lte($lastStored))
+                || ($i < (int) $asset->total_number_of_depreciations - $booked && $lastDate->lt(today()))) {
+                $skipped++;
+
+                continue;
+            }
             $unposted->push(new AssetDepreciationSchedule(Arr::except($this->row($asset, $lastDate, 0.0, 0.0), ['id'])));
         }
+        $left = max(0, $target - $posted - $skipped);
 
         $manual = $asset->depreciation_method === 'manual';
         // Belum ada yang dibukukan: kalkulator metodenya sendiri, supaya prorata periode pertama tetap benar.
         $fresh = null;
-        if (! $manual && $posted === 0 && (float) $asset->opening_accumulated_depreciation <= 0) {
+        if (! $manual && $posted === 0 && $skipped === 0 && (float) $asset->opening_accumulated_depreciation <= 0) {
             $copy                                = clone $asset;
             $copy->total_number_of_depreciations = $life;
             $fresh                               = DepreciationMethodFactory::make($asset->depreciation_method)->calculate($copy);
@@ -102,11 +117,18 @@ class DepreciationScheduleGenerator {
             $rest = max(0.0, $rest - $amount);
             $accumulated += $amount;
 
-            $schedule->fill([
-                'depreciation_amount'             => $amount,
-                'accumulated_depreciation_amount' => round($accumulated, 2),
-            ])->save();
+            if (round($amount, 2) > 0) {
+                $schedule->fill([
+                    'depreciation_amount'             => $amount,
+                    'accumulated_depreciation_amount' => round($accumulated, 2),
+                ])->save();
+            } elseif ($schedule->exists) {
+                $schedule->glPostingStatus()->delete();
+                $schedule->forceDelete();
+            }
         }
+
+        $asset->syncFullyDepreciated();
     }
 
     /** @return array<string, mixed> */
