@@ -16,6 +16,7 @@ import { sanitizeHTML } from "@/lib/htmlSanitizer";
 
 /**
  * Default placeholder content shown in canvas when no HTML is set.
+ * @param t
  */
 const buildPlaceholderHtml = (t) => `<div class="gjs-static-html-placeholder">
   <span>${t?.("core.printTemplate.editor.custom_html_block") ?? "Custom HTML Block"}</span>
