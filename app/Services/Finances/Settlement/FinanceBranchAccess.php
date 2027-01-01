@@ -647,9 +647,10 @@ final class FinanceBranchAccess {
     /**
      * Saringan daftar alokasi (M-5): mengikuti cabang Payment Entry, atau cabang dokumen sumber bila alokasinya tanpa
      * Payment Entry (nota kredit). Faktur tujuan juga harus boleh diakses, karena baris alokasi memuat nilainya (UI-1).
+     * Pengguna cabang utama melihat semua cabang apa pun cabang aktifnya (Aturan Cabang butir 1).
      */
     public function scopeAllocations(EloquentBuilder $query): void {
-        $allowed = $this->allowedBranchIds();
+        $allowed = $this->isUnrestricted() ? null : $this->allowedBranchIds();
         if ($allowed === null) {
             return;
         }

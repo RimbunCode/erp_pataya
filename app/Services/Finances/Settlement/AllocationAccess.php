@@ -142,7 +142,7 @@ final class AllocationAccess {
     }
 
     /** Pengguna cabang utama boleh mengubah dokumen cabang lain tanpa berpindah cabang (Aturan Cabang butir 3). */
-    private function reaches(mixed $branchId): bool {
+    public function reaches(mixed $branchId): bool {
         return $this->branches->isUnrestricted() || $this->branches->canAccess($branchId);
     }
 }

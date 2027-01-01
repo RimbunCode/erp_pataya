@@ -42,7 +42,7 @@ class TaxInvoicePanel {
         // Izin "hanya milik sendiri" berlaku juga untuk faktur sasaran: menu tidak ditawarkan bila sasaran dibuat orang lain.
         $targetReachable = $target['invoice'] === null
             || ($target['invoice']->getKey() === $invoice->getKey())
-            || (app(FinanceBranchAccess::class)->canAccess($target['invoice']->branch_id)
+            || ($this->reaches($target['invoice'])
                 && FinancePermission::allows(SalesInvoice::class, 'issue_tax_invoice', $target['invoice']));
         $canReplace = $permitted && $eligible && $target['entry'] !== null && $targetReachable;
 
@@ -179,6 +179,13 @@ class TaxInvoicePanel {
             return false;
         }
 
-        return app(FinanceBranchAccess::class)->canAccess($invoice->getAttribute('branch_id'));
+        return $this->reaches($invoice);
+    }
+
+    /** Pengguna cabang utama tidak dibatasi cabang aktifnya (Aturan Cabang butir 2 dan 3). */
+    private function reaches(Model $invoice): bool {
+        $branches = app(FinanceBranchAccess::class);
+
+        return $branches->isUnrestricted() || $branches->canAccess($invoice->getAttribute('branch_id'));
     }
 }

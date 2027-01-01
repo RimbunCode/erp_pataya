@@ -31,7 +31,6 @@ final class AllocationPanel {
 
     public function __construct(
         private readonly AllocationAccess $access,
-        private readonly FinanceBranchAccess $branches,
         private readonly PaymentAllocationService $allocations,
         private readonly FxEngine $fx,
     ) {}
@@ -59,7 +58,7 @@ final class AllocationPanel {
     }
 
     private function isRelevant(PaymentEntry|SalesInvoice|PurchaseInvoice $document): bool {
-        if (! $this->access->canViewAllocations() || ! $this->branches->canAccess($document->getAttribute('branch_id'))) {
+        if (! $this->access->canViewAllocations() || ! $this->access->reaches($document->getAttribute('branch_id'))) {
             return false;
         }
         if (app(PaymentSettlementSwitch::class)->isEnabled()) {
@@ -86,7 +85,7 @@ final class AllocationPanel {
 
     /** @return array<string, mixed> */
     public function forPayment(PaymentEntry $payment): array {
-        if (! $this->access->canViewAllocations() || ! $this->branches->canAccess($payment->branch_id)) {
+        if (! $this->access->canViewAllocations() || ! $this->access->reaches($payment->branch_id)) {
             return ['forbidden' => true];
         }
 
@@ -108,7 +107,7 @@ final class AllocationPanel {
 
     /** @return array<string, mixed> */
     public function forInvoice(SalesInvoice|PurchaseInvoice $invoice): array {
-        if (! $this->access->canViewAllocations() || ! $this->branches->canAccess($invoice->getAttribute('branch_id'))) {
+        if (! $this->access->canViewAllocations() || ! $this->access->reaches($invoice->getAttribute('branch_id'))) {
             return ['forbidden' => true];
         }
 

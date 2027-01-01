@@ -317,5 +317,5 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 - Jumlah termin dihitung dari total dokumen terkini dibulatkan ke satuan terkecil; bila porsinya 100%, sisa pembulatan masuk termin terakhir (PUR-29).
 - Payment Entry pada periode tertutup ditolak dengan galat pada tanggal saat diajukan dan disetujui (CLS-5).
 - `base_paid_amount` = jumlah bayar x kurs, diisi saat simpan (W10A-9).
-- Pengguna cabang utama boleh membalik alokasi, memilih faktur tujuan, dan mengulang posting GL untuk dokumen cabang lain tanpa berpindah cabang (Aturan Cabang butir 3).
+- Pengguna cabang utama boleh membalik alokasi, memilih faktur tujuan, dan mengulang posting GL untuk dokumen cabang lain tanpa berpindah cabang (Aturan Cabang butir 3). Daftar alokasi baginya memuat semua cabang, apa pun cabang aktifnya (butir 1).
 - Form retur faktur hanya menawarkan sisa qty, dan diskon nominal diprorata mengikuti sisa itu (PUR-12).

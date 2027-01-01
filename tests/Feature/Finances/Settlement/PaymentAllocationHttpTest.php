@@ -1174,6 +1174,28 @@ class PaymentAllocationHttpTest extends TestCase {
         $this->http()->post("/paymentAllocations/{$allocation->id}/reverse")->assertForbidden();
     }
 
+    /** Aturan Cabang butir 3: pengguna cabang utama mengubah dokumen cabang lain tanpa berpindah cabang. */
+    public function test_the_main_branch_user_applies_and_reverses_an_advance_of_another_branch(): void {
+        $this->enableSettlement();
+        $active  = Branch::create(['name' => 'Cabang Aktif', 'code' => 'CK']);
+        $session = ['currentBranch' => $active->id];
+        $payment = $this->advance(1000);
+        DB::table('payment_entries')->where('id', $payment->id)->update(['branch_id' => $this->otherBranch->id]);
+        $invoice = $this->moveToBranch($this->bookedSalesInvoice(700, null, null), $this->otherBranch);
+
+        $this->http(session: $session)->post("/paymentAllocations/advance/{$payment->id}", ['allocations' => [['id' => $invoice->id, 'amount' => 600]]])
+            ->assertSessionHasNoErrors()->assertSessionHas('success');
+        $allocation = PaymentAllocation::query()->withoutGlobalScopes()->sole();
+
+        $panel = $this->panel("/paymentEntries/{$payment->id}", 'PaymentEntries/Show', session: $session);
+        $this->assertTrue($panel['rows'][0]['can_reverse']);
+
+        $this->http(user: $this->branchOwner($active), session: $session)->post("/paymentAllocations/{$allocation->id}/reverse")->assertNotFound();
+        $this->http(session: $session)->post("/paymentAllocations/{$allocation->id}/reverse")
+            ->assertSessionHasNoErrors()->assertSessionHas('success')->assertSessionHas('currentBranch', $active->id);
+        $this->assertSame('reversed', $allocation->fresh()->status);
+    }
+
     public function test_service_errors_of_an_action_come_back_on_the_row(): void {
         $this->enableSettlement();
         $payment = $this->advance(1000);
@@ -1219,9 +1241,7 @@ class PaymentAllocationHttpTest extends TestCase {
         $this->http(user: $this->branchUser($this->otherBranch))
             ->post("/paymentAllocations/advance/{$payment->id}", ['allocations' => [['id' => $other->id, 'amount' => 100]]])->assertNotFound();
 
-        // Pengguna hanya cabang utama-nya yang dipilih: faktur cabang lain di daftar ditolak seluruhnya.
-        $this->http(session: ['currentBranch' => $this->otherBranch->id])
-            ->post("/paymentAllocations/advance/{$payment->id}", ['allocations' => [['id' => $mine->id, 'amount' => 100]]])->assertForbidden();
+        // Pembayaran di cabangnya sendiri: faktur cabang lain di daftar ditolak seluruhnya.
         DB::table('payment_entries')->where('id', $payment->id)->update(['branch_id' => $this->otherBranch->id]);
         $this->http(user: $this->branchUserWithDefault($this->otherBranch))
             ->post("/paymentAllocations/advance/{$payment->id}", ['allocations' => [['id' => $other->id, 'amount' => 100], ['id' => $mine->id, 'amount' => 100]]])->assertForbidden();
@@ -1675,8 +1695,8 @@ class PaymentAllocationHttpTest extends TestCase {
      * @param  array<class-string, array<string, bool>>|null  $permissions
      * @return array<string, mixed>
      */
-    private function panel(string $url, string $component, ?array $permissions = null, ?User $user = null): array {
-        $response = $this->http($permissions, $user)->get($url, [
+    private function panel(string $url, string $component, ?array $permissions = null, ?User $user = null, array $session = []): array {
+        $response = $this->http($permissions, $user, $session)->get($url, [
             'X-Inertia'                   => 'true',
             'X-Inertia-Partial-Component' => "Finances/{$component}",
             'X-Inertia-Partial-Data'      => 'allocationPanel',
