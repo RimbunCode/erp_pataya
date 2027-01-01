@@ -86,7 +86,7 @@ _(Ditambahkan 2026-12-06, SEC-12 di `docs/prd/finance-decision-log.md`, 2026-12-
 
 ## Pengguna nonaktif sebagai pilihan (1 Januari 2027, disetujui pemilik produk)
 
-- Pengguna berstatus nonaktif SHALL ditolak (422) untuk pilihan baru di semua form yang memilih pengguna: CRM (Lead, aktivitasnya, Opportunity), PIC gudang, kustodian aset dan mutasi aset, manajer dan anggota tim perawatan, penanggung jawab tugas perawatan, PIC aktivitas servis, penyetuju skema persetujuan, penerima ToDo dan tiket, serta pembagian Chart dan Number Card. Alasan: pengguna nonaktif tidak bisa masuk untuk menindaklanjuti.
+- Pengguna berstatus nonaktif SHALL ditolak (422) untuk pilihan baru di semua form yang memilih pengguna: CRM (Lead, aktivitasnya, Opportunity), PIC gudang, kustodian aset dan mutasi aset, manajer dan anggota tim perawatan, penanggung jawab tugas perawatan, PIC aktivitas servis, penyetuju skema persetujuan, penerima ToDo dan tiket, termasuk penugasan yang dikirim bersama dokumen baru, serta pembagian Chart, Number Card, dan Desk. Alasan: pengguna nonaktif tidak bisa masuk untuk menindaklanjuti.
 - Nilai yang sudah tersimpan pada dokumen itu tetap diterima. Pengguna berstatus diundang tidak terpengaruh. Satu aturan bersama: `App\Rules\NotInactiveUser`.
 
 ## System Manager dan peran pengguna terhapus (1 Januari 2027)

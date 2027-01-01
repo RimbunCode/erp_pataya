@@ -43,4 +43,4 @@ Keputusan pemilik produk 28 Desember 2026 (disetujui pemilik produk): lampiran d
 ## Pembaruan 1 Januari 2027
 
 - Halaman daftar, rincian, dan hapus langsung `/files` tidak tersedia; menu Files dibuang (AUTH-2, UIX-22).
-- Berkas gambar non-publik yang dipilih sebagai logo perusahaan ditandai publik saat disimpan; hanya berkas yang boleh dibuka pemilihnya (1 Januari 2027, disetujui pemilik produk; alasan: logo tampil sebelum login).
+- Berkas gambar non-publik yang dipilih sebagai logo perusahaan ditandai publik saat disimpan; hanya satu berkas per pemilihan, dan hanya berkas yang boleh dibuka pemilihnya (1 Januari 2027, disetujui pemilik produk; alasan: logo tampil sebelum login).

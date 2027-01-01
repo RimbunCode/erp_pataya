@@ -8,6 +8,7 @@ use App\Services\Core\Notification\NotifyUser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -94,5 +95,16 @@ class NotifyUserTest extends TestCase {
         ]);
 
         Queue::assertNotPushed(SendNotificationMailJob::class);
+    }
+
+    public function test_in_app_notification_is_sent_after_the_transaction_commits(): void {
+        $user = User::factory()->create();
+
+        DB::transaction(function () use ($user): void {
+            app(NotifyUser::class)->send($user, new NotifyUserTestSyncOnlyNotification);
+            $this->assertDatabaseMissing('notifications', ['notifiable_id' => $user->id]);
+        });
+
+        $this->assertDatabaseHas('notifications', ['notifiable_id' => $user->id]);
     }
 }

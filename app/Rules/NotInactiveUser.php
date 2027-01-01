@@ -24,8 +24,12 @@ class NotInactiveUser implements ValidationRule {
             return;
         }
 
-        if (DB::table('users')->where('id', $value)->where('status', FormStatus::INACTIVE->value)->exists()) {
+        if (self::isInactive($value)) {
             $fail('validation.inactive_user')->translate();
         }
+    }
+
+    public static function isInactive(string $userId): bool {
+        return DB::table('users')->where('id', $userId)->where('status', FormStatus::INACTIVE->value)->exists();
     }
 }

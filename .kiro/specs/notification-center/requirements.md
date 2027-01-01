@@ -128,4 +128,5 @@ Di luar scope: verifikasi email (`MustVerifyEmail` sengaja nonaktif, diabaikan p
 
 ## Pembaruan 1 Januari 2027
 
+- Notifikasi in-app dikirim sesudah transaksi pemicunya commit, supaya daftar yang dimuat ulang klien sudah memuat barisnya.
 - Klik notifikasi membuka dokumen jenis apa pun lewat `url` dari server (W9B-3).

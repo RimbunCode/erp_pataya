@@ -424,6 +424,9 @@ class ModuleSettingPermissionsTest extends TestCase {
         $this->assertDatabaseHas('files', ['id' => $fileId, 'is_public' => 1]);
         $this->assertDatabaseMissing('preferences', ['key' => 'company_image']);
 
+        // Hanya satu berkas per pemilihan, supaya berkas lain tidak ikut menjadi publik.
+        $this->postJson(route('companies.image'), ['filesId' => [$fileId, (string) Str::ulid()]])->assertJsonValidationErrors(['filesId']);
+
         $this->deleteJson(route('companies.removeImage'))->assertRedirect();
         $this->assertNull(CoreSetting::current()->company_image_id);
     }

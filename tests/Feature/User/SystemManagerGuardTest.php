@@ -10,6 +10,7 @@ use App\Http\Middleware\LanguageMiddleware;
 use App\Models\User\Role;
 use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -107,5 +108,22 @@ class SystemManagerGuardTest extends TestCase {
             ->assertJsonValidationErrors(['delete']);
 
         $this->assertNotSoftDeleted($this->admin);
+    }
+
+    public function test_a_rejected_role_update_leaves_no_open_transaction(): void {
+        $level = DB::transactionLevel();
+
+        $this->actingAs($this->admin)
+            ->withSession(['permissions' => [Role::class => [0 => [[
+                'model'        => Role::class,
+                'level'        => 0,
+                'only_creator' => false,
+                'permissions'  => ['select' => true, 'read' => true, 'write' => true],
+            ]]]]])
+            ->putJson(route('roles.update', $this->role->id), ['name' => 'Nama Lain'])
+            ->assertJsonValidationErrors(['name']);
+
+        $this->assertSame($level, DB::transactionLevel());
+        $this->assertDatabaseHas('roles', ['id' => $this->role->id, 'name' => Role::SYSTEM_MANAGER]);
     }
 }

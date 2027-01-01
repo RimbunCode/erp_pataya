@@ -2,10 +2,10 @@
 
 namespace App\Http\Requests\Core;
 
-use App\Enums\FormStatus;
 use App\Http\Requests\BaseFormRequest;
 use App\Models\Core\ApprovalScheme;
 use App\Rules\ExistsExcludingTrashed;
+use App\Rules\NotInactiveUser;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Validator;
@@ -62,8 +62,7 @@ class ApprovalSchemeRequest extends BaseFormRequest {
                     $table = data_get($row, 'approver_type') === 'role' ? 'roles' : 'users';
                     if (! \is_string($id) || DB::table($table)->where('id', $id)->whereNull('deleted_at')->doesntExist()) {
                         $validator->errors()->add($attribute, __('validation.exists', ['attribute' => $attribute]));
-                    } elseif ($table === 'users' && ! \in_array($id, $stored, true)
-                        && DB::table('users')->where('id', $id)->where('status', FormStatus::INACTIVE->value)->exists()) {
+                    } elseif ($table === 'users' && ! \in_array($id, $stored, true) && NotInactiveUser::isInactive($id)) {
                         $validator->errors()->add($attribute, __('validation.inactive_user', ['attribute' => $attribute]));
                     }
                 }
