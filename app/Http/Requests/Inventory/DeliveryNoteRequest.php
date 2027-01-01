@@ -76,12 +76,16 @@ class DeliveryNoteRequest extends BaseFormRequest {
         ];
     }
 
-    /** Delivery Note penjualan: cabang pelanggan milik pelanggannya; Internal Order memakai cabang perusahaan (W5A-18). */
+    /** Delivery Note penjualan: cabang pelanggan milik pelanggannya (W5A-18); Internal Order: cabang perusahaan aktif (K-b5). */
     private function customerBranchRules(): array {
-        return $this->input('referenceable_type') !== SalesOrder::class ? [] : CustomerBranchRules::make($this->input('customer.id'), $this->input('customer_branch.id'), [
-            'delivery_notes' => [$this->route('deliveryNote')?->id, $this->input('return_against.id')],
-            'sales_orders'   => [$this->input('referenceable_id')],
-        ]);
+        $deliveryNotes = [$this->route('deliveryNote')?->id, $this->input('return_against.id')];
+
+        return $this->input('referenceable_type') === SalesOrder::class
+            ? CustomerBranchRules::make($this->input('customer.id'), $this->input('customer_branch.id'), [
+                'delivery_notes' => $deliveryNotes,
+                'sales_orders'   => [$this->input('referenceable_id')],
+            ])
+            : CustomerBranchRules::company($this->input('customer_branch.id'), ['delivery_notes' => $deliveryNotes]);
     }
 
     public function withValidator(Validator $validator): void {
