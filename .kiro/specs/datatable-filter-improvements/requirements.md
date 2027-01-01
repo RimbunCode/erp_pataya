@@ -90,3 +90,7 @@ Aturan operator/value di-mirror di 3 lapisan dan **harus konsisten**: query (`Fi
 - Operator komparasi tanggal pada **nilai literal** di mode value (tetap period-only).
 - Perbandingan antar-kolom untuk type yang tidak punya operator komparasi yang bermakna (mis. `json`, `binary`, `mixed`, `attribute` — tetap non-filterable).
 - Perubahan skema penyimpanan `formStatuses` (tetap JSON array).
+
+### Perbaikan temuan QA (1 Januari 2027)
+
+- Server menerima operator angka untuk kolom `numeric`, mencari kolom pilihan terjemahan menurut labelnya, dan memproses `matches` pada kolom relasi bersarang (STK-62, STK-54, STK-51, STK-52).

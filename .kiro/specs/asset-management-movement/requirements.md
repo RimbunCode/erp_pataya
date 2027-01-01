@@ -100,3 +100,7 @@ Disetujui pemilik produk. Alasan: pola ERP lazim (dokumen basi tidak boleh diter
 1. Persetujuan Asset Movement ditolak dengan pesan jelas bila lokasi, pemegang, atau status aset sudah berubah sejak dokumen diajukan; keputusan digulung seluruhnya (dokumen tetap menunggu persetujuan). Jalan keluarnya: tolak, lalu amend (dokumen ditolak berstatus `rejected`, tidak diajukan ulang). Status penyusutan tidak dihitung sebagai perubahan.
 2. Pola yang sama untuk Asset Value Adjustment (termasuk nilai buku yang berubah); nilai buku saat ini dibaca ulang setiap kali diajukan, jadi selisih bisa berbeda dari yang terlihat di draft. Asset Service tipe Repair ditolak disetujui bila asetnya sudah berstatus terminal.
 3. Dokumen yang macet `need_approval` sebelum perbaikan ini tidak di-backfill (belum ada data produksi).
+
+### Perbaikan temuan QA (1 Januari 2027)
+
+- Pemilih aset pada Asset Movement hanya menampilkan aset berstatus `active` (W5C-D1).

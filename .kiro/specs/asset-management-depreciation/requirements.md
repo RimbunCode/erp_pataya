@@ -116,3 +116,7 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 | 11 | Write-off saat scrap membebankan sisa nilai buku ke akun rugi (Requirement 4.2 diubah). | Jurnal lama tidak mencatat rugi, padahal tujuan Requirement 4 tidak menyisakan nilai buku | AST-36 | Selesai 26 Desember 2026 |
 | 23 | Penambahan umur aset dan biaya perbaikan yang dikapitalisasi menghitung ulang jadwal penyusutan yang belum diposting. | Tersimpan di aset tetapi tidak berpengaruh | W5C-A11 | Selesai 26 Desember 2026 |
 | 29 | Asset Value Adjustment menghitung ulang sisa jadwal penyusutan dari nilai buku baru (Requirement 5.3 diubah). | Jadwal lama tidak lagi sama dengan nilai buku | W10A-8 | Selesai 26 Desember 2026 |
+
+### Perbaikan temuan QA (1 Januari 2027)
+
+- Metode penyusutan hanya `straight_line`, `double_declining_balance`, `written_down_value`, atau `manual` (AST-15).

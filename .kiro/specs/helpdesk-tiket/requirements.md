@@ -173,3 +173,7 @@ Disetujui pemilik produk. Berlaku untuk tiket dan balasan tiket (Requirement 7).
 ## Aturan tambahan, 31 Desember 2026
 
 - Disetujui pemilik produk 31 Desember 2026 (alasan: isi tiket dirender sebagai HTML). Isi tiket dan balasannya memakai aturan yang sama dengan komentar (`CommentHtmlSanitizer`, di klien `sanitizeCommentHTML`), untuk HTML dan JSON editor: hanya tag dan atribut yang ditulis editor (heading, daftar, kutipan, blok kode, garis, tebal, miring, garis bawah, coret, tautan, gambar, perataan); `class` hanya mention dan tautan, `style` hanya perataan teks, tanpa `id`. Komentar ikut mempertahankan format editor yang sama. JSON editor yang sudah tersimpan tidak ditulis ulang.
+
+### Perbaikan temuan QA (1 Januari 2027)
+
+- Tiket berstatus Done ditolak diubah di server, penerima tugas harus sesuai jenisnya, dan tenggat tidak boleh sebelum tanggal mulai (AST-19, AST-22, AST-26).
