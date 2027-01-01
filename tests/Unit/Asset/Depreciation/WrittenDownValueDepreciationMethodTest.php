@@ -27,6 +27,23 @@ class WrittenDownValueDepreciationMethodTest extends TestCase {
     }
 
     #[Test]
+    public function rounds_half_a_cent_up_despite_float_noise(): void {
+        $asset = new Asset([
+            'gross_purchase_amount'            => 1200000,
+            'expected_value_after_useful_life' => 0,
+            'total_number_of_depreciations'    => 6,
+            'frequency_of_depreciation'        => 1,
+            'rate_of_depreciation'             => 60,
+            'opening_accumulated_depreciation' => 0,
+            'depreciation_start_date'          => '2026-01-01',
+        ]);
+
+        $rows = (new WrittenDownValueDepreciationMethod)->calculate($asset);
+
+        $this->assertSame([60000.0, 57000.0, 54150.0, 51442.5, 48870.38, 46426.86], array_column($rows, 'depreciation_amount'));
+    }
+
+    #[Test]
     public function does_not_exceed_salvage_floor(): void {
         $asset = new Asset([
             'gross_purchase_amount'            => 10000,

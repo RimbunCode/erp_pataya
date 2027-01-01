@@ -88,8 +88,8 @@ class DepreciationScheduleGenerator {
                 default         => min(round($rest, 2), match ($asset->depreciation_method) {
                     // Tarif dari umur total, bukan dari sisa periode, supaya tidak melonjak di akhir umur; baris terakhir
                     // menyapu sisa yang belum tersusutkan (keputusan 27 Desember 2026).
-                    'double_declining_balance' => $index === $left - 1 ? round($rest, 2) : round($book * 2 / $life, 2),
-                    'written_down_value'       => round($book * $this->periodRate($asset), 2),
+                    'double_declining_balance' => $index === $left - 1 ? round($rest, 2) : $this->bookValueShare($book, 2 / $life),
+                    'written_down_value'       => $this->bookValueShare($book, $this->periodRate($asset)),
                     default                    => $index === $left - 1 ? round($rest, 2) : $perPeriod,
                 }),
             };
