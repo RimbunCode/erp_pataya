@@ -49,6 +49,7 @@ import {
 import {
   allocationLine,
   previewInvoiceLine,
+  copiedDiscountType,
   discountKeyOf,
   previewInvoiceLines,
   summarizeTaxLines,
@@ -205,6 +206,7 @@ export default function Form() {
       data.discount_on,
       data.discount_rate,
       data.discount_amount,
+      data.discount_type,
     ],
   );
 
@@ -671,6 +673,7 @@ export default function Form() {
                         }) ?? [],
                       amount: val?.amount,
                       discount_on: val?.discount_on,
+                      discount_type: copiedDiscountType(val),
                       discount_rate: val?.discount_rate,
                       discount_amount: val?.discount_amount,
                       exchange_rate: val?.exchange_rate,
@@ -793,6 +796,7 @@ export default function Form() {
                   payment_schedules: [],
                   amount: 0,
                   discount_on: undefined,
+                  discount_type: undefined,
                   discount_rate: undefined,
                   discount_amount: undefined,
                   exchange_rate: undefined,
@@ -845,6 +849,7 @@ export default function Form() {
                       currency: val?.currency,
                       exchange_rate: val?.exchange_rate,
                       discount_on: val?.discount_on,
+                      discount_type: copiedDiscountType(val),
                       discount_rate: val?.discount_rate,
                       discount_amount: val?.discount_amount,
                       items: val?.items?.map((item) => {

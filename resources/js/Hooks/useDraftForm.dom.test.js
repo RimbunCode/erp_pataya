@@ -539,8 +539,7 @@ describe("useDraftForm: onSuccess merge key FE-only ke defaults (regresi badge '
   // (`Object.assign(cloneDeep(defaults), fieldOrFields)`), BUKAN replace.
   // Sebelum fix, onSuccess langsung `form.setDefaults(e.props[name])` --
   // kalau dikasih data fresh dari server, key yang cuma hidup di `data` dan
-  // memang tidak pernah dikirim balik server (mis. `latestDiscountKey` yang
-  // ditulis Finances/Components/AdditionalDiscount.jsx, atau
+  // memang tidak pernah dikirim balik server (mis.
   // `target_warehouse`/`source_warehouse` level header di form PO/SO) tidak
   // akan pernah ikut masuk ke `defaults`. Effect
   // `form.reset(...Object.keys(initialData))` sesudahnya juga tidak menolong
@@ -555,7 +554,7 @@ describe("useDraftForm: onSuccess merge key FE-only ke defaults (regresi badge '
   // server tetap yang terbaru (bukan versi sebelum submit).
   // ==========================================================================
 
-  it("setDefaults dipanggil dengan object yang tetap memuat key FE-only (latestDiscountKey) beserta nilainya, dan field server pakai nilai TERBARU dari response", () => {
+  it("setDefaults dipanggil dengan object yang tetap memuat key FE-only (target_warehouse) beserta nilainya, dan field server pakai nilai TERBARU dari response", () => {
     const { result } = renderHook(() =>
       useDraftForm(
         "purchaseOrder",
@@ -564,10 +563,10 @@ describe("useDraftForm: onSuccess merge key FE-only ke defaults (regresi badge '
       ),
     );
 
-    // Simulasikan key FE-only ala AdditionalDiscount.jsx: tidak pernah ada
+    // Simulasikan key FE-only ala gudang header form PO: tidak pernah ada
     // di initialData maupun di props server, murni state UI form.
     act(() => {
-      result.current.setData("latestDiscountKey", "discount-abc");
+      result.current.setData("target_warehouse", "wh-abc");
     });
 
     act(() => {
@@ -575,9 +574,8 @@ describe("useDraftForm: onSuccess merge key FE-only ke defaults (regresi badge '
     });
     const opts = putSpy.mock.calls[0][1];
 
-    // Response server TIDAK PERNAH membawa balik latestDiscountKey (sesuai
-    // komentar DocumentDiscountCalculator.php yang sengaja tidak
-    // mentransport key ini), tapi field lain memang berubah di server.
+    // Response server TIDAK PERNAH membawa balik target_warehouse, tapi field
+    // lain memang berubah di server.
     act(() => {
       opts.onSuccess({
         props: {
@@ -590,7 +588,7 @@ describe("useDraftForm: onSuccess merge key FE-only ke defaults (regresi badge '
       id: 1,
       code: "PO-001",
       supplier_id: "SUP-NEW", // field server menang, bukan "SUP-OLD"
-      latestDiscountKey: "discount-abc", // key FE-only tetap selamat
+      target_warehouse: "wh-abc", // key FE-only tetap selamat
     });
   });
 

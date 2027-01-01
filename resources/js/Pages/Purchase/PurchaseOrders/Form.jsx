@@ -10,7 +10,11 @@ import {
   rulesOf,
   taxesOfRow,
 } from "@/lib/taxRules";
-import { previewInvoiceLine, summarizeTaxLines } from "@/lib/invoiceTaxPreview";
+import {
+  previewInvoiceLine,
+  summarizeTaxLines,
+  discountKeyOf,
+} from "@/lib/invoiceTaxPreview";
 import { calculatePurchaseOrderAmounts } from "./purchaseOrderAmounts";
 import {
   EMPTY_DEFAULTS,
@@ -151,7 +155,7 @@ export function PurchaseOrderFields({
       data.discount_on,
       data.discount_rate,
       data.discount_amount,
-      data.latestDiscountKey,
+      data.discount_type,
       taxRuleVersions,
     ],
   );
@@ -824,7 +828,7 @@ export function PurchaseOrderFields({
                     on: data.discount_on,
                     rate: data.discount_rate ?? 0,
                     amount: data.discount_amount ?? 0,
-                    latestKey: data.latestDiscountKey ?? "discount_rate",
+                    latestKey: discountKeyOf(data),
                   },
                 });
                 return {

@@ -1,6 +1,6 @@
 import { calculateArray } from "@/lib/utils";
 import { rulesOf } from "@/lib/taxRules";
-import { previewInvoiceLines } from "@/lib/invoiceTaxPreview";
+import { discountKeyOf, previewInvoiceLines } from "@/lib/invoiceTaxPreview";
 
 /**
  * Total Purchase Order (pratinjau). Pajak majemuk per item: tiap baris dihitung dari semua pajaknya
@@ -30,7 +30,7 @@ export function calculatePurchaseOrderAmounts(data, taxRuleVersions = []) {
       on: data.discount_on,
       rate: data.discount_rate ?? 0,
       amount: data.discount_amount ?? 0,
-      latestKey: data.latestDiscountKey ?? "discount_rate",
+      latestKey: discountKeyOf(data),
     },
   });
   const net_amount = calculateArray(previews, "net_amount", "+");

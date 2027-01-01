@@ -74,7 +74,7 @@ describe("calculatePurchaseOrderAmounts", () => {
           date: new Date("2026-01-01"),
           discount_on,
           discount_amount: 12345.67,
-          latestDiscountKey: "discount_amount",
+          discount_type: "amount",
           items: [
             { item: { id: 1 }, quantity: 3, rate: 333333.33, taxes: [PPN12] },
             { item: { id: 2 }, quantity: 2, rate: 50000.5, taxes: [PPN12] },

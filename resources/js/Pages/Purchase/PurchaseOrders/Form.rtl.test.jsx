@@ -501,7 +501,7 @@ describe("PurchaseOrders Form", () => {
       formPageSeed = {
         discount_on: "net_total",
         discount_rate: 10,
-        latestDiscountKey: "discount_rate",
+        discount_type: "percentage",
         items: [
           {
             item: { id: 1 },
@@ -529,7 +529,7 @@ describe("PurchaseOrders Form", () => {
       formPageSeed = {
         discount_on: "net_total",
         discount_rate: 10,
-        latestDiscountKey: "discount_rate",
+        discount_type: "percentage",
         items: [
           { item: { id: 1 }, quantity: 1, rate: 1000, tax: { rate: 10 } },
         ],

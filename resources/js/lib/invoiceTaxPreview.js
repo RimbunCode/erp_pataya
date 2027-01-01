@@ -55,13 +55,29 @@ export function allocationLine(basicAmount, entries) {
 }
 
 /**
- * Isian diskon yang menentukan, sama dengan server: persen bila terisi (nominal yang diketik menjadi persen turunan tanpa
- * pembulatan), selain itu nominal.
- * @param {{discount_rate?: number}} data
+ * Isian diskon yang menentukan, sama dengan server: `discount_type` dokumen; bila kosong, persen bila terisi.
+ * @param {{discount_type?: string|null, discount_rate?: number}} data
  * @returns {"discount_rate"|"discount_amount"}
  */
 export function discountKeyOf(data) {
+  if (data?.discount_type === "percentage") return "discount_rate";
+  if (data?.discount_type === "amount") return "discount_amount";
   return data?.discount_rate > 0 ? "discount_rate" : "discount_amount";
+}
+
+/** @returns {"percentage"|"amount"} */
+export function discountTypeOf(data) {
+  return discountKeyOf(data) === "discount_rate" ? "percentage" : "amount";
+}
+
+/**
+ * Jenis diskon faktur yang disalin dari pesanan atau faktur sumber: persen sumber, supaya nominal sumber terbagi
+ * proporsional.
+ */
+export function copiedDiscountType(source) {
+  return source?.discount_on
+    ? discountTypeOf({ discount_rate: source.discount_rate })
+    : undefined;
 }
 
 /**

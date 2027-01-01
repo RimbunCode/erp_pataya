@@ -249,4 +249,81 @@ describe("AdditionalDiscount", () => {
 
     expect(updater({ discount_on: "net_total" }).discount_rate).toBe(0);
   });
+
+  // Jenis diskon ikut terkirim (1 Januari 2027): hanya ketikan pengguna yang mengubahnya.
+  it.each([
+    ["amount", { discount_rate: 10, discount_amount: 100 }, [100, 5]],
+    ["percentage", { discount_rate: 10, discount_amount: 100 }, [200, 10]],
+  ])(
+    "basis berubah: jenis %s mempertahankan isiannya",
+    (discount_type, values, [amount, rate]) => {
+      const setData = vi.fn();
+      const data = { discount_on: "net_total", discount_type, ...values };
+      const ui = (rawNetAmount) => (
+        <TooltipProvider>
+          <AdditionalDiscount
+            {...baseProps}
+            data={data}
+            setData={setData}
+            rawNetAmount={rawNetAmount}
+          />
+        </TooltipProvider>
+      );
+      const { rerender } = rtlRender(ui(1000));
+      rerender(ui(2000));
+
+      const result = setData.mock.calls.at(-1)[0](data);
+      expect(result).toMatchObject({
+        discount_type,
+        discount_amount: amount,
+        discount_rate: rate,
+      });
+    },
+  );
+
+  it("mengetik nominal menetapkan jenis amount", async () => {
+    const user = userEvent.setup({ delay: null });
+    const setData = vi.fn();
+    const data = {
+      discount_on: "net_total",
+      discount_type: "percentage",
+      discount_rate: 10,
+      discount_amount: 100,
+    };
+    // Total di-nolkan supaya hanya isian nominal yang menampilkan 100.
+    const props = { ...baseProps, netAmount: 0, taxAmount: 0 };
+    render(<AdditionalDiscount {...props} data={data} setData={setData} />);
+
+    const input = screen.getByDisplayValue(/100/);
+    await user.clear(input);
+    await user.type(input, "250");
+
+    expect(setData.mock.calls.at(-1)[0](data)).toMatchObject({
+      discount_type: "amount",
+      discount_rate: 25,
+    });
+  });
+
+  it("data lama tanpa jenis yang tidak berubah tidak ditandai berubah", () => {
+    const setData = vi.fn();
+    const data = {
+      discount_on: "net_total",
+      discount_rate: 10,
+      discount_amount: 100,
+    };
+    const ui = (rawTaxAmount) => (
+      <TooltipProvider>
+        <AdditionalDiscount
+          {...baseProps}
+          data={data}
+          setData={setData}
+          rawTaxAmount={rawTaxAmount}
+        />
+      </TooltipProvider>
+    );
+    const { rerender } = rtlRender(ui(100));
+    rerender(ui(200));
+
+    expect(setData.mock.calls.at(-1)[0](data)).toBe(data);
+  });
 });

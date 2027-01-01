@@ -400,7 +400,7 @@ describe("Sales Order Form.jsx", () => {
           ],
           discount_on: "net_total",
           discount_rate: 10,
-          latestDiscountKey: "discount_rate",
+          discount_type: "percentage",
         },
       });
 
@@ -541,7 +541,7 @@ describe("Sales Order Form.jsx", () => {
           items: [],
           discount_on: "net_total",
           discount_rate: 10,
-          latestDiscountKey: "discount_rate",
+          discount_type: "percentage",
         },
       });
 
@@ -1975,7 +1975,7 @@ describe("Sales Order Form.jsx", () => {
           items: [itemRow, assetRow],
           discount_on: "net_total",
           discount_rate: 10,
-          latestDiscountKey: "discount_rate",
+          discount_type: "percentage",
         },
       });
 

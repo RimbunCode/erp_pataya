@@ -892,7 +892,7 @@ describe("SalesInvoice Form", () => {
       ["form baru", {}],
       ["draft dibuka ulang", { id: "si1" }],
     ])("diskon header nominal ikut memotong total: %s", (_name, extra) => {
-      // Tanpa `latestDiscountKey` (tidak disimpan) dan persen 0, sama dengan server: nominal yang dipakai.
+      // Tanpa `discount_type` (data lama) dan persen 0, sama dengan server: nominal yang dipakai.
       formPageState = makeFormPageState({
         data: {
           ...extra,
@@ -1303,7 +1303,7 @@ describe("SalesInvoice Form", () => {
         data: {
           discount_on: "net_total",
           discount_rate: 10,
-          latestDiscountKey: "discount_rate",
+          discount_type: "percentage",
           items: [
             { id: 1, quantity: 1, price: 1000, tax: { rate: 11 } },
             { id: 2, quantity: 1, price: 1000, tax: { rate: 11 } },
@@ -1724,7 +1724,7 @@ describe("SalesInvoice Form", () => {
           items,
           discount_on: "net_total",
           discount_rate: 10,
-          latestDiscountKey: "discount_rate",
+          discount_type: "percentage",
         },
       });
       render(<Form />);
@@ -2075,7 +2075,7 @@ describe("SalesInvoice Form", () => {
         discount_on: "grand_total",
         discount_rate: 0,
         discount_amount: 100000,
-        latestDiscountKey: "discount_amount",
+        discount_type: "amount",
       });
       const { mapItem } = tableProps("SalesInvoiceItems");
       const result = mapItem({

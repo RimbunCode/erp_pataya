@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  copiedDiscountType,
+  discountKeyOf,
   allocationLine,
   previewInvoiceLine,
   previewInvoiceLines,
@@ -182,5 +184,26 @@ describe("summarizeTaxLines", () => {
       { id: "pph", name: "PPh 23", rate: 2, additive: false, tax_amount: 10 },
     ]);
     expect(summarizeTaxLines(undefined)).toEqual([]);
+  });
+});
+
+describe("discountKeyOf", () => {
+  it.each([
+    [{ discount_type: "amount", discount_rate: 10 }, "discount_amount"],
+    [{ discount_type: "percentage", discount_rate: 0 }, "discount_rate"],
+    [{ discount_rate: 10 }, "discount_rate"],
+    [{ discount_rate: 0 }, "discount_amount"],
+  ])("%o -> %s", (data, key) => {
+    expect(discountKeyOf(data)).toBe(key);
+  });
+});
+
+describe("copiedDiscountType", () => {
+  it.each([
+    [{ discount_on: "net_total", discount_rate: 100 / 3 }, "percentage"],
+    [{ discount_on: "net_total", discount_rate: 0 }, "amount"],
+    [{ discount_rate: 10 }, undefined],
+  ])("%o -> %s", (source, type) => {
+    expect(copiedDiscountType(source)).toBe(type);
   });
 });

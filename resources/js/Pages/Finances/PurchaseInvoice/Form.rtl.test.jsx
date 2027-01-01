@@ -567,7 +567,7 @@ describe("PurchaseInvoice Form", () => {
         data: {
           discount_on: "net_total",
           discount_rate: 10,
-          latestDiscountKey: "discount_rate",
+          discount_type: "percentage",
           items: [referenceItem],
         },
       });
@@ -910,7 +910,7 @@ describe("PurchaseInvoice Form", () => {
         data: {
           discount_on: "net_total",
           discount_rate: 10,
-          latestDiscountKey: "discount_rate",
+          discount_type: "percentage",
           items: [
             {
               id: 1,
@@ -1688,7 +1688,7 @@ describe("PurchaseInvoice Form: DPP dan pajak potong dari versi aturan (Requirem
         discount_on: "grand_total",
         discount_rate: 0,
         discount_amount: 111000,
-        latestDiscountKey: "discount_amount",
+        discount_type: "amount",
       });
 
       // tarif efektif 12% x 11/12 = 11%: reduksi basis = 111.000 / 1,11 = 100.000 -> net 900.000; pajak penambah = 900.000 x 11/12 x 12% = 99.000.
