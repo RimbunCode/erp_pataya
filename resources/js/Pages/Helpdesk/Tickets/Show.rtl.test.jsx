@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { formatDateTime } from "@/lib/utils";
 
 // t harus stabil (module-level, bukan arrow function baru tiap render) --
 // TicketResponseDiff membangun array `fields` yang memanggil t() untuk tiap
@@ -565,12 +566,87 @@ describe("Helpdesk Tickets Show", () => {
       });
       renderShow({ ticket });
 
-      // Tanggal mengikuti bahasa aplikasi (prop `lang`; di tes ini tidak diisi, jadi en-GB), bukan bahasa browser.
-      const tanggal = (v) => new Date(v).toLocaleDateString("en-GB");
-      const expectedStart = tanggal("2026-08-01T00:00:00Z");
-      const expectedDue = tanggal("2026-08-15T00:00:00Z");
+      // Tanggal dan jam mengikuti helper bersama formatDateTime sesuai bahasa aplikasi.
+      const expectedStart = formatDateTime(
+        "2026-08-01T00:00:00Z",
+        undefined,
+        "PPP",
+      );
+      const expectedDue = formatDateTime(
+        "2026-08-15T00:00:00Z",
+        undefined,
+        "PPP",
+      );
+      const expectedCreated = formatDateTime(
+        "2026-08-20T09:00:00Z",
+        undefined,
+        "PPPp",
+      );
       expect(screen.getByText(expectedStart)).toBeInTheDocument();
       expect(screen.getByText(expectedDue)).toBeInTheDocument();
+      expect(screen.getByText(expectedCreated)).toBeInTheDocument();
+    });
+
+    it("timestamp riwayat tiket memakai format PPPp yang sama dengan Aktivitas (jam 12 di en, 24 di id)", () => {
+      const createdAt = "2026-12-25T16:35:00Z";
+      usePageMock.mockReturnValue({
+        props: { auth: { user: { id: 1 } }, lang: "en" },
+      });
+      const { rerender } = renderShow({
+        ticket: baseTicket({
+          responses: [
+            {
+              id: 1,
+              user: { name: "Agent A" },
+              created_at: createdAt,
+              status: "open",
+              progress: 0,
+              type: "task",
+              priority: "low",
+              subject: "S",
+              assign_to_id: null,
+              assign_to: null,
+              start_date: null,
+              due_date: null,
+              content: null,
+            },
+          ],
+        }),
+      });
+
+      const enExpected = formatDateTime(createdAt, "en", "PPPp");
+      expect(screen.getByText(enExpected)).toBeInTheDocument();
+      expect(enExpected).toMatch(/\b(AM|PM)\b/);
+
+      usePageMock.mockReturnValue({
+        props: { auth: { user: { id: 1 } }, lang: "id" },
+      });
+      rerender(
+        <Show
+          ticket={baseTicket({
+            responses: [
+              {
+                id: 1,
+                user: { name: "Agent A" },
+                created_at: createdAt,
+                status: "open",
+                progress: 0,
+                type: "task",
+                priority: "low",
+                subject: "S",
+                assign_to_id: null,
+                assign_to: null,
+                start_date: null,
+                due_date: null,
+                content: null,
+              },
+            ],
+          })}
+        />,
+      );
+      expect(
+        screen.getByText(formatDateTime(createdAt, "id", "PPPp")),
+      ).toBeInTheDocument();
     });
 
     it("response.content dirender via sanitizeHTML (dangerouslySetInnerHTML), tag berbahaya seperti <script> dihapus", () => {
