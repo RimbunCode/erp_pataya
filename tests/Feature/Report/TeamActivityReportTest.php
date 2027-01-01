@@ -10,7 +10,9 @@ use App\Services\Core\BranchScopeCache;
 use App\Services\Report\TeamActivity\TeamActivityFilter;
 use App\Services\Report\TeamActivity\TeamActivityKpiBuilder;
 use Database\Factories\Asset\AssetServiceFactory;
+use Database\Factories\Asset\Maintenance\AssetMaintenanceTaskFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
@@ -81,6 +83,18 @@ class TeamActivityReportTest extends TestCase {
             ->where('kpi.1.value', 1)
             ->where('kpi.2.value', 2)
             ->where('consistency', null));
+    }
+
+    #[Test]
+    public function aktivitas_servis_perawatan_menampilkan_aset_dari_jadwalnya(): void {
+        $task    = AssetMaintenanceTaskFactory::new()->create();
+        $asset   = $task->assetMaintenance->asset;
+        $service = AssetServiceFactory::new()->create(['asset_id' => null, 'asset_maintenance_task_id' => $task->id]);
+        $this->reportActivity($service->id, '2026-10-05 09:00:00', null);
+
+        $row = DB::table('report_team_activities')->first();
+
+        $this->assertSame([$asset->id, $asset->asset_name, $service->branch_id], [$row->asset_id, $row->asset_name, $row->branch_id]);
     }
 
     #[Test]

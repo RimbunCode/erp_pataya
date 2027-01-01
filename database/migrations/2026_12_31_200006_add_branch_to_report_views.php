@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Laporan mengikuti cabang dokumennya (spec modul-laporan, 31 Desember 2026): tujuh view laporan mendapat kolom
  * `branch_id` di atas definisi terbarunya. Definisi di bawahnya tidak berubah; SQL-nya diambil dari migrasi sumbernya,
- * bukan disalin. SUMBER DEFINISI TERBARU ketujuh view ada di sini.
+ * bukan disalin. SUMBER DEFINISI TERBARU view ada di sini, kecuali
+ * `report_sparepart_usages` dan `report_team_activities` (2027_01_01_000004).
  */
 return new class extends Migration
 {

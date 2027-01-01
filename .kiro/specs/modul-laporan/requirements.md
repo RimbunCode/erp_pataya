@@ -531,7 +531,7 @@ Keputusan 27 Desember 2026 (disetujui pemilik produk): ekspor CSV/PDF laporan me
 2. THE retur faktur SHALL mengurangi total, DPP, PPN, diskon, pelunasan, dan sisa piutang/hutang (bertanda negatif). Invoice terkait dan status bayar pada Laporan Penjualan tidak memperhitungkan retur.
 3. THE kuantitas Laporan Penjualan dan Pembelian (mengubah Requirement 10.3, 10.4, 12.3, 12.4) SHALL dalam satuan dasar barang. Total per baris hanya tampil bila semua item barisnya bersatuan dasar sama; KPI Total Kuantitas hanya tampil bila semua baris hasil filter bersatuan dasar sama. Keputusan pemilik produk 31 Desember 2026, disetujui pemilik produk (alasan: menjumlah lusin dengan buah tidak bermakna).
 4. THE kartu stok barang lewat tagih dari Faktur Pembelian SHALL tampil pada Mutasi Stok dengan perubahan kuantitas 0, karena stoknya tidak bergerak.
-5. THE Monitoring Work Order SHALL menampilkan aset dan tanggal servis perawatan: aset dari jadwalnya; tanggal = tanggal kerusakan, bila kosong tanggal mulai, bila kosong tanggal dibuat.
+5. THE Monitoring Work Order SHALL menampilkan aset dan tanggal servis perawatan (asetnya juga pada Pemakaian Sparepart dan Aktivitas Tim): aset dari jadwalnya; tanggal = tanggal kerusakan, bila kosong tanggal mulai, bila kosong tanggal dibuat.
 6. THE ekspor CSV/PDF SHALL memakai filter tabel (`fid`, atau filter bawaan bersama) dan urutan tabel yang sedang berlaku di layar, selain filter laporan. Bila filter tabel dipakai, angka ringkasan di berkas dihitung dari baris yang diekspor dan berkas diberi keterangan. Mengikuti pola ERP lazim, 31 Desember 2026.
 
 ## Aturan tambahan, 31 Desember 2026
