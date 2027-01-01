@@ -22,6 +22,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { cn, getFromLocalStorage, saveToLocalStorage } from "@/lib/utils";
+import { useDndAccessibility } from "@/lib/dndAccessibility";
 
 import { Checkbox } from "../ui/checkbox";
 import ColumnsFilter from "./ColumnsFilter";
@@ -291,9 +292,21 @@ function Table({
       return newData;
     });
   };
+  const dndAccessibility = useDndAccessibility({
+    getItemLabel: useCallback(
+      (item) => {
+        const col = showedColumns.find((x) => x.name === item?.id);
+        return col
+          ? (col.title ?? (col.titleTrans ? t(col.titleTrans) : null))
+          : null;
+      },
+      [showedColumns, t],
+    ),
+  });
   return (
     <div className={cn(className, "flex flex-col gap-x-2")}>
       <DndContext
+        accessibility={dndAccessibility}
         onDragOver={handleDragOver}
         sensors={sensors}
         collisionDetection={closestCenter}
