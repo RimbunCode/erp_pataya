@@ -29,7 +29,7 @@ export default function Form() {
   // maupun mengisi default akun.
   const defaultValue = useCallback(async () => ({ date: new Date() }), []);
 
-  const { defaultData, data, setData, disabled, dataBefore } =
+  const { defaultData, data, setData, disabled, _dataBefore } =
     useFormPage(defaultValue);
   const { branchSettings, canSeeRates = true } = usePage().props;
   const { currentBranch } = branchSettings;

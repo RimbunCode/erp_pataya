@@ -2,7 +2,7 @@
 
 return [
     'reimport_kept_quantity' => 'Qty yang sudah Anda ubah dipertahankan; impor ulang tidak menimpanya.',
-    'panel' => [
+    'panel'                  => [
         'title'   => 'Info Purchase Order',
         'code'    => 'No Purchase Order',
         'status'  => 'Status',

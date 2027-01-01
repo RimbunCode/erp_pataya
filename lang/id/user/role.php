@@ -11,7 +11,7 @@ return [
     'add_rule'           => 'Tambah aturan baru',
     'rules'              => 'Aturan',
     'errors'             => [
-        'alert_already_exists' => 'Aturan sudah ada',
+        'alert_already_exists'     => 'Aturan sudah ada',
         'system_manager_protected' => 'Peran bawaan System Manager tidak bisa dihapus, dinonaktifkan, atau diganti namanya.',
         'last_system_manager'      => 'Ditolak: harus tetap ada minimal satu pengguna aktif dengan peran System Manager.',
     ],

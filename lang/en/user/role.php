@@ -11,7 +11,7 @@ return [
     'add_rule'           => 'Add a new rule',
     'rules'              => 'Rules',
     'errors'             => [
-        'alert_already_exists' => 'Rule already exists',
+        'alert_already_exists'     => 'Rule already exists',
         'system_manager_protected' => 'The built-in System Manager role cannot be deleted, disabled, or renamed.',
         'last_system_manager'      => 'Rejected: at least one active user with the System Manager role is required.',
     ],

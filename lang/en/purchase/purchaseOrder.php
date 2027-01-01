@@ -2,7 +2,7 @@
 
 return [
     'reimport_kept_quantity' => 'Quantities you already set were kept; re-importing does not overwrite them.',
-    'panel' => [
+    'panel'                  => [
         'title'   => 'Purchase Order Info',
         'code'    => 'Purchase Order No',
         'status'  => 'Status',

@@ -31,7 +31,7 @@ return [
 
     'has_open_service' => 'Masih ada servis terbuka: :codes. Selesaikan atau batalkan servisnya lebih dulu.',
     'already_exists'   => 'Jadwal perawatan untuk aset ini sudah ada.',
-    'team_in_use' => 'Tim ini masih dipakai jadwal maintenance aset, jadi tidak dapat dihapus.',
+    'team_in_use'      => 'Tim ini masih dipakai jadwal maintenance aset, jadi tidak dapat dihapus.',
 
     'team' => [
         'title'              => 'Tim Maintenance',

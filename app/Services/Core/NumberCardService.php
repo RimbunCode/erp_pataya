@@ -136,7 +136,7 @@ class NumberCardService {
             . ':' . md5(json_encode($filters)) . ':' . $viewerScope;
 
         return Cache::remember($cacheKey, $this->cacheDuration, function () use ($card, $modelClass, $filters, $creatorId) {
-            $table = (new $modelClass)->getTable();
+            $table   = (new $modelClass)->getTable();
             $columns = collect($modelClass::getColumns(1))->keyBy('name')->all();
             $build   = function (array $tree) use ($modelClass, $creatorId, $columns): Builder {
                 $query = $modelClass::query();
