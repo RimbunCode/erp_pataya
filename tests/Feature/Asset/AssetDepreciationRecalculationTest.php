@@ -179,4 +179,14 @@ class AssetDepreciationRecalculationTest extends TestCase {
         $this->recalculate($scrapped, ['status' => [FormStatus::SCRAPPED], 'gross_purchase_amount' => 24000]);
         $this->assertSame(array_fill(0, 12, 1000.0), $this->amounts($scrapped));
     }
+
+    /** Jadwal aset yang belum disetujui dibuat saat disetujui; hitung ulang sebelum itu akan menggandakannya. */
+    public function test_an_unapproved_asset_gets_no_rows_from_a_recalculation(): void {
+        $asset = $this->asset();
+        $asset->depreciationSchedules()->forceDelete();
+
+        $this->recalculate($asset, ['status' => [FormStatus::DRAFT], 'gross_purchase_amount' => 24000]);
+
+        $this->assertSame([], $this->amounts($asset));
+    }
 }

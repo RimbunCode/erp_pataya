@@ -43,6 +43,10 @@ class DepreciationScheduleGenerator {
      * Pemanggil berada dalam transaksi dan memegang kunci aset.
      */
     public function recalculate(Asset $asset): void {
+        // Aset yang belum disetujui belum punya jadwal: jadwalnya dibuat `generate()` saat disetujui.
+        if (array_intersect([FormStatus::DRAFT->value, FormStatus::NEED_APPROVAL->value, FormStatus::REJECTED->value], array_map(fn (FormStatus $status) => $status->value, $asset->status ?? [])) !== []) {
+            return;
+        }
         if (! $asset->calculate_depreciation || $asset->is_depreciable === false || \in_array(FormStatus::SCRAPPED, $asset->status ?? [], true) || $asset->isCanceled() || $asset->isFullySold()) {
             return;
         }
@@ -63,7 +67,7 @@ class DepreciationScheduleGenerator {
         if ($unposted->isEmpty() && $all->count() >= (int) $asset->total_number_of_depreciations - $booked) {
             return;
         }
-        $posted = $all->count() - $unposted->count();
+        $posted  = $all->count() - $unposted->count();
         $skipped = 0;
 
         $lastStored = $all->last() ? Carbon::parse($all->last()->schedule_date) : null;

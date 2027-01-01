@@ -51,6 +51,8 @@ class Asset extends Model {
         Submitable::amend as private amendDocument;
     }
 
+    protected static string $defaultFormatCode = 'AST-@[iiii]/@[yy]';
+
     /** Grup bawaan index: pemilik (nama Customer/Supplier/perusahaan) lalu jenis aset. */
     protected static array|string|null $defaultGroups = ['ownership', 'asset_type'];
 

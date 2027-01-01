@@ -36,8 +36,8 @@ class FormatingSeriesRequest extends BaseFormRequest {
                         $fail(__('core/errors.series_unknown_token', ['token' => "@[{$unknown[0]}]"]));
                     }
                 },
-                // Dua jenis dokumen tidak boleh memakai format yang sama (GAPA-110).
-                Rule::unique('formating_series', 'format')->ignore($this->route('formatingSeries')),
+                // Dua jenis dokumen tidak boleh memakai format yang sama (GAPA-110); format lama yang tidak diubah tetap boleh disimpan.
+                ...($this->input('format') === $this->route('formatingSeries')?->format ? [] : [Rule::unique('formating_series', 'format')]),
                 'regex:/^(?:(?=.*@\[(mm|mmm|mmmm)\])(?=.*@\[(yy|yyyy)\])|(?=.*@\[(yy|yyyy)\])|(?!.*@\[(?:mm|mmm|mmmm|yy|yyyy)\]))(?=.*@\[(i+)\]).*$/',
             ],
         ];

@@ -86,6 +86,10 @@ class FormatingSeriesNumberingTest extends TestCase {
         $this->putJson(route('formatingSeries.update', $series->id), ['format' => 'TDX-@[iiii]'])->assertRedirect();
 
         $this->assertDatabaseHas('formating_series', ['id' => $series->id, 'format' => 'TDX-@[iiii]']);
+
+        // Format lama yang terlanjur kembar tetap bisa disimpan ulang selama tidak diubah.
+        $series->update(['format' => 'DN-@[iiii]']);
+        $this->putJson(route('formatingSeries.update', $series->id), ['format' => 'DN-@[iiii]'])->assertRedirect();
     }
 
     public function test_unknown_token_is_detected(): void {
