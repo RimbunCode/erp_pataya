@@ -25,7 +25,7 @@ table.resizeable-table {
   }
 
   th {
-    @apply relative;
+    @apply relative min-w-0;
   }
 
   th {
@@ -43,7 +43,11 @@ table.resizeable-table {
   /* Isi tag semantik (SemanticTemplate/TemplateProgress/TemplateChips, dibungkus
      `[data-semantic]` oleh Cell) dikecualikan: layout flex/inline-flex-nya harus
      bisa menang atas `display: block` di bawah ini. */
-  th span:not([data-semantic] *),
+  /* Judul kolom membungkus di batas kata; kata tunggal yang lebih lebar dari kolom
+     dipotong dengan elipsis agar tidak terpotong di tengah kata atau melebarkan grid. */
+  th span:not([data-semantic] *) {
+    @apply overflow-hidden block whitespace-normal break-normal text-ellipsis;
+  }
   td span:not([data-semantic] *) {
     @apply overflow-hidden block whitespace-normal break-words;
   }
