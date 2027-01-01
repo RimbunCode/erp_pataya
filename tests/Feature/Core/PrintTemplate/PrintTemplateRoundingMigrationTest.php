@@ -3,6 +3,7 @@
 namespace Tests\Feature\Core\PrintTemplate;
 
 use App\Models\Core\PrintTemplate;
+use App\Models\CRM\Quotation;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
 use App\Services\Core\PrintTemplate\PrintTemplateProjectBuilder;
@@ -49,6 +50,18 @@ class PrintTemplateRoundingMigrationTest extends TestCase {
         $this->assertStringContainsString('{{doc.discount_amount}}', $after[$bare]);
         $this->assertStringNotContainsString('{{doc.discount_amount}}', $html);
         $this->assertStringContainsString('this.quantity}}', (string) DB::table('print_templates')->where('id', $edited)->value('template'));
+    }
+
+    public function test_stored_quotation_templates_keep_price_decimals(): void {
+        $html = '<td>{{formatNumber this.quantity 0}}</td><td>{{formatNumber this.price 0}}</td><td>{{formatNumber doc.amount 0}}</td>';
+        $id   = $this->template('penawaran', Quotation::class, $html, ['pages' => []]);
+
+        (require database_path('migrations/2027_01_01_000002_fix_rounding_in_stored_quotation_templates.php'))->up();
+
+        $this->assertSame(
+            '<td>{{this.quantity}}</td><td>{{formatNumber this.price 2}}</td><td>{{formatNumber doc.amount 2}}</td>',
+            DB::table('print_templates')->where('id', $id)->value('html'),
+        );
     }
 
     /** Diskon `grand_total` dengan pajak potong: potongan cetak adalah potongan sebelum pajak, bukan angka yang diketik. */

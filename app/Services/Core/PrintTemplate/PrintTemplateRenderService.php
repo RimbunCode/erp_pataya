@@ -452,6 +452,10 @@ class PrintTemplateRenderService {
                 'formStatus'               => __("status.{$value}"),
                 'string'                   => $this->formatStringValue($value, $col),
                 'currency', 'number'       => $this->formatNumericValue($value, $col, $data, $opts),
+                // Kuantitas berkolom desimal; nol dibiarkan angka supaya `{{#if}}` tetap membacanya kosong. Kembaran JS: `formatData`.
+                'numeric' => str_ends_with((string) $key, 'quantity') && (float) $value !== 0.0
+                    ? $this->formatNumericValue($value, $col, $data, $opts)
+                    : $value,
                 default                    => $value,
             };
         }

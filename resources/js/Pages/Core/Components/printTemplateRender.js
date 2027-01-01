@@ -296,7 +296,13 @@ export function formatData(data, columns, opts = {}) {
               : rawValue,
         ];
       }
-      if (["currency", "number"].includes(column.type)) {
+      // Kuantitas berkolom desimal; nol dibiarkan angka supaya `{{#if}}` tetap membacanya kosong.
+      // Kembaran PHP: `PrintTemplateRenderService::formatData`.
+      const isQuantity =
+        column.type === "numeric" &&
+        key.endsWith("quantity") &&
+        Number(rawValue) !== 0;
+      if (["currency", "number"].includes(column.type) || isQuantity) {
         const value = opts.absoluteNumber ? Math.abs(rawValue) : rawValue;
         try {
           const { groupSeparator, decimalSeparator } = separatorsForLocale(

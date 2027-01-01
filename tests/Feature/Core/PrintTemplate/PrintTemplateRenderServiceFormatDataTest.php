@@ -123,6 +123,17 @@ class PrintTemplateRenderServiceFormatDataTest extends TestCase {
         $this->assertSame(['quantity' => '2,5', 'price' => 'Rp 10.000,33', 'total' => 'Rp 1.000'], $result);
     }
 
+    /** Kolom desimal dari database bertipe `numeric`; hanya kuantitas yang diformat, tahun dan angka lain tetap. */
+    public function test_formats_decimal_quantity_and_leaves_zero_and_other_numbers(): void {
+        $result = $this->formatData(
+            ['quantity' => 2.5, 'returned_quantity' => 0, 'year' => 2026],
+            ['SalesOrder' => ['quantity' => ['type' => 'numeric'], 'returned_quantity' => ['type' => 'numeric'], 'year' => ['type' => 'numeric']]],
+            ['model' => 'SalesOrder'],
+        );
+
+        $this->assertSame(['quantity' => '2,5', 'returned_quantity' => 0, 'year' => 2026], $result);
+    }
+
     public function test_applies_absolute_number_when_requested(): void {
         $result = $this->formatData(
             ['amount' => -500],
