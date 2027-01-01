@@ -63,14 +63,19 @@ function FormInput({
   const _name = name || firstChild?.props?.name;
   const canUpdate = useCanUpdate(_name);
   const validity = useFieldValidity(_name);
+  // Isian tautan (mis. `asset`) divalidasi server memakai kunci `asset.id`.
+  const errorKey = [_name, `${_name}.id`].find((key) => errors?.[key]);
   const errorMessage = validity.message
     ? validity.message
     : error
       ? error
-      : _name && errors?.[_name]
+      : _name && errorKey
         ? form?.fieldNameTrans
-          ? errors[_name].replace(_name, t(`${form.fieldNameTrans}.${_name}`))
-          : errors[_name]
+          ? errors[errorKey].replace(
+              errorKey,
+              t(`${form.fieldNameTrans}.${_name}`),
+            )
+          : errors[errorKey]
         : null;
   // Auto-inject valueBefore (mode diff log) dari context by field name.
   // `valueBefore` eksplisit pada child selalu menang (lihat injeksi di bawah).
