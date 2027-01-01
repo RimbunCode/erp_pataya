@@ -269,9 +269,10 @@ class ItemServices {
     }
 
     /**
-     * Varian yang nilai atributnya sudah dilepas dari barang dinonaktifkan, atau dihapus bila belum pernah dipakai
-     * (keputusan pemilik produk 1 Januari 2027). Nilai yang dipasang lagi mengaktifkan varian lamanya; varian yang
-     * dinonaktifkan pengguna tidak disentuh oleh simpan biasa. Varian tanpa nilai atribut tidak terpengaruh.
+     * Merapikan varian yang tidak cocok lagi dengan atribut barang (keputusan pemilik produk 1 Januari 2027). Yang belum
+     * pernah dipakai dihapus. Yang sudah dipakai: nilainya dilepas = dinonaktifkan; barang hanya diberi atribut baru =
+     * dibiarkan. Nilai yang dipasang lagi mengaktifkan varian lamanya; varian yang dinonaktifkan pengguna tidak
+     * disentuh oleh simpan biasa.
      *
      * @param  array<string, array<int, mixed>>  $current  attribute_id => nilai yang kini terpasang
      * @param  array<string, array<int, mixed>|null>  $previous  attribute_id => nilai sebelum disimpan
@@ -280,11 +281,10 @@ class ItemServices {
         $has = fn (array $map, object $row): bool => \in_array((string) $row->value, array_map(strval(...), (array) ($map[$row->attribute_id] ?? [])), true);
 
         foreach (ItemVariant::with('values')->where('item_id', $item->id)->get() as $variant) {
-            if ($variant->values->isEmpty()) {
-                continue;
-            }
+            $valuesAttached = $variant->values->every(fn ($row) => $has($current, $row));
+            $lacksAttribute = $variant->values->unique('attribute_id')->count() < \count($current);
 
-            if ($variant->values->every(fn ($row) => $has($current, $row))) {
+            if ($valuesAttached && ($variant->have_transactions || ! $lacksAttribute)) {
                 if ($variant->is_disabled && ! $variant->values->every(fn ($row) => $has($previous, $row))) {
                     // null = keadaan bawaan varian (tidak diatur).
                     $variant->update(['is_disabled' => null]);

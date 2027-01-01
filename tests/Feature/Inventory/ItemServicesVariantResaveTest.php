@@ -83,10 +83,7 @@ class ItemServicesVariantResaveTest extends TestCase {
     /** Keputusan 1 Januari 2027 (INV-18): nilai dilepas, varian terpakai dinonaktifkan, yang belum terpakai dihapus. */
     #[Test]
     public function nilai_yang_dilepas_menonaktifkan_atau_menghapus_variannya(): void {
-        // Kolom ini dibuat `initPermissions()` saat seeding, tidak ada di skema migrasi.
-        if (! Schema::hasColumn('item_variants', 'have_transactions')) {
-            Schema::table('item_variants', fn (Blueprint $table) => $table->boolean('have_transactions')->default(false));
-        }
+        $this->ensureUsageColumn();
         [$item, $format, $attributes] = $this->makeItemWithTwoAttributes();
         $service                      = new ItemServices;
         $service->updateVariants($item, $format, $attributes);
@@ -108,6 +105,36 @@ class ItemServicesVariantResaveTest extends TestCase {
 
         $this->assertNull($used->fresh()->is_disabled);
         $this->assertTrue($manual->fresh()->is_disabled);
+    }
+
+    /** Atribut baru: varian lama yang belum terpakai dihapus, yang terpakai tetap aktif; begitu pula varian dasar. */
+    #[Test]
+    public function atribut_baru_menghapus_varian_lama_yang_belum_terpakai(): void {
+        $this->ensureUsageColumn();
+        [$item, $format, $attributes] = $this->makeItemWithTwoAttributes();
+        $service                      = new ItemServices;
+        $base                         = $service->updateVariants($item, '', []);
+        $service->updateVariants($item->fresh(), $format, [$attributes[0]]);
+        $this->assertSoftDeleted($base);
+
+        $variants = ItemVariant::with('values')->where('item_id', $item->id)->get();
+        $this->assertCount(2, $variants);
+        [$used, $unused] = [$variants->first(), $variants->last()];
+        DB::table('item_variants')->where('id', $used->id)->update(['have_transactions' => true]);
+
+        $service->updateVariants($item->fresh(), $format, $attributes);
+
+        $this->assertSoftDeleted($unused);
+        $this->assertNotSoftDeleted($used);
+        $this->assertNotTrue($used->fresh()->is_disabled);
+        $this->assertSame(5, ItemVariant::where('item_id', $item->id)->count());
+    }
+
+    /** Kolom ini dibuat `initPermissions()` saat seeding, tidak ada di skema migrasi. */
+    private function ensureUsageColumn(): void {
+        if (! Schema::hasColumn('item_variants', 'have_transactions')) {
+            Schema::table('item_variants', fn (Blueprint $table) => $table->boolean('have_transactions')->default(false));
+        }
     }
 
     /** Baris nilai milik varian sendiri bukan pemakaian; tanpa ini tidak ada varian yang bisa dihapus. */
