@@ -42,6 +42,8 @@ export default function TemplateProgress({ value, shape, className }) {
   const complete = progress >= 100;
   const label = formatNumber(progress, {
     numberFormat: preferences?.default_number_format,
+    // Buang nol di belakang koma agar bilangan bulat (mis. 100) tampil "100%", bukan "100.00%" (GAPC-H9).
+    minDecimalScale: 0,
     suffix: "%",
   });
   const aria = {

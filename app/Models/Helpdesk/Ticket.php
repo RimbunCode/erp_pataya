@@ -25,6 +25,7 @@ class Ticket extends Model {
     protected $guarded = ['id'];
     protected $casts   = [
         'status'     => FormStatusCast::class,
+        'progress'   => 'integer',
         'start_date' => 'datetime',
         'due_date'   => 'datetime',
         'end_date'   => 'datetime',
@@ -66,8 +67,14 @@ class Ticket extends Model {
             'order' => 3,
         ],
         'progress' => [
-            'show'  => true,
-            'order' => 4,
+            'type' => 'progress',
+            // Kolom DB fisik bertipe progress: wajib dependsOn tunggal (Rule 11 validator), physical mencegah setAppends,
+            // dan searchVia 'single' menjaga kolom tetap bisa difilter di FilterBuilder/SearchBar (GAPC-H9).
+            'dependsOn' => ['progress'],
+            'physical'  => true,
+            'searchVia' => 'single',
+            'show'      => true,
+            'order'     => 4,
         ],
         'priority' => [
             'valueTrans' => 'helpdesk.ticket.priority.options',

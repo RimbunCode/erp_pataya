@@ -97,7 +97,7 @@ Fitur **Ticket Helpdesk** adalah modul baru (`Helpdesk`) yang memungkinkan pengg
 6. THE dialog SHALL include field: `progress` (Slider, default = progress ticket saat ini)
 7. THE dialog SHALL include field: `content` (TiptapEditor tanpa dialog, dengan insert gambar)
 8. THE dialog SHALL include field: `end_date` (DatetimePicker, nullable) — opsional
-9. WHEN disimpan, THE system SHALL membuat TicketResponse baru
+9. WHEN disimpan dengan minimal satu nilai tiket berubah atau isi komentar (`content`) tidak kosong secara visual, THE system SHALL membuat TicketResponse baru; bila tidak ada perubahan nilai maupun isi komentar, THE system SHALL tidak membuat TicketResponse (1 Januari 2027, disetujui pemilik produk; alasan: menghindari riwayat duplikat tanpa perubahan saat dialog disimpan).
 10. WHEN disimpan, THE system SHALL mengupdate field `assign_to_id`, `status`, `progress` pada model Ticket
 11. WHEN content mengandung gambar, THE system SHALL simpan ke model File (polymorphic ke TicketResponse)
 12. THE system SHALL memanggil `logForUpdated()` pada model Ticket
@@ -115,6 +115,7 @@ Fitur **Ticket Helpdesk** adalah modul baru (`Helpdesk`) yang memungkinkan pengg
 2. SETIAP TicketResponse SHALL menampilkan: user (yang membuat response), created_at, status, progress, assign_to, content (rendered HTML)
 3. THE list SHALL auto-refresh setelah Mark Done atau Update Ticket berhasil
 4. Perubahan lewat `PUT /tickets/{id}` SHALL juga membuat TicketResponse (tanpa komentar) bila penerima tugas, jenis, prioritas, subjek, status, progress, atau tanggal berubah; tanpa perubahan itu tidak ada riwayat baru (1 Januari 2027, disetujui pemilik produk; alasan: riwayat harus lengkap).
+5. Dialog "Update Ticket" (`PUT /tickets/{id}/update-ticket`) memakai aturan deteksi perubahan yang sama: bila tidak ada nilai tiket yang berubah dan isi komentar (`content`) kosong secara visual (mis. `""`, `<p></p>`, `<p><br></p>`, spasi/`&nbsp;`), tidak ada TicketResponse baru yang dibuat; bila ada isi komentar (termasuk gambar) atau minimal satu nilai berubah, riwayat tetap dicatat (1 Januari 2027, disetujui pemilik produk; alasan: konsisten dengan jalur PUT dan mencegah riwayat kosong).
 
 ---
 

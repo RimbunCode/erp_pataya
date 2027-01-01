@@ -59,6 +59,19 @@ describe("TemplateProgress", () => {
     expect(container).toHaveTextContent("45,25%");
   });
 
+  it("menampilkan bilangan bulat tanpa desimal nol meski default_number_format punya 2 desimal (GAPC-H9)", () => {
+    state.props = { preferences: { default_number_format: "#,###.##" } };
+    const en = render(<TemplateProgress value={100} />);
+    expect(en.container).toHaveTextContent("100%");
+    expect(en.container).not.toHaveTextContent("100.00%");
+    en.unmount();
+
+    state.props = { preferences: { default_number_format: "#.###,##" } };
+    const id = render(<TemplateProgress value={100} />);
+    expect(id.container).toHaveTextContent("100%");
+    expect(id.container).not.toHaveTextContent("100,00%");
+  });
+
   it("donut biru selama < 100 dan hijau saat 100", () => {
     const below = render(<TemplateProgress value={99.99} />);
     expect(below.container.querySelector('[data-slot="arc"]')).toHaveClass(

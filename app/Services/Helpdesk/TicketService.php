@@ -7,10 +7,25 @@ use App\Models\Core\FormatingSeries;
 use App\Models\Helpdesk\Ticket;
 use App\Models\Helpdesk\TicketResponse;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class TicketService {
+    /** @var list<string> Kolom tiket yang tampil di riwayat dan menentukan apakah perubahan dicatat. */
+    private const array HISTORY_FIELDS = [
+        'assign_to_id',
+        'assign_to_type',
+        'type',
+        'priority',
+        'subject',
+        'status',
+        'progress',
+        'start_date',
+        'due_date',
+        'end_date',
+    ];
+
     /**
      * Pasangan assign_to_id + assign_to_type dari payload form ({id, type}).
      * Dipusatkan di sini agar tidak ada alur yang lupa menulis type saat id di-set.
@@ -18,10 +33,49 @@ class TicketService {
      * @return array{assign_to_id: ?string, assign_to_type: ?string}
      */
     private function assigneeAttributes(array $data): array {
+        $id   = $data['assign_to']['id'] ?? null;
+        $type = $data['assign_to']['type'] ?? null;
+
         return [
-            'assign_to_id'   => $data['assign_to']['id'] ?? null,
-            'assign_to_type' => $data['assign_to']['type'] ?? null,
+            'assign_to_id'   => $id === '' ? null : $id,
+            'assign_to_type' => $type === '' ? null : $type,
         ];
+    }
+
+    /** Samakan tanggal masukan (termasuk ISO berzona waktu) ke zona aplikasi agar perbandingan perubahan akurat. */
+    private function normalizeDate(mixed $value): ?Carbon {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return Carbon::parse($value)->setTimezone((string) config('app.timezone'));
+    }
+
+    /** Cek apakah isi editor punya konten yang tampak (teks non-spasi, gambar, atau garis pemisah). */
+    private function hasVisibleContent(mixed $content): bool {
+        if (! \is_string($content) || $content === '') {
+            return false;
+        }
+        if (preg_match('/<(?:img|hr)\b/i', $content) === 1) {
+            return true;
+        }
+        $text = html_entity_decode(strip_tags($content), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        return (preg_replace('/[\s\x{00A0}\x{200B}\x{FEFF}]+/u', '', $text) ?? '') !== '';
+    }
+
+    /** @param  array<string, mixed>  $data  @return array<string, mixed> */
+    private function normalizeComparableFields(array $data): array {
+        if (array_key_exists('progress', $data) && $data['progress'] !== null && $data['progress'] !== '') {
+            $data['progress'] = (int) $data['progress'];
+        }
+        foreach (['start_date', 'due_date', 'end_date'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $data[$field] = $this->normalizeDate($data[$field]);
+            }
+        }
+
+        return $data;
     }
 
     public function create(array $data): Ticket {
@@ -57,13 +111,15 @@ class TicketService {
 
     public function update(Ticket $ticket, array $data): Ticket {
         $this->assertNotDone($ticket);
-        $data = Arr::except([...$data, ...$this->assigneeAttributes($data)], ['content', 'content_json']);
+        $data = $this->normalizeComparableFields(
+            Arr::except([...$data, ...$this->assigneeAttributes($data)], ['content', 'content_json']),
+        );
 
         DB::transaction(function () use ($ticket, $data): void {
             $ticket->fillForUpdate($data);
 
             // PUT ikut masuk riwayat, hanya bila isian yang tampil di riwayat berubah (keputusan 1 Januari 2027).
-            if ($ticket->wasChanged(['assign_to_id', 'assign_to_type', 'type', 'priority', 'subject', 'status', 'progress', 'start_date', 'due_date', 'end_date'])) {
+            if ($ticket->wasChanged(self::HISTORY_FIELDS)) {
                 $this->recordSnapshot($ticket);
             }
         });
@@ -76,7 +132,7 @@ class TicketService {
         TicketResponse::create([
             'ticket_id' => $ticket->id,
             'user_id'   => Auth::id(),
-            ...$ticket->only(['assign_to_id', 'assign_to_type', 'type', 'priority', 'subject', 'status', 'progress', 'start_date', 'due_date', 'end_date']),
+            ...$ticket->only(self::HISTORY_FIELDS),
         ]);
     }
 
@@ -145,15 +201,15 @@ class TicketService {
         return $alreadySettled;
     }
 
-    public function updateTicket(Ticket $ticket, array $data): TicketResponse {
+    public function updateTicket(Ticket $ticket, array $data): ?TicketResponse {
         $this->assertNotDone($ticket);
         $assignee = $this->assigneeAttributes($data);
 
-        if (($data['status'] ?? null) === 'done' && ($data['progress'] ?? 0) < 100) {
+        if (($data['status'] ?? null) === 'done' && (int) ($data['progress'] ?? 0) < 100) {
             $data['progress'] = 100;
         }
 
-        $ticket->update([
+        $attributes = $this->normalizeComparableFields([
             ...$assignee,
             'type'       => $data['type'],
             'priority'   => $data['priority'],
@@ -163,22 +219,23 @@ class TicketService {
             'start_date' => $data['start_date'],
             'due_date'   => $data['due_date'] ?? null,
         ]);
+        $hasContent = $this->hasVisibleContent($data['content'] ?? null);
 
-        $response = TicketResponse::create([
-            'ticket_id' => $ticket->id,
-            'user_id'   => Auth::id(),
-            ...$assignee,
-            'type'         => $data['type'],
-            'priority'     => $data['priority'],
-            'subject'      => $data['subject'],
-            'status'       => $data['status'],
-            'progress'     => $data['progress'],
-            'start_date'   => $data['start_date'],
-            'due_date'     => $data['due_date'] ?? null,
-            'content'      => $data['content'] ?? null,
-            'content_json' => $data['content_json'] ?? null,
-        ]);
+        return DB::transaction(function () use ($ticket, $attributes, $data, $hasContent): ?TicketResponse {
+            $ticket->fillForUpdate($attributes);
 
-        return $response;
+            // Dialog "Update Ticket" tanpa perubahan nilai dan tanpa komentar tidak membuat riwayat (keputusan 1 Januari 2027).
+            if (! $hasContent && ! $ticket->wasChanged(self::HISTORY_FIELDS)) {
+                return null;
+            }
+
+            return TicketResponse::create([
+                'ticket_id' => $ticket->id,
+                'user_id'   => Auth::id(),
+                ...$ticket->only(self::HISTORY_FIELDS),
+                'content'      => $hasContent ? $data['content'] : null,
+                'content_json' => $hasContent ? ($data['content_json'] ?? null) : null,
+            ]);
+        });
     }
 }
