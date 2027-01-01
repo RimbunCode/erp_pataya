@@ -4,6 +4,7 @@ namespace Tests\Feature\Core;
 
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetDepreciationSchedule;
+use App\Models\Asset\AssetLocation;
 use App\Models\Core\Branch;
 use App\Models\Core\Chart;
 use App\Models\Core\NumberCard;
@@ -89,7 +90,7 @@ class NumberCardBranchScopeTest extends TestCase {
     public function test_depreciation_card_follows_the_branch_of_its_asset(): void {
         foreach ([[$this->branch->id, 10], [$this->otherBranch->id, 30]] as [$branchId, $amount]) {
             AssetDepreciationSchedule::factory()->create([
-                'asset_id'            => Asset::factory()->create(['branch_id' => $branchId])->id,
+                'asset_id'            => Asset::factory()->create(['asset_location_id' => AssetLocation::factory()->create(['branch_id' => $branchId])->id])->id,
                 'depreciation_amount' => $amount,
             ]);
         }

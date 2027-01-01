@@ -57,8 +57,9 @@ class DisabledRoleTest extends TestCase {
         $card = NumberCard::create(['label' => 'Dibagikan ke peran']);
         NumberCardAssignable::create(['number_card_id' => $card->id, 'assignable_type' => 'role', 'assignable_id' => $this->role->id]);
 
-        $open = fn () => $this->withCookie('lang', 'en')
-            ->withSession(['permissions' => [], 'permissions_version' => '0|0|0|0', 'currentBranch' => null])
+        $permissions = [NumberCard::class => [0 => [['model' => NumberCard::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true]]]]];
+        $open        = fn () => $this->withCookie('lang', 'en')
+            ->withSession(['permissions' => $permissions, 'permissions_version' => '0|0|0|0', 'currentBranch' => null])
             ->actingAs($this->user)
             ->post(route('numberCards.getValue', $card));
 

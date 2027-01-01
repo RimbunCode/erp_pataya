@@ -17,6 +17,7 @@ use App\Models\Finances\PaymentAllocation;
 use App\Models\Finances\PaymentEntry;
 use App\Models\Finances\PaymentSchedule;
 use App\Models\Inventory\StockLedgerEntry;
+use App\Models\Inventory\Warehouse;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\Permission;
 use App\Models\User\User;
@@ -55,7 +56,7 @@ class LogBranchScopeTest extends TestCase {
                 Schema::table($table, fn ($t) => $t->boolean('is_example')->default(false));
             }
         }
-        foreach ([User::class, SalesOrder::class, Log::class] as $model) {
+        foreach ([User::class, SalesOrder::class, Log::class, Warehouse::class] as $model) {
             $model::initPermissions();
         }
 
