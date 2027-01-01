@@ -638,7 +638,16 @@ Temuan severity 2 dan 1: lihat bagian 14.
 
 ## 14. Status severity 2 dan 1 (1 Januari 2027)
 
-@@ANGKA@@
+Ke-424 baris temuan severity 2 dan 1 pada lampiran dicocokkan dengan kode pada 1 Januari 2027, lalu dikerjakan di PR #441:
+
+| Hasil pencocokan | Jumlah |
+|---|---|
+| Masih ada, dikerjakan | 314 |
+| Sudah beres lewat PR sebelumnya | 73 |
+| Duplikat temuan lain | 14 |
+| Butuh keputusan pemilik produk | 12 |
+| Memang disengaja menurut spec | 7 |
+| Diuji di browser, tidak ada lagi (CLS-10, FIN-16, SAL-23, W5D-37) | 4 |
 
 Perilaku yang berubah dicatat di spec masing-masing (cari "1 Januari 2027").
 
@@ -659,7 +668,11 @@ Uji browser sesudah perbaikan (dua lane) menemukan masalah berikut, semuanya sud
 | Y2-7 | 2 | Saran mention di dialog kirim email berupa kunci mentah | Diterjemahkan |
 | Y2-8, Y2-9 | 1 | Editor templat: gambar rusak tanpa pesan; label blok tidak ikut bahasa | Pesan tampil; label diterjemahkan |
 
-@@SISA@@
+Yang belum selesai di PR #441:
+
+- PUR-19 dan REP-10 belum dikerjakan. W5A-12, W5D-35, W9C-7, W9C-8, UIX-12, dan GAPC-H9 baru sebagian.
+- Keputusan yang muncul selama pengerjaan (termasuk 12 baris di atas) sudah disetujui pemilik produk pada 1 Januari 2027. Penerapannya menyusul di PR berikutnya.
+- UIX-19 (istilah yang seragam, mis. "Barang" dan "Kode Barang") dikerjakan di PR tersendiri.
 
 ## Lampiran: semua temuan
 
