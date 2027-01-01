@@ -5,6 +5,10 @@ return [
     'name'  => 'Log',
 
     'columns' => [
+        'activity'            => 'Activity text',
+        'loggable_type'       => 'Module',
+        'id'                  => 'ID',
+        'notes'               => 'Notes',
         'code'                => 'Code',
         'action'              => 'Action',
         'activity_text'       => 'Activity',

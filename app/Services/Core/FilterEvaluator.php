@@ -1004,14 +1004,25 @@ class FilterEvaluator {
             return;
         }
 
-        $method = $negate ? 'whereDoesntHave' : 'whereHas';
-        $query->{$this->method($boolean, $method)}($relation, function (Builder $q) use ($pairs) {
-            $q->where(function (Builder $inner) use ($pairs) {
-                foreach ($pairs as $pair) {
-                    $inner->orWhere($inner->getModel()->getKeyName(), $pair['id']);
-                }
-            });
-        });
+        // Bandingkan kolom type/id langsung: whereHas pada morphTo membaca semua jenis dan melewatkan dokumen terhapus.
+        $morph      = $query->getModel()->{$relation}();
+        $typeColumn = $query->qualifyColumn($morph->getMorphType());
+        $idColumn   = $query->qualifyColumn($morph->getForeignKeyName());
+        $match      = function (Builder $inner) use ($pairs, $typeColumn, $idColumn): void {
+            foreach ($pairs as $pair) {
+                $inner->orWhere(fn (Builder $one) => $one->where($typeColumn, $pair['type'])->where($idColumn, $pair['id']));
+            }
+        };
+
+        if (! $negate) {
+            $query->where($match, null, null, $boolean);
+
+            return;
+        }
+        // Baris tanpa dokumen rujukan ikut "bukan".
+        $query->where(function (Builder $outer) use ($match, $typeColumn, $idColumn): void {
+            $outer->whereNot($match)->orWhereNull($typeColumn)->orWhereNull($idColumn);
+        }, null, null, $boolean);
     }
 
     // ---- Period handler -------------------------------------------------

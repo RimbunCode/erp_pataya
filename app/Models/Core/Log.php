@@ -11,6 +11,7 @@ use App\Services\Core\ColumnVisibility;
 use App\Services\Core\CommandBranchScope;
 use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\PermissionChecker;
+use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Traits\DataTable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -36,7 +37,7 @@ class Log extends Model {
         return new Attribute(
             get: function () {
                 $userName  = $this->user?->name ?? 'System';
-                $createdAt = $this->created_at?->format('Y-m-d H:i:s') ?? '-';
+                $createdAt = $this->created_at?->copy()->setTimezone(app(FiscalPeriodService::class)->companyTimezone())->format('Y-m-d H:i:s') ?? '-';
 
                 return $userName . ' (' . $createdAt . ')';
             },
@@ -112,7 +113,14 @@ class Log extends Model {
         return ':code';
     }
 
+    protected static array $searchScope = ['activity', 'user.name'];
     protected array $configColumns = [
+        // Disembunyikan dari tabel; hanya supaya kotak pencarian punya kolom teks.
+        'activity' => [
+            'type'  => 'string',
+            'show'  => false,
+            'order' => 8,
+        ],
         'loggable' => [
             'show'   => true,
             'order'  => 0,
@@ -166,6 +174,23 @@ class Log extends Model {
 
     ];
     public $keyBreadcrumb = 'code';
+
+    /** Kolom jenis morph disembunyikan relasi `loggable`; di sini dipasang lagi sebagai filter modul. */
+    public static function computeColumnsFlat(bool $includeIgnore): array {
+        $columns   = array_values(array_filter(parent::computeColumnsFlat($includeIgnore), fn (array $column) => $column['name'] !== 'loggable_type'));
+        $columns[] = [
+            'name'       => 'loggable_type',
+            'type'       => 'enum',
+            'sortable'   => false,
+            'searchable' => true,
+            'show'       => false,
+            'titleTrans' => 'core.log.columns.loggable_type',
+            'options'    => Permission::query()->orderBy('name')->get(['model', 'name'])->unique('model')
+                ->map(fn (Permission $permission) => ['value' => $permission->model, 'label' => $permission->name])->values()->all(),
+        ];
+
+        return $columns;
+    }
 
     /** Snapshot lama tetap tersimpan utuh; kolom `visibleFor` model yang dicatat dibuang saat dibaca pengguna. */
     public function getAttributeValue($key) {

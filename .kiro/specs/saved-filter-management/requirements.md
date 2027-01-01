@@ -94,3 +94,7 @@ Semua terjawab di `design.md`:
 - ~~"tidak ada filter aktif"~~ → RESOLVED: `!query?.fid` di `DataTable2.jsx` (lihat baris ~170 file itu).
 - ~~Lokasi endpoint preview~~ → RESOLVED: method `preview()` di controller BARU `FilterTemplateController` (bukan method tambahan di `SavedFilterController` yang ada) — lihat rationale di design.md § Components and Interfaces.
 - ~~Apakah pengelola filter bersama boleh melihat contoh 5 baris data dari modul yang ia sendiri tidak punya izin bukanya (preview)?~~ → RESOLVED (10 Desember 2026, pemilik produk): tidak boleh; preview wajib izin `select` atas model sasaran (Requirement 3 AC 5, P6 di design.md).
+
+## Pembaruan 1 Januari 2027
+
+- Filter sementara tidak dicatat di log aktivitas; daftar Filter Templates menampilkan nama modul; preview hanya memuat kolom tabel (GAPC-R2, W5D-29, GAPA-403).

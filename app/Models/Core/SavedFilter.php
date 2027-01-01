@@ -21,6 +21,20 @@ class SavedFilter extends Model {
     use DataTable, HasFactory, HasUlids;
 
     protected $guarded = ['id'];
+    protected $appends = ['model_label'];
+
+    private static array $modelLabels = [];
+
+    // Filter sementara (belum diberi nama) tidak dicatat di log aktivitas.
+    public bool $auditable = true;
+
+    protected static function booted(): void {
+        $flag = function (SavedFilter $filter): void {
+            $filter->auditable = (bool) $filter->is_saved;
+        };
+        static::saving($flag);
+        static::deleting($flag);
+    }
 
     // Dipakai initPermissions() (trait DataTable) -> Permission.name = Str::plural($alias).
     public static string $alias = 'Filter Template';
@@ -35,8 +49,14 @@ class SavedFilter extends Model {
             'order'  => 0,
             'isLink' => true,
         ],
+        // Daftar menampilkan nama modulnya, bukan nama kelas.
+        'model_label' => [
+            'show'      => true,
+            'order'     => 1,
+            'dependsOn' => ['model'],
+        ],
         'model' => [
-            'show'  => true,
+            'show'  => false,
             'order' => 1,
             // Form Filter Template menyaring pilihan "Import dari Filter Lain" menurut model.
             'linkable' => true,
@@ -131,6 +151,15 @@ class SavedFilter extends Model {
 
     public function user(): BelongsTo {
         return $this->belongsTo(User::class);
+    }
+
+    protected function modelLabel(): Attribute {
+        return Attribute::get(function () {
+            $model = $this->attributes['model'] ?? null;
+
+            // Cache statis: daftar tidak memicu satu query per baris.
+            return $model === null ? null : self::$modelLabels[$model] ??= Permission::where('model', $model)->value('name') ?? class_basename($model);
+        });
     }
 
     /**
