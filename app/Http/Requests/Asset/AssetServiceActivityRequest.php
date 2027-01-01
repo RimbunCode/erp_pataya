@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Asset;
 
 use App\Enums\FormStatus;
+use App\Http\Requests\Inventory\InputBounds;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -10,7 +11,7 @@ use Illuminate\Validation\Validator;
 class AssetServiceActivityRequest extends FormRequest {
     public function rules(): array {
         return [
-            'action_date' => ['required', 'date'],
+            'action_date' => ['required', 'date', ...InputBounds::DATE],
             'pic_id'      => ['nullable', 'string', 'exists:users,id'],
             'description' => ['required', 'string'],
             'status'      => ['required', Rule::in([

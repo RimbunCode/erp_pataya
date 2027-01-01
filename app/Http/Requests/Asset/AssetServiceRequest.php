@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Asset;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Inventory\InputBounds;
 
 class AssetServiceRequest extends BaseFormRequest {
     public function rules(): array {
@@ -27,7 +28,7 @@ class AssetServiceRequest extends BaseFormRequest {
             'asset.id'                  => [$type === 'repair' ? 'required' : 'prohibited', 'nullable', 'string', 'exists:assets,id'],
             'asset.*'                   => ['nullable'],
             'asset_maintenance_task_id' => [$type === 'maintenance_task' ? 'required' : 'prohibited', 'nullable', 'string', 'exists:asset_maintenance_tasks,id'],
-            'failure_date'              => [$type === 'repair' ? 'required' : 'prohibited', 'nullable', 'date'],
+            'failure_date'              => [$type === 'repair' ? 'required' : 'prohibited', 'nullable', 'date', ...InputBounds::DATE],
             'capitalize_repair_cost'    => ['nullable', 'boolean'],
             'increase_in_asset_life'    => ['nullable', 'integer'],
             'consumedItems'             => ['nullable', 'array'],
