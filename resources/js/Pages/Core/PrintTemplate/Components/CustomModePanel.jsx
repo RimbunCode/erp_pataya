@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useEditor } from "@grapesjs/react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { gooeyToast as toast } from "@/lib/gooeyToast";
@@ -20,10 +20,18 @@ function CustomModePanel({ selectedComponent }) {
   const { t } = useLaravelReactI18n();
   const { dataTableColumns } = usePage().props;
 
-  const isCustomMode = useMemo(
+  const readMode = useCallback(
     () => selectedComponent?.get("customMode") === true,
     [selectedComponent],
   );
+  const [isCustomMode, setIsCustomMode] = useState(readMode);
+  // Nilai model berubah tanpa ganti komponen terpilih, jadi didengarkan (W12C-12).
+  useEffect(() => {
+    const sync = () => setIsCustomMode(readMode());
+    sync();
+    selectedComponent?.on?.("change:customMode", sync);
+    return () => selectedComponent?.off?.("change:customMode", sync);
+  }, [selectedComponent, readMode]);
 
   const relationName = useMemo(() => {
     const attrs = selectedComponent?.getAttributes() || {};

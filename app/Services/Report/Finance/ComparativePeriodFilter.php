@@ -30,7 +30,7 @@ abstract class ComparativePeriodFilter extends FinanceReportFilter {
         $from = $this->day($values, 'compare_from');
         $to   = $this->day($values, 'compare_to');
         if ($from !== null && $to !== null && $from > $to) {
-            throw ValidationException::withMessages(['compare_to' => __('validation.after_or_equal', ['attribute' => 'compare_to', 'date' => 'compare_from'])]);
+            throw ValidationException::withMessages(['compare_to' => __('validation.after_or_equal', ['attribute' => __('report.filter.compare_to'), 'date' => __('report.filter.compare_from')])]);
         }
         $this->comparison = $from === null && $to === null ? null : new DateRange($from, $to);
     }

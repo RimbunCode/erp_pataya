@@ -14,4 +14,6 @@ return [
     ],
     'quick_list_failed'     => 'Gagal memuat data Quick List.',
     'dashboard_save_failed' => 'Gagal menyimpan perubahan dashboard.',
+    'dashboard_saved'       => 'Dashboard tersimpan.',
+    'dashboard_unsaved'     => 'Perubahan dashboard belum disimpan. Tinggalkan halaman ini?',
 ];

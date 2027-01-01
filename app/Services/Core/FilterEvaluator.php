@@ -675,15 +675,15 @@ class FilterEvaluator {
 
                 return;
             case 'matches':
-                $this->applyLike($query, $col, "%{$value}%", $negate, $boolean);
+                $this->applyLike($query, $col, '%' . self::escapeLike($value) . '%', $negate, $boolean);
 
                 return;
             case 'starts_with':
-                $this->applyLike($query, $col, "{$value}%", false, $boolean);
+                $this->applyLike($query, $col, self::escapeLike($value) . '%', false, $boolean);
 
                 return;
             case 'ends_with':
-                $this->applyLike($query, $col, "%{$value}", false, $boolean);
+                $this->applyLike($query, $col, '%' . self::escapeLike($value), false, $boolean);
 
                 return;
             default:
@@ -712,7 +712,20 @@ class FilterEvaluator {
     }
 
     private function applyLike(Builder $query, string $col, string $pattern, bool $negate, string $boolean): void {
-        $query->where($col, $negate ? 'not like' : 'like', $pattern, $boolean);
+        // Klausa ESCAPE hanya bila polanya memakai karakter pelolos; SQLite tidak punya pelolos bawaan.
+        if (! str_contains($pattern, '!')) {
+            $query->where($col, $negate ? 'not like' : 'like', $pattern, $boolean);
+
+            return;
+        }
+
+        $operator = $negate ? 'not like' : 'like';
+        $query->whereRaw($query->getQuery()->getGrammar()->wrap($col) . " {$operator} ? escape '!'", [$pattern], $boolean);
+    }
+
+    /** `%` dan `_` ketikan pengguna dicari apa adanya (W5B-22). */
+    private static function escapeLike(mixed $value): string {
+        return str_replace(['!', '%', '_'], ['!!', '!%', '!_'], (string) $value);
     }
 
     // ---- Kolom hitungan (expression / dependsOn / single) ---------------
@@ -835,7 +848,7 @@ class FilterEvaluator {
             if (! is_scalar($value) || is_bool($value) || trim((string) $value) === '') {
                 return;
             }
-            $pattern = "%{$value}%";
+            $pattern = '%' . self::escapeLike($value) . '%';
         } elseif ($base !== 'set') {
             return; // hanya matches/set (+ negasinya) yang valid untuk Attribute.
         }
@@ -881,7 +894,7 @@ class FilterEvaluator {
         $columnName = $path['columnName'];
         $leaf       = function (Builder $q) use ($columnName, $type, $base, $pattern): void {
             if ($base === 'matches') {
-                $q->whereNotNull($columnName)->where($columnName, 'like', $pattern);
+                $this->applyLike($q->whereNotNull($columnName), $columnName, $pattern, false, 'and');
 
                 return;
             }

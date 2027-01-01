@@ -247,6 +247,9 @@ class DataTableScope implements Scope {
     public static function assertRequestShape(Request $request): void {
         abort_if(\is_array($request->input('sort')) || \is_array($request->input('groupPath')), 422, 'Invalid sort or groupPath');
         abort_if(\is_array($request->input('search')), 422, 'Invalid search');
+        foreach (['filters', 'baseFilters'] as $name) {
+            abort_unless($request->input($name) === null || \is_array($request->input($name)), 422, "Invalid {$name}");
+        }
         foreach ((array) $request->input('group') as $key => $level) {
             // Satu level `{column, ...}` langsung, atau daftar kolom/level.
             abort_unless($key === 'column' || $key === 'granularity' || $key === 'range'
