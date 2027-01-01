@@ -263,12 +263,15 @@ export default function ReviewStep({
                                 {
                                   required: formatWarningQuantity(
                                     warning.unordered_quantity,
+                                    numberFormat,
                                   ),
                                   allocated: formatWarningQuantity(
                                     warning.allocated_quantity,
+                                    numberFormat,
                                   ),
                                   difference: formatWarningQuantity(
                                     Math.abs(warning.difference),
+                                    numberFormat,
                                   ),
                                 },
                               )}{" "}

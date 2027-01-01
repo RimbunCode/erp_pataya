@@ -1,3 +1,6 @@
+import { formatNumber } from "@/Components/NumberInput/formatNumber";
+import { numberSeparators } from "@/Components/NumberInput/parseNumberFormat";
+
 function sourceItems(sources) {
   return sources.flatMap((source) => {
     if (!Array.isArray(source.items)) {
@@ -454,6 +457,9 @@ export function getQuantityWarnings(state, sources) {
   return warnings;
 }
 
-export function formatWarningQuantity(value) {
-  return Number(Number(value).toFixed(4));
+export function formatWarningQuantity(value, numberFormat) {
+  return formatNumber(
+    Number(Number(value).toFixed(4)),
+    numberSeparators(numberFormat),
+  );
 }

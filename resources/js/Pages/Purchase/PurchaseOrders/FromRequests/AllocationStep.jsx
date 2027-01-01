@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
+import { usePage } from "@inertiajs/react";
 import { AlertTriangle, ArrowRight, Plus, Trash2 } from "lucide-react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import FormInput from "@/Components/FormInput";
@@ -38,6 +39,7 @@ const translationPrefix = "purchase.purchaseOrder.from_requests.";
 
 export function QuantityWarnings({ state, sources, sourceId }) {
   const { t } = useLaravelReactI18n();
+  const numberFormat = usePage().props?.preferences?.default_number_format;
   const warnings = getQuantityWarnings(state, sources).filter(
     (warning) =>
       sourceId == null || warning.purchase_request_item_id === sourceId,
@@ -71,12 +73,17 @@ export function QuantityWarnings({ state, sources, sourceId }) {
                   {source.item_name ?? source.item?.name ?? source.description}
                   {": "}
                   {t(`${translationPrefix}quantity_${warning.direction}`, {
-                    required: formatWarningQuantity(warning.unordered_quantity),
+                    required: formatWarningQuantity(
+                      warning.unordered_quantity,
+                      numberFormat,
+                    ),
                     allocated: formatWarningQuantity(
                       warning.allocated_quantity,
+                      numberFormat,
                     ),
                     difference: formatWarningQuantity(
                       Math.abs(warning.difference),
+                      numberFormat,
                     ),
                   })}
                 </li>

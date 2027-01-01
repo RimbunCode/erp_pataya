@@ -45,8 +45,9 @@ const sources = [
 ];
 
 it("formats converted warning quantities without floating-point noise", () => {
-  expect(formatWarningQuantity(19.978947368421053)).toBe(19.9789);
-  expect(formatWarningQuantity(10)).toBe(10);
+  expect(formatWarningQuantity(19.978947368421053)).toBe("19.9789");
+  expect(formatWarningQuantity(10)).toBe("10");
+  expect(formatWarningQuantity(1234.5, "#.###,##")).toBe("1.234,5");
 });
 
 function assignedState() {
