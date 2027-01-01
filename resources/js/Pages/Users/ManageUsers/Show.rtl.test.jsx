@@ -532,7 +532,10 @@ describe("Show — nonaktifkan dan aktifkan pengguna", () => {
     expect(button("deactivate")).not.toBeInTheDocument();
     own.unmount();
 
-    renderShow({ user: { ...other, status: "invited" } });
-    expect(button("deactivate")).not.toBeInTheDocument();
+    for (const status of ["invited", "pre_registered"]) {
+      const pending = renderShow({ user: { ...other, status } });
+      expect(button("deactivate")).not.toBeInTheDocument();
+      pending.unmount();
+    }
   });
 });

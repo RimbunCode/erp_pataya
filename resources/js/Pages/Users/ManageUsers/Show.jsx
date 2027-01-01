@@ -183,7 +183,7 @@ export default function Show({ user, hasPassword = true }) {
 
           if (authUser.id !== user.id) {
             return (
-              user.status !== "invited" &&
+              !["invited", "pre_registered"].includes(user.status) &&
               canUser("write") && (
                 <Button
                   type="button"

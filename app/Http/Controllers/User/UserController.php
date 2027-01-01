@@ -493,7 +493,7 @@ class UserController extends Controller {
             throw ValidationException::withMessages(['status' => __('user/user.active.self')]);
         }
         // Izin ubah saja tidak cukup untuk mengunci pengelola aplikasi (disetujui pemilik produk 1 Januari 2027).
-        $isSystemManager = static fn (User $member): bool => $member->roles()->where('name', Role::SYSTEM_MANAGER)->exists();
+        $isSystemManager = static fn (User $member): bool => $member->roles()->where('name', Role::SYSTEM_MANAGER)->where('is_disabled', false)->exists();
         if ($isSystemManager($user) && ! $isSystemManager($request->user())
             && ! PermissionChecker::forUser($request)->canAction(User::class, 'manage_roles')) {
             throw ValidationException::withMessages(['status' => __('user/user.active.system_manager')]);
@@ -501,13 +501,9 @@ class UserController extends Controller {
 
         Role::keepingActiveSystemManager(function () use ($user, $active, $sessions): void {
             $locked = User::query()->lockForUpdate()->findOrFail($user->getKey());
-            if ($locked->isAwaitingActivation()) {
+            // Diundang atau pra-daftar: nonaktif lalu aktif akan melewati aktivasi undangan dan `/setup`.
+            if (! \in_array($locked->status, [FormStatus::ACTIVE, FormStatus::INACTIVE, null], true)) {
                 throw ValidationException::withMessages(['status' => __('user/user.active.awaiting_activation')]);
-            }
-
-            // Mengaktifkan hanya membatalkan penonaktifan: akun yang belum menyelesaikan `/setup` tidak dilewatkan.
-            if ($active && $locked->status !== FormStatus::INACTIVE) {
-                return;
             }
 
             $locked->fillForUpdate(['status' => $active ? FormStatus::ACTIVE : FormStatus::INACTIVE]);

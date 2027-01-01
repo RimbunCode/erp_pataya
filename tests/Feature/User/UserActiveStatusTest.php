@@ -87,12 +87,16 @@ class UserActiveStatusTest extends TestCase {
         $this->assertSame(FormStatus::ACTIVE, $user->fresh()->status);
     }
 
-    public function test_activating_only_undoes_a_deactivation(): void {
-        $user = User::factory()->create(['status' => FormStatus::PRE_REGISTERED]);
+    /** Nonaktif lalu aktif tidak boleh melewati aktivasi undangan atau `/setup`. */
+    public function test_accounts_that_have_not_finished_registration_keep_their_status(): void {
+        foreach ([FormStatus::PRE_REGISTERED, FormStatus::INVITED] as $status) {
+            $user = User::factory()->create(['status' => $status]);
 
-        $this->setActive($user, true)->assertSessionHasNoErrors();
-
-        $this->assertSame(FormStatus::PRE_REGISTERED, $user->fresh()->status);
+            foreach ([false, true] as $active) {
+                $this->setActive($user, $active)->assertSessionHasErrors('status');
+                $this->assertSame($status, $user->fresh()->status);
+            }
+        }
     }
 
     /** Sesi yang tertulis tepat saat penonaktifan tidak memberi akses. */

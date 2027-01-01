@@ -59,7 +59,7 @@ return [
         'activated'              => 'User activated.',
         'self'                   => 'You cannot deactivate or activate your own account.',
         'system_manager'         => 'Only a System Manager or someone allowed to manage roles can deactivate or activate a System Manager.',
-        'awaiting_activation'    => 'This account is still waiting for invitation activation.',
+        'awaiting_activation'    => 'This account has not finished registration yet.',
     ],
     'connect_provider' => [
         'connect_google' => 'Connect Google',

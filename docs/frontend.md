@@ -925,7 +925,7 @@ Package `laravel-react-i18n` v2. File di `lang/en/` & `lang/id/`, dikelompokkan 
 const { t, setLocale } = useLaravelReactI18n();
 t("core.form.save");                  // "Save"
 t(`status.${status}`);                // "Draft", ...
-t("inventory.item.columns.code");     // "Part No."
+t("inventory.item.columns.code");     // "Item Code" / "Kode Barang"
 setLocale("id");
 ```
 
