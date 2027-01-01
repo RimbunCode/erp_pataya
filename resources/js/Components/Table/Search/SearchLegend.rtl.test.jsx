@@ -39,11 +39,29 @@ describe("legendTipsFor — mode value, fokus di kotak (kosong / mengetik)", () 
   it("mengetik text/number/date: Enter = jadikan chip (bukan selesai)", () => {
     for (const vmode of ["text", "number", "date"]) {
       const tips = legendTipsFor({ vmode, typing: true });
-      expect(tips).toContain("enter_chip");
+      const expected = vmode === "date" ? "enter_date_apply" : "enter_chip";
+      expect(tips).toContain(expected);
       expect(tips).not.toContain("enter_finish");
     }
+    expect(
+      legendTipsFor({ vmode: "date", typing: true, hasChips: true }),
+    ).toContain("enter_chip");
     expect(legendTipsFor({ vmode: "date", typing: true })).toContain(
       "complete",
+    );
+  });
+
+  it("date: 'diterapkan' hanya bila Enter menghasilkan satu nilai", () => {
+    const date = (ctx) => legendTipsFor({ vmode: "date", ...ctx });
+    expect(date({ hasChips: true, singleChip: true })).toContain(
+      "enter_date_apply",
+    );
+    expect(date({ hasChips: true })).toContain("enter_finish");
+    expect(date({ hasChips: true, editing: true, typing: true })).toContain(
+      "enter_chip",
+    );
+    expect(date({ hasChips: true, singleChip: true, editing: true })).toContain(
+      "enter_edit_save",
     );
   });
 
@@ -108,7 +126,9 @@ describe("legendTipsFor — aturan daftar number/date (chipLock)", () => {
   it("ketikan bersimbol (number/date): Enter = langsung selesai, bukan jadikan chip", () => {
     for (const vmode of ["number", "date"]) {
       const tips = legendTipsFor({ vmode, typing: true, typingSymbol: true });
-      expect(tips).toContain("enter_symbol_finish");
+      expect(tips).toContain(
+        vmode === "date" ? "enter_date_apply" : "enter_symbol_finish",
+      );
       expect(tips).not.toContain("enter_chip");
     }
     // ketikan polos tetap jadi chip
@@ -132,7 +152,7 @@ describe("legendTipsFor — opsi tersorot (daftar nilai)", () => {
         expect.arrayContaining([
           "option_move",
           "option_back",
-          "option_pick",
+          vmode === "date" ? "option_pick_apply" : "option_pick",
           "complete",
         ]),
       );
@@ -144,7 +164,7 @@ describe("legendTipsFor — opsi tersorot (daftar nilai)", () => {
 
   it("opsi tersorot dgn ketikan bersimbol: Enter langsung selesai (bukan 'jadi chip')", () => {
     const tips = legendTipsFor({
-      vmode: "date",
+      vmode: "number",
       optionActive: true,
       typingSymbol: true,
     });

@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Core\ApprovalInstanceStep;
+use App\Services\Core\Notification\NotificationText;
 use Illuminate\Bus\Queueable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Notifications\Messages\BroadcastMessage;
@@ -33,8 +34,7 @@ class ApprovalPendingNotification extends Notification {
         $label    = $document->code ?? $document->name ?? '';
 
         return [
-            'title'        => __('notification.approval.pending.title'),
-            'message'      => __('notification.approval.pending.message', ['document' => $label]),
+            ...NotificationText::make('notification.approval.pending.title', 'notification.approval.pending.message', ['document' => $label]),
             'documentType' => $document::class,
             'documentId'   => $document->getKey(),
         ];

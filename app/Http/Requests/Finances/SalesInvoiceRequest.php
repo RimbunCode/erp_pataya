@@ -21,11 +21,13 @@ use App\Models\Inventory\ItemUnit;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Rules\AccessibleFinanceDocument;
+use App\Rules\ActiveItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\Setting\CurrencyMatcher;
 use App\Services\Core\Setting\RateChangeComparator;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Core\SourceDocumentGuard;
+use App\Services\Finances\DocumentDiscountCalculator;
 use App\Services\Finances\InvoiceBilledValueResolver;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Settlement\InvoiceRateOverride;
@@ -74,7 +76,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
             'items.*.id'                     => ['required', 'string'],
             'items.*.sales_order_item.id'    => ['nullable', 'required_without_all:items.*.item.id,items.*.asset.id', new ExistsExcludingTrashed('sales_order_items')],
             'items.*.sales_order_item.*'     => ['nullable'],
-            'items.*.item.id'                => ['nullable', new ExistsExcludingTrashed('item_variants')],
+            'items.*.item.id'                => ['nullable', new ExistsExcludingTrashed('item_variants'), new ActiveItemVariant($this->route('salesInvoice')?->items()->pluck('item_id')->all() ?? [])],
             'items.*.item.*'                 => ['nullable'],
             'items.*.asset.id'               => ['nullable', new ExistsExcludingTrashed('assets')],
             'items.*.asset.*'                => ['nullable'],
@@ -311,8 +313,8 @@ class SalesInvoiceRequest extends BaseFormRequest {
             $this->input('discount_rate'),
             $this->input('discount_amount'),
             $this->input('date'),
-            // Sama dengan service: dari SO berdiskon persen, nominal kiriman klien tidak dipakai.
-            (float) $this->input('discount_rate') > 0 && filled($this->input('sales_order.id')) ? 'discount_rate' : 'discount_amount',
+            // Sama dengan service: pada diskon berpersen nominal kiriman klien tidak dipakai.
+            DocumentDiscountCalculator::keyOf($this->input('discount_type'), $this->input('discount_rate')),
         );
         $currencies = app(CurrencyMatcher::class);
 

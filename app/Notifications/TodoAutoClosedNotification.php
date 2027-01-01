@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Core\Todo;
 use App\Notifications\Concerns\FormatsNotificationText;
+use App\Services\Core\Notification\NotificationText;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\BroadcastMessage;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -30,8 +31,7 @@ class TodoAutoClosedNotification extends Notification {
 
     public function toArray(object $notifiable): array {
         return [
-            'title'        => __('notification.todo_auto_closed.title'),
-            'message'      => __('notification.todo_auto_closed.message', ['document' => $this->todoLabel($this->todo)]),
+            ...NotificationText::make('notification.todo_auto_closed.title', 'notification.todo_auto_closed.message', ['document' => $this->todoLabel($this->todo)]),
             'documentType' => Todo::class,
             'documentId'   => $this->todo->id,
         ];

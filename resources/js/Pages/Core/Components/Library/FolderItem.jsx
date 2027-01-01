@@ -62,7 +62,7 @@ export default memo(function FolderItem({ id, name, open, isRoot }) {
   useEffect(() => {
     setFiles(
       resultSearch.length > 0
-        ? resultSearch.filter((x) => x.folder_id == (isRoot ? null : id))
+        ? resultSearch.filter((x) => x.parent_id == (isRoot ? null : id))
         : _files,
     );
   }, [resultSearch, _files]);

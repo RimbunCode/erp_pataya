@@ -168,6 +168,13 @@ class SalesOrderDiscountPersistenceTest extends TestCase {
         $this->assertEqualsWithDelta(1973250, $reloaded->amount, 0.01);
     }
 
+    public function test_a_percent_discount_amount_comes_from_the_rate_not_from_the_client(): void {
+        $salesOrder = app(SalesOrderService::class)->create($this->buildPayload('net_total', 10, 0))->fresh();
+
+        $this->assertEqualsWithDelta(200000, $salesOrder->discount_amount, 0.01);
+        $this->assertEqualsWithDelta(1973250, $salesOrder->amount, 0.01);
+    }
+
     public function test_case_c_create_with_ten_percent_discount_on_grand_total(): void {
         $salesOrder = app(SalesOrderService::class)->create(
             $this->buildPayload('grand_total', 10, 219250),
@@ -206,5 +213,36 @@ class SalesOrderDiscountPersistenceTest extends TestCase {
 
         $this->assertEqualsWithDelta($newSumBasic + $newSumTax, $updated->amount, 0.01, 'Total == DPP + Tax harus tetap benar setelah update dengan item berubah');
         $this->assertEqualsWithDelta($newSumBasic, $updated->fresh(['items'])->items->sum('net_amount'), 0.01, 'nilai persisted harus sama dengan yang di-load ulang');
+    }
+
+    public function test_a_nominal_discount_is_kept_and_its_rate_is_derived_by_the_server(): void {
+        $order = app(SalesOrderService::class)->create([...$this->buildPayload('net_total', 55, 150000), 'discount_type' => 'amount'])->fresh();
+
+        $this->assertSame('amount', $order->discount_type);
+        $this->assertEqualsWithDelta(150000, $order->discount_amount, 0.001);
+        $this->assertEqualsWithDelta(7.5, $order->discount_rate, 0.000001);
+    }
+
+    public function test_the_discount_type_of_an_old_client_follows_the_rate(): void {
+        $percent = app(SalesOrderService::class)->create($this->buildPayload('net_total', 10, 0))->fresh();
+        $nominal = app(SalesOrderService::class)->create($this->buildPayload('net_total', 0, 100000))->fresh();
+
+        $this->assertSame('percentage', $percent->discount_type);
+        $this->assertSame('amount', $nominal->discount_type);
+        $this->assertEqualsWithDelta(5, $nominal->discount_rate, 0.000001);
+    }
+
+    public function test_updating_items_keeps_a_nominal_discount_and_moves_its_rate(): void {
+        $service = app(SalesOrderService::class);
+        $order   = $service->create([...$this->buildPayload('net_total', 0, 150000), 'discount_type' => 'amount'])->fresh(['items']);
+
+        $payload                         = [...$this->buildPayload('net_total', $order->discount_rate, 150000), 'discount_type' => 'amount'];
+        $payload['items'][0]['id']       = $order->items[0]->id;
+        $payload['items'][1]['id']       = $order->items[1]->id;
+        $payload['items'][0]['quantity'] = 20;
+        $service->update($order, $payload);
+
+        $this->assertEqualsWithDelta(150000, $order->fresh()->discount_amount, 0.001);
+        $this->assertEqualsWithDelta(5, $order->fresh()->discount_rate, 0.000001);
     }
 }

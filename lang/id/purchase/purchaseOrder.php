@@ -1,7 +1,8 @@
 <?php
 
 return [
-    'panel' => [
+    'reimport_kept_quantity' => 'Qty yang sudah Anda ubah dipertahankan; impor ulang tidak menimpanya.',
+    'panel'                  => [
         'title'   => 'Info Purchase Order',
         'code'    => 'No Purchase Order',
         'status'  => 'Status',
@@ -188,6 +189,11 @@ return [
         'discount_on.options'           => [
             'net_total'   => 'Total Bersih',
             'grand_total' => 'Total Keseluruhan',
+        ],
+        'discount_type'         => 'Tipe Diskon',
+        'discount_type.options' => [
+            'percentage' => 'Persentase',
+            'amount'     => 'Nominal',
         ],
         'discount_amount'            => 'Jumlah Diskon',
         'discount_rate'              => 'Tingkat Diskon',

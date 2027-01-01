@@ -3,6 +3,7 @@
 namespace Tests\Feature\Sales;
 
 use App\Http\Requests\Finances\SalesInvoiceRequest;
+use App\Http\Requests\Rules\CustomerBranchRules;
 use App\Models\Core\Branch;
 use App\Models\Sales\Customer;
 use Database\Factories\Finances\SalesInvoiceFactory;
@@ -33,5 +34,18 @@ class CustomerBranchRulesTest extends TestCase {
         $this->assertTrue($passes($active, null));
         $this->assertTrue($passes($disabled, $invoice->id));
         $this->assertFalse($passes($disabled, null));
+    }
+
+    #[Test]
+    public function an_internal_document_needs_an_active_company_branch(): void {
+        $customer = Customer::query()->create(['name' => 'Pelanggan', 'is_disabled' => false]);
+        $passes   = fn (array $attributes): bool => Validator::make(
+            ['id' => $id = Branch::create($attributes)->id],
+            ['id' => CustomerBranchRules::company($id, [])],
+        )->passes();
+
+        $this->assertTrue($passes(['name' => 'Gudang', 'code' => 'GD']));
+        $this->assertFalse($passes(['name' => 'Tutup', 'code' => 'TP', 'is_disabled' => true]));
+        $this->assertFalse($passes(['name' => 'Alamat', 'code' => 'AL', 'branchable_type' => Customer::class, 'branchable_id' => $customer->id]));
     }
 }

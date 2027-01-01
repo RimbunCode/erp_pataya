@@ -14,6 +14,7 @@ class AdditionalDiscountRules {
     public static function make(Request $request): array {
         return [
             'discount_on'   => ['nullable', 'in:grand_total,net_total'],
+            'discount_type' => ['nullable', 'in:percentage,amount'],
             'discount_rate' => [
                 'nullable',
                 'numeric',

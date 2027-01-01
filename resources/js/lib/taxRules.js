@@ -57,7 +57,7 @@ export function effectiveTaxFilter(versions, date, selected = []) {
  * @param {string|null|undefined} taxId id pajak baris
  * @param {string|Date|null|undefined} date tanggal dokumen
  * @param {string|null} [versionId] versi tersimpan pada baris
- * @returns {{versionId: string, rate: number, numerator: number, denominator: number, dppFactor: number, additive: boolean, showsDpp: boolean}|null}
+ * @returns {{versionId: string, rate: number, numerator: number, denominator: number, dppFactor: number, additive: boolean, roundsPerDocument: boolean, showsDpp: boolean}|null}
  */
 export function resolveTaxRule(versions, taxId, date, versionId = null) {
   if (!taxId) return null;
@@ -92,6 +92,7 @@ export function resolveTaxRule(versions, taxId, date, versionId = null) {
     denominator,
     dppFactor: numerator / denominator,
     additive: version.behavior !== "withholding",
+    roundsPerDocument: version.rounding_mode === "per_document",
     // DPP hanya ditampilkan bila faktor versi selain 1/1 (Requirement 12.8).
     showsDpp: numerator !== denominator,
   };

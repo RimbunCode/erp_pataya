@@ -5,6 +5,7 @@ namespace App\Http\Requests\Inventory;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Rules\RowUnitRules;
 use App\Models\Inventory\ItemVariant;
+use App\Rules\ActiveItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\UsableWarehouse;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -34,14 +35,12 @@ class StockEntryRequest extends BaseFormRequest {
                 fn (): bool => $this->input('type') === 'item_consumption' && $this->route('stockEntry')?->referenceable_id === null,
             ), 'string'],
             'type' => ['required', 'string', 'in:item_transfer,item_issue,item_consumption,item_receipt'],
-            // 'in_transit' => ['nullable', 'required_if:type,item_transfer', 'boolean'],
-            'in_transit' => ['nullable', 'boolean'],
             // 'received_date' => ['nullable', 'required_if:type,item_transfer', 'date'],
             'received_date'               => ['nullable', 'date', ...InputBounds::DATE],
             'notes'                       => ['nullable', 'string', 'max:16000'],
             'items'                       => ['required', 'array', 'min:1', InputBounds::total('basic_rate')],
             'items.*.id'                  => ['required'],
-            'items.*.item.id'             => ['required', new ExistsExcludingTrashed('item_variants')],
+            'items.*.item.id'             => ['required', new ExistsExcludingTrashed('item_variants'), new ActiveItemVariant($this->route('stockEntry')?->items()->pluck('item_id')->all() ?? [])],
             'items.*.item.*'              => ['nullable'],
             'items.*.quantity'            => ['required', 'numeric', 'min:0.000001', InputBounds::QUANTITY],
             'items.*.unit.id'             => ['required', new ExistsExcludingTrashed('item_units')],

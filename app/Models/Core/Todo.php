@@ -48,6 +48,10 @@ class Todo extends Model {
         // Notifikasi tentang ToDo yang sudah dihapus hanya membuka halaman 404.
         static::deleted(static function (Todo $todo): void {
             DatabaseNotification::query()->where('data->documentType', self::class)->where('data->documentId', $todo->id)->delete();
+            // Menghapus ToDo melepas penugasan pada dokumennya, dari panel dokumen maupun halaman ToDo.
+            if ($todo->reference_type !== null && $todo->reference_id !== null) {
+                Log::recordRemoval($todo->reference_type, $todo->reference_id, ':user removed the assignment of', ':user melepas penugasan', (string) ($todo->allocatedTo?->name ?? $todo->code));
+            }
         });
 
         static::addGlobalScope('lookup_visibility', static function (Builder $query): void {

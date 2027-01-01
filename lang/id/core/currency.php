@@ -17,5 +17,6 @@ return [
         'name'          => 'Nama',
         'symbol'        => 'Simbol',
         'number_format' => 'Format Angka',
+        'minor_unit'    => 'Jumlah Desimal',
     ],
 ];

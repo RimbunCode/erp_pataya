@@ -4,7 +4,6 @@ import { calculateArray } from "@/lib/utils";
 
 import NumberInput from "@/Components/NumberInput";
 import DatetimePicker from "@/Components/DatetimePicker";
-import { FormCheckbox } from "@/Components/ui/checkbox";
 import FormInput from "@/Components/FormInput";
 import FormTable from "@/Components/FormTable";
 import ItemUnitLinkModel from "../Items/ItemUnitLinkModel";
@@ -30,7 +29,7 @@ export default function Form() {
   // maupun mengisi default akun.
   const defaultValue = useCallback(async () => ({ date: new Date() }), []);
 
-  const { defaultData, data, setData, disabled, dataBefore } =
+  const { defaultData, data, setData, disabled, _dataBefore } =
     useFormPage(defaultValue);
   const { branchSettings, canSeeRates = true } = usePage().props;
   const { currentBranch } = branchSettings;
@@ -435,16 +434,6 @@ export default function Form() {
               options={["item_transfer", "item_receipt", "item_issue"]}
             />
           </FormInput>
-          {data.type == "item_transfer" && (
-            <FormCheckbox
-              className="col-start-2"
-              label={t("inventory.stockEntry.columns.using_transit")}
-              name="using_transit"
-              checked={data.using_transit}
-              valueBefore={dataBefore?.using_transit}
-              onCheckedChange={(val) => setData("using_transit", val)}
-            />
-          )}
         </div>
       </FormPageContent>
       <FormPageContent title={t("inventory.stockEntry.items")} value="detail">

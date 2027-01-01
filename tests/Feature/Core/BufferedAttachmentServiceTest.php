@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Core;
 
+use App\Enums\FormStatus;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\Tag;
 use App\Models\Core\Todo;
@@ -16,6 +17,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class BufferedAttachmentServiceTest extends TestCase {
@@ -292,5 +294,23 @@ class BufferedAttachmentServiceTest extends TestCase {
         ]);
 
         $this->assertDatabaseCount('todos', 1);
+    }
+
+    /** W5A-19: pengguna nonaktif juga ditolak pada penugasan yang dikirim bersama dokumen baru. */
+    public function test_an_inactive_buffered_assignee_is_rejected(): void {
+        $user     = User::factory()->create();
+        $assignee = User::factory()->create(['status' => FormStatus::INACTIVE]);
+        $this->actingAs($user);
+        $unit    = Unit::create(['code' => 'ASI', 'name' => 'Assignable', 'group' => 'Others']);
+        $request = Request::create('/', 'POST', ['buffered_assignees' => [['id' => $assignee->id, 'type' => 'user']]]);
+        $request->setUserResolver(fn () => $user);
+
+        try {
+            BufferedAttachmentService::attach($unit, $request);
+            $this->fail('Penerima nonaktif seharusnya ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('allocated_to_id', $e->errors());
+        }
+        $this->assertDatabaseMissing('todos', ['reference_id' => $unit->id]);
     }
 }

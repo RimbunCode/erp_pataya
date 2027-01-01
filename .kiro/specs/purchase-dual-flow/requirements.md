@@ -286,3 +286,8 @@ Disetujui pemilik produk, alasan: pola ERP lazim.
 
 - Satuan baris harus satuan milik barangnya; nama barang Purchase Request diambil dari master (CRM-14, PUR-8).
 - Tautan buat Purchase Receipt atau Delivery Note dari dokumen sumber cabang lain yang boleh dipakai menampilkan konfirmasi pindah cabang (W11C-13, W11C-15).
+
+## Keputusan 1 Januari 2027 (disetujui pemilik produk)
+
+- SAL-U3: termin yang jatuh temponya sebelum tanggal Purchase Order ditolak saat simpan (termasuk draft massal dari Purchase Request) dan saat ajukan.
+- GAPB-11: saat tanggal Purchase Order atau Purchase Invoice diubah, semua jatuh tempo termin digeser sebesar selisih hari.

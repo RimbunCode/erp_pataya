@@ -5,6 +5,7 @@ import AssetMaintenanceTeamLinkModel from "@/Pages/Asset/MaintenanceTeams/AssetM
 import DatetimePicker from "@/Components/DatetimePicker";
 import FormInput from "@/Components/FormInput";
 import FormTable from "@/Components/FormTable";
+import InputError from "@/Components/InputError";
 import { Input } from "@/Components/ui/input";
 import NumberInput from "@/Components/NumberInput";
 import { Textarea } from "@/Components/ui/textarea";
@@ -16,7 +17,7 @@ import { useLaravelReactI18n } from "laravel-react-i18n";
 import { useMemo } from "react";
 
 export default function Show() {
-  const { data, setData, disabled } = useFormPage();
+  const { data, setData, disabled, errors } = useFormPage();
   const { t } = useLaravelReactI18n();
   const route = window.route;
 
@@ -151,6 +152,8 @@ export default function Show() {
             id: item.id ?? generateRandom(5),
           })}
         />
+        {/* Simpan yang membuang tugas berservis terbuka ditolak dengan kunci `delete`. */}
+        <InputError message={errors?.delete} />
       </div>
       {data?.tasks?.some((task) => task.services?.length > 0) && (
         <div className="flex flex-col col-span-full gap-y-2">

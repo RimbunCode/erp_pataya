@@ -729,8 +729,8 @@ export default function useColumnValueInput({
   // jadi begitu terbentuk langsung SELESAI (leaf ke draft, mode value keluar,
   // dropdown tutup) -- tak menunggu Enter kedua. Apply tetap Enter berikutnya.
   const finishWithPatch = useCallback(
-    (patch) => {
-      onCommit(patch, { editId: editingLeafId, apply: false });
+    (patch, { apply = false } = {}) => {
+      onCommit(patch, { editId: editingLeafId, apply });
       exitValueMode();
       onRequestClose?.();
     },
@@ -741,8 +741,9 @@ export default function useColumnValueInput({
   // menggantikan chip yg sedang diedit di posisinya; pelanggaran aturan daftar
   // (banyak nilai hanya utk "Pada", batas) -> pesan & daftar tak berubah.
   // Hasilnya SATU nilai bersimbol -> langsung selesai (`finishWithPatch`).
+  // `apply` (dari Enter): satu nilai apa pun langsung selesai dan diterapkan (W12C-15).
   const addDateValues = useCallback(
-    (incoming) => {
+    (incoming, { apply = false } = {}) => {
       const merged = mergeDatePeriods(
         dateChips,
         incoming.map((p) => normalizeDatePayload(p, dateParseCtx.isDatetime)),
@@ -752,9 +753,13 @@ export default function useColumnValueInput({
         setValueError(dateNoticeText(merged.error, t));
         return false;
       }
-      if (merged.chips.length === 1 && merged.chips[0].operator !== "is") {
+      if (
+        merged.chips.length === 1 &&
+        (apply || merged.chips[0].operator !== "is")
+      ) {
         finishWithPatch(
           buildDateChipsLeaf(valueColumn, merged.chips, excludeMode),
+          { apply },
         );
         return true;
       }
@@ -1344,8 +1349,11 @@ export default function useColumnValueInput({
       setValueError(t("core.datatable.search.number_invalid"));
       return;
     }
-    // Boolean tak punya operator `in` -> selesai = langsung apply.
-    if (patch && isBooleanColumn) {
+    // Boolean (tanpa `in`) dan date satu nilai: selesai = langsung apply (W12C-15).
+    if (
+      patch &&
+      (isBooleanColumn || (vmode === "date" && !Array.isArray(patch.v)))
+    ) {
       commitLeafAndApply(patch);
       return;
     }
@@ -1661,7 +1669,7 @@ export default function useColumnValueInput({
       const candidate =
         highlightedSuggestion?.value ?? typedPeriod ?? highlightedPreset?.value;
       if (candidate) {
-        addDateValues([candidate]);
+        addDateValues([candidate], { apply: true });
         return;
       }
       // Ketikan berisi tapi tak dikenali -> pesan, tak selesai. Kosong /
@@ -1693,6 +1701,7 @@ export default function useColumnValueInput({
       vmode,
       isBoolean: isBooleanColumn,
       hasChips: visibleValueChips.length > 0,
+      singleChip: visibleValueChips.length === 1,
       chipFocused: highlightedValueChipKey !== null,
       typing: multiParts.pending.trim() !== "",
       optionActive: hasOptionIntent,

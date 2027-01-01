@@ -16,6 +16,7 @@ use App\Models\Asset\Maintenance\AssetMaintenanceTeam;
 use App\Models\Core\Branch;
 use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
@@ -73,10 +74,12 @@ class AssetMaintenanceFormTest extends TestCase {
         $this->assertSame('Oli mesin', $saved->description);
 
         // Kirim balik persis yang dikembalikan halaman rincian, dengan satu nama diubah.
-        $shown = $this->actingAs($this->user)
+        $props = $this->actingAs($this->user)
             ->withSession(['permissions' => [AssetMaintenance::class => [0 => [['model' => AssetMaintenance::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]]]])
             ->get(route('assetMaintenances.show', $maintenance), ['X-Inertia' => 'true'])
-            ->json('props.assetMaintenance');
+            ->json('props');
+        $shown = $props['assetMaintenance'];
+        $this->assertSame($asset->asset_name, $props['breadcrumbs'][1]['name']);
         $this->assertSame($team->id, $shown['maintenance_team']['id']);
         $shown['tasks'][0]['task_name'] = 'Ganti filter';
 
@@ -84,6 +87,12 @@ class AssetMaintenanceFormTest extends TestCase {
         $this->assertSame('Ganti filter', $saved->fresh()->task_name);
         $this->assertSame($this->user->id, $saved->fresh()->assign_to_id);
         $this->assertSame(1, $maintenance->tasks()->count());
+
+        // Tugas dengan servis terbuka menahan penghapusan (W6-1, 1 Januari 2027).
+        $this->send('PUT', route('assetMaintenances.update', $maintenance), [...$shown, 'tasks' => []])
+            ->assertUnprocessable()->assertJsonValidationErrors('delete');
+        $this->assertSame(1, $maintenance->tasks()->count());
+        DB::table('asset_services')->update(['status' => json_encode([FormStatus::CANCELED->value])]);
 
         $this->send('PUT', route('assetMaintenances.update', $maintenance), [...$shown, 'tasks' => []])->assertRedirect();
         $this->assertSame(0, $maintenance->tasks()->count());

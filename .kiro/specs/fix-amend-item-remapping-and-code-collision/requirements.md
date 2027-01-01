@@ -77,3 +77,7 @@ Ditegaskan dari `design.md`, TIDAK termasuk requirement di atas (butuh keputusan
 - `ApprovalInstance` tidak otomatis dibuat untuk dokumen hasil amend; histori approval tidak diwariskan.
 - Guard `canDelete` untuk dokumen yang sudah pernah di-amend saat ini bergantung kebetulan pada status `DRAFT`, bukan proteksi eksplisit berbasis keberadaan dokumen turunan hasil amend.
 - Perilaku `FormatingSeries::generate()` di luar konteks amend (mis. edit manual `code` oleh user sebelum submit).
+
+## Format nomor unik antar jenis dokumen
+
+- Menyimpan format nomor yang sama dengan format jenis dokumen lain ditolak (422). 1 Januari 2027, disetujui pemilik produk; alasan: kode dokumen berbeda jenis harus bisa dibedakan. Format lama yang terlanjur kembar tetap bisa disimpan ulang selama tidak diubah. Format bawaan Asset, Asset Movement, dan Asset Value Adjustment dibuat berbeda: `AST-`, `AMV-`, dan `AVA-`, diikuti `@[iiii]/@[yy]`. Instalasi lama yang masih memakai `@[iiii]` pada ketiga seri itu dipindahkan oleh migrasi `2027_01_03_200001`; nomor dokumen lama tidak berubah.

@@ -416,3 +416,18 @@ describe("NumberCardDisplay — warna kustom (background_color, color)", () => {
     expect(card.style.backgroundColor).toBe("");
   });
 });
+
+describe("NumberCardDisplay — label pembanding", () => {
+  it("memakai periode dari server (kartu berfilter periode relatif), bukan setelan kartu", async () => {
+    axiosPost.mockResolvedValue({
+      data: { value: 3, percentage: 50, interval: "daily" },
+    });
+    const { container } = await renderSettled({
+      numberCard: { ...baseNumberCard, stats_time_interval: "weekly" },
+    });
+
+    await waitFor(() =>
+      expect(container.textContent).toContain("stats_time_intervals.daily"),
+    );
+  });
+});

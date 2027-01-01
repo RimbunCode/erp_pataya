@@ -4,6 +4,7 @@ namespace App\Http\Requests\CRM;
 
 use App\Http\Requests\Inventory\InputBounds;
 use App\Rules\ExistsExcludingTrashed;
+use App\Rules\NotInactiveUser;
 use App\Rules\PhoneNumber;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -34,7 +35,7 @@ class LeadRequest extends FormRequest {
                 ? ['converted']
                 : ['new', 'contacted', 'qualified', 'unqualified'])],
             'notes'                       => ['nullable', 'string', 'max:16000'],
-            'assigned_to.id'              => ['nullable', 'string', new ExistsExcludingTrashed('users')],
+            'assigned_to.id'              => ['nullable', 'string', new ExistsExcludingTrashed('users'), new NotInactiveUser([$this->route('lead')?->assigned_to_id])],
             'street'                      => ['nullable', 'string', 'max:255'],
             'city'                        => ['nullable', 'string', 'max:255'],
             'province'                    => ['nullable', 'string', 'max:255'],
@@ -47,7 +48,7 @@ class LeadRequest extends FormRequest {
             'activities.*.description'    => ['nullable', 'string', 'max:16000'],
             'activities.*.scheduled_at'   => ['nullable', 'date', ...InputBounds::DATE],
             'activities.*.status'         => ['required_with:activities', 'string', 'in:open,closed'],
-            'activities.*.assigned_to.id' => ['nullable', 'string', new ExistsExcludingTrashed('users')],
+            'activities.*.assigned_to.id' => ['nullable', 'string', new ExistsExcludingTrashed('users'), new NotInactiveUser($this->route('lead')?->activities()->pluck('assigned_to_id')->all() ?? [])],
         ];
     }
 }

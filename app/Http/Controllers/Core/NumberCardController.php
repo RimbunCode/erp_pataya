@@ -24,11 +24,9 @@ class NumberCardController extends Controller {
         parent::__construct($request, NumberCard::class);
     }
 
-    protected function enforcePermission(string $method) {
-        return match ($method) {
-            'getValue' => 'select',
-            default    => null,
-        };
+    /** Data widget cukup izin baca model sumber dan visibilitas widget (`assertUsable`), tanpa izin atas entitasnya (GAPA-2). */
+    protected function exceptPermission(string $method) {
+        return $method === 'getValue';
     }
 
     public function index(Request $request) {
@@ -169,12 +167,12 @@ class NumberCardController extends Controller {
     private function assertUsable(NumberCard $card, Request $request): ?string {
         $class = WidgetSourceAccess::canonical($card->model_class);
         if ($class !== null) {
-            abort_unless(WidgetSourceAccess::canUse($request, $class), 403);
+            abort_unless(WidgetSourceAccess::canUse($request, $class) && WidgetSourceAccess::isVisible($request, $card), 403);
 
             return $class;
         }
 
-        abort_unless($card->isSharedWith($request->user(), $request->user()->activeRoles()->pluck('roles.id')->all()), 403);
+        abort_unless(WidgetSourceAccess::isSharedOrOnDesk($request, $card), 403);
 
         return null;
     }
@@ -209,6 +207,7 @@ class NumberCardController extends Controller {
         return response()->json([
             'value'      => $value,
             'percentage' => $service->getPercentageDifference($numberCard, $filters, $value, $scope, $creatorId),
+            'interval'   => $service->comparisonInterval($numberCard, $filters),
         ]);
     }
 }

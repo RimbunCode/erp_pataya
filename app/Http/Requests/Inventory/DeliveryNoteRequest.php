@@ -17,6 +17,7 @@ use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
+use App\Rules\ActiveItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\UsableWarehouse;
 use App\Services\Core\Setting\ToleranceCalculator;
@@ -64,7 +65,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
             'items.*.source_warehouse.id'    => ['nullable', new UsableWarehouse],
             'items.*.referenceable_id'       => ['nullable', 'string', 'required_without_all:items.*.item.id,items.*.asset.id'],
             'items.*.referenceable_type'     => ['nullable', 'required_with:items.*.referenceable_id', Rule::in([SalesOrderItem::class, InternalOrderItem::class])],
-            'items.*.item.id'                => ['nullable', new ExistsExcludingTrashed('item_variants')],
+            'items.*.item.id'                => ['nullable', new ExistsExcludingTrashed('item_variants'), new ActiveItemVariant($this->route('deliveryNote')?->items()->pluck('item_id')->all() ?? [])],
             'items.*.item.*'                 => ['nullable'],
             'items.*.asset.id'               => ['nullable', new ExistsExcludingTrashed('assets')],
             'items.*.asset.*'                => ['nullable'],
@@ -76,12 +77,16 @@ class DeliveryNoteRequest extends BaseFormRequest {
         ];
     }
 
-    /** Delivery Note penjualan: cabang pelanggan milik pelanggannya; Internal Order memakai cabang perusahaan (W5A-18). */
+    /** Delivery Note penjualan: cabang pelanggan milik pelanggannya (W5A-18); Internal Order: cabang perusahaan aktif (K-b5). */
     private function customerBranchRules(): array {
-        return $this->input('referenceable_type') !== SalesOrder::class ? [] : CustomerBranchRules::make($this->input('customer.id'), $this->input('customer_branch.id'), [
-            'delivery_notes' => [$this->route('deliveryNote')?->id, $this->input('return_against.id')],
-            'sales_orders'   => [$this->input('referenceable_id')],
-        ]);
+        $deliveryNotes = [$this->route('deliveryNote')?->id, $this->input('return_against.id')];
+
+        return $this->input('referenceable_type') === SalesOrder::class
+            ? CustomerBranchRules::make($this->input('customer.id'), $this->input('customer_branch.id'), [
+                'delivery_notes' => $deliveryNotes,
+                'sales_orders'   => [$this->input('referenceable_id')],
+            ])
+            : CustomerBranchRules::company($this->input('customer_branch.id'), ['delivery_notes' => $deliveryNotes]);
     }
 
     public function withValidator(Validator $validator): void {

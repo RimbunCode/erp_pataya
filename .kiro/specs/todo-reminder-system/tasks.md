@@ -65,7 +65,7 @@ Lihat `design.md` untuk detail arsitektur lengkap tiap keputusan.
 - [x] 4. Checkpoint — jalankan seluruh test `TodoTest`, `TodoServiceTest`, `BufferedAttachmentServiceTest`, dan test sidebar baru. Konfirmasi ke user: ketiga jalur berbagi satu implementasi, kontrak B/C terbukti tidak berubah (task 3.1 hijau sebelum dan sesudah refactor), assignee kosong resolve ke diri sendiri di semua entry point, assignee-sama-dokumen-sama tidak lagi ditolak
 
 - [x] 5. Mesin reminder (Requirement 3, 4, 5, 6, 10)
-  - [x] 5.1 Buat `app/Notifications/TodoReminderNotification.php` — satu class berparameter `(Todo $todo, TodoReminderStage $stage, int $offsetDays)`, `via()` → `['database','broadcast','mail']`, `toArray()` empat key (`title`/`message`/`documentType`/`documentId`), TANPA `ShouldQueue`
+  - [x] 5.1 Buat `app/Notifications/TodoReminderNotification.php` — satu class berparameter `(Todo $todo, TodoReminderStage $stage, int $offsetDays)`, `via()` → `['database','broadcast','mail']`, `toArray()` (`title`/`message`/`documentType`/`documentId`, plus `i18n` sejak 1 Januari 2027), TANPA `ShouldQueue`
     - _Requirements: 6.3_
   - [x] 5.2 Tambah lang key `notification.todo_reminder.{lead,day_of,overdue}.{title,message}` di `lang/en/notification.php` dan `lang/id/notification.php`, setelah entri `todo_assigned`
     - _Requirements: 6.3_
@@ -77,7 +77,7 @@ Lihat `design.md` untuk detail arsitektur lengkap tiap keputusan.
     - _Requirements: 6.1, 6.4_
   - [x] 5.6 `TodoReminderService::dispatch()` — tulis `TodoReminder::create()` lebih dulu, tangkap `UniqueConstraintViolationException` sebagai no-op, baru kirim notifikasi ke `assignee ∪ assigner` (dedup `unique('id')`) lewat `NotifyUser`, update `recipient_count`
     - _Requirements: 5.1, 5.2, 5.3, 6.1, 6.2, 6.4_
-  - [x] 5.7 Buat `app/Notifications/TodoAutoClosedNotification.php` — class terpisah dari `TodoReminderNotification`, `__construct(public Todo $todo)`, `via()` → `['database','broadcast','mail']`, `toArray()` empat key, penerima sama (`allocatedUsers() ∪ {assignedBy}` dedup); lang key `notification.todo_auto_closed.{title,message}` di `lang/en/notification.php` + `lang/id/notification.php`
+  - [x] 5.7 Buat `app/Notifications/TodoAutoClosedNotification.php` — class terpisah dari `TodoReminderNotification`, `__construct(public Todo $todo)`, `via()` → `['database','broadcast','mail']`, `toArray()` yang sama bentuknya, penerima sama (`allocatedUsers() ∪ {assignedBy}` dedup); lang key `notification.todo_auto_closed.{title,message}` di `lang/en/notification.php` + `lang/id/notification.php`
     - _Requirements: 2.4_
   - [x] 5.8 `TodoReminderService::sweep(bool $dryRun, ?string $todoId): array` — query `Todo::dueForReminder()->with(['reminders','assignedBy','reference'])->chunkById(100, ...)`, short-circuit auto-close (`type->autoClosesOnPass()`) sebelum resolusi stage — set `status = 'closed'` DAN kirim `TodoAutoClosedNotification` (kecuali `$dryRun`), lanjut ke ToDo berikutnya tanpa reminder stage lain; hormati `$dryRun` (tanpa insert/kirim/close) dan `$todoId` (batasi ke satu ToDo)
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 10.2, 10.3_

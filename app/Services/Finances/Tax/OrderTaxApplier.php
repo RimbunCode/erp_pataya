@@ -74,6 +74,8 @@ final class OrderTaxApplier {
      */
     public function apply(Model $document, Collection $items, array $taxes, array $taxRules, array $itemTaxIds, mixed $date, ?string $currencyCode, array $pinnedVersions = []): array {
         $lineRules = $this->rules->lineParameters($taxRules, $taxes);
+        // Kolom diskon yang berubah disimpan oleh pemanggil.
+        DocumentDiscountCalculator::syncDiscount($document, $items, $lineRules, $itemTaxIds);
         $discounts = DocumentDiscountCalculator::invoiceItemDiscounts($document, $items, $lineRules, $itemTaxIds);
 
         $totals = $this->calculator->apply(

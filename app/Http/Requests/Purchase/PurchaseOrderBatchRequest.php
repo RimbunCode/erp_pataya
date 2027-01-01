@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Purchase;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Finances\Tax;
 use App\Models\Inventory\ItemUnit;
@@ -89,6 +90,7 @@ class PurchaseOrderBatchRequest extends BaseFormRequest {
                 if (! is_array($draft) || ! is_array($draft['items'] ?? null)) {
                     continue;
                 }
+                PaymentSchedulesRules::validateDueDates($validator, $draft['date'] ?? null, $draft['payment_schedules'] ?? [], "drafts.{$draftIndex}.");
 
                 foreach ($draft['items'] as $rowIndex => $row) {
                     $rows["{$draftIndex}.items.{$rowIndex}"] = $row;

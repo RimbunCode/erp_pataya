@@ -12,6 +12,7 @@ use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseSetting;
+use App\Rules\ActiveItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\UsableWarehouse;
 use App\Services\Core\Setting\ToleranceCalculator;
@@ -52,7 +53,7 @@ class PurchaseReceiptRequest extends BaseFormRequest {
             'items.*.id'                              => ['required', 'string'],
             'items.*.return_against_item_id'          => ['nullable', new ExistsExcludingTrashed('purchase_receipt_items')],
             'items.*.purchase_order_item_id'          => ['nullable', 'required_without:items.*.item.id', new ExistsExcludingTrashed('purchase_order_items')],
-            'items.*.item.id'                         => ['nullable', 'required_without:items.*.purchase_order_item_id', new ExistsExcludingTrashed('item_variants')],
+            'items.*.item.id'                         => ['nullable', 'required_without:items.*.purchase_order_item_id', new ExistsExcludingTrashed('item_variants'), new ActiveItemVariant($this->route('purchaseReceipt')?->items()->pluck('item_id')->all() ?? [])],
             'items.*.item.*'                          => ['nullable'],
             'items.*.replaces_purchase_order_item_id' => ['nullable', new ExistsExcludingTrashed('purchase_order_items')],
             'items.*.replaced_quantity'               => ['nullable', 'numeric', 'gt:0', InputBounds::QUANTITY],

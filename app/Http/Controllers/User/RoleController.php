@@ -165,20 +165,19 @@ class RoleController extends Controller {
      */
     public function update(RoleRequest $request, Role $role) {
         $data = $request->validated();
-        DB::beginTransaction();
-        $role->fillForUpdate([
-            'name'        => $data['name'],
-            'description' => $data['description'] ?? '',
-            'is_disabled' => $data['is_disabled'] ?? false,
-        ]);
+        DB::transaction(function () use ($request, $role, $data): void {
+            $role->fillForUpdate([
+                'name'        => $data['name'],
+                'description' => $data['description'] ?? '',
+                'is_disabled' => $data['is_disabled'] ?? false,
+            ]);
 
-        // Izin hanya disinkronkan bila `rules` benar-benar dikirim: tanpa kunci itu izin lama tetap, `[]` mengosongkan.
-        // Dibaca dari input karena `validated()` membuang array kosong yang punya rule anak.
-        if (\is_array($request->input('rules'))) {
-            $this->updatePermissions($role, $data['rules'] ?? []);
-        }
-
-        DB::commit();
+            // Izin hanya disinkronkan bila `rules` benar-benar dikirim: tanpa kunci itu izin lama tetap, `[]` mengosongkan.
+            // Dibaca dari input karena `validated()` membuang array kosong yang punya rule anak.
+            if (\is_array($request->input('rules'))) {
+                $this->updatePermissions($role, $data['rules'] ?? []);
+            }
+        });
 
         return back();
     }

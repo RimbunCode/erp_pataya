@@ -333,6 +333,7 @@ vi.mock("../Components/AdditionalDiscount", async (importOriginal) => {
 });
 
 import Form from "./Form";
+import { ACTIVE_VARIANT_FILTER } from "@/lib/activeVariantFilter";
 
 function makeFormPageState(overrides = {}) {
   const state = {
@@ -891,7 +892,7 @@ describe("SalesInvoice Form", () => {
       ["form baru", {}],
       ["draft dibuka ulang", { id: "si1" }],
     ])("diskon header nominal ikut memotong total: %s", (_name, extra) => {
-      // Tanpa `latestDiscountKey` (tidak disimpan) dan persen 0, sama dengan server: nominal yang dipakai.
+      // Tanpa `discount_type` (data lama) dan persen 0, sama dengan server: nominal yang dipakai.
       formPageState = makeFormPageState({
         data: {
           ...extra,
@@ -1291,8 +1292,8 @@ describe("SalesInvoice Form", () => {
       // basic_amount gross = 2*500 = 1000, tanpa discount_on hasil basic_amount
       // = gross (allocateDiscount return apa adanya).
       expect(result.discount_amount).toBe(0);
-      // dpp_amount = basic_amount_setelah_alokasi * faktor DPP = 1000 * 11/12.
-      expect(result.dpp_amount).toBeCloseTo(1000 * (11 / 12), 5);
+      // dpp_amount = 1000 * 11/12, dibulatkan per baris seperti server.
+      expect(result.dpp_amount).toBe(916.67);
       // tax_amount = dpp_amount * tax_rate/100 = (1000*11/12)*11/100.
       expect(result.tax_amount).toBeCloseTo((1000 * (11 / 12) * 11) / 100, 2);
     });
@@ -1302,7 +1303,7 @@ describe("SalesInvoice Form", () => {
         data: {
           discount_on: "net_total",
           discount_rate: 10,
-          latestDiscountKey: "discount_rate",
+          discount_type: "percentage",
           items: [
             { id: 1, quantity: 1, price: 1000, tax: { rate: 11 } },
             { id: 2, quantity: 1, price: 1000, tax: { rate: 11 } },
@@ -1554,7 +1555,10 @@ describe("SalesInvoice Form", () => {
       expect(cell.props.subModels).toEqual([
         expect.objectContaining({
           model: VARIANT_MODEL,
-          filters: { "item.is_fixed_asset": false },
+          filters: {
+            ...ACTIVE_VARIANT_FILTER,
+            "item.is_fixed_asset": false,
+          },
         }),
         expect.objectContaining({
           model: ASSET_MODEL,
@@ -1720,7 +1724,7 @@ describe("SalesInvoice Form", () => {
           items,
           discount_on: "net_total",
           discount_rate: 10,
-          latestDiscountKey: "discount_rate",
+          discount_type: "percentage",
         },
       });
       render(<Form />);
@@ -2071,7 +2075,7 @@ describe("SalesInvoice Form", () => {
         discount_on: "grand_total",
         discount_rate: 0,
         discount_amount: 100000,
-        latestDiscountKey: "discount_amount",
+        discount_type: "amount",
       });
       const { mapItem } = tableProps("SalesInvoiceItems");
       const result = mapItem({

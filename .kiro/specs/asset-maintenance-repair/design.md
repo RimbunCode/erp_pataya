@@ -17,7 +17,7 @@ Yang TIDAK berubah: struktur `Asset.php` tidak disentuh (hanya dipanggil method 
 
 ```mermaid
 flowchart TD
-    Team["AssetMaintenanceTeam"] --> AM["AssetMaintenance<br/>(container, 1/Asset, get-or-create)"]
+    Team["AssetMaintenanceTeam"] --> AM["AssetMaintenance<br/>(container, 1/Asset)"]
     AM --> Task["AssetMaintenanceTask<br/>(child, BUKAN DataTable,<br/>template: periodicity/next_due_date)"]
 
     Task -->|"created"| Gen1["Generate AssetService pertama<br/>type=maintenance_task"]
@@ -45,7 +45,7 @@ flowchart TD
 ```
 
 ### Data Flow — Maintenance
-1. User buka halaman show `AssetMaintenance` (get-or-create otomatis saat pertama kali diakses/task pertama dibuat untuk Asset tsb).
+1. User membuat `AssetMaintenance` (atau otomatis saat task pertama dibuat untuk Asset tsb); membuat yang kedua ditolak (1 Januari 2027).
 2. User tambah `AssetMaintenanceTask` inline (nested form, bukan halaman terpisah) — isi periodicity, assign_to_id, dst.
 3. `AssetMaintenanceTaskService::create()` (dipanggil dari `AssetMaintenanceService`, bukan controller/route sendiri) langsung generate `AssetService` pertama (`type=maintenance_task`) tertaut via `asset_maintenance_task_id` dan mengajukannya (bypass approval).
 4. Pengajuan memanggil `Asset::setInMaintenance()`.
@@ -165,7 +165,7 @@ class AssetServiceConsumedItem extends Model {
 **`AssetMaintenanceTeamService`** — CRUD sederhana, tidak Submitable.
 
 **`AssetMaintenanceService`** (implements `CrudService`, bukan `SubmitableService`):
-- `create(array $data)`: get-or-create `AssetMaintenance` by `asset_id` (Requirement 2.4).
+- `create(array $data)`: membuat `AssetMaintenance`; ditolak bila aset sudah punya, jadwal terhapus dipulihkan (Requirement 2.4, 1 Januari 2027). `createTaskForAsset` tetap get-or-create.
 - Nested task management: `createTask(AssetMaintenance $am, array $data)` — buat `AssetMaintenanceTask`, langsung panggil `AssetServiceService::generateForTask($task)` untuk buat `AssetService` pertama.
 
 **`AssetServiceService`** (implements `SubmitableService`):
@@ -321,6 +321,6 @@ Constraint penting: `asset_services.asset_id` XOR `asset_service_activities.asse
 ## Testing Strategy
 
 - **Unit tests**: relasi tiap model (AssetMaintenanceTeam↔Member, AssetMaintenance↔Task, AssetService↔Activity/ConsumedItem, `asset()` accessor untuk type=maintenance_task via assetMaintenanceTask chain), `isFullyChecked()` helper.
-- **Feature tests**: `AssetServiceService::submit()` tiap cabang (repair validasi status terminal, repair approval normal, maintenance_task bypass), `complete()` (checklist gate, capitalize_repair_cost effect, event dispatch, regenerasi next task), `AssetMaintenanceService` get-or-create.
+- **Feature tests**: `AssetServiceService::submit()` tiap cabang (repair validasi status terminal, repair approval normal, maintenance_task bypass), `complete()` (checklist gate, capitalize_repair_cost effect, event dispatch, regenerasi next task), `AssetMaintenanceService` satu jadwal per aset.
 - **Listener tests**: `ReactivateAssetFromService` untuk kedua type, mirroring `UpdateAssetLocationFromMovementTest`.
 - **Integration tests**: alur end-to-end maintenance (create task → service pertama → complete → task next_due_date terupdate → next service dibuat cron saat jatuh tempo) dan repair (create → submit → approve → complete → capitalize).

@@ -90,13 +90,59 @@ class AssetDepreciationRecalculationTest extends TestCase {
         $this->assertSame('2027-04-01', $asset->depreciationSchedules()->orderByDesc('schedule_date')->first()->schedule_date->toDateString());
     }
 
-    public function test_value_below_the_salvage_value_gives_zero_rows(): void {
+    /** Baris bernilai 0 tidak disimpan lagi (AST-29, 1 Januari 2027); sebelumnya 9 baris bernilai 0. */
+    public function test_value_below_the_salvage_value_drops_the_unposted_rows(): void {
         $asset = $this->asset(['expected_value_after_useful_life' => 2000]);
         $this->markPosted($asset, 3);
 
         $this->recalculate($asset, ['gross_purchase_amount' => 3000]);
 
-        $this->assertSame(array_fill(0, 9, 0.0), \array_slice($this->amounts($asset), 3));
+        $this->assertSame(array_fill(0, 3, 833.33), $this->amounts($asset));
+        $this->assertSame(3, $asset->depreciationSchedules()->withTrashed()->count());
+        $this->assertTrue($asset->fresh()->is_fully_depreciated);
+        $this->assertContains(FormStatus::FULLY_DEPRECIATED, $asset->fresh()->status);
+    }
+
+    public function test_a_higher_value_brings_back_only_periods_that_have_not_passed(): void {
+        $this->travelTo('2026-03-15');
+        $asset = $this->asset(['expected_value_after_useful_life' => 2000]);
+        $this->markPosted($asset, 2);
+        $this->recalculate($asset, ['gross_purchase_amount' => 3000]);
+        $this->assertSame([833.33, 833.33], $this->amounts($asset));
+
+        // Dua bulan kemudian nilainya naik: April dan Mei sudah lewat, delapan periode tersisa.
+        $this->travelTo('2026-05-15');
+        $this->recalculate($asset->fresh(), ['gross_purchase_amount' => 11000]);
+
+        $this->assertCount(10, $this->amounts($asset));
+        // 11000 - nilai sisa 2000 = 9000 tersusutkan seluruhnya.
+        $this->assertEqualsWithDelta(9000, array_sum($this->amounts($asset)), 0.001);
+        $this->assertSame('2026-06-01', $asset->depreciationSchedules()->orderBy('schedule_date')->skip(2)->first()->schedule_date->toDateString());
+        $this->assertFalse($asset->fresh()->is_fully_depreciated);
+        $this->assertNotContains(FormStatus::FULLY_DEPRECIATED, $asset->fresh()->status);
+    }
+
+    public function test_recalculating_again_after_a_gap_adds_no_duplicate_periods(): void {
+        $this->travelTo('2026-03-15');
+        $asset = $this->asset(['expected_value_after_useful_life' => 2000]);
+        $this->markPosted($asset, 2);
+        $this->recalculate($asset, ['gross_purchase_amount' => 3000]);
+        $this->travelTo('2026-05-15');
+        $this->recalculate($asset->fresh(), ['gross_purchase_amount' => 11000]);
+
+        $this->recalculate($asset->fresh(), ['gross_purchase_amount' => 13000]);
+
+        $dates = $asset->depreciationSchedules()->pluck('schedule_date')->map(fn ($date) => $date->toDateString());
+        $this->assertCount(10, $dates);
+        $this->assertCount(10, $dates->unique());
+        $this->assertEqualsWithDelta(11000, array_sum($this->amounts($asset)), 0.001);
+    }
+
+    public function test_nothing_to_depreciate_creates_no_rows(): void {
+        $asset = $this->asset(['expected_value_after_useful_life' => 12000]);
+
+        $this->assertSame([], $this->amounts($asset));
+        $this->assertTrue($asset->fresh()->is_fully_depreciated);
     }
 
     public function test_double_declining_uses_the_book_value_and_the_total_life(): void {
@@ -123,13 +169,24 @@ class AssetDepreciationRecalculationTest extends TestCase {
     }
 
     public function test_manual_amounts_are_kept_and_scrapped_assets_are_left_alone(): void {
-        $manual = $this->asset(['depreciation_method' => 'manual']);
+        // Nominal manual diisi: tanpa itu tidak ada baris yang dibuat (baris 0, 1 Januari 2027).
+        $manual = $this->asset(['depreciation_method' => 'manual', 'manual_depreciation_amount' => 100]);
         $manual->depreciationSchedules()->orderBy('schedule_date')->first()->update(['depreciation_amount' => 500]);
         $this->recalculate($manual, ['increase_in_asset_life' => 2]);
-        $this->assertSame([500.0, ...array_fill(0, 13, 0.0)], $this->amounts($manual));
+        $this->assertSame([500.0, ...array_fill(0, 11, 100.0)], $this->amounts($manual));
 
         $scrapped = $this->asset();
         $this->recalculate($scrapped, ['status' => [FormStatus::SCRAPPED], 'gross_purchase_amount' => 24000]);
         $this->assertSame(array_fill(0, 12, 1000.0), $this->amounts($scrapped));
+    }
+
+    /** Jadwal aset yang belum disetujui dibuat saat disetujui; hitung ulang sebelum itu akan menggandakannya. */
+    public function test_an_unapproved_asset_gets_no_rows_from_a_recalculation(): void {
+        $asset = $this->asset();
+        $asset->depreciationSchedules()->forceDelete();
+
+        $this->recalculate($asset, ['status' => [FormStatus::DRAFT], 'gross_purchase_amount' => 24000]);
+
+        $this->assertSame([], $this->amounts($asset));
     }
 }

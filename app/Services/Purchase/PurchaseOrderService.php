@@ -323,6 +323,7 @@ class PurchaseOrderService implements SubmitableService {
     }
 
     public function submit(Model $purchaseOrder): mixed {
+        PaymentTermAmounts::assertDueDates($purchaseOrder);
         DB::beginTransaction();
 
         // Lebih dulu dari tulisan apa pun: urutan kunci PR lalu barisnya sama dengan pembatalan PR.
@@ -789,6 +790,8 @@ class PurchaseOrderService implements SubmitableService {
                         'amount_base_currency' => $amount * ($purchaseOrder->exchange_rate ?? 1),
                     ]);
                     $this->refreshPaymentScheduleAmounts($purchaseOrder);
+                } elseif ($purchaseOrder->isDirty(['discount_type', 'discount_rate', 'discount_amount'])) {
+                    $purchaseOrder->save();
                 }
             }
 

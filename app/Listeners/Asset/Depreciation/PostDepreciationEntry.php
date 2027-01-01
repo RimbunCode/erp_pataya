@@ -93,7 +93,7 @@ class PostDepreciationEntry implements ShouldQueue {
             return;
         }
 
-        $this->maybeMarkFullyDepreciated($event->schedule->asset);
+        $event->schedule->asset->syncFullyDepreciated();
     }
 
     public function failed(AssetDepreciationDue $event, Throwable $e): void {
@@ -105,23 +105,5 @@ class PostDepreciationEntry implements ShouldQueue {
                 'retry_count' => DB::raw('retry_count + 1'),
                 'last_error'  => GlPostingStatus::safeError($e),
             ]);
-    }
-
-    private function maybeMarkFullyDepreciated($asset): void {
-        $allPosted = $asset->depreciationSchedules()
-            ->whereDoesntHave('glPostingStatus', fn ($q) => $q->where('status', FormStatus::POSTED->value))
-            ->doesntExist();
-
-        if (! $allPosted || $asset->depreciationSchedules()->count() === 0) {
-            return;
-        }
-
-        $statusValues   = array_map(fn (FormStatus $s) => $s->value, $asset->status ?? []);
-        $statusValues[] = FormStatus::FULLY_DEPRECIATED->value;
-
-        $asset->update([
-            'status'               => array_map(fn (string $v) => FormStatus::from($v), array_unique($statusValues)),
-            'is_fully_depreciated' => true,
-        ]);
     }
 }

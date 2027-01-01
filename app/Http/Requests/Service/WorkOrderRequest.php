@@ -5,6 +5,7 @@ namespace App\Http\Requests\Service;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Inventory\InputBounds;
 use App\Http\Requests\Rules\CustomerBranchRules;
+use App\Rules\ActiveItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
@@ -34,15 +35,15 @@ class WorkOrderRequest extends BaseFormRequest {
             'for_internal'       => ['nullable', 'boolean'],
             'customer.id'        => [Rule::requiredIf(! $this->for_internal ?? false), new ExistsExcludingTrashed('customers')],
             'customer.*'         => ['nullable'],
-            'customer_branch.id' => ['required', new ExistsExcludingTrashed('branches'), ...($this->for_internal ? [] : CustomerBranchRules::make($this->input('customer.id'), $this->input('customer_branch.id'), [
-                'work_orders' => [$this->route('workOrder')?->id],
-            ]))],
+            'customer_branch.id' => ['required', new ExistsExcludingTrashed('branches'), ...($this->for_internal
+                ? CustomerBranchRules::company($this->input('customer_branch.id'), ['work_orders' => [$this->route('workOrder')?->id]])
+                : CustomerBranchRules::make($this->input('customer.id'), $this->input('customer_branch.id'), ['work_orders' => [$this->route('workOrder')?->id]]))],
             'customer_branch.*'   => ['nullable'],
-            'item_service.id'     => ['required', new ExistsExcludingTrashed('item_variants')],
+            'item_service.id'     => ['required', new ExistsExcludingTrashed('item_variants'), new ActiveItemVariant([$this->route('workOrder')?->item_service_id])],
             'item_service.*'      => ['nullable'],
             'items'               => ['required', 'array', 'min:1'],
             'items.*.id'          => ['required', 'string'],
-            'items.*.item.id'     => ['required', new ExistsExcludingTrashed('item_variants'), 'distinct'],
+            'items.*.item.id'     => ['required', new ExistsExcludingTrashed('item_variants'), new ActiveItemVariant($this->route('workOrder')?->items()->pluck('item_variant_id')->all() ?? []), 'distinct'],
             'items.*.item.*'      => ['nullable'],
             'items.*.description' => ['nullable', 'string', 'max:16000'],
             'items.*.quantity'    => ['required', 'numeric', 'min:0.000001', InputBounds::QUANTITY],

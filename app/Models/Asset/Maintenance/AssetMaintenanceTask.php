@@ -26,6 +26,10 @@ class AssetMaintenanceTask extends Model {
         'certificate_required' => 'boolean',
     ];
 
+    protected static function booted(): void {
+        static::deleting(fn (self $task) => AssetService::assertNoOpenServices([$task->getKey()]));
+    }
+
     public static function templateLink() {
         return ':task_name';
     }

@@ -25,6 +25,7 @@ export default function Form() {
             label={t("inventory.itemAlternative.columns.item")}
           >
             <ItemVariantLinkModel
+              includeInactive
               placeholder={t(
                 "inventory.itemAlternative.columns.item.placeholder",
               )}
@@ -44,6 +45,7 @@ export default function Form() {
             label={t("inventory.itemAlternative.columns.alternative")}
           >
             <ItemVariantLinkModel
+              includeInactive
               placeholder={t(
                 "inventory.itemAlternative.columns.alternative.placeholder",
               )}

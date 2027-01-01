@@ -74,13 +74,16 @@ class MentionAudienceTest extends TestCase {
 
         $candidates = [$reader->id, $ownerOnly->id, $noAccess->id, $wrongLevel->id];
 
+        // Pemakaian model pertama di sebuah proses membaca daftar kolomnya; itu bukan bagian yang dihitung di sini.
+        app(MentionAudienceResolver::class)->readableBy(AssetService::class, null, $candidates);
+
         DB::enableQueryLog();
         $allowed = app(MentionAudienceResolver::class)->readableBy(AssetService::class, null, $candidates);
         $queries = DB::getQueryLog();
         DB::disableQueryLog();
 
         $this->assertSame([$reader->id], $allowed);
-        $this->assertCount(1, $queries);
+        $this->assertCount(1, $queries, json_encode(array_column($queries, 'query')));
 
         $this->assertEqualsCanonicalizing(
             [$reader->id, $ownerOnly->id],

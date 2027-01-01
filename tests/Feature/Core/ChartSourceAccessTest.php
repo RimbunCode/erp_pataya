@@ -248,6 +248,23 @@ class ChartSourceAccessTest extends TestCase {
         $this->actingWith([GeneralLedger::class])->post(route('charts.getData', $ledger))->assertOk();
     }
 
+    /** GAPA-2: izin baca model sumber cukup; izin atas entitas Chart tidak diperlukan. */
+    public function test_data_needs_the_source_model_permission_and_visibility(): void {
+        $chart = $this->chart(ChartAccessRecord::class);
+
+        $this
+            ->withSession(['permissions' => [ChartAccessRecord::class => [0 => [[
+                'model'       => ChartAccessRecord::class, 'level' => 0, 'only_creator' => false,
+                'permissions' => ['select' => true, 'read' => true],
+            ]]]], 'permissions_version' => '0|0|0|0', 'currentBranch' => null])
+            ->actingAs($this->user);
+
+        $this->postJson(route('charts.getData', $chart))->assertForbidden();
+
+        $chart->update(['is_shared_all' => true]);
+        $this->postJson(route('charts.getData', $chart))->assertOk();
+    }
+
     public function test_data_validates_config_input(): void {
         $chart = $this->chart(ChartAccessRecord::class);
 

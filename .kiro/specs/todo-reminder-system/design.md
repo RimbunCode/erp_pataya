@@ -251,7 +251,7 @@ Schedule::command('todos:remind')->timezone('Asia/Jakarta')->dailyAt('07:00')->w
 
 ### 7. `App\Notifications\TodoReminderNotification`
 
-**Satu class, berparameter stage** — bukan tiga class terpisah. Justifikasi: kontrak `toArray()` di seluruh `app/Notifications/` terikat **empat key persis** (`title`, `message`, `documentType`, `documentId`). Tiga class hanya akan beda di lang key mana yang di-resolve — itu data, bukan behavior. `documentType`/`documentId` identik di semua stage. Frontend notification-center berkunci pada `documentType`; memecah jadi tiga malah memfragmentasi tanpa manfaat.
+**Satu class, berparameter stage** — bukan tiga class terpisah. Justifikasi: kontrak `toArray()` di seluruh `app/Notifications/` memakai bentuk dasar yang sama (`title`, `message`, `documentType`, `documentId`, ditambah `i18n` berisi kunci dan parameter; 1 Januari 2027, disetujui pemilik produk, agar teks tampil dalam bahasa penerima). Tiga class hanya akan beda di lang key mana yang di-resolve — itu data, bukan behavior. `documentType`/`documentId` identik di semua stage. Frontend notification-center berkunci pada `documentType`; memecah jadi tiga malah memfragmentasi tanpa manfaat.
 
 ```php
 class TodoReminderNotification extends Notification {
@@ -269,8 +269,7 @@ class TodoReminderNotification extends Notification {
 
     public function toArray(object $notifiable): array {
         return [
-            'title'        => $this->title(),
-            'message'      => $this->message(),
+            ...NotificationText::make($titleKey, $messageKey, $params), // title, message, i18n
             'documentType' => Todo::class,
             'documentId'   => $this->todo->id,
         ];
@@ -374,7 +373,7 @@ jika diff < 0 DAN type.autoClosesOnPass() DAN status === 'open':
 
 `dueForReminder()` memfilter `status = 'open'`, jadi ToDo yang baru ditutup tidak pernah masuk sweep lagi.
 
-**Notifikasi auto-close (keputusan direvisi dari draft awal — v1 tidak lagi senyap).** Assignee dan assigner tetap perlu tahu bahwa sebuah `event`/`meeting` ditutup otomatis, supaya perubahan status tidak mengejutkan saat mereka membuka `/todos` nanti. `app/Notifications/TodoAutoClosedNotification.php` — class terpisah dari `TodoReminderNotification` (bukan reminder, informasi status berbeda konteks), mengikuti kontrak `toArray()` empat-key yang sama. Channel sama: `['database', 'broadcast', 'mail']`, penerima sama: `allocatedUsers() ∪ {assignedBy}` dedup `unique('id')`, dikirim lewat `NotifyUser` seperti notifikasi lain. Lang key: `notification.todo_auto_closed.{title,message}`.
+**Notifikasi auto-close (keputusan direvisi dari draft awal — v1 tidak lagi senyap).** Assignee dan assigner tetap perlu tahu bahwa sebuah `event`/`meeting` ditutup otomatis, supaya perubahan status tidak mengejutkan saat mereka membuka `/todos` nanti. `app/Notifications/TodoAutoClosedNotification.php` — class terpisah dari `TodoReminderNotification` (bukan reminder, informasi status berbeda konteks), mengikuti bentuk `toArray()` yang sama. Channel sama: `['database', 'broadcast', 'mail']`, penerima sama: `allocatedUsers() ∪ {assignedBy}` dedup `unique('id')`, dikirim lewat `NotifyUser` seperti notifikasi lain. Lang key: `notification.todo_auto_closed.{title,message}`.
 
 ---
 

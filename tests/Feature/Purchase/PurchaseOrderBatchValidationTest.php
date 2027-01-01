@@ -99,6 +99,7 @@ class PurchaseOrderBatchValidationTest extends TestCase {
             'supplier'          => ['id' => 'missing-supplier'],
             'discount_on'       => 'net_total',
             'discount_rate'     => 101,
+            'discount_type'     => 'rate',
             'payment_schedules' => [[
                 'id'              => 'schedule-2',
                 'due_date'        => 'invalid-date',
@@ -117,7 +118,7 @@ class PurchaseOrderBatchValidationTest extends TestCase {
             ->assertUnprocessable()
             ->assertJsonValidationErrors([
                 'drafts.1.required_date', 'drafts.1.supplier.id',
-                'drafts.1.discount_rate', 'drafts.1.discount_amount',
+                'drafts.1.discount_rate', 'drafts.1.discount_amount', 'drafts.1.discount_type',
                 'drafts.1.payment_schedules.0.due_date', 'drafts.1.payment_schedules.0.invoice_portion',
                 'drafts.1.payment_schedules.0.discount', 'drafts.1.items.0.quantity',
                 'drafts.1.items.0.rate', 'drafts.1.items.0.required_date',

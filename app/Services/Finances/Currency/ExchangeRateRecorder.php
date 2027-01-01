@@ -77,6 +77,11 @@ final class ExchangeRateRecorder {
             $errors['rate_date'] = __('finances/exchangeRate.errors.invalid_date', ['date' => \is_scalar($row['rate_date']) ? $this->short((string) $row['rate_date']) : '']);
         }
 
+        // Batas atas menangkap salah ketik tahun (FIN-20).
+        if ($date !== null && $date > now()->addYear()->toDateString()) {
+            $errors['rate_date'] = __('finances/exchangeRate.errors.date_too_far');
+        }
+
         $rate = $this->validateRate($row['rate'], $errors);
 
         if ($errors !== []) {

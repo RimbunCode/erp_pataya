@@ -5,6 +5,7 @@ namespace App\Services\Core\Notification;
 use App\Jobs\Core\Notification\SendNotificationMailJob;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification as NotificationFacade;
 
 /**
@@ -26,7 +27,9 @@ class NotifyUser {
 
         $syncChannels = array_values(array_intersect($channels, ['database', 'broadcast']));
         if ($syncChannels !== []) {
-            NotificationFacade::sendNow($notifiable, $notification, $syncChannels);
+            // Sesudah commit: klien memuat ulang daftar begitu siaran tiba, jadi barisnya harus sudah terlihat.
+            // Datanya sudah tersimpan, jadi kegagalan kirim cukup dicatat.
+            DB::afterCommit(fn () => rescue(fn () => NotificationFacade::sendNow($notifiable, $notification, $syncChannels)));
         }
 
         if (in_array('mail', $channels, true)) {

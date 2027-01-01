@@ -15,6 +15,7 @@ use App\Models\User\Role;
 use App\Models\User\User;
 use App\Notifications\UserInvitedNotification;
 use App\Services\Core\Approval\ApprovalAccessService;
+use App\Services\Core\HaveTransactionsSyncService;
 use App\Services\Core\Mention\MentionAudienceResolver;
 use App\Services\Core\Notification\NotifyUser;
 use App\Services\Core\PermissionChecker;
@@ -440,27 +441,27 @@ class UserController extends Controller {
         $data              = $request->validated();
         $oldEmail          = $user->email;
         $permissionChecker = PermissionChecker::forUser($request);
-        DB::beginTransaction();
-        // Akun yang menunggu aktivasi tetap INVITED: hanya tautan undangan yang mengaktifkannya (SEC-12).
-        if ($user->id != $request->user()->id && ! $user->isAwaitingActivation()) {
-            $data['status'] = \in_array($user->status, [FormStatus::ACTIVE, FormStatus::INACTIVE]) ? $user->status : FormStatus::ACTIVE;
-        }
-        // Hanya disinkronkan bila benar-benar dikirim: tanpa kunci itu peran/cabang lama tetap, `[]` mengosongkan
-        // (dibaca dari input karena `validated()` membuang array kosong yang punya rule anak).
-        if (\is_array($request->input('roles')) && $permissionChecker->canAction(User::class, 'manage_roles')) {
-            $user->roles()->sync($data['roles'] ?? []);
-        }
-        if (\is_array($request->input('branches')) && $permissionChecker->canAction(User::class, 'manage_branches')) {
-            $user->branches()->sync($data['branches'] ?? []);
-        }
-        $user->fillForUpdate($data);
-        $emailChange->handle(
-            $user,
-            $oldEmail,
-            $user->is($request->user()) ? $request->session()->getId() : null,
-            $permissionChecker->canAction(User::class, 'create'),
-        );
-        DB::commit();
+        Role::keepingActiveSystemManager(function () use ($request, $user, $data, $oldEmail, $emailChange, $permissionChecker): void {
+            // Akun yang menunggu aktivasi tetap INVITED: hanya tautan undangan yang mengaktifkannya (SEC-12).
+            if ($user->id != $request->user()->id && ! $user->isAwaitingActivation()) {
+                $data['status'] = \in_array($user->status, [FormStatus::ACTIVE, FormStatus::INACTIVE]) ? $user->status : FormStatus::ACTIVE;
+            }
+            // Hanya disinkronkan bila benar-benar dikirim: tanpa kunci itu peran/cabang lama tetap, `[]` mengosongkan
+            // (dibaca dari input karena `validated()` membuang array kosong yang punya rule anak).
+            if (\is_array($request->input('roles')) && $permissionChecker->canAction(User::class, 'manage_roles')) {
+                $user->roles()->sync($data['roles'] ?? []);
+            }
+            if (\is_array($request->input('branches')) && $permissionChecker->canAction(User::class, 'manage_branches')) {
+                $user->branches()->sync($data['branches'] ?? []);
+            }
+            $user->fillForUpdate($data);
+            $emailChange->handle(
+                $user,
+                $oldEmail,
+                $user->is($request->user()) ? $request->session()->getId() : null,
+                $permissionChecker->canAction(User::class, 'create'),
+            );
+        }, 'roles');
 
         return back();
     }
@@ -497,8 +498,13 @@ class UserController extends Controller {
      * destroyMany() lewat Controller, sehingga keduanya tetap mendukung hapus massal.
      */
     protected function destroyRecord(Model $data): void {
-        $data->delete();
-        $data->logForDeleted();
+        \assert($data instanceof User);
+        Role::keepingActiveSystemManager(function () use ($data): void {
+            $data->delete();
+            $data->logForDeleted();
+        }, 'delete');
+        // Peran yang hanya dipakai pengguna terhapus kembali boleh dihapus.
+        app(HaveTransactionsSyncService::class)->releaseIds('roles', $data->roles()->pluck('roles.id'));
     }
 
     /**

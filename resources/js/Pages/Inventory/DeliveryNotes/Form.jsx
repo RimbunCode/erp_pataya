@@ -17,6 +17,7 @@ import SalesOrderItemLinkModel from "@/Pages/Sales/SalesOrders/SalesOrderItemLin
 import { Textarea } from "@/Components/ui/textarea";
 import WarehouseLinkModel from "@/Pages/Inventory/Warehouses/WarehouseLinkModel";
 import { generateRandom } from "@/lib/utils";
+import { ACTIVE_VARIANT_FILTER } from "@/lib/activeVariantFilter";
 import { gooeyToast as toast } from "@/lib/gooeyToast";
 import { EMPTY_DEFAULTS, useDocumentDefaults } from "@/lib/documentDefaults";
 import usePermission from "@/Hooks/usePermission";
@@ -116,7 +117,10 @@ export default function Form() {
                         label: t(
                           "inventory.deliveryNote.columns.item.group_item",
                         ),
-                        filters: { "item.is_fixed_asset": false },
+                        filters: {
+                          ...ACTIVE_VARIANT_FILTER,
+                          "item.is_fixed_asset": false,
+                        },
                         with: ["defaultUom", "item"],
                         fields: ["is_stock_item"],
                         disabledAddButton: true,

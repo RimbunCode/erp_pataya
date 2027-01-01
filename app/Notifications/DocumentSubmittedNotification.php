@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Services\Core\Notification\NotificationText;
 use Illuminate\Bus\Queueable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Notifications\Messages\BroadcastMessage;
@@ -32,11 +33,10 @@ class DocumentSubmittedNotification extends Notification {
 
     public function toArray(object $notifiable): array {
         $label   = $this->document->code ?? $this->document->name ?? '';
-        $creator = $this->document->createdBy?->name ?? __('notification.document_submitted.system');
+        $creator = $this->document->createdBy?->name ?? ['key' => 'notification.document_submitted.system'];
 
         return [
-            'title'   => __('notification.document_submitted.title'),
-            'message' => __('notification.document_submitted.message', [
+            ...NotificationText::make('notification.document_submitted.title', 'notification.document_submitted.message', [
                 'document' => $label,
                 'creator'  => $creator,
             ]),

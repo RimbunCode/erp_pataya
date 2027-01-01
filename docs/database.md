@@ -113,6 +113,7 @@ erDiagram
 | `base_currency_code` | varchar(255) | Mata uang dasar |
 | `exchange_rate` | double | Kurs |
 | `discount_on` | varchar(255) | `grand_total` atau `net_total` |
+| `discount_type` | varchar(255) | `percentage` atau `amount`: cara diskon diisi |
 | `discount_rate` | double | Persentase diskon |
 | `discount_amount` | double | Nilai diskon |
 | `discount_amount_base_currency` | double | Diskon dalam mata uang dasar |
@@ -195,7 +196,7 @@ Transfer internal antar branch. Struktur serupa dengan Sales Order.
 | `currency_code` | varchar(255) | Mata uang |
 | `exchange_rate` | double | Kurs |
 | `amount` | double | Total PO |
-| `discount_on` / `discount_rate` / `discount_amount` | — | Diskon |
+| `discount_on` / `discount_type` / `discount_rate` / `discount_amount` | — | Diskon |
 | `status`, `branch_id`, dll. | — | Auto: Submitable |
 
 ### `purchase_order_items`
@@ -404,7 +405,7 @@ Buku besar. Setiap submit dokumen keuangan menghasilkan entri GL.
 
 Tagihan ke customer. Di-link ke Sales Order.
 
-Kolom penting: `customer_id`, `sales_order_id`, `amount`, `paid_amount`, `outstanding_amount`, `discount_on`, `currency_code`, `exchange_rate`. Item: `basic_amount`, `dpp_amount` (**stored generated**: `basic_amount × 11/12`), `tax_amount` (**stored generated**: `dpp_amount × tax_rate/100`) — detail formula DPP: [Finances · SI Item Fields](modules/finances.md#si-item-fields).
+Kolom penting: `customer_id`, `sales_order_id`, `amount`, `paid_amount`, `outstanding_amount`, `discount_on`, `discount_type`, `currency_code`, `exchange_rate`. Item: `basic_amount`, `dpp_amount` (**stored generated**: `basic_amount × 11/12`), `tax_amount` (**stored generated**: `dpp_amount × tax_rate/100`) — detail formula DPP: [Finances · SI Item Fields](modules/finances.md#si-item-fields).
 
 ### `purchase_invoices` & `purchase_invoice_items`
 

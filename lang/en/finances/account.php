@@ -105,6 +105,7 @@ return [
     'errors' => [
         'parent_not_group'                      => 'The parent account must be a group account.',
         'parent_cycle'                          => 'An account cannot be moved under itself or one of its own sub-accounts.',
+        'used_by_payment_method'                => 'This account is the default account of a payment method, so it cannot be disabled.',
         'root_type_locked'                      => 'This account or one of its descendants already has journal entries, so it cannot be moved under a parent with a different root type.',
         'group_locked'                          => 'An account that already has transactions cannot become a group.',
         'account_type_locked'                   => 'The account type cannot be changed because the account already has ledger entries or is used on documents.',

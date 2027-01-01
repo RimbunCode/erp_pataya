@@ -153,6 +153,7 @@ function Tags() {
                 variant="ghost"
                 className="rounded-full p-0! m-0! w-auto h-auto group-data-[disabled=true]/form:hidden"
                 size="icon"
+                aria-label={t("core.form.remove_tag", { name })}
                 onClick={() => {
                   if (!isLoading) removeTag(id);
                 }}
@@ -180,6 +181,8 @@ function Tags() {
             className="rounded-full p-0! "
             size="icon"
             type="button"
+            aria-label={t("core.form.add_tag")}
+            aria-expanded={showSearch}
             onClick={() => setShowSearch(!showSearch)}
           >
             {showSearch ? <X /> : <Plus />}

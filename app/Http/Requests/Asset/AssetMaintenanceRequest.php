@@ -4,6 +4,7 @@ namespace App\Http\Requests\Asset;
 
 use App\Http\Requests\Inventory\InputBounds;
 use App\Rules\ExistsExcludingTrashed;
+use App\Rules\NotInactiveUser;
 use Illuminate\Foundation\Http\FormRequest;
 
 class AssetMaintenanceRequest extends FormRequest {
@@ -47,7 +48,7 @@ class AssetMaintenanceRequest extends FormRequest {
             'tasks.*.periodicity'          => ['required_with:tasks', 'integer', 'min:1', 'max:36500'],
             'tasks.*.next_due_date'        => ['required_with:tasks', 'date', ...InputBounds::DATE],
             'tasks.*.assign_to'            => ['nullable', 'array', 'required_array_keys:id'],
-            'tasks.*.assign_to_id'         => ['nullable', 'string', new ExistsExcludingTrashed('users')],
+            'tasks.*.assign_to_id'         => ['nullable', 'string', new ExistsExcludingTrashed('users'), new NotInactiveUser([$this->route('task')?->assign_to_id, ...$this->route('assetMaintenance')?->tasks()->pluck('assign_to_id')->all() ?? []])],
             'tasks.*.certificate_required' => ['nullable', 'boolean'],
             'tasks.*.description'          => ['nullable', 'string', 'max:16000'],
         ];

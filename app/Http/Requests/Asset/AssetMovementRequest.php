@@ -5,6 +5,7 @@ namespace App\Http\Requests\Asset;
 use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Asset\Asset;
 use App\Rules\ExistsExcludingTrashed;
+use App\Rules\NotInactiveUser;
 use App\Rules\UsableCompanyBranch;
 use App\Services\Core\BranchAccess;
 use Closure;
@@ -32,7 +33,7 @@ class AssetMovementRequest extends FormRequest {
             'items.*.target_location.*'  => ['nullable'],
             'items.*.from_custodian_id'  => ['nullable', 'string', 'exists:users,id'],
             'items.*.to_custodian'       => ['nullable', 'array', 'required_array_keys:id'],
-            'items.*.to_custodian.id'    => ['nullable', 'string', new ExistsExcludingTrashed('users')],
+            'items.*.to_custodian.id'    => ['nullable', 'string', new ExistsExcludingTrashed('users'), new NotInactiveUser($this->route('assetMovement')?->items()->pluck('to_custodian_id')->all() ?? [])],
             'items.*.to_custodian.*'     => ['nullable'],
         ];
     }

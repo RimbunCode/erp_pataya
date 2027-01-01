@@ -122,8 +122,14 @@ class CompanyController extends Controller {
     }
 
     public function image(Request $request, SettingsService $settings): RedirectResponse {
+        // Satu logo: berkas lain yang ikut terkirim tidak boleh ikut ditandai publik.
+        $request->validate(['filesId' => ['sometimes', 'array', 'size:1'], 'files' => ['sometimes', 'array', 'size:1']]);
         DB::transaction(function () use ($request, $settings): void {
             File::uploadFile($request, 'Company', function (File $file) use ($settings): void {
+                // Logo disajikan tanpa login, jadi berkas yang dipilih dari pustaka ikut ditandai publik (GAPA-102).
+                if (! $file->is_public) {
+                    $file->forceFill(['is_public' => true])->save();
+                }
                 $settings->update(CoreSetting::class, ['company_image_id' => $file->id]);
             }, ['is_public' => true], imageOnly: true);
         });

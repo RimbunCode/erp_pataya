@@ -73,19 +73,21 @@ function LoadedInfo({ loaded, total }) {
   );
 }
 
-function GroupNodeList({ items, depth, parentPath, ctx }) {
-  return items.map((item) => (
+// `isFirst`: jalur indeks-0 dari akar, supaya baris paling atas dikenali walau grup lain selesai dimuat lebih dulu.
+function GroupNodeList({ items, depth, parentPath, ctx, isFirst = true }) {
+  return items.map((item, index) => (
     <GroupNode
       key={item.key}
       item={item}
       depth={depth}
       path={[...parentPath, item.raw]}
       ctx={ctx}
+      isFirst={isFirst && index === 0}
     />
   ));
 }
 
-function GroupNode({ item, depth, path, ctx }) {
+function GroupNode({ item, depth, path, ctx, isFirst }) {
   const pathKey = JSON.stringify(path);
   const isOpen = ctx.openKeys.has(pathKey);
   const page = ctx.pages[pathKey] ?? 1;
@@ -220,11 +222,16 @@ function GroupNode({ item, depth, path, ctx }) {
           depth={depth + 1}
           parentPath={path}
           ctx={ctx}
+          isFirst={isFirst}
         />
       ) : (
         node.data.map((row, index) => (
           <Fragment key={row.id ?? index}>
-            {ctx.renderRow(row, { depth: depth + 1, index })}
+            {ctx.renderRow(row, {
+              depth: depth + 1,
+              index,
+              isFirst: isFirst && index === 0,
+            })}
           </Fragment>
         ))
       )
@@ -306,7 +313,7 @@ function GroupNode({ item, depth, path, ctx }) {
  *   `onPrefetch` (hanya ada saat node TERTUTUP & mode paged) -- pasang di
  *   `onMouseEnter`/`onFocus` elemen header supaya isinya mulai dimuat sebelum
  *   diklik (Requirement 21.7)
- * @param {(row: object, args: {depth: number, index: number}) => *} root0.renderRow
+ * @param {(row: object, args: {depth: number, index: number, isFirst: boolean}) => *} root0.renderRow
  * @param {(args: {depth: number}) => *} root0.renderLoading
  * @param {(args: {depth: number, onRetry: () => void}) => *} root0.renderError
  */

@@ -336,6 +336,73 @@ class MultiTaxOrderTest extends TestCase {
         $this->assertEqualsWithDelta(1_000_000 + $expectTax, (float) $order->fresh()->amount, 0.02);
     }
 
+    /** Diskon nominal: pajak baris dari faktur menaikkan basis `grand_total`, persennya mengikuti, nominalnya tetap. */
+    public function test_syncing_a_changed_tax_keeps_a_nominal_discount_and_moves_its_rate(): void {
+        $ppn    = $this->ppn();
+        $luxury = $this->luxury();
+        $order  = app(SalesOrderService::class)->create([
+            ...$this->salesPayload([$ppn]),
+            'discount_on'     => 'grand_total',
+            'discount_type'   => 'amount',
+            'discount_rate'   => 0,
+            'discount_amount' => 111_000,
+        ])->fresh(['items']);
+        $this->assertEqualsWithDelta(10, $order->discount_rate, 0.000001);
+
+        $this->connectInvoiceTo($order, $order->items->first(), 100_000, [$ppn, $luxury]);
+        $order->fresh()->forceFill(['status' => [FormStatus::TO_BILL]])->saveQuietly();
+        app(SalesOrderService::class)->syncItems($order->fresh());
+
+        $basis = 1_110_000 + 1_000_000 * 11 / 12 * 0.10;
+        $this->assertEqualsWithDelta(111_000, $order->fresh()->discount_amount, 0.001);
+        $this->assertEqualsWithDelta(111_000 * 100 / $basis, $order->fresh()->discount_rate, 0.0001);
+    }
+
+    public function test_syncing_a_changed_tax_moves_the_amount_of_a_percent_discount(): void {
+        $ppn      = $this->ppn();
+        $luxury   = $this->luxury();
+        $discount = ['discount_on' => 'grand_total', 'discount_type' => 'percentage', 'discount_rate' => 10, 'discount_amount' => 0];
+        $expected = round((1_110_000 + 1_000_000 * 11 / 12 * 0.10) * 0.10, 2);
+
+        $order = app(SalesOrderService::class)->create([...$this->salesPayload([$ppn]), ...$discount])->fresh(['items']);
+        $this->connectInvoiceTo($order, $order->items->first(), 100_000, [$ppn, $luxury]);
+        $order->fresh()->forceFill(['status' => [FormStatus::TO_BILL]])->saveQuietly();
+        app(SalesOrderService::class)->syncItems($order->fresh());
+
+        $this->assertEqualsWithDelta(10, $order->fresh()->discount_rate, 0.000001);
+        $this->assertEqualsWithDelta($expected, $order->fresh()->discount_amount, 0.001);
+
+        $purchase = app(PurchaseOrderService::class)->create([...$this->purchasePayload([$ppn]), ...$discount])->fresh(['items']);
+        $this->connectPurchaseInvoiceTo($purchase, $purchase->items->first(), 100_000, [$ppn, $luxury]);
+        $purchase->fresh()->forceFill(['status' => [FormStatus::TO_BILL]])->saveQuietly();
+        app(PurchaseOrderService::class)->syncItems($purchase->fresh());
+
+        $this->assertEqualsWithDelta(10, $purchase->fresh()->discount_rate, 0.000001);
+        $this->assertEqualsWithDelta($expected, $purchase->fresh()->discount_amount, 0.001);
+    }
+
+    /** Total tidak berubah (pajak pengganti bertarif sama), tetapi kolom diskon yang dihitung ulang tetap tersimpan. */
+    public function test_syncing_saves_the_discount_columns_even_when_the_total_is_unchanged(): void {
+        $ppn   = $this->ppn();
+        $other = $this->tax('PPN 12 B', 12, Tax::CATEGORY_PPN_STANDARD);
+        $order = app(SalesOrderService::class)->create([
+            ...$this->salesPayload([$ppn]),
+            'discount_on'     => 'net_total',
+            'discount_type'   => 'amount',
+            'discount_rate'   => 0,
+            'discount_amount' => 100_000,
+        ])->fresh(['items']);
+        $amount = (float) $order->amount;
+        DB::table('sales_orders')->where('id', $order->id)->update(['discount_rate' => 3]);
+
+        $this->connectInvoiceTo($order, $order->items->first(), 100_000, [$other]);
+        $order->fresh()->forceFill(['status' => [FormStatus::TO_BILL]])->saveQuietly();
+        app(SalesOrderService::class)->syncItems($order->fresh());
+
+        $this->assertEqualsWithDelta($amount, (float) $order->fresh()->amount, 0.001);
+        $this->assertEqualsWithDelta(10, $order->fresh()->discount_rate, 0.000001);
+    }
+
     /**
      * Tagihan atas item order: harga dan himpunan pajak diatur pemanggil, lalu dihubungkan ke order seperti alur nyata.
      *

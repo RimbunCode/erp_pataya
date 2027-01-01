@@ -19,6 +19,7 @@ return [
     'no_stock_available'                   => 'No stock available to start work.',
     'duplicate_activity'                   => 'An identical activity has already been recorded.',
     'activity_locked_after_completed'      => 'Activity can no longer be added after the work is completed.',
+    'action_date_in_future'                => 'Activity date cannot be in the future.',
     'action_date_before_first'             => 'Activity date cannot be before the first activity.',
     'completed_action_date_must_be_latest' => 'The "completed" activity date must be after the latest existing activity.',
 

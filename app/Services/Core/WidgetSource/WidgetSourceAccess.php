@@ -3,11 +3,15 @@
 namespace App\Services\Core\WidgetSource;
 
 use App\Enums\Permission;
+use App\Models\Core\Chart;
 use App\Models\Core\Log;
+use App\Models\Core\NumberCard;
+use App\Models\DashboardWidget;
 use App\Models\User\Permission as PermissionModel;
 use App\Services\Core\BranchAccess;
 use App\Services\Core\ColumnVisibility;
 use App\Services\Core\CommandBranchScope;
+use App\Services\Core\Desk\DeskResolverService;
 use App\Services\Core\Lookup\FinancialData;
 use App\Services\Core\Lookup\LookupColumns;
 use App\Services\Core\Lookup\LookupGuard;
@@ -133,6 +137,28 @@ final class WidgetSourceAccess {
      */
     public static function canReadFully(Request $request, string $class): bool {
         return self::canRead($request, $class) && self::creatorScope($request, $class) === null;
+    }
+
+    /**
+     * Kartu atau chart bermodel sumber boleh dihitung bagi pengguna yang melihatnya: punya izin atas entitasnya, dibagikan
+     * kepadanya, atau terpasang di desk yang terlihat (GAPA-2). Izin baca model sumber diperiksa terpisah (`canUse`).
+     */
+    public static function isVisible(Request $request, NumberCard|Chart $widget): bool {
+        return PermissionChecker::forUser($request)->can($widget::class, Permission::Select)
+            || self::isSharedOrOnDesk($request, $widget);
+    }
+
+    public static function isSharedOrOnDesk(Request $request, NumberCard|Chart $widget): bool {
+        return $widget->isSharedWith($request->user(), $request->user()->activeRoles()->pluck('roles.id')->all())
+            || self::onVisibleDesk($request, $widget instanceof Chart ? 'chart_id' : 'number_card_id', $widget->id);
+    }
+
+    /** Kartu atau chart terpasang di dashboard salah satu desk yang terlihat oleh pengguna. */
+    private static function onVisibleDesk(Request $request, string $column, string $id): bool {
+        $dashboards = app(DeskResolverService::class)->visibleDesksFor($request->user(), PermissionChecker::forUser($request))
+            ->pluck('dashboard_id')->filter();
+
+        return DashboardWidget::query()->whereIn('dashboard_id', $dashboards)->where($column, $id)->exists();
     }
 
     /**

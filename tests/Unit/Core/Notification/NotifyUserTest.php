@@ -8,7 +8,10 @@ use App\Services\Core\Notification\NotifyUser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification as NotificationFacade;
 use Illuminate\Support\Facades\Queue;
+use RuntimeException;
 use Tests\TestCase;
 
 class NotifyUserTestFullChannelNotification extends Notification {
@@ -94,5 +97,28 @@ class NotifyUserTest extends TestCase {
         ]);
 
         Queue::assertNotPushed(SendNotificationMailJob::class);
+    }
+
+    public function test_in_app_notification_is_sent_after_the_transaction_commits(): void {
+        $user = User::factory()->create();
+
+        DB::transaction(function () use ($user): void {
+            app(NotifyUser::class)->send($user, new NotifyUserTestSyncOnlyNotification);
+            $this->assertDatabaseMissing('notifications', ['notifiable_id' => $user->id]);
+        });
+
+        $this->assertDatabaseHas('notifications', ['notifiable_id' => $user->id]);
+    }
+
+    public function test_a_failed_in_app_notification_does_not_fail_the_saved_action(): void {
+        $user = User::factory()->create();
+        NotificationFacade::shouldReceive('sendNow')->once()->andThrow(new RuntimeException('pengiriman gagal'));
+
+        DB::transaction(function () use ($user) {
+            $user->update(['name' => 'Tersimpan']);
+            app(NotifyUser::class)->send($user, new NotifyUserTestSyncOnlyNotification);
+        });
+
+        $this->assertSame('Tersimpan', $user->fresh()->name);
     }
 }

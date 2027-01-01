@@ -126,14 +126,14 @@ Mesin grup (BE `GroupLevels`, `GroupLevelResolver`, `GroupPath`, `GroupNodeQuery
 2. THE baris sentinel `more`/`add`/`advance_search` SHALL tetap di dasar dropdown.
 3. THE `useGroupNode` SHALL dipakai dengan transport POST `route("model")`; kunci cache SHALL mencakup `model`, `filters`, `search`, `groupPath`, `groupPage`.
 4. WHEN `search` berubah, THE pohon SHALL direset (state terbuka dikosongkan) lalu menerapkan aturan auto-expand (kriteria 10–12).
-5. THE keyboard ↑/↓/Enter pada header grup SHALL men-toggle; Tab-autocomplete SHALL hanya berlaku pada baris opsi.
+5. THE keyboard ↑/↓/Enter pada header grup SHALL men-toggle; Tab-autocomplete SHALL hanya berlaku pada baris opsi. WHEN `search` terisi dan baris pertama grup pertama sudah dimuat untuk ketikan itu, THE sorotan awal SHALL pindah ke baris tersebut (termasuk grup bertingkat), sehingga ketik lalu Enter memilih barang (berlaku untuk model utama; pada pemilih multi-model, bagian sub berkelompok tidak memindahkan sorotan); selama debounce/memuat sorotan tetap di header pertama, dan sorotan yang sudah dipindah pengguna dengan panah SHALL TIDAK direbut. (1 Januari 2027, QA W9C-5, disetujui pemilik produk: pengguna mengharapkan Enter memilih barang.)
 6. THE pemilihan opsi, `onValueChange`, dan resolve `defaultValue` SHALL berperilaku sama seperti jalur flat.
 7. IF prototipe menunjukkan tree lazy tidak layak dengan keyboard cmdk, THEN THE tim SHALL meminta persetujuan user sebelum turun ke "flat + header" (Asumsi A7).
 8. WHEN `cacheMode` aktif DAN grup efektif tidak kosong, THE dropdown SHALL mengelompokkan `filteredOptions` di client (grup, `count`, filter `search`) tanpa request grup ke server.
 9. THE pengelompokan client SHALL mendukung kolom string, relasi, dan boolean; kolom bertipe bucket (date/time/datetime/number/currency) pada cache mode SHALL dibuang dari grup efektif (**[TODO konfirmasi]**).
 10. WHEN `search` terisi, THE setiap request node SHALL membawa `search`, sehingga level-0 hanya memuat grup yang punya baris cocok dan `count` SHALL = jumlah baris cocok.
 11. WHEN `search` terisi, THE dropdown SHALL membuka grup level-0 berurutan selama jumlah kumulatif `count` ≤ `PAGE_SIZE` (maks 3 grup level-0; grup pertama selalu dibuka), dan SHALL menerapkan aturan yang sama rekursif pada sub-grup dengan anggaran tersisa, tanpa request tambahan untuk memutuskan.
-12. WHEN `search` kosong, THE semua grup SHALL tertutup tanpa auto-expand.
+12. WHEN `search` kosong, THE semua grup SHALL tertutup tanpa auto-expand. Sorotan awalnya header grup pertama (tidak ada baris).
 13. THE auto-expand SHALL hanya berjalan saat `search` atau data level-0 berubah; THE toggle manual user pada data yang sama SHALL dipertahankan.
 14. THE highlight teks cocok SHALL hanya pada baris opsi; header grup SHALL TIDAK di-highlight.
 15. THE baris Advance Search SHALL tetap sticky di dasar dan SHALL membuka Dialog dengan `search` (chip "Cari") dan grup efektif.

@@ -16,13 +16,16 @@ use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\CRM\Quotation;
 use App\Models\Inventory\ItemVariant;
+use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Service\WorkOrder;
 use App\Models\Service\WorkOrderItem;
+use App\Rules\ActiveItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\UsableWarehouse;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Core\SourceQuantityGuard;
+use App\Services\Finances\Settlement\InvoiceRateOverride;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Validation\Rule;
@@ -65,31 +68,32 @@ class SalesOrderRequest extends BaseFormRequest {
             'customer_branch.id' => ['required', new ExistsExcludingTrashed('branches'), ...CustomerBranchRules::make($this->input('customer.id'), $this->input('customer_branch.id'), [
                 'sales_orders' => [$this->route('salesOrder')?->id, $this->input('reference_so.id')],
             ])],
-            'customer_branch.*'           => ['nullable'],
-            'reference_so.id'             => ['nullable', new ExistsExcludingTrashed('sales_orders')],
-            'reference_so.*'              => ['nullable'],
-            'items'                       => ['required', 'array', 'min:1', InputBounds::total('price', $this->input('exchange_rate'))],
-            'items.*.id'                  => ['required', 'string'],
-            'items.*.item.id'             => ['required_without:items.*.asset.id', 'nullable', new ExistsExcludingTrashed('item_variants')],
-            'items.*.item.*'              => ['nullable'],
-            'items.*.asset.id'            => ['required_without:items.*.item.id', 'nullable', new ExistsExcludingTrashed('assets')],
-            'items.*.asset.*'             => ['nullable'],
-            'items.*.description'         => ['nullable', 'string'],
-            'items.*.quantity'            => ['required', 'numeric', 'gt:0', InputBounds::QUANTITY],
-            'items.*.unit.id'             => ['required_without:items.*.asset.id', 'nullable', new ExistsExcludingTrashed('item_units')],
-            'items.*.unit.*'              => ['nullable'],
-            'items.*.tax.id'              => ['nullable', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
-            'items.*.tax.*'               => ['nullable'],
-            'items.*.taxes'               => ['nullable', 'array', 'max:' . ItemTaxSelection::MAX_TAXES],
-            'items.*.taxes.*.id'          => ['required', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
-            'items.*.taxes.*.*'           => ['nullable'],
-            'items.*.price'               => ['nullable', 'numeric', 'min:0', InputBounds::MONEY],
-            'items.*.source_warehouse.id' => ['nullable', new UsableWarehouse],
-            'items.*.referenceable.type'  => ['nullable', 'string', Rule::in([AssetService::class, AssetServiceConsumedItem::class, WorkOrderItem::class])],
-            'items.*.referenceable.id'    => ['nullable', 'string', 'required_with:items.*.referenceable.type'],
-            'currency.code'               => ['nullable', 'exists:currencies,code'],
-            'exchange_rate'               => ExchangeRateInputRules::make(),
-            'external_note'               => ['nullable', 'string'],
+            'customer_branch.*'             => ['nullable'],
+            'reference_so.id'               => ['nullable', new ExistsExcludingTrashed('sales_orders')],
+            'reference_so.*'                => ['nullable'],
+            'items'                         => ['required', 'array', 'min:1', InputBounds::total('price', $this->input('exchange_rate'))],
+            'items.*.id'                    => ['required', 'string'],
+            'items.*.item.id'               => ['required_without:items.*.asset.id', 'nullable', new ExistsExcludingTrashed('item_variants'), new ActiveItemVariant($this->route('salesOrder')?->items()->pluck('item_id')->all() ?? [])],
+            'items.*.item.*'                => ['nullable'],
+            'items.*.asset.id'              => ['required_without:items.*.item.id', 'nullable', new ExistsExcludingTrashed('assets')],
+            'items.*.asset.*'               => ['nullable'],
+            'items.*.description'           => ['nullable', 'string'],
+            'items.*.quantity'              => ['required', 'numeric', 'gt:0', InputBounds::QUANTITY],
+            'items.*.unit.id'               => ['required_without:items.*.asset.id', 'nullable', new ExistsExcludingTrashed('item_units')],
+            'items.*.unit.*'                => ['nullable'],
+            'items.*.tax.id'                => ['nullable', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
+            'items.*.tax.*'                 => ['nullable'],
+            'items.*.taxes'                 => ['nullable', 'array', 'max:' . ItemTaxSelection::MAX_TAXES],
+            'items.*.taxes.*.id'            => ['required', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
+            'items.*.taxes.*.*'             => ['nullable'],
+            'items.*.price'                 => ['nullable', 'numeric', 'min:0', InputBounds::MONEY],
+            'items.*.source_warehouse.id'   => ['nullable', new UsableWarehouse],
+            'items.*.referenceable.type'    => ['nullable', 'string', Rule::in([AssetService::class, AssetServiceConsumedItem::class, WorkOrderItem::class])],
+            'items.*.referenceable.id'      => ['nullable', 'string', 'required_with:items.*.referenceable.type'],
+            'currency.code'                 => ['nullable', 'exists:currencies,code'],
+            'exchange_rate'                 => ExchangeRateInputRules::make(),
+            'exchange_rate_override_reason' => ['nullable', 'string', 'max:500'],
+            'external_note'                 => ['nullable', 'string'],
             ...AdditionalDiscountRules::make($this),
             ...PaymentSchedulesRules::make($this),
         ];
@@ -153,6 +157,8 @@ class SalesOrderRequest extends BaseFormRequest {
                 return;
             }
 
+            $this->validateRateOverride($validator);
+            PaymentSchedulesRules::validateDueDates($validator, $this->input('date'), $this->input('payment_schedules'));
             $this->validateHeaderSource($validator);
             $this->validateItemOrAsset($validator);
             $this->validateAssetServiceReferenceables($validator);
@@ -293,6 +299,23 @@ class SalesOrderRequest extends BaseFormRequest {
         if ($problem !== null) {
             $field = $problem === __('sales/salesOrder.source_quotation_other_customer') ? 'customer.id' : 'referenceable_id';
             $validator->errors()->add($field, $problem);
+        }
+    }
+
+    /** Kurs yang berbeda dari master wajib izin `override_exchange_rate` dan alasan, sama dengan faktur (SAL-19). */
+    private function validateRateOverride(Validator $validator): void {
+        $existing = $this->route('salesOrder');
+        $problem  = app(InvoiceRateOverride::class)->check(
+            $existing instanceof SalesOrder ? $existing : null,
+            SalesOrder::class,
+            $this->input('currency.code'),
+            $this->input('date'),
+            $this->input('exchange_rate'),
+            $this->input('exchange_rate_override_reason'),
+            ['customer_id' => $this->input('customer.id')],
+        );
+        if ($problem !== null) {
+            $validator->errors()->add($problem[0], $problem[1]);
         }
     }
 }

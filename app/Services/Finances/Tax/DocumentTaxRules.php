@@ -136,7 +136,7 @@ final class DocumentTaxRules {
      * (Requirement 12.8) memakai faktor/tarif/perilaku/kategori (sumber `dpp_amount` item: kategori PPN) dari sini, bukan konstanta klien. Versi `retired` ikut dikirim
      * karena dokumen yang sudah disimpan menampilkan versi yang dipakainya; pajak yang sudah dihapus tetap terbaca.
      *
-     * @return list<array{id: string, tax_id: string, status: string, effective_from: string, effective_to: string|null, rate: float, dpp_numerator: int, dpp_denominator: int, behavior: string, category: string}>
+     * @return list<array{id: string, tax_id: string, status: string, effective_from: string, effective_to: string|null, rate: float, dpp_numerator: int, dpp_denominator: int, rounding_mode: string, behavior: string, category: string}>
      */
     public function versionsForClient(): array {
         return TaxRuleVersion::query()
@@ -152,6 +152,7 @@ final class DocumentTaxRules {
                 'rate'            => (float) $version->rate,
                 'dpp_numerator'   => (int) $version->dpp_numerator,
                 'dpp_denominator' => (int) $version->dpp_denominator,
+                'rounding_mode'   => $version->rounding_mode,
                 'behavior'        => $version->tax?->behavior ?? Tax::BEHAVIOR_ADDITIVE,
                 'category'        => $version->tax?->category ?? Tax::CATEGORY_UNCLASSIFIED,
             ])

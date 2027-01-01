@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Enums\TodoReminderStage;
 use App\Models\Core\Todo;
 use App\Notifications\Concerns\FormatsNotificationText;
+use App\Services\Core\Notification\NotificationText;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\BroadcastMessage;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -14,7 +15,7 @@ use Illuminate\Notifications\Notification;
  * Due-date reminder untuk sebuah ToDo. Satu class mencakup seluruh stage
  * (lead H-x, hari-H, overdue) karena stage cuma beda di lang key mana yang
  * di-resolve — documentType/documentId identik, dan kontrak toArray()
- * empat-key tidak menyisakan ruang untuk data khusus per stage.
+ * dasarnya sama untuk semua stage.
  */
 class TodoReminderNotification extends Notification {
     use FormatsNotificationText, Queueable;
@@ -34,8 +35,11 @@ class TodoReminderNotification extends Notification {
 
     public function toArray(object $notifiable): array {
         return [
-            'title'        => $this->title(),
-            'message'      => $this->message(),
+            ...NotificationText::make(
+                "notification.todo_reminder.{$this->stage->value}.title",
+                "notification.todo_reminder.{$this->stage->value}.message",
+                $this->messageParams($this->todoLabel($this->todo)),
+            ),
             'documentType' => Todo::class,
             'documentId'   => $this->todo->id,
         ];
@@ -44,7 +48,7 @@ class TodoReminderNotification extends Notification {
     public function toMail(object $notifiable): MailMessage {
         return (new MailMessage)
             ->subject($this->title())
-            ->line($this->message($this->escapeMarkdown($this->todoLabel($this->todo))));
+            ->line(__("notification.todo_reminder.{$this->stage->value}.message", $this->messageParams($this->escapeMarkdown($this->todoLabel($this->todo)))));
     }
 
     public function toBroadcast(object $notifiable): BroadcastMessage {
@@ -55,11 +59,12 @@ class TodoReminderNotification extends Notification {
         return __("notification.todo_reminder.{$this->stage->value}.title");
     }
 
-    private function message(?string $label = null): string {
-        return __("notification.todo_reminder.{$this->stage->value}.message", [
-            'document' => $label ?? $this->todoLabel($this->todo),
+    /** @return array<string, mixed> */
+    private function messageParams(string $label): array {
+        return [
+            'document' => $label,
             'days'     => abs($this->offsetDays),
             'due_date' => $this->todo->due_date?->format('d/m/Y H:i') ?? '',
-        ]);
+        ];
     }
 }

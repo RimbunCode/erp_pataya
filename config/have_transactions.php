@@ -59,10 +59,12 @@ return [
 
     // Induk => tabel anak miliknya sendiri: baris ini bukan transaksi atas induknya (INV-5).
     'excluded_child_relations' => [
-        'items'        => ['item_variants', 'item_units', 'item_attributes', 'item_default_taxes'],
-        'roles'        => ['role_permissions'],
-        'number_cards' => ['number_card_assignables'],
-        'charts'       => ['chart_assignables'],
+        'items' => ['item_variants', 'item_units', 'item_attributes', 'item_default_taxes'],
+        // Baris nilai dan barcode milik varian bukan pemakaian varian (INV-18).
+        'item_variants' => ['item_variant_attributes', 'item_barcodes'],
+        'roles'         => ['role_permissions'],
+        'number_cards'  => ['number_card_assignables'],
+        'charts'        => ['chart_assignables'],
     ],
 
     // Rujukan nyata yang tabelnya tidak punya foreign key: tabel anak => [kolom => tabel induk].

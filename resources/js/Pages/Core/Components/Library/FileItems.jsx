@@ -21,7 +21,7 @@ export default memo(function FileItems({ files, folderId = null }) {
       return;
     }
     const folders = resultSearch
-      .filter((x) => x.mime_type == "folder" && x.folder_id == folderId)
+      .filter((x) => x.mime_type == "folder" && x.parent_id == folderId)
       .map((x) => x.id);
     setOpenedFolders(folders);
   }, [resultSearch]);

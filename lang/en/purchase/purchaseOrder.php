@@ -1,7 +1,8 @@
 <?php
 
 return [
-    'panel' => [
+    'reimport_kept_quantity' => 'Quantities you already set were kept; re-importing does not overwrite them.',
+    'panel'                  => [
         'title'   => 'Purchase Order Info',
         'code'    => 'Purchase Order No',
         'status'  => 'Status',
@@ -189,6 +190,11 @@ return [
         'discount_on.options'     => [
             'net_total'   => 'Net Total',
             'grand_total' => 'Grand Total',
+        ],
+        'discount_type'         => 'Discount Type',
+        'discount_type.options' => [
+            'percentage' => 'Percentage',
+            'amount'     => 'Amount',
         ],
         'discount_amount'            => 'Discount Amount',
         'discount_rate'              => 'Discount Rate',

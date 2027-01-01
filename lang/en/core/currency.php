@@ -17,5 +17,6 @@ return [
         'name'          => 'Name',
         'symbol'        => 'Symbol',
         'number_format' => 'Number Format',
+        'minor_unit'    => 'Decimal Places',
     ],
 ];

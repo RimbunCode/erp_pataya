@@ -10,6 +10,7 @@ vi.mock("laravel-react-i18n", () => ({
 }));
 
 import RowActionsMenu from "./RowActionsMenu";
+import useDeleteModal from "@/Hooks/useDeleteModal";
 
 const row = { id: 1, status: "draft" };
 
@@ -40,6 +41,24 @@ async function openMenu() {
 }
 
 describe("RowActionsMenu", () => {
+  it("mencatat tombol menu sebagai pembuka dialog hapus", async () => {
+    const { deleteItem } = useDeleteModal.getState();
+    render(
+      <RowActionsMenu
+        row={row}
+        actions={actions}
+        onRun={() => deleteItem("users.destroy", 1)}
+      />,
+    );
+    const trigger = screen.getByRole("button", {
+      name: "TR:core.datatable.row_actions",
+    });
+    const user = await openMenu();
+    await user.click(screen.getByRole("menuitem", { name: "Remove" }));
+
+    expect(useDeleteModal.getState().opener).toBe(trigger);
+  });
+
   it("disables the trigger and open menu items while an action is pending", async () => {
     const onRun = vi.fn();
     const { rerender } = render(

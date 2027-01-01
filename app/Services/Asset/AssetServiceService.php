@@ -589,11 +589,8 @@ class AssetServiceService implements SubmitableService {
             }
 
             $hasOpen = AssetService::withoutGlobalScope('branch')
+                ->open()
                 ->where('asset_maintenance_task_id', $due->id)
-                ->whereNull('completion_date')
-                ->whereJsonDoesntContain('status', FormStatus::CANCELED->value)
-                ->whereJsonDoesntContain('status', FormStatus::COMPLETED->value)
-                ->whereJsonDoesntContain('status', FormStatus::REJECTED->value)
                 ->lockForUpdate()
                 ->exists();
 

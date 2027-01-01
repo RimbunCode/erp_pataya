@@ -1,10 +1,15 @@
-import React, { useMemo } from "react";
+import React from "react";
 
 import NumberInput from "@/Components/NumberInput";
 import FormInput from "@/Components/FormInput";
 import { FormPageContent } from "@/Pages/Core/FormPage";
 import Select from "@/Components/Select";
 import { calculateArray } from "@/lib/utils";
+import {
+  discountKeyOf,
+  discountTypeOf,
+  roundAmount,
+} from "@/lib/invoiceTaxPreview";
 import useDidMountEffect from "@/Hooks/useDidMountEffect";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
@@ -25,12 +30,13 @@ function AdditionalDiscount({
   taxAmount,
   rawNetAmount,
   rawTaxAmount,
+  totalAmount,
 }) {
   const { t } = useLaravelReactI18n();
   const { default_currency_id } = usePage().props.preferences;
   const setDiscount = (key, value) => {
     setData((prev) => {
-      let latestDiscountKey = prev.latestDiscountKey ?? "discount_rate";
+      let discount_type = discountTypeOf(prev);
       let discount_on = prev.discount_on;
       let discount_rate = prev.discount_rate ?? 0;
       let discount_amount = prev.discount_amount ?? 0;
@@ -52,11 +58,11 @@ function AdditionalDiscount({
             discount_on,
             discount_rate: undefined,
             discount_amount: undefined,
-            latestDiscountKey,
+            discount_type: undefined,
           };
         }
 
-        key = latestDiscountKey;
+        key = discountKeyOf(prev);
         value = prev[key] ?? 0;
       }
       const total =
@@ -67,18 +73,19 @@ function AdditionalDiscount({
             : 0;
 
       if (key == "discount_rate") {
-        latestDiscountKey = "discount_rate";
+        discount_type = "percentage";
         discount_rate = value;
-        discount_amount = (total * discount_rate) / 100;
+        discount_amount = roundAmount((total * discount_rate) / 100);
       }
       if (key == "discount_amount") {
-        latestDiscountKey = "discount_amount";
+        discount_type = "amount";
         discount_amount = value;
         discount_rate = total ? (discount_amount * 100) / total : 0;
       }
       if (
         !(
           prev.discount_on != discount_on ||
+          discountTypeOf(prev) !== discount_type ||
           prev.discount_rate != discount_rate ||
           prev.discount_amount != discount_amount
         )
@@ -90,7 +97,8 @@ function AdditionalDiscount({
         discount_on,
         discount_rate,
         discount_amount,
-        latestDiscountKey,
+        // Tanpa dasar diskon tidak ada jenis yang disimpan.
+        discount_type: discount_on ? discount_type : undefined,
       };
     });
   };
@@ -101,7 +109,7 @@ function AdditionalDiscount({
   // ini akan terpicu ulang oleh perubahan yang ia sendiri sebabkan (re-derive
   // discount_amount -> net_amount berubah -> netAmount berubah -> efek jalan lagi).
   useDidMountEffect(() => {
-    const latestKey = data.latestDiscountKey ?? "discount_rate";
+    const latestKey = discountKeyOf(data);
     setDiscount(latestKey, data[latestKey] ?? 0);
   }, [rawNetAmount, rawTaxAmount]);
 
@@ -110,9 +118,8 @@ function AdditionalDiscount({
   // proporsional oleh mapItem) -- jadi Total di sini tinggal dijumlah langsung,
   // tidak perlu dikurangi discount_amount lagi (itu penyebab bug lama: dikurangi
   // dua kali secara konsep -- sekali di item, sekali lagi di total).
-  const amount = useMemo(() => {
-    return netAmount + taxAmount;
-  }, [netAmount, taxAmount]);
+  // Faktur mengirim totalnya sendiri (dikurangi pajak potong, dibulatkan ke desimal mata uang).
+  const amount = totalAmount ?? netAmount + taxAmount;
 
   return (
     <>

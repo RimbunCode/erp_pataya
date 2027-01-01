@@ -81,6 +81,29 @@ class NumberCardServiceTest extends TestCase {
         $this->assertSame(30.0, $this->service()->getValue($maxCard));
     }
 
+    /** V-05: kartu "hari ini" dibanding kemarin, bukan dibanding hari ini sampai jam yang sama kemarin. */
+    public function test_relative_period_card_compares_with_the_shifted_period(): void {
+        $this->travelTo(now()->startOfDay()->addHours(12));
+        NumberCardTestRecord::forceCreate(['amount' => 1, 'created_at' => now()]);
+        NumberCardTestRecord::forceCreate(['amount' => 1, 'created_at' => now()]);
+        NumberCardTestRecord::forceCreate(['amount' => 1, 'created_at' => now()]);
+        NumberCardTestRecord::forceCreate(['amount' => 1, 'created_at' => now()->subDay()]);
+        NumberCardTestRecord::forceCreate(['amount' => 1, 'created_at' => now()->subDay()]);
+        $card = NumberCard::create([
+            'label'                 => 'X', 'model_class' => NumberCardTestRecord::class, 'function' => 'count',
+            'show_percentage_stats' => true, 'stats_time_interval' => 'weekly',
+        ]);
+        $filters = ['root' => ['k' => 'and', 'c' => [['k' => 'created_at', 'o' => 'in_period', 'v' => [
+            'period' => 'day', 'operator' => 'is', 'relative' => 'today', 'startDate' => now()->toDateString(),
+        ]]]]];
+
+        $value = $this->service()->getValue($card, $filters);
+
+        $this->assertSame(3.0, $value);
+        $this->assertSame(50.0, $this->service()->getPercentageDifference($card, $filters, $value));
+        $this->assertSame('daily', $this->service()->comparisonInterval($card, $filters));
+    }
+
     /** Requirement 2.3: pembanding 0 -> null, bukan division by zero. */
     public function test_percentage_difference_null_when_previous_is_zero(): void {
         NumberCardTestRecord::create(['amount' => 10]);

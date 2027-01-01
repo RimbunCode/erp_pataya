@@ -5,6 +5,7 @@ namespace App\Http\Requests\Helpdesk;
 use App\Enums\TodoType;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Inventory\InputBounds;
+use App\Rules\NotInactiveUser;
 use App\Services\Core\PrintTemplate\CommentHtmlSanitizer;
 use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Closure;
@@ -43,7 +44,7 @@ class TicketResponseRequest extends BaseFormRequest {
             'priority'       => ['required', 'string', 'in:low,medium,high,critical'],
             'subject'        => ['required', 'string', 'max:255'],
             'assign_to'      => ['required', 'array'],
-            'assign_to.id'   => ['required', 'string', Rule::exists('assignables', 'id')->where('type', \is_string($type = $this->input('assign_to.type')) ? $type : '')->whereNull('deleted_at')],
+            'assign_to.id'   => ['required', 'string', Rule::exists('assignables', 'id')->where('type', \is_string($type = $this->input('assign_to.type')) ? $type : '')->whereNull('deleted_at'), new NotInactiveUser([$this->route('ticket')?->assign_to_id])],
             'assign_to.type' => ['required', 'string', 'in:user,role'],
             'status'         => ['required', 'string', 'in:new,in_progress,on_hold,resolved,done'],
             'progress'       => ['required', 'integer', 'min:0', 'max:100'],
@@ -58,7 +59,7 @@ class TicketResponseRequest extends BaseFormRequest {
             'buffered_tags.*.isNew' => ['nullable', 'boolean'],
 
             'buffered_assignees'                   => ['nullable', 'array'],
-            'buffered_assignees.*.allocated_to_id' => ['nullable', 'string', function (string $attribute, mixed $value, Closure $fail): void {
+            'buffered_assignees.*.allocated_to_id' => ['nullable', 'string', new NotInactiveUser, function (string $attribute, mixed $value, Closure $fail): void {
                 $type = $this->input(str_replace('allocated_to_id', 'type', $attribute));
                 if (! DB::table('assignables')->where('id', $value)->where('type', \is_string($type) ? $type : '')->whereNull('deleted_at')->exists()) {
                     $fail(__('validation.exists', ['attribute' => $attribute]));

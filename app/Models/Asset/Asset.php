@@ -51,6 +51,8 @@ class Asset extends Model {
         Submitable::amend as private amendDocument;
     }
 
+    protected static string $defaultFormatCode = 'AST-@[iiii]/@[yy]';
+
     /** Grup bawaan index: pemilik (nama Customer/Supplier/perusahaan) lalu jenis aset. */
     protected static array|string|null $defaultGroups = ['ownership', 'asset_type'];
 
@@ -614,6 +616,29 @@ class Asset extends Model {
             ->where('status', '!=', FormStatus::SKIPPED->value)
             ->update(['status' => FormStatus::SKIPPED->value, 'last_error' => null]);
         $this->depreciationSchedules()->delete();
+    }
+
+    /**
+     * Status "fully depreciated" mengikuti jadwal: semua baris terposting, atau tanpa baris karena nilai buku sudah di
+     * nilai sisa (baris bernilai 0 tidak dibuat). Dipanggil sesudah posting dan hitung ulang jadwal.
+     */
+    public function syncFullyDepreciated(): void {
+        $full = ! $this->depreciationSchedules()
+            ->whereDoesntHave('glPostingStatus', fn ($query) => $query->where('status', FormStatus::POSTED->value))
+            ->exists()
+            && ($this->depreciationSchedules()->exists()
+                // Biaya 0 berarti belum diketahui, bukan habis disusutkan.
+                || ((float) $this->total_asset_cost > 0
+                    && (float) $this->total_asset_cost - $this->accumulatedDepreciation() <= (float) $this->expected_value_after_useful_life + 0.005));
+        if ($full === (bool) $this->is_fully_depreciated) {
+            return;
+        }
+
+        $status = $this->removeStatuses([FormStatus::FULLY_DEPRECIATED]);
+        $this->update([
+            'status'               => $full ? [...$status, FormStatus::FULLY_DEPRECIATED] : $status,
+            'is_fully_depreciated' => $full,
+        ]);
     }
 
     public function sell(): void {

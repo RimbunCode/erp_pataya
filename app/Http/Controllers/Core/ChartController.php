@@ -25,11 +25,9 @@ class ChartController extends Controller {
         parent::__construct($request, Chart::class);
     }
 
-    protected function enforcePermission(string $method) {
-        return match ($method) {
-            'getData' => 'select',
-            default   => null,
-        };
+    /** Data widget cukup izin baca model sumber dan visibilitas widget (`assertUsable`), tanpa izin atas entitasnya (GAPA-2). */
+    protected function exceptPermission(string $method) {
+        return $method === 'getData';
     }
 
     public function index(Request $request) {
@@ -185,12 +183,12 @@ class ChartController extends Controller {
     private function assertUsable(Chart $chart, Request $request): ?string {
         $class = WidgetSourceAccess::canonical($chart->model_class);
         if ($class !== null) {
-            abort_unless(WidgetSourceAccess::canUse($request, $class), 403);
+            abort_unless(WidgetSourceAccess::canUse($request, $class) && WidgetSourceAccess::isVisible($request, $chart), 403);
 
             return $class;
         }
 
-        abort_unless($chart->isSharedWith($request->user(), $request->user()->activeRoles()->pluck('roles.id')->all()), 403);
+        abort_unless(WidgetSourceAccess::isSharedOrOnDesk($request, $chart), 403);
 
         return null;
     }

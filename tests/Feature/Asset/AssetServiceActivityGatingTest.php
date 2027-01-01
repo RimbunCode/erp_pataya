@@ -215,7 +215,8 @@ class AssetServiceActivityGatingTest extends TestCase {
         $this->actingAs($user)
             ->withSession($this->permissions())
             ->post(route('assetServices.activities.store', $service), [
-                'action_date' => now()->addHour()->toDateTimeString(),
+                // Tanggal masa depan kini ditolak lebih dulu (W5C-A3); yang diuji di sini penguncian sesudah selesai.
+                'action_date' => now()->toDateTimeString(),
                 'description' => 'harusnya ditolak',
                 'status'      => FormStatus::IN_PROGRESS->value,
             ])

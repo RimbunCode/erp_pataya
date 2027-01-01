@@ -46,6 +46,7 @@ vi.mock("axios", () => ({
 window.route = (name) => name;
 
 import ItemVariantLinkModel from "./ItemVariantLinkModel";
+import { ACTIVE_VARIANT_FILTER } from "@/lib/activeVariantFilter";
 import { TooltipProvider } from "@/Components/ui/tooltip";
 
 // Sama seperti AssetLocationLinkModel.rtl.test.jsx & NumberCardLinkModel.rtl.test.jsx:
@@ -200,6 +201,42 @@ describe("ItemVariantLinkModel", () => {
         );
       },
       { timeout: 3000 },
+    );
+  });
+
+  it("lookup hanya meminta varian aktif, bersama filter dari form", async () => {
+    const user = userEvent.setup({ delay: null });
+    await render(<ItemVariantLinkModel filters={{ is_stock_item: true }} />);
+
+    await act(async () => {
+      await user.click(screen.getByRole("textbox"));
+    });
+
+    await waitFor(() =>
+      expect(axiosPost).toHaveBeenCalledWith(
+        "model",
+        expect.objectContaining({
+          filters: { ...ACTIVE_VARIANT_FILTER, is_stock_item: true },
+        }),
+      ),
+    );
+  });
+
+  it("includeInactive (master Item Alternative) tidak menyaring varian nonaktif", async () => {
+    const user = userEvent.setup({ delay: null });
+    await render(
+      <ItemVariantLinkModel includeInactive filters={{ code: "X" }} />,
+    );
+
+    await act(async () => {
+      await user.click(screen.getByRole("textbox"));
+    });
+
+    await waitFor(() =>
+      expect(axiosPost).toHaveBeenCalledWith(
+        "model",
+        expect.objectContaining({ filters: { code: "X" } }),
+      ),
     );
   });
 

@@ -244,6 +244,7 @@ return [
             'examples'            => 'Contoh: 2026, Q2 2025, Januari 2025, 15/09/2026',
             'lock_plain'          => 'Sudah ada nilai lain: simbol > < .. tidak bisa dipakai',
             'enter_chip'          => 'Jadikan ketikan sebagai chip',
+            'enter_date_apply'    => 'Satu nilai: langsung diterapkan',
             'enter_symbol_finish' => 'Nilai bersimbol = satu-satunya nilai: langsung selesai',
             'enter_finish'        => 'Selesai: simpan nilai ke filter',
             'enter_finish_empty'  => 'Selesai (tanpa nilai = batal)',

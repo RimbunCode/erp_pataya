@@ -14,6 +14,7 @@ vi.mock("@inertiajs/react", () => ({
 
 let formPageSeed = {};
 let formPageDisabled = false;
+let formPageErrors = {};
 vi.mock("@/Pages/Core/FormPage", async () => {
   const React = await import("react");
   return {
@@ -28,7 +29,12 @@ vi.mock("@/Pages/Core/FormPage", async () => {
           setDataState((prev) => ({ ...prev, ...keyOrFn }));
         }
       };
-      return { data, setData, disabled: formPageDisabled };
+      return {
+        data,
+        setData,
+        disabled: formPageDisabled,
+        errors: formPageErrors,
+      };
     },
     FormPageContent: ({ children }) => <div>{children}</div>,
   };
@@ -145,6 +151,16 @@ describe("Asset Maintenances Show", () => {
     expect(screen.getByTestId("maintenance-team-link-model")).toHaveTextContent(
       "team:Tim B",
     );
+  });
+
+  it("menampilkan penolakan hapus tugas di bawah tabel", () => {
+    formPageErrors = { delete: "Masih ada servis terbuka: SRV-1." };
+    render(<Show />);
+
+    expect(
+      screen.getByText("Masih ada servis terbuka: SRV-1."),
+    ).toBeInTheDocument();
+    formPageErrors = {};
   });
 
   it("FormTable menerima readOnly sesuai disabled dari useFormPage", () => {

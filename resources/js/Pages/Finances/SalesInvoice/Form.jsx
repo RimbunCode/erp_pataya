@@ -1,4 +1,6 @@
 import { format } from "date-fns";
+import { useShiftTermDates } from "@/lib/shiftTermDates";
+import { ACTIVE_VARIANT_FILTER } from "@/lib/activeVariantFilter";
 import {
   FormPageContent,
   FormPageContentTitle,
@@ -19,9 +21,11 @@ import {
   useDocumentDefaults,
 } from "@/lib/documentDefaults";
 import {
+  copiedDiscountType,
   discountKeyOf,
   previewInvoiceLine,
   previewInvoiceLines,
+  roundAmount,
   summarizeTaxLines,
 } from "@/lib/invoiceTaxPreview";
 
@@ -75,6 +79,7 @@ export default function Form() {
       notUseWhenCreate: true,
     },
   );
+  const changeDate = useShiftTermDates(setData, data?.date);
   const pageProps = usePage().props;
   // Kosong bila perusahaan belum punya mata uang dasar: form tetap terbuka dengan peringatan (BaseCurrencyWarning).
   const default_currency_id = pageProps.preferences?.default_currency_id ?? "";
@@ -151,7 +156,7 @@ export default function Form() {
         grossAmounts,
         entriesList,
         discount: { on: null },
-      }).reduce((sum, line) => sum + line.tax_amount, 0),
+      }).reduce((sum, line) => sum + line.allocated_tax_amount, 0),
     [grossAmounts, entriesList],
   );
   const previews = useMemo(
@@ -163,8 +168,9 @@ export default function Form() {
           on: data.discount_on,
           rate: data.discount_rate ?? 0,
           amount: data.discount_amount ?? 0,
-          latestKey: discountKeyOf(data, !!data.sales_order),
+          latestKey: discountKeyOf(data),
         },
+        minorUnit: data.currency?.minor_unit,
       }),
     [
       grossAmounts,
@@ -172,6 +178,8 @@ export default function Form() {
       data.discount_on,
       data.discount_rate,
       data.discount_amount,
+      data.discount_type,
+      data.currency?.minor_unit,
       data.sales_order,
     ],
   );
@@ -245,7 +253,7 @@ export default function Form() {
   // milik SO penuh; perubahan sesudahnya ditangani AdditionalDiscount). Server menghitung hal yang sama saat simpan.
   useEffect(() => {
     if (data.id || !data.sales_order || !(data.discount_rate > 0)) return;
-    if (data.latestDiscountKey === "discount_amount") return;
+    if (discountKeyOf(data) === "discount_amount") return;
     const base =
       data.discount_on === "grand_total"
         ? rawNetAmount + rawTaxAmount
@@ -253,7 +261,7 @@ export default function Form() {
           ? rawNetAmount
           : null;
     if (base === null) return;
-    const discount_amount = (base * data.discount_rate) / 100;
+    const discount_amount = roundAmount((base * data.discount_rate) / 100);
     if (discount_amount !== data.discount_amount) {
       setData((prev) => ({ ...prev, discount_amount }));
     }
@@ -263,7 +271,7 @@ export default function Form() {
     data.discount_on,
     data.discount_rate,
     data.discount_amount,
-    data.latestDiscountKey,
+    data.discount_type,
     rawNetAmount,
     rawTaxAmount,
     setData,
@@ -271,8 +279,11 @@ export default function Form() {
 
   // Sama dengan total server (`applyItemTaxes`): diskon dokumen sudah ada di diskon tiap baris.
   const amount = useMemo(() => {
-    return net_amount + tax_amount - withholding_amount;
-  }, [net_amount, tax_amount, withholding_amount]);
+    return roundAmount(
+      net_amount + tax_amount - withholding_amount,
+      data.currency?.minor_unit,
+    );
+  }, [net_amount, tax_amount, withholding_amount, data.currency?.minor_unit]);
 
   // Rental: kalkulasi ulang price item yang masih "running" (belum dikembalikan)
   // saat tanggal cut-off billing diubah user. Item berstatus "completed" tidak
@@ -377,7 +388,10 @@ export default function Form() {
                         label: t(
                           "finances.salesInvoice.columns.item.group_item",
                         ),
-                        filters: { "item.is_fixed_asset": false },
+                        filters: {
+                          ...ACTIVE_VARIANT_FILTER,
+                          "item.is_fixed_asset": false,
+                        },
                         with: ["defaultUom", "item"],
                         disabledAddButton: true,
                       },
@@ -680,8 +694,9 @@ export default function Form() {
         on: data.discount_on,
         rate: data.discount_rate ?? 0,
         amount: data.discount_amount ?? 0,
-        latestKey: discountKeyOf(data, !!data.sales_order),
+        latestKey: discountKeyOf(data),
       },
+      minorUnit: data.currency?.minor_unit,
     });
     return {
       ...item,
@@ -706,9 +721,7 @@ export default function Form() {
               <DatetimePicker
                 type="datetime"
                 value={data?.date}
-                onValueChange={(val) => {
-                  setData("date", val);
-                }}
+                onValueChange={changeDate}
               />
             </FormInput>
             <FormInput
@@ -794,6 +807,7 @@ export default function Form() {
                         }) ?? [],
                       amount: val?.amount,
                       discount_on: val?.discount_on,
+                      discount_type: copiedDiscountType(val),
                       discount_rate: val?.discount_rate,
                       discount_amount: val?.discount_amount,
                       exchange_rate: val?.exchange_rate,
@@ -918,6 +932,7 @@ export default function Form() {
                   payment_schedules: [],
                   amount: 0,
                   discount_on: undefined,
+                  discount_type: undefined,
                   discount_rate: undefined,
                   discount_amount: undefined,
                   exchange_rate: undefined,
@@ -979,6 +994,7 @@ export default function Form() {
                       currency: val?.currency,
                       exchange_rate: val?.exchange_rate,
                       discount_on: val?.discount_on,
+                      discount_type: copiedDiscountType(val),
                       discount_rate: val?.discount_rate,
                       discount_amount: val?.discount_amount,
                       items: returnRows ?? [],
@@ -1188,10 +1204,7 @@ export default function Form() {
                 <NumberInput
                   className="text-right"
                   decimalScale={2}
-                  value={
-                    (net_amount + tax_amount - withholding_amount) *
-                    (data?.exchange_rate ?? 1)
-                  }
+                  value={amount * (data?.exchange_rate ?? 1)}
                   currencyCode="default"
                 ></NumberInput>
               </FormInput>
@@ -1204,7 +1217,7 @@ export default function Form() {
             <NumberInput
               className="text-right"
               decimalScale={2}
-              value={net_amount + tax_amount - withholding_amount}
+              value={amount}
               currencyCode={data?.currency?.code ?? "default"}
             ></NumberInput>
           </FormInput>
@@ -1217,6 +1230,7 @@ export default function Form() {
         taxAmount={tax_amount}
         rawNetAmount={rawNetAmount}
         rawTaxAmount={rawTaxAmount}
+        totalAmount={amount}
       />
       <FormPageContent
         value="detail"

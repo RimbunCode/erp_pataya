@@ -63,6 +63,48 @@ class NumberCardService {
         return (($result / $previous) - 1) * 100.0;
     }
 
+    /** Pembanding yang ditampilkan: kartu berfilter periode relatif mengikuti periode filternya, selain itu `stats_time_interval`. */
+    public function comparisonInterval(NumberCard $card, array $filters): ?string {
+        if (! $card->show_percentage_stats) {
+            return null;
+        }
+
+        return $this->previousPeriodFilters($filters)[1] ?? $card->stats_time_interval;
+    }
+
+    /**
+     * Periode relatif ("hari ini", "bulan ini") digeser satu periode ke belakang menjadi tanggal tetap.
+     *
+     * @param  array<array-key,mixed>  $tree
+     * @return array{0: array<array-key,mixed>, 1: ?string} filter periode sebelumnya, dan satuannya (null bila tidak ada periode relatif)
+     */
+    private function previousPeriodFilters(array $tree): array {
+        $unit = null;
+        if (isset($tree['period'], $tree['relative'])) {
+            $today = now(app(FiscalPeriodService::class)->companyTimezone());
+            $start = match ($tree['relative']) {
+                'today'      => $today->copy()->subDay(),
+                'this_month' => $today->copy()->startOfMonth()->subMonthNoOverflow(),
+                default      => null,
+            };
+            if ($start !== null) {
+                $unit = $tree['relative'] === 'today' ? 'daily' : 'monthly';
+                $end  = $unit === 'daily' ? $start : $start->copy()->endOfMonth();
+                unset($tree['relative']);
+
+                return [['startDate' => $start->toDateString(), 'endDate' => $end->toDateString()] + $tree, $unit];
+            }
+        }
+        foreach ($tree as $key => $node) {
+            if (\is_array($node)) {
+                [$tree[$key], $found] = $this->previousPeriodFilters($node);
+                $unit ??= $found;
+            }
+        }
+
+        return [$tree, $unit];
+    }
+
     /**
      * Requirement F (optimasi query): `value` (agregat penuh) & `previous`
      * (agregat as-of-cutoff, dipakai delta persentase) dihitung DALAM SATU
@@ -78,6 +120,9 @@ class NumberCardService {
      * `created_at` — cutoff jatuh ke `1=1` (previous == value, mirror
      * perilaku lama `aggregate()` yang diam-diam skip WHERE cutoff-nya).
      *
+     * Kartu berfilter periode relatif tidak memakai cutoff `created_at`: pembandingnya query kedua dengan periode yang
+     * digeser (keputusan pemilik produk 1 Januari 2027).
+     *
      * @param  array<string,mixed>  $filters
      * @return array{value: float, previous: ?float}
      */
@@ -91,12 +136,16 @@ class NumberCardService {
             . ':' . md5(json_encode($filters)) . ':' . $viewerScope;
 
         return Cache::remember($cacheKey, $this->cacheDuration, function () use ($card, $modelClass, $filters, $creatorId) {
-            $table = (new $modelClass)->getTable();
-            $query = $modelClass::query();
-            WidgetSourceAccess::constrainToViewer($query, $creatorId);
-
+            $table   = (new $modelClass)->getTable();
             $columns = collect($modelClass::getColumns(1))->keyBy('name')->all();
-            (new FilterEvaluator($columns))->apply($query, $filters);
+            $build   = function (array $tree) use ($modelClass, $creatorId, $columns): Builder {
+                $query = $modelClass::query();
+                WidgetSourceAccess::constrainToViewer($query, $creatorId);
+                (new FilterEvaluator($columns))->apply($query, $tree);
+
+                return $query;
+            };
+            $query = $build($filters);
 
             // Hanya kolom sah milik model sumber yang diterima; nama kolom selalu dikutip lewat grammar database.
             $column = $card->function === 'count' ? '*' : LookupColumns::match($modelClass, $card->aggregate_function_based_on);
@@ -106,6 +155,14 @@ class NumberCardService {
 
             if (! $card->show_percentage_stats) {
                 return ['value' => $this->runAggregate($query, $card->function, $column), 'previous' => null];
+            }
+
+            [$previousFilters, $relativeUnit] = $this->previousPeriodFilters($filters);
+            if ($relativeUnit !== null) {
+                return [
+                    'value'    => $this->runAggregate($query, $card->function, $column),
+                    'previous' => $this->runAggregate($build($previousFilters), $card->function, $column),
+                ];
             }
 
             $hasCreatedAt = Schema::hasColumn($table, 'created_at');

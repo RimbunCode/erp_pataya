@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Core;
 
 use App\Http\Controllers\Controller;
+use App\Services\Core\Notification\NotificationText;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Route;
 
 class NotificationController extends Controller {
@@ -23,8 +25,11 @@ class NotificationController extends Controller {
 
         $user = $request->user();
 
+        $notifications = $user->notifications()->latest()->limit(20)->get()
+            ->each(fn (DatabaseNotification $notification) => $notification->data = NotificationText::translate($notification->data));
+
         return response()->json([
-            'notifications' => $user->notifications()->latest()->limit(20)->get(),
+            'notifications' => $notifications,
             'unread_count'  => $user->unreadNotifications()->count(),
         ]);
     }

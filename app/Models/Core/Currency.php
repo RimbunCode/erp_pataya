@@ -21,6 +21,8 @@ class Currency extends Model {
         'name'          => ['show' => true, 'order' => 1],
         'symbol'        => ['show' => true, 'order' => 2],
         'number_format' => ['show' => false, 'order' => 3],
+        // Dibaca pratinjau total form dokumen (`invoiceTaxPreview.js`), jadi selalu ikut pada lookup.
+        'minor_unit' => ['show' => false, 'order' => 4, 'forceSelect' => true],
     ];
 
     public static function templateLink() {

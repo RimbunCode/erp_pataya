@@ -26,6 +26,7 @@ function DeleteDialog() {
     route: deleteRoute,
     id: deleteId,
     attributes: deleteAttributes,
+    opener,
   } = useDeleteModal();
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState({});
@@ -136,6 +137,11 @@ function DeleteDialog() {
         forceAsDialog
         align="center"
         onKeyDown={handleKeyDown}
+        onCloseAutoFocus={(e) => {
+          if (!opener?.isConnected) return;
+          e.preventDefault();
+          opener.focus();
+        }}
       >
         {dialogForm}
       </AlertDialogContent>

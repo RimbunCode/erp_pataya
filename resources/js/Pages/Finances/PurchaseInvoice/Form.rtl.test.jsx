@@ -567,7 +567,7 @@ describe("PurchaseInvoice Form", () => {
         data: {
           discount_on: "net_total",
           discount_rate: 10,
-          latestDiscountKey: "discount_rate",
+          discount_type: "percentage",
           items: [referenceItem],
         },
       });
@@ -691,7 +691,7 @@ describe("PurchaseInvoice Form", () => {
       expect(result.items[0].quantity).toBe(5);
       // amount item = basic_amount + tax_amount (bukan net setelah discount).
       expect(result.items[0].amount).toBe(1110);
-      // V-16: diskon, kurs, dan catatan PO terbawa. Nominal diskon dibawa penuh, juga untuk tagihan parsial.
+      // V-16: diskon, kurs, dan catatan PO terbawa ke form. Pada tagihan parsial nominalnya dihitung ulang dari persen (SAL-U4).
       expect(result).toMatchObject({
         discount_on: "net_total",
         discount_rate: 10,
@@ -897,8 +897,8 @@ describe("PurchaseInvoice Form", () => {
       // basic_amount gross = 2*500 = 1000, tanpa discount_on hasil basic_amount
       // = gross (allocateDiscount return apa adanya).
       expect(result.discount_amount).toBe(0);
-      // dpp_amount = basic_amount_setelah_alokasi * faktor DPP = 1000 * 11/12.
-      expect(result.dpp_amount).toBeCloseTo(1000 * (11 / 12), 5);
+      // dpp_amount = 1000 * 11/12, dibulatkan per baris seperti server.
+      expect(result.dpp_amount).toBe(916.67);
       // tax_amount = dpp_amount * tax_rate/100 = (1000*11/12)*11/100.
       expect(result.tax_amount).toBeCloseTo((1000 * (11 / 12) * 11) / 100, 2);
       // amount = gross - discountForLine(0) + tax_amount.
@@ -910,7 +910,7 @@ describe("PurchaseInvoice Form", () => {
         data: {
           discount_on: "net_total",
           discount_rate: 10,
-          latestDiscountKey: "discount_rate",
+          discount_type: "percentage",
           items: [
             {
               id: 1,
@@ -1674,9 +1674,9 @@ describe("PurchaseInvoice Form: DPP dan pajak potong dari versi aturan (Requirem
 
       // net 1.000.000; DPP 916.666,67 (PPN); pajak 110.000; potong 20.000; total 1.090.000.
       expect(screen.getAllByDisplayValue("1000000").length).toBeGreaterThan(0);
-      expect(
-        screen.getAllByDisplayValue("916666.6666666666").length,
-      ).toBeGreaterThan(0);
+      expect(screen.getAllByDisplayValue("916666.67").length).toBeGreaterThan(
+        0,
+      );
       expect(screen.getAllByDisplayValue("110000").length).toBeGreaterThan(0);
       expect(screen.getAllByDisplayValue("20000").length).toBeGreaterThan(0);
       expect(screen.getAllByDisplayValue("1090000").length).toBeGreaterThan(0);
@@ -1688,7 +1688,7 @@ describe("PurchaseInvoice Form: DPP dan pajak potong dari versi aturan (Requirem
         discount_on: "grand_total",
         discount_rate: 0,
         discount_amount: 111000,
-        latestDiscountKey: "discount_amount",
+        discount_type: "amount",
       });
 
       // tarif efektif 12% x 11/12 = 11%: reduksi basis = 111.000 / 1,11 = 100.000 -> net 900.000; pajak penambah = 900.000 x 11/12 x 12% = 99.000.

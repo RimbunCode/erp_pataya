@@ -2,11 +2,15 @@
 
 namespace Tests\Feature\Core;
 
+use App\Enums\DeskType;
 use App\Http\Controllers\Core\NumberCardController;
+use App\Models\Core\Dashboard;
+use App\Models\Core\Desk;
 use App\Models\Core\NumberCard;
 use App\Models\Model as AppModel;
 use App\Models\User\Permission as PermissionModel;
 use App\Models\User\User;
+use App\Services\Core\Desk\DeskResolverService;
 use App\Traits\DataTable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -185,23 +189,36 @@ class NumberCardControllerTest extends TestCase {
         $this->assertEquals(2.0, $response->json('value'));
     }
 
-    /**
-     * Gate DASAR (bukan Requirement 8) — permission Select ke entity
-     * NumberCard itu sendiri, via mekanisme standar Controller::guard()
-     * (bukan mekanisme khusus quickList). Mirror `WidgetPermissionTest`
-     * lama yang dihapus krn Widget/get-chart sudah tidak ada.
-     */
-    public function test_get_value_blocked_without_select_permission_on_number_card_entity(): void {
-        $card = NumberCard::create(['label' => 'X', 'model_class' => NumberCardTargetRecord::class, 'function' => 'count', 'is_shared_all' => true]);
+    /** GAPA-2 (mengubah gate lama): izin baca model sumber cukup; izin atas entitas Number Card tidak diperlukan. */
+    public function test_get_value_needs_the_source_model_permission_and_visibility(): void {
+        $card = NumberCard::create(['label' => 'X', 'model_class' => NumberCardTargetRecord::class, 'function' => 'count']);
 
-        $response = $this
-            ->withSession(['permissions' => [], 'permissions_version' => '0|0|0|0', 'currentBranch' => null])
-            ->withCookie('lang', 'en')
-            ->withHeader('Accept', 'application/json')
-            ->actingAs($this->user)
-            ->post(route('numberCards.getValue', $card));
+        $this
+            ->withSession(['permissions' => [NumberCardTargetRecord::class => [0 => [[
+                'model'       => NumberCardTargetRecord::class, 'level' => 0, 'only_creator' => false,
+                'permissions' => ['select' => true, 'read' => true],
+            ]]]], 'permissions_version' => '0|0|0|0', 'currentBranch' => null])
+            ->actingAs($this->user);
 
-        $response->assertForbidden();
+        $this->postJson(route('numberCards.getValue', $card))->assertForbidden();
+
+        $card->update(['is_shared_all' => true]);
+        $this->postJson(route('numberCards.getValue', $card))->assertOk();
+    }
+
+    /** GAPA-2: kartu tanpa model sumber butuh visibilitas, yaitu dibagikan atau terpasang di desk yang terlihat. */
+    public function test_custom_source_card_needs_share_or_a_visible_desk(): void {
+        $card = NumberCard::create(['label' => 'Ghost', 'model_class' => 'App\\Models\\NonExistentClass', 'function' => 'count']);
+        $post = fn () => $this->actingWith([])->post(route('numberCards.getValue', $card));
+
+        $post()->assertForbidden();
+
+        $dashboard = Dashboard::create(['title' => 'D', 'created_by_id' => $this->user->id]);
+        Desk::create(['name' => 'Desk', 'icon' => 'Home', 'type' => DeskType::Custom, 'owner_id' => $this->user->id, 'dashboard_id' => $dashboard->id]);
+        $dashboard->widgets()->create(['type' => 'card', 'number_card_id' => $card->id, 'order' => 0, 'width' => 'full']);
+        app()->forgetInstance(DeskResolverService::class);
+
+        $post()->assertOk();
     }
 
     /** Requirement 1.4: model_class sudah tidak exists -> empty state, bukan 500. */

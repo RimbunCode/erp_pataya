@@ -396,8 +396,7 @@ export const useDraftForm = (
             // replace: `Object.assign(cloneDeep(defaults), fieldOrFields)`.
             // Kalau langsung dikasih `e.props[name]` (data fresh dari server),
             // key yang cuma hidup di `data` dan memang tidak pernah dikirim
-            // balik server (mis. `latestDiscountKey` yang ditulis
-            // AdditionalDiscount.jsx, atau `target_warehouse`/
+            // balik server (mis. `target_warehouse`/
             // `source_warehouse` level header di form PO/SO yang cuma alat
             // bulk-set gudang tiap baris item) tidak akan pernah ikut masuk
             // ke `defaults`. Efek `form.reset(...Object.keys(initialData))`

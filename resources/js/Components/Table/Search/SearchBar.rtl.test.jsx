@@ -225,28 +225,6 @@ const clickApply = async (user) => {
 };
 
 /**
- * Kolom date/datetime (revisi 11) memakai alur chip seperti text/number:
- * Enter #1 = ketikan/saran jadi chip, Enter #2 (kotak kosong) = selesai,
- * Enter #3 (dropdown tertutup) = apply. Dipanggil tepat SETELAH mengetik.
- * @param user
- */
-const enterFinishApply = async (user) => {
-  await user.keyboard("{Enter}");
-  await user.keyboard("{Enter}");
-  await user.keyboard("{Enter}");
-};
-
-/**
- * Nilai BERSIMBOL (`>5`, `>=2027`, `a..b`) = satu-satunya nilai -> langsung
- * SELESAI saat terbentuk (revisi 12b): Enter #1 = selesai, Enter #2 = apply.
- * @param user
- */
-const finishApplySymbol = async (user) => {
-  await user.keyboard("{Enter}");
-  await user.keyboard("{Enter}");
-};
-
-/**
  * Isi kotak SEKALI JALAN (tempel) -- utk menyiapkan chip di tes berat: mengetik
  * per karakter di kolom date merender ulang widget kalender tiap tombol dan
  * sering melewati timeout saat suite penuh jalan paralel. Tempel menyertakan
@@ -2138,14 +2116,14 @@ describe("SearchBar — revisi 6: operator negasi '!' universal (Requirement 29)
 });
 
 describe("SearchBar — revisi 6: date/datetime, sintaks ketik & embed widget (Requirement 30)", () => {
-  it("Enter (chip -> selesai -> apply) dgn token polos (tahun) -> leaf 'in_period', v.operator 'is'", async () => {
+  it("Enter sekali (satu nilai) dgn token polos (tahun) -> leaf 'in_period', v.operator 'is'", async () => {
     const user = userEvent.setup({ delay: null });
     const bar = renderBar();
     await typeInto(user, bar.input, "Dibuat");
     await pickColumnSuggestion(user, "Dibuat");
 
     await user.type(bar.input, "2026");
-    await enterFinishApply(user);
+    await user.keyboard("{Enter}");
 
     await waitFor(() =>
       expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
@@ -2169,7 +2147,7 @@ describe("SearchBar — revisi 6: date/datetime, sintaks ketik & embed widget (R
     expect(
       screen.getByText("TR:core.datatable.search.exclude_badge"),
     ).toBeInTheDocument();
-    await enterFinishApply(user);
+    await user.keyboard("{Enter}");
 
     await waitFor(() =>
       expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
@@ -2188,7 +2166,7 @@ describe("SearchBar — revisi 6: date/datetime, sintaks ketik & embed widget (R
     await pickColumnSuggestion(user, "Dibuat");
 
     await user.type(bar.input, ">2026");
-    await finishApplySymbol(user);
+    await user.keyboard("{Enter}");
 
     await waitFor(() =>
       expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
@@ -2207,7 +2185,7 @@ describe("SearchBar — revisi 6: date/datetime, sintaks ketik & embed widget (R
     await pickColumnSuggestion(user, "Dibuat");
 
     await user.type(bar.input, "2026..2027");
-    await finishApplySymbol(user);
+    await user.keyboard("{Enter}");
 
     await waitFor(() =>
       expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
@@ -2220,7 +2198,7 @@ describe("SearchBar — revisi 6: date/datetime, sintaks ketik & embed widget (R
     expect(leaf.v.rangeEnd).toEqual({ year: 2027, value: 0 });
   });
 
-  it("teks tak terparse & tanpa widget dipakai -> Enter memilih preset ter-highlight jadi chip (lalu selesai + apply)", async () => {
+  it("teks tak terparse & tanpa widget dipakai -> Enter memilih preset ter-highlight lalu langsung menerapkan", async () => {
     const user = userEvent.setup({ delay: null });
     const bar = renderBar();
     await typeInto(user, bar.input, "Dibuat");
@@ -2239,7 +2217,7 @@ describe("SearchBar — revisi 6: date/datetime, sintaks ketik & embed widget (R
       (_content, el) =>
         el?.tagName === "SPAN" && el.textContent.includes("this_month"),
     );
-    await enterFinishApply(user);
+    await user.keyboard("{Enter}");
 
     await waitFor(() =>
       expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
@@ -2835,13 +2813,26 @@ describe("SearchBar — revisi 7: chip nilai untuk operator `in` (Requirement 36
     expect(applied(bar)).toEqual({ k: "active", o: "=", v: false });
   });
 
-  it("date: Enter pada preset ter-highlight = chip; Enter selesai; Enter apply", async () => {
+  it("date: satu nilai + satu Enter langsung menerapkan (W12C-15)", async () => {
+    const user = userEvent.setup({ delay: null });
+    const bar = renderBar();
+    await openColumn(user, bar, "Dibuat");
+
+    await user.type(bar.input, "November 2026{Enter}");
+    await waitFor(() =>
+      expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
+    );
+    expect(applied(bar).v).toMatchObject({ period: "month", year: 2026 });
+    expect(screen.queryByText("[Dibuat:]")).not.toBeInTheDocument();
+  });
+
+  it("date: Enter pada preset ter-highlight langsung menerapkan (W12C-15)", async () => {
     const user = userEvent.setup({ delay: null });
     const bar = renderBar();
     await openColumn(user, bar, "Dibuat");
 
     await user.keyboard("{ArrowDown}");
-    await enterFinishApply(user);
+    await user.keyboard("{Enter}");
     await waitFor(() =>
       expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
     );
@@ -3291,7 +3282,7 @@ describe("SearchBar — feedback revisi 6: format tanggal ketik & serialisasi le
       await openDate(user, bar);
 
       await user.type(bar.input, text);
-      await enterFinishApply(user);
+      await user.keyboard("{Enter}");
       await waitFor(() =>
         expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
       );
@@ -3309,7 +3300,7 @@ describe("SearchBar — feedback revisi 6: format tanggal ketik & serialisasi le
     await openDate(user, bar);
 
     await user.type(bar.input, "01/01/2026..31/01/2026");
-    await finishApplySymbol(user);
+    await user.keyboard("{Enter}");
     await waitFor(() =>
       expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
     );
@@ -3399,7 +3390,7 @@ describe("SearchBar — feedback revisi 6: format tanggal ketik & serialisasi le
         await openDatetime(user, bar);
 
         await user.type(bar.input, text);
-        await enterFinishApply(user);
+        await user.keyboard("{Enter}");
         await waitFor(() =>
           expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
         );
@@ -3417,7 +3408,7 @@ describe("SearchBar — feedback revisi 6: format tanggal ketik & serialisasi le
       await openDatetime(user, bar);
 
       await user.type(bar.input, "15/09/2026 08:00..15/09/2026 17:00");
-      await finishApplySymbol(user);
+      await user.keyboard("{Enter}");
       await waitFor(() =>
         expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
       );
@@ -4047,7 +4038,7 @@ describe("SearchBar — revisi 9: pilih tanggal di widget mengisi nilai; saran m
   const year = new Date().getFullYear();
   const yy = String(year).slice(-2);
 
-  it("klik hari di widget (kolom date) -> jadi chip nilai (dropdown tetap terbuka); Enter selesai, Enter apply", async () => {
+  it("klik hari di widget (kolom date) -> jadi chip nilai (dropdown tetap terbuka); satu Enter menerapkan", async () => {
     const user = userEvent.setup({ delay: null });
     const bar = renderBar();
     await open(user, bar, "Dibuat");
@@ -4067,7 +4058,6 @@ describe("SearchBar — revisi 9: pilih tanggal di widget mengisi nilai; saran m
     // Fokus dikembalikan ke input (sel kalender mencurinya).
     await waitFor(() => expect(bar.input).toHaveFocus());
 
-    await user.keyboard("{Enter}");
     await user.keyboard("{Enter}");
     await waitFor(() =>
       expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
@@ -4119,7 +4109,7 @@ describe("SearchBar — revisi 9: pilih tanggal di widget mengisi nilai; saran m
     expect(selectedStateOfDay("2026-09-15")).toBe("true");
   });
 
-  it("datetime: pintasan 'Hari ini' (mode multi) = seluruh hari tanpa jam -> chip; selesai via Enter, apply via Enter", async () => {
+  it("datetime: pintasan 'Hari ini' (mode multi) = seluruh hari tanpa jam -> chip; satu Enter menerapkan", async () => {
     const user = userEvent.setup({ delay: null });
     const bar = renderBar({ columns: datetimeColumns });
     await open(user, bar, "Diubah");
@@ -4132,7 +4122,6 @@ describe("SearchBar — revisi 9: pilih tanggal di widget mengisi nilai; saran m
     // Mode multi: pintasan = seluruh hari (tanpa jam) -> chip, masih di mode value.
     expect(screen.getByText("[Diubah:]")).toBeInTheDocument();
     expect(bar.props.onTreeChange).not.toHaveBeenCalled();
-    await user.keyboard("{Enter}");
     await user.keyboard("{Enter}");
     await waitFor(() =>
       expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
@@ -4168,8 +4157,6 @@ describe("SearchBar — revisi 9: pilih tanggal di widget mengisi nilai; saran m
     await user.type(bar.input, `Jan ${yy}`);
     await screen.findByText(`Jan ${String(year - 1).slice(-2)}`);
     await user.keyboard("{ArrowDown}{Enter}");
-    await user.keyboard("{Enter}");
-    await user.keyboard("{Enter}");
     await waitFor(() =>
       expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
     );
@@ -4190,7 +4177,7 @@ describe("SearchBar — revisi 9: pilih tanggal di widget mengisi nilai; saran m
     expect(
       await screen.findByText(`Kuartal ${currentQuarter} ${year}`),
     ).toBeInTheDocument();
-    await enterFinishApply(user);
+    await user.keyboard("{Enter}");
     await waitFor(() =>
       expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
     );
@@ -4306,7 +4293,7 @@ describe("SearchBar — revisi 10: dropdown date 2 kolom & sinkron simbol/nilai 
     expect(screen.getByText("[Dibuat:]")).toBeInTheDocument();
     expect(bar.props.onTreeChange).not.toHaveBeenCalled();
     // Enter mengomit nilai yg SAMA dgn yg tampil di widget.
-    await finishApplySymbol(user);
+    await user.keyboard("{Enter}");
     await waitFor(() =>
       expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
     );
@@ -4355,7 +4342,7 @@ describe("SearchBar — revisi 10: dropdown date 2 kolom & sinkron simbol/nilai 
     await waitFor(() =>
       expect(bar.input.value).toMatch(/^>\d{2} [A-Za-z]{3} \d{4}$/),
     );
-    await finishApplySymbol(user);
+    await user.keyboard("{Enter}");
     await waitFor(() =>
       expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
     );
@@ -4459,7 +4446,6 @@ describe("SearchBar — revisi 10: dropdown date 2 kolom & sinkron simbol/nilai 
     );
 
     await user.keyboard("{ArrowDown}{Enter}");
-    await user.keyboard("{Enter}");
     await waitFor(() =>
       expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
     );
@@ -4485,7 +4471,7 @@ describe("SearchBar — revisi 10: dropdown date 2 kolom & sinkron simbol/nilai 
     expect(bar.input).toHaveValue("Jan 2026..2027");
     expect(await screen.findByText("Jan 2026..2027")).toBeInTheDocument();
 
-    await finishApplySymbol(user);
+    await user.keyboard("{Enter}");
     await waitFor(() =>
       expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
     );
@@ -4505,7 +4491,7 @@ describe("SearchBar — revisi 10: dropdown date 2 kolom & sinkron simbol/nilai 
     await user.type(bar.input, "Jan 2026..Mar");
     expect(await screen.findByText("Jan 2026..Mar 2026")).toBeInTheDocument();
     expect(screen.getByText("Jan 2026..Mar 2027")).toBeInTheDocument();
-    await finishApplySymbol(user);
+    await user.keyboard("{Enter}");
     await waitFor(() =>
       expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
     );
@@ -4614,7 +4600,7 @@ describe("SearchBar — revisi 10: dropdown date 2 kolom & sinkron simbol/nilai 
     // tunggal (mis. `>=`).
     await user.type(bar.input, ">=15/09/2026 14:30");
     expect(await screen.findByText("14:30")).toBeInTheDocument();
-    await finishApplySymbol(user);
+    await user.keyboard("{Enter}");
     await waitFor(() =>
       expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
     );
@@ -4765,14 +4751,13 @@ describe(
       const bar = renderBar();
       await open(user, bar);
 
-      await pasteText(user, bar.input, "Sep 2026");
-      await user.keyboard("{Enter}");
-      expect(chipLabels()).toEqual(["Sep 2026"]);
+      await pasteText(user, bar.input, "Sep 2026|Nov 2026|");
+      expect(chipLabels()).toEqual(["Sep 2026", "Nov 2026"]);
       expect(screen.getByTestId("search-legend")).toBeInTheDocument();
 
       await user.paste("Sep 2026");
       await user.keyboard("{Enter}");
-      expect(chipLabels()).toEqual(["Sep 2026"]);
+      expect(chipLabels()).toEqual(["Sep 2026", "Nov 2026"]);
 
       await user.keyboard("{Enter}");
       expect(screen.queryByText("[Dibuat:]")).not.toBeInTheDocument();
@@ -4918,7 +4903,8 @@ describe(
       await user.type(bar.input, ">=2027{Enter}");
       expect(screen.queryByText("[Dibuat:]")).not.toBeInTheDocument();
       expect(screen.getByText(/^Dibuat .*>=2027/)).toBeInTheDocument();
-      expect(bar.props.onTreeChange).not.toHaveBeenCalled();
+      // Satu nilai dari Enter langsung diterapkan (W12C-15).
+      expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1);
     });
 
     it("negasi `!` tetap boleh di awal walau ada chip (bukan simbol nilai)", async () => {
@@ -5052,7 +5038,6 @@ describe(
       );
       await waitFor(() => expect(chipLabels()).toEqual(["Sep 2026"]));
       await user.keyboard("{Enter}");
-      await user.keyboard("{Enter}");
       await waitFor(() =>
         expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),
       );
@@ -5082,7 +5067,6 @@ describe(
           name: 'TR:core.datatable.search.remove_chip:{"label":"Nov 2026"}',
         }),
       );
-      await user.keyboard("{Enter}");
       await user.keyboard("{Enter}");
       await waitFor(() =>
         expect(bar.props.onTreeChange).toHaveBeenCalledTimes(1),

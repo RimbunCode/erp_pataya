@@ -633,3 +633,23 @@ describe("ketahanan draft langsung (review PR)", () => {
     expect(leaves(lastTree(onTreeChange))).toEqual(["active=true", "qty>=5"]);
   });
 });
+
+describe("ColumnFilterRow: tanggal (W12C-15)", () => {
+  it("satu nilai + satu Enter langsung diterapkan", async () => {
+    const user = userEvent.setup();
+    const { onTreeChange } = setup({
+      columnsMap: {
+        created_at: { name: "created_at", title: "Dibuat", type: "date" },
+      },
+      showedColumns: [{ name: "created_at" }],
+    });
+
+    await user.type(inputOf("Dibuat"), "2026{Enter}");
+
+    await waitFor(() => expect(onTreeChange).toHaveBeenCalledTimes(1));
+    expect(Object.values(lastTree(onTreeChange).root.c)[0].v).toMatchObject({
+      period: "year",
+      year: 2026,
+    });
+  });
+});

@@ -9,6 +9,8 @@ use Illuminate\Validation\ValidationException;
 class DocumentDiscountCalculator {
     public const string BASIS_NET_TOTAL   = 'net_total';
     public const string BASIS_GRAND_TOTAL = 'grand_total';
+    public const string TYPE_PERCENTAGE   = 'percentage';
+    public const string TYPE_AMOUNT       = 'amount';
 
     /**
      * Alokasikan diskon dokumen header ($document->discount_on/discount_rate/discount_amount)
@@ -31,7 +33,7 @@ class DocumentDiscountCalculator {
         // discount_amount selalu dipakai sebagai nilai otoritatif (bukan discount_rate) --
         // FE (AdditionalDiscount.jsx) sudah menyinkronkan discount_amount setiap kali user
         // mengubah discount_rate ATAU discount_amount, jadi discount_amount yang terkirim ke
-        // backend selalu representasi absolut terkini, tanpa perlu transport latestDiscountKey
+        // backend selalu representasi absolut terkini, tanpa perlu membaca discount_type di sini
         // (state FE-only, tidak ada kolomnya di DB) ke backend.
         $allocated = self::allocate(
             $lines,
@@ -102,18 +104,61 @@ class DocumentDiscountCalculator {
     }
 
     /**
-     * Nominal diskon dokumen dari persennya atas nilai baris invoice itu sendiri (`net_total`: jumlah kotor;
-     * `grand_total`: ditambah pajak penambah).
+     * Cara isi diskon dokumen: `discount_type` yang tersimpan/terkirim; bila kosong (klien lama), persen bila terisi.
+     */
+    public static function typeOf(mixed $type, mixed $rate): string {
+        if (\in_array($type, [self::TYPE_PERCENTAGE, self::TYPE_AMOUNT], true)) {
+            return $type;
+        }
+
+        return (float) $rate > 0 ? self::TYPE_PERCENTAGE : self::TYPE_AMOUNT;
+    }
+
+    /**
+     * Jenis diskon dokumen yang disalin dari pesanan atau faktur asal retur. Jenis sumber sengaja diabaikan: sumber
+     * bernominal disalin sebagai persennya supaya faktur sebagian mendapat bagian proporsional, bukan nominal penuh.
+     */
+    public static function copiedType(?string $discountOn, mixed $rate): ?string {
+        return filled($discountOn) ? self::typeOf(null, $rate) : null;
+    }
+
+    /** Isian yang menentukan (`$latestDiscountKey` milik `allocate()`). */
+    public static function keyOf(mixed $type, mixed $rate): string {
+        return self::typeOf($type, $rate) === self::TYPE_PERCENTAGE ? 'discount_rate' : 'discount_amount';
+    }
+
+    /**
+     * Menyamakan `discount_type`, `discount_rate`, dan `discount_amount` terhadap nilai baris dokumen itu sendiri
+     * (`net_total`: jumlah kotor; `grand_total`: ditambah pajak penambah). Diskon persen: nominal dihitung server dari
+     * persennya (SAL-U4). Diskon nominal: nominal tetap, persen diturunkan server tanpa pembulatan. Dipanggil sebelum
+     * `invoiceItemDiscounts()`; kolom yang berubah disimpan oleh pemanggil.
      *
      * @param  Collection<int, Model>  $items
      * @param  array<string, array{rate: float, dpp_factor: float, additive: bool}>  $lineRules
      * @param  array<string, list<string>>  $itemTaxIds
      */
-    public static function invoiceDiscountFromRate(Model $document, Collection $items, array $lineRules, array $itemTaxIds = []): float {
+    public static function syncDiscount(Model $document, Collection $items, array $lineRules, array $itemTaxIds = []): void {
+        if (! \in_array($document->discount_on, [self::BASIS_NET_TOTAL, self::BASIS_GRAND_TOTAL], true)) {
+            // Quotation tidak punya kolom ini, jadi hanya ditulis bila sedang terisi.
+            if ($document->discount_type !== null) {
+                $document->discount_type = null;
+            }
+
+            return;
+        }
+
         $lines = self::allocate(self::invoiceLines($items, $lineRules, $itemTaxIds), null, 0, 0, 'discount_amount', 1.0);
         $basis = array_sum(array_column($lines, $document->discount_on === self::BASIS_GRAND_TOTAL ? 'amount' : 'basic_amount'));
 
-        return $basis * (float) $document->discount_rate / 100;
+        $document->discount_type = self::typeOf($document->discount_type, $document->discount_rate);
+
+        if ($document->discount_type === self::TYPE_PERCENTAGE) {
+            $document->discount_amount = round($basis * (float) $document->discount_rate / 100, 2);
+
+            return;
+        }
+
+        $document->discount_rate = $basis > 0 ? (float) $document->discount_amount * 100 / $basis : 0.0;
     }
 
     /** @return list<array<string, mixed>> */

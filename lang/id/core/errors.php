@@ -51,9 +51,11 @@ return [
     'comment_remove_failed'           => 'Komentar gagal dihapus.',
     'print_template_missing'          => 'Belum ada templat cetak untuk dokumen ini. Buat templat dulu.',
     'series_unknown_token'            => 'Token :token tidak tersedia untuk dokumen ini.',
+    'series_format_taken'             => 'Format ini sudah dipakai jenis dokumen lain.',
     'delete_blocked'                  => 'Data tidak dapat dihapus karena sudah memiliki transaksi atau statusnya tidak mengizinkan.',
     'discount_over_basis'             => 'Diskon tidak boleh melebihi basisnya (:basis).',
     'discount_net_total'              => 'Total Bersih',
     'discount_grand_total'            => 'Total Keseluruhan',
+    'due_before_document'             => 'Jatuh tempo tidak boleh sebelum tanggal dokumen.',
     'invoice_portion_total'           => 'Total porsi termin harus 100%.',
 ];

@@ -1,4 +1,5 @@
 import { FormPageContent, useFormPage } from "@/Pages/Core/FormPage";
+import { useShiftTermDates } from "@/lib/shiftTermDates";
 import React, { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import SelectModel, { loadFromModel } from "@/Components/SelectModel";
 import { calculateArray, generateRandom } from "@/lib/utils";
@@ -13,6 +14,7 @@ import {
   previewInvoiceLine,
   previewInvoiceLines,
   summarizeTaxLines,
+  discountKeyOf,
 } from "@/lib/invoiceTaxPreview";
 import {
   EMPTY_DEFAULTS,
@@ -90,6 +92,7 @@ export default memo(function Form() {
       },
       { trackDefaultValue: false },
     );
+  const changeDate = useShiftTermDates(setData, data?.date);
   const pageProps = usePage().props;
   // Gudang sumber harus dari cabang dokumen: baru = cabang aktif, ubah = cabang tersimpan.
   const sourceBranchId =
@@ -233,7 +236,7 @@ export default memo(function Form() {
       grossAmounts: rawLines.map((line) => line.basic_amount),
       entriesList,
       discount: { on: null },
-    }).reduce((sum, line) => sum + line.tax_amount, 0);
+    }).reduce((sum, line) => sum + line.allocated_tax_amount, 0);
   }, [rawLines, entriesList]);
 
   const previews = useMemo(
@@ -245,8 +248,9 @@ export default memo(function Form() {
           on: data.discount_on,
           rate: data.discount_rate ?? 0,
           amount: data.discount_amount ?? 0,
-          latestKey: data.latestDiscountKey ?? "discount_rate",
+          latestKey: discountKeyOf(data),
         },
+        minorUnit: data.currency?.minor_unit,
       }),
     [
       rawLines,
@@ -254,7 +258,8 @@ export default memo(function Form() {
       data.discount_on,
       data.discount_rate,
       data.discount_amount,
-      data.latestDiscountKey,
+      data.discount_type,
+      data.currency?.minor_unit,
     ],
   );
 
@@ -761,8 +766,9 @@ export default memo(function Form() {
         on: data.discount_on,
         rate: data.discount_rate ?? 0,
         amount: data.discount_amount ?? 0,
-        latestKey: data.latestDiscountKey ?? "discount_rate",
+        latestKey: discountKeyOf(data),
       },
+      minorUnit: data.currency?.minor_unit,
     });
     return {
       ...item,
@@ -785,9 +791,7 @@ export default memo(function Form() {
             <DatetimePicker
               type="datetime"
               value={data?.date}
-              onValueChange={(val) => {
-                setData("date", val);
-              }}
+              onValueChange={changeDate}
             />
           </FormInput>
           {data.referenceable && (
@@ -906,6 +910,27 @@ export default memo(function Form() {
                   onValueChange={(value) => {
                     setData("exchange_rate", value);
                   }}
+                />
+              </FormInput>
+            )}
+          {/* Alasan kurs ketikan: hanya untuk pengguna berizin selagi sakelar pelunasan nyala; server yang memutuskan. */}
+          {pageProps.rateSettings?.canOverrideRate &&
+            data?.currency?.code &&
+            data.currency.code !== default_currency_id && (
+              <FormInput
+                label={t("sales.salesOrder.exchange_rate_override_reason")}
+                name="exchange_rate_override_reason"
+              >
+                <Textarea
+                  aria-label={t(
+                    "sales.salesOrder.exchange_rate_override_reason",
+                  )}
+                  rows={2}
+                  maxLength={500}
+                  value={data.exchange_rate_override_reason ?? ""}
+                  onChange={(event) =>
+                    setData("exchange_rate_override_reason", event.target.value)
+                  }
                 />
               </FormInput>
             )}
