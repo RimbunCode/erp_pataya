@@ -52,6 +52,7 @@ import {
   copiedDiscountType,
   discountKeyOf,
   previewInvoiceLines,
+  roundInvoiceTotal,
   summarizeTaxLines,
 } from "@/lib/invoiceTaxPreview";
 
@@ -249,8 +250,12 @@ export default function Form() {
   // (grossAmounts[index] - discountForLine + tax_amount) karena
   // gross - discountForLine persis basic_amount hasil alokasi per baris.
   const amount = useMemo(
-    () => net_amount + tax_amount - withholding_amount,
-    [net_amount, tax_amount, withholding_amount],
+    () =>
+      roundInvoiceTotal(
+        net_amount + tax_amount - withholding_amount,
+        data.currency?.minor_unit,
+      ),
+    [net_amount, tax_amount, withholding_amount, data.currency?.minor_unit],
   );
 
   // Id ItemVariant semua PO Item: menyaring sub model "Item Lainnya" supaya item

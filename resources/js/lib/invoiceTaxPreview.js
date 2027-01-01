@@ -17,6 +17,14 @@ const round2 = (value) => roundTo(value, 2);
 const DEFAULT_MINOR_UNIT = 2;
 
 /**
+ * Total faktur, dibulatkan ke satuan terkecil mata uang seperti di server (`applyItemTaxes`).
+ * @param {number} value
+ * @param {number|null} [minorUnit]
+ */
+export const roundInvoiceTotal = (value, minorUnit) =>
+  roundTo(value, minorUnit ?? DEFAULT_MINOR_UNIT);
+
+/**
  * Pajak satu baris. Versi `per_document` dibulatkan server sekali untuk seluruh dokumen, jadi di sini tidak dibulatkan.
  * @param net
  * @param rule
@@ -165,7 +173,9 @@ export function previewInvoiceLines({
 
     return {
       discount_amount: discountAmount,
-      dpp_amount: dppSource ? net * dppSource.rule.dppFactor : 0,
+      dpp_amount: dppSource
+        ? roundTo(roundTo(net, digits) * dppSource.rule.dppFactor, digits)
+        : 0,
       tax_amount: entries.every((entry) => entry.rule)
         ? sumTax(true)
         : allocatedTax,

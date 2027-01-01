@@ -25,6 +25,7 @@ import {
   discountKeyOf,
   previewInvoiceLine,
   previewInvoiceLines,
+  roundInvoiceTotal,
   summarizeTaxLines,
 } from "@/lib/invoiceTaxPreview";
 
@@ -278,8 +279,11 @@ export default function Form() {
 
   // Sama dengan total server (`applyItemTaxes`): diskon dokumen sudah ada di diskon tiap baris.
   const amount = useMemo(() => {
-    return net_amount + tax_amount - withholding_amount;
-  }, [net_amount, tax_amount, withholding_amount]);
+    return roundInvoiceTotal(
+      net_amount + tax_amount - withholding_amount,
+      data.currency?.minor_unit,
+    );
+  }, [net_amount, tax_amount, withholding_amount, data.currency?.minor_unit]);
 
   // Rental: kalkulasi ulang price item yang masih "running" (belum dikembalikan)
   // saat tanggal cut-off billing diubah user. Item berstatus "completed" tidak
