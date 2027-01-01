@@ -3,7 +3,7 @@
 return [
     'target_not_in_branch' => 'Lokasi tujuan harus berada di cabang yang boleh Anda pakai.',
     'title'                => 'Perpindahan Aset',
-    'add'                  => 'Tambah Perpindahan',
+    'add'                  => 'Perpindahan Baru',
     'new'                  => 'Perpindahan Baru',
     'delete'               => 'Hapus Perpindahan',
     'delete.description'   => 'Apakah Anda yakin ingin menghapus perpindahan ini?',

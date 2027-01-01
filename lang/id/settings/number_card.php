@@ -2,8 +2,8 @@
 
 return [
     'title'   => 'Number Card',
-    'add'     => 'Tambah Number Card',
-    'new'     => 'Buat Number Card',
+    'add'     => 'Number Card Baru',
+    'new'     => 'Number Card Baru',
     'details' => 'Detail',
     'sharing' => 'Berbagi',
     'columns' => [

@@ -185,6 +185,9 @@ class LogBranchScopeTest extends TestCase {
             $logs[$key] = $this->makeLog(PaymentSchedule::class, $id);
         }
 
+        // Judul jadwal pembayaran memakai kode dokumen induknya (`:referenceTo`), jadi induknya ikut dimuat bersama log.
+        $this->assertTrue(Log::with('loggable')->findOrFail($logs['own']->id)->loggable->relationLoaded('referenceTo'));
+
         $this->actAs($this->limited, $this->branchA->id);
         $visible = $this->visibleLogIds();
         $this->assertContains((string) $logs['own']->id, $visible);

@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Maintenance Aset',
-    'add'                => 'Tambah Maintenance',
+    'add'                => 'Maintenance Baru',
     'new'                => 'Maintenance Baru',
     'delete'             => 'Hapus Maintenance',
     'delete.description' => 'Apakah Anda yakin ingin menghapus data maintenance ini?',
@@ -35,7 +35,7 @@ return [
 
     'team' => [
         'title'              => 'Tim Maintenance',
-        'add'                => 'Tambah Tim',
+        'add'                => 'Tim Baru',
         'new'                => 'Tim Baru',
         'delete'             => 'Hapus Tim',
         'delete.description' => 'Apakah Anda yakin ingin menghapus tim ini?',

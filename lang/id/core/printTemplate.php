@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Template Cetak',
-    'add'                => 'Tambah Template Cetak',
+    'add'                => 'Template Cetak Baru',
     'printTemplates'     => 'Template Cetak',
     'new'                => 'Template Cetak Baru',
     'delete'             => 'Hapus Template Cetak',
@@ -31,7 +31,7 @@ return [
         'is_letter_head'    => 'Template ini digunakan sebagai Kop Surat',
         'letter_head'       => 'Kop Surat',
         'font_family'       => 'Font',
-        'unit'              => 'Unit',
+        'unit'              => 'Satuan',
         'paper'             => 'Kertas',
         'paper.placeholder' => 'Pilih kertas',
         'paper.options'     => [

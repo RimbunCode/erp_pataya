@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Barang',
-    'add'                => 'Tambah Barang',
+    'add'                => 'Barang Baru',
     'items'              => 'Barang',
     'new'                => 'Barang Baru',
     'delete'             => 'Hapus Barang',
@@ -20,13 +20,13 @@ return [
     'columns' => [
         'sku'                                => 'SKU',
         'total_stock'                        => 'Total Stok',
-        'code'                               => 'No. Part',
+        'code'                               => 'Kode Barang',
         'name'                               => 'Nama',
         'description'                        => 'Deskripsi',
         'category'                           => 'Kategori',
         'category.placeholder'               => 'Pilih kategori',
-        'default_unit'                       => 'Unit Bawaan',
-        'default_unit.placeholder'           => 'Pilih unit',
+        'default_unit'                       => 'Satuan Bawaan',
+        'default_unit.placeholder'           => 'Pilih satuan',
         'default_sales_taxes'                => 'Pajak Default Penjualan',
         'default_sales_taxes.placeholder'    => 'Pilih pajak default penjualan',
         'default_purchase_taxes'             => 'Pajak Default Pembelian',
@@ -49,7 +49,7 @@ return [
         'image.remove'               => 'Hapus Gambar',
         'barcodes.columns'           => [
             'barcode' => 'Barcode',
-            'unit'    => 'Unit',
+            'unit'    => 'Satuan',
         ],
         'conversion_factor'      => 'Faktor Konversi',
         'is_stock_item'          => 'Merupakan Barang Stok',

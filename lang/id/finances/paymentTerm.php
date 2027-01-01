@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Syarat Pembayaran',
-    'add'                => 'Tambah Syarat Pembayaran',
+    'add'                => 'Syarat Pembayaran Baru',
     'new'                => 'Syarat Pembayaran Baru',
     'delete'             => 'Hapus Syarat Pembayaran',
     'delete.description' => 'Apakah Anda yakin ingin menghapus Syarat Pembayaran ini?',

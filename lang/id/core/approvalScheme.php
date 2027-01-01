@@ -4,7 +4,7 @@ return [
     'approvalScheme'     => 'Skema Persetujuan',
     'approvalSchemes'    => 'Skema Persetujuan',
     'title'              => 'Skema Persetujuan',
-    'add'                => 'Tambah Skema Persetujuan',
+    'add'                => 'Skema Persetujuan Baru',
     'new'                => 'Skema Persetujuan Baru',
     'delete'             => 'Hapus Skema Persetujuan',
     'delete.description' => 'Apakah Anda yakin ingin menghapus Skema Persetujuan ini?',

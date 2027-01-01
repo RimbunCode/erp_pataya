@@ -2,8 +2,8 @@
 
 return [
     'title'              => 'Roles',
-    'add'                => 'Add Role',
-    'new'                => 'Create Role',
+    'add'                => 'New Role',
+    'new'                => 'New Role',
     'delete'             => 'Delete Role',
     'delete.description' => 'Are you sure you want to delete this role?',
     'delete.confirm'     => 'Delete',

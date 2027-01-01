@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Additional Costs',
-    'add'                => 'Add Additional Cost',
+    'add'                => 'New Additional Cost',
     'additional_costs'   => 'Additional Costs',
     'new'                => 'New Additional Cost',
     'delete'             => 'Delete Additional Cost',

@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Akun',
-    'add'                => 'Tambah Akun',
+    'add'                => 'Akun Baru',
     'additional_costs'   => 'Akun',
     'new'                => 'Akun Baru',
     'delete'             => 'Hapus Akun',

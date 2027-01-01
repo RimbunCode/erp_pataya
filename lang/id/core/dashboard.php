@@ -81,7 +81,7 @@ return [
     'hide_desk'               => 'Sembunyikan desk',
     'desk_options'            => 'Opsi desk',
     'done'                    => 'Selesai',
-    'add_desk'                => 'Tambah Desk',
+    'add_desk'                => 'Desk Baru',
     'hidden'                  => 'Tersembunyi',
     'visible'                 => 'Ditampilkan',
     'new_desk'                => 'Desk Baru',

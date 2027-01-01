@@ -8,7 +8,7 @@ return [
         'total'  => 'Total',
     ],
     'title'                             => 'Payment Entries',
-    'add'                               => 'Add Payment Entry',
+    'add'                               => 'New Payment Entry',
     'new'                               => 'New Payment Entry',
     'delete'                            => 'Delete Payment Entry',
     'delete.description'                => 'Are you sure you want to delete this Payment Entry?',

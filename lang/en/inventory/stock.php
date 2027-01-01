@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Stocks',
-    'add'                => 'Add Stock',
+    'add'                => 'New Stock',
     'stocks'             => 'Stocks',
     'new'                => 'New Stock',
     'delete'             => 'Delete Stock',

@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Print Templates',
-    'add'                => 'Add Print Template',
+    'add'                => 'New Print Template',
     'printTemplates'     => 'Print Templates',
     'new'                => 'New Print Template',
     'delete'             => 'Delete Print Template',

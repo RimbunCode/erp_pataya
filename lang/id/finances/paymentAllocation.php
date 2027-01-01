@@ -248,7 +248,7 @@ return [
             'impossible_returns' => 'Retur yang tidak mungkin mengurangi faktur asal',
             'unposted_returns'   => 'Retur belum terposting',
         ],
-        'no_control_accounts' => 'Tidak ada akun kontrol piutang/utang yang dikenali, padahal ada :count invoice terposting; petakan peran receivable dan payable pada Posting Profile',
+        'no_control_accounts' => 'Tidak ada akun kontrol piutang/utang yang dikenali, padahal ada :count faktur terposting; petakan peran receivable dan payable pada Posting Profile',
         'totals_hint'         => [
             'canceled'    => ' (dokumen dibatalkan)',
             'deleted'     => ' (dokumen terhapus)',

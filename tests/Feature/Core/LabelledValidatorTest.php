@@ -19,7 +19,7 @@ class LabelledValidatorTest extends TestCase {
             'cabang pelanggan'        => ['customer_branch.id', [], 'Isian cabang pelanggan wajib diisi.'],
             'kunci asing'             => ['asset_category_id', [], 'Isian kategori aset wajib diisi.'],
             'camelCase'               => ['isPublic', [], 'Isian akses publik wajib diisi.'],
-            'label khusus dipakai'    => ['items.*.quantity', ['items' => [[]]], 'Isian kuantitas item wajib diisi.'],
+            'label khusus dipakai'    => ['items.*.quantity', ['items' => [[]]], 'Isian kuantitas barang wajib diisi.'],
             'tanpa label sama sekali' => ['meta.zzz_yyy', [], 'Isian zzz yyy wajib diisi.'],
         ];
     }

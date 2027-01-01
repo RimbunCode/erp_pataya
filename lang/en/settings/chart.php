@@ -2,8 +2,8 @@
 
 return [
     'title'       => 'Charts',
-    'add'         => 'Add Chart',
-    'new'         => 'Create Chart',
+    'add'         => 'New Chart',
+    'new'         => 'New Chart',
     'details'     => 'Details',
     'time_series' => 'Time Series',
     'sharing'     => 'Sharing',

@@ -4,6 +4,7 @@ namespace App\Models\Core;
 
 use App\Casts\Json;
 use App\Casts\LogContent;
+use App\Models\Finances\PaymentSchedule;
 use App\Models\Model;
 use App\Models\User\Permission;
 use App\Models\User\User;
@@ -163,9 +164,11 @@ class Log extends Model {
             'dependsOn' => ['activity', 'user.name'],
         ],
         'loggable_type_label' => [
-            'show'      => true,
-            'order'     => 4,
-            'dependsOn' => ['loggable_type'],
+            // Nama modul diterjemahkan saat ditampilkan (`resources/js/lib/defaultLabel.js`).
+            'defaultLabel' => true,
+            'show'         => true,
+            'order'        => 4,
+            'dependsOn'    => ['loggable_type'],
         ],
         'type' => [
             'valueTrans' => 'core.log.type.options',
@@ -243,6 +246,7 @@ class Log extends Model {
     public function loggable() {
         return $this->morphTo('loggable', 'loggable_type', 'loggable_id')->morphWith([
             ApprovalInstanceStep::class => ['approvalInstance.document'],
+            PaymentSchedule::class      => ['referenceTo'],
         ]);
     }
 }

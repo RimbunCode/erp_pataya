@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Asset Maintenance',
-    'add'                => 'Add Maintenance',
+    'add'                => 'New Maintenance',
     'new'                => 'New Maintenance',
     'delete'             => 'Delete Maintenance',
     'delete.description' => 'Are you sure you want to delete this maintenance record?',
@@ -35,7 +35,7 @@ return [
 
     'team' => [
         'title'              => 'Maintenance Team',
-        'add'                => 'Add Team',
+        'add'                => 'New Team',
         'new'                => 'New Team',
         'delete'             => 'Delete Team',
         'delete.description' => 'Are you sure you want to delete this team?',

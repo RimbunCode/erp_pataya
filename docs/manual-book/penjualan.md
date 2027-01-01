@@ -124,7 +124,7 @@ Detail perhitungan pajak (DPP dan Jumlah Pajak) dijelaskan di panduan
 
 ## Langkah 4 — Menerima Pembayaran (Payment Entry)
 
-1. Buka detail Sales Invoice, klik **Aksi → Buat Entri Pembayaran**.
+1. Buka detail Sales Invoice, klik **Aksi → Buat Pembayaran**.
    ![Pilih Entri Pembayaran untuk melakukan pnerimaan pembayaran](/manual-book-images/penjualan/Langkah4.png)
 2. Pastikan tipe pembayarannya **Terima** (uang masuk dari pelanggan),
    dan pelanggannya benar.
@@ -228,11 +228,11 @@ Surat jalannya juga bisa dilihat di menu **Inventory → Delivery Notes**.
 ## Mencatat Data Pelanggan
 
 Sebelum membuat pesanan, pastikan data pelanggannya sudah ada. Buka menu
-**Sales → Customers**, klik **Tambah Pelanggan** — isi Nama, **Nomor PPN
+**Sales → Customers**, klik **Pelanggan Baru** — isi Nama, **Nomor PPN
 (VAT)** (NPWP, kalau ada), Email, Telepon, dan alamatnya. Data ini akan
 otomatis muncul sebagai pilihan setiap kali membuat pesanan baru.
 
-![Halaman daftar Pelanggan dengan tombol Tambah Pelanggan di kanan atas dan tabel berisi Nama, Email, Telepon, dan Nomor PPN](/manual-book-images/penjualan/list-customers.png)
+![Halaman daftar Pelanggan dengan tombol Pelanggan Baru di kanan atas dan tabel berisi Nama, Email, Telepon, dan Nomor PPN](/manual-book-images/penjualan/list-customers.png)
 
 ![Formulir Pelanggan baru dengan isian Nama, Nomor PPN (VAT), Email, Telepon, dan alamat](/manual-book-images/penjualan/form-customer.png)
 

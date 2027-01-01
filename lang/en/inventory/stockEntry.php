@@ -3,7 +3,7 @@
 return [
     'title'              => 'Stock Entries',
     'name'               => 'Stock Entry',
-    'add'                => 'Add Stock Entry',
+    'add'                => 'New Stock Entry',
     'stock_entries'      => 'Stock Entries',
     'new'                => 'New Stock Entry',
     'delete'             => 'Delete Stock Entry',

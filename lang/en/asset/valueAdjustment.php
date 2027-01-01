@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Asset Value Adjustment',
-    'add'                => 'Add Value Adjustment',
+    'add'                => 'New Value Adjustment',
     'new'                => 'New Value Adjustment',
     'delete'             => 'Delete Value Adjustment',
     'delete.description' => 'Are you sure you want to delete this value adjustment?',

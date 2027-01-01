@@ -4,7 +4,7 @@ return [
     'approvalInstance'   => 'Instansi Persetujuan',
     'approvalInstances'  => 'Instansi Persetujuan',
     'title'              => 'Persetujuan',
-    'add'                => 'Tambah Instansi Persetujuan',
+    'add'                => 'Instansi Persetujuan Baru',
     'new'                => 'Instansi Persetujuan Baru',
     'delete'             => 'Hapus Instansi Persetujuan',
     'delete.description' => 'Apakah Anda yakin ingin menghapus Instansi Persetujuan ini?',

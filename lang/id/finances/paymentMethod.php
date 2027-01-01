@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Metode Pembayaran',
-    'add'                => 'Tambah Metode Pembayaran',
+    'add'                => 'Metode Pembayaran Baru',
     'new'                => 'Metode Pembayaran Baru',
     'delete'             => 'Hapus Metode Pembayaran',
     'delete.description' => 'Apakah Anda yakin ingin menghapus Metode Pembayaran ini?',

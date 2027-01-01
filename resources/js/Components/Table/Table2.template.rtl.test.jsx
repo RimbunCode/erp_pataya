@@ -7,7 +7,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 // progress, isLink + template, dan kolom lama yang TIDAK boleh berubah.
 
 vi.mock("laravel-react-i18n", () => ({
-  useLaravelReactI18n: () => ({ t: (key) => `TR:${key}` }),
+  useLaravelReactI18n: () => ({
+    t: (key) =>
+      key === "core.default_label.payment_schedules"
+        ? "Jadwal Pembayaran"
+        : `TR:${key}`,
+  }),
 }));
 
 vi.mock("@inertiajs/react", () => ({
@@ -359,6 +364,26 @@ describe("Cell - kolom tanpa template (Property 10: tidak berubah)", () => {
     expect(screen.getByText("1.234,50")).toBeInTheDocument();
     expect(container.querySelector('[data-slot="chips"]')).toBeNull();
     expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("label bawaan diterjemahkan juga pada kolom accessor (type attribute)", () => {
+    renderTable(
+      {
+        module: {
+          name: "module",
+          title: "Module",
+          type: "attribute",
+          defaultLabel: true,
+        },
+      },
+      [
+        { id: 1, module: "Payment Schedules" },
+        { id: 2, module: "Buatan Pengguna" },
+      ],
+    );
+
+    expect(screen.getByText("Jadwal Pembayaran")).toBeInTheDocument();
+    expect(screen.getByText("Buatan Pengguna")).toBeInTheDocument();
   });
 
   it("isLink tanpa template tetap membungkus teks dalam <Link>", () => {

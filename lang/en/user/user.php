@@ -3,7 +3,7 @@
 return [
     'title'                      => 'Manage Users',
     'new'                        => 'New User',
-    'add'                        => 'Add User',
+    'add'                        => 'New User',
     'delete'                     => 'Delete User',
     'delete.description'         => 'Are you sure you want to delete this user?',
     'delete.confirm'             => 'Delete',

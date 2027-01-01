@@ -2,8 +2,8 @@
 
 return [
     'title'         => 'Dasbor (Dashboards)',
-    'add'           => 'Tambah Dasbor',
-    'new'           => 'Buat Dasbor',
+    'add'           => 'Dasbor Baru',
+    'new'           => 'Dasbor Baru',
     'edit'          => 'Edit Dasbor',
     'description'   => 'Deskripsi',
     'detail'        => 'Detail',

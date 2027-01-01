@@ -18,7 +18,7 @@ cetak yang menyertakan kop surat.
 
 Setiap dokumen yang kamu buat (pesanan, tagihan, dll.) selalu tercatat di
 bawah satu cabang tertentu. Buka menu **Settings → Branches** untuk
-melihat daftar cabang, lalu klik **Tambah Cabang** untuk mendaftarkan
+melihat daftar cabang, lalu klik **Cabang Baru** untuk mendaftarkan
 yang baru — minimal satu cabang utama harus ada sebelum aplikasi bisa
 dipakai bertransaksi.
 

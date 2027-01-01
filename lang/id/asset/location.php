@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Lokasi Aset',
-    'add'                => 'Tambah Lokasi Aset',
+    'add'                => 'Lokasi Aset Baru',
     'new'                => 'Lokasi Aset Baru',
     'delete'             => 'Hapus Lokasi Aset',
     'delete.description' => 'Apakah Anda yakin ingin menghapus lokasi aset ini?',

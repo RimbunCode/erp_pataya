@@ -387,7 +387,7 @@ export const Cell = memo(
         break;
       }
       default:
-        valueCell = value;
+        valueCell = colProps.defaultLabel ? defaultLabel(t, value) : value;
     }
     if (typeof cell == "function") {
       const child = cell({

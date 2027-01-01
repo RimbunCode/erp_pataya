@@ -3,7 +3,7 @@
 return [
     'target_not_in_branch' => 'The target location must belong to a branch you can use.',
     'title'                => 'Asset Movement',
-    'add'                  => 'Add Movement',
+    'add'                  => 'New Movement',
     'new'                  => 'New Movement',
     'delete'               => 'Delete Movement',
     'delete.description'   => 'Are you sure you want to delete this movement?',

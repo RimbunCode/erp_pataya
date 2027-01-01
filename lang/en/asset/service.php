@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Work Orders',
-    'add'                => 'Add Work Order',
+    'add'                => 'New Work Order',
     'new'                => 'New Work Order',
     'delete'             => 'Delete Work Order',
     'delete.description' => 'Are you sure you want to delete this work order?',

@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Accounts',
-    'add'                => 'Add Account',
+    'add'                => 'New Account',
     'additional_costs'   => 'Accounts',
     'new'                => 'New Account',
     'delete'             => 'Delete Account',

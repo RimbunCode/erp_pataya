@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Items',
-    'add'                => 'Add Item',
+    'add'                => 'New Item',
     'items'              => 'Items',
     'new'                => 'New Item',
     'delete'             => 'Delete Item',
@@ -20,7 +20,7 @@ return [
     'columns' => [
         'sku'                                => 'SKU',
         'total_stock'                        => 'Total Stock',
-        'code'                               => 'Part No.',
+        'code'                               => 'Item Code',
         'name'                               => 'Name',
         'description'                        => 'Description',
         'category'                           => 'Category',

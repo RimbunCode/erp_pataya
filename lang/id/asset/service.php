@@ -1,8 +1,8 @@
 <?php
 
 return [
-    'title'              => 'Work Orders',
-    'add'                => 'Tambah Work Order',
+    'title'              => 'Work Order',
+    'add'                => 'Work Order Baru',
     'new'                => 'Work Order Baru',
     'delete'             => 'Hapus Work Order',
     'delete.description' => 'Apakah Anda yakin ingin menghapus work order ini?',
@@ -13,9 +13,9 @@ return [
     'checklist_not_complete'               => 'Semua item checklist aktivitas harus ditandai selesai sebelum menyelesaikan servis ini.',
     'asset_not_in_branch'                  => 'Aset tidak ditemukan di cabang dokumen ini.',
     'asset_status_terminal'                => 'Aset berstatus terminal dan tidak dapat diperbaiki.',
-    'activity_requires_approval'           => 'Activity log hanya dapat diisi setelah servis ini disubmit dan disetujui.',
+    'activity_requires_approval'           => 'Log aktivitas hanya dapat diisi setelah servis ini diajukan dan disetujui.',
     'not_currently_rented'                 => 'Aset ini sedang tidak disewakan, sehingga tidak bisa ditagih ke penyewa.',
-    'consumed_item_quantity_exceeded'      => 'Kuantitas yang diserahkan tidak boleh melebihi kuantitas consumed item yang dipakai untuk servis ini.',
+    'consumed_item_quantity_exceeded'      => 'Kuantitas yang diserahkan tidak boleh melebihi kuantitas barang terpakai untuk servis ini.',
     'no_stock_available'                   => 'Tidak ada stok tersedia untuk memulai pekerjaan.',
     'duplicate_activity'                   => 'Aktivitas yang sama persis sudah tercatat.',
     'activity_locked_after_completed'      => 'Activity tidak dapat ditambahkan lagi setelah pekerjaan selesai.',
@@ -53,10 +53,10 @@ return [
         'start_work'             => 'Mulai Pekerjaan',
         'start_work_description' => 'Stok tersedia -- mulai pekerjaan sekarang tanpa pengadaan tambahan.',
         'create_pr_description'  => 'Ajukan permintaan pembelian suku cadang yang dibutuhkan.',
-        'create_po_description'  => 'Buat pesanan pembelian langsung ke supplier.',
+        'create_po_description'  => 'Buat Purchase Order langsung ke pemasok.',
         'warehouse'              => 'Gudang',
         'ready_quantity'         => 'Stok Ready',
-        'no_stock_data'          => 'Tidak ada data stok untuk item pada servis ini.',
+        'no_stock_data'          => 'Tidak ada data stok untuk barang pada servis ini.',
     ],
 
     'columns' => [
@@ -70,8 +70,8 @@ return [
         'capitalize_repair_cost' => 'Kapitalisasi Biaya Perbaikan',
         'increase_in_asset_life' => 'Penambahan Usia Aset (bulan)',
         'description'            => 'Deskripsi',
-        'item'                   => 'Item',
-        'unit'                   => 'Unit',
+        'item'                   => 'Barang',
+        'unit'                   => 'Satuan',
         'quantity'               => 'Kuantitas',
         'bill_to_renter'         => 'Tagih ke Penyewa',
         'customer'               => 'Pelanggan',

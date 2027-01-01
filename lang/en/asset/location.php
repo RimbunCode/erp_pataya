@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Asset Location',
-    'add'                => 'Add Asset Location',
+    'add'                => 'New Asset Location',
     'new'                => 'New Asset Location',
     'delete'             => 'Delete Asset Location',
     'delete.description' => 'Are you sure you want to delete this asset location?',

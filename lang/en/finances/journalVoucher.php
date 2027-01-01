@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Journal Vouchers',
-    'add'                => 'Add Journal Voucher',
+    'add'                => 'New Journal Voucher',
     'new'                => 'New Journal Voucher',
     'detail'             => 'Journal Voucher Detail',
     'items'              => 'Journal Lines',

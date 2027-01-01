@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Kategori',
-    'add'                => 'Tambah Kategori',
+    'add'                => 'Kategori Baru',
     'categories'         => 'Kategori',
     'new'                => 'Kategori Baru',
     'delete'             => 'Hapus Kategori',

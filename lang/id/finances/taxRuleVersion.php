@@ -38,7 +38,7 @@ return [
         'retire_needs_successor'         => 'Versi hanya dapat dipensiunkan bila sudah ada versi aktif pengganti yang berlaku sesudahnya. Buat dan aktifkan versi baru lebih dulu.',
         'invalid_rate'                   => 'Tarif harus antara 0 dan 100.',
         'invalid_dpp_factor'             => 'Faktor DPP tidak valid: pembilang dan penyebut harus bilangan bulat positif, dan pembilang tidak boleh lebih besar dari penyebut.',
-        'dpp_factor_locked'              => 'Faktor DPP :factor belum dapat diaktifkan: kolom hitung dokumen invoice masih memakai 11/12 tetap, sehingga aturan berfaktor lain akan menyimpang dari angka dokumen.',
+        'dpp_factor_locked'              => 'Faktor DPP :factor belum dapat diaktifkan: kolom hitung dokumen faktur masih memakai 11/12 tetap, sehingga aturan berfaktor lain akan menyimpang dari angka dokumen.',
         'invalid_rounding'               => 'Mode pembulatan ":mode" tidak dikenal; gunakan per_line atau per_document.',
         'invalid_role'                   => 'Peran ":role" tidak valid; gunakan kunci peran Posting Profile.',
         'version_starts_before_previous' => 'Tanggal berlaku versi baru harus setelah tanggal berlaku versi sebelumnya (:from).',
@@ -47,7 +47,7 @@ return [
         'unknown_tax'                    => 'Pajak tidak ditemukan.',
         'delete_not_draft'               => 'Hanya versi draft yang dapat dihapus.',
         'no_effective_rule'              => 'Tidak ada versi aturan pajak yang berlaku untuk ":tax" pada tanggal :date.',
-        'stale_rule_version'             => 'Versi aturan pajak ":tax" yang berlaku pada tanggal dokumen (:date) berbeda dari versi yang tersimpan pada item. Simpan ulang draft dokumen agar pajak dihitung dengan versi yang berlaku, lalu setujui kembali.',
+        'stale_rule_version'             => 'Versi aturan pajak ":tax" yang berlaku pada tanggal dokumen (:date) berbeda dari versi yang tersimpan pada barang. Simpan ulang draft dokumen agar pajak dihitung dengan versi yang berlaku, lalu setujui kembali.',
         'order_resync_rule_missing'      => 'Dokumen tidak dapat disinkronkan ulang karena pajaknya belum punya aturan yang berlaku pada tanggal dokumen. :detail Tambahkan versi aturan pajak yang berlaku, lalu ulangi.',
     ],
 
@@ -62,7 +62,7 @@ return [
     'tab' => [
         'title'           => 'Versi Aturan',
         'empty'           => 'Belum ada versi aturan untuk pajak ini.',
-        'no_active'       => 'Pajak ini belum punya versi aturan aktif sehingga belum dapat dipakai pada invoice. Buat versi baru lalu aktifkan.',
+        'no_active'       => 'Pajak ini belum punya versi aturan aktif sehingga belum dapat dipakai pada faktur. Buat versi baru lalu aktifkan.',
         'dpp_hint'        => 'Selama kolom hitung dokumen belum dikonversi, hanya faktor DPP 11/12 yang dapat diaktifkan.',
         'created_by'      => 'Dibuat oleh',
         'add'             => 'Versi Baru',

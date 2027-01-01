@@ -2,7 +2,7 @@
 
 return [
     'title'              => 'Template Filter',
-    'add'                => 'Buat Template Filter',
+    'add'                => 'Template Filter Baru',
     'filterTemplates'    => 'Template Filter',
     'new'                => 'Template Filter Baru',
     'delete'             => 'Hapus Template Filter',

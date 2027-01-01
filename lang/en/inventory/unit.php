@@ -2,7 +2,7 @@
 
 return [
     'title'                       => 'Units',
-    'add'                         => 'Add Unit',
+    'add'                         => 'New Unit',
     'units'                       => 'Units',
     'new'                         => 'New Unit',
     'delete'                      => 'Delete Unit',

@@ -24,10 +24,10 @@ Ticket juga **tidak melewati alur persetujuan** seperti Sales Order atau
 Invoice — statusnya diubah langsung oleh orang yang menanganinya, tanpa
 perlu disetujui atasan.
 
-## Langkah 1 — Membuat Ticket Baru
+## Langkah 1 — Membuat Tiket Baru
 
 Buka menu **Helpdesk → Tickets**. Daftar semua ticket tampil di sini; klik
-tombol **Ticket Baru** di kanan atas untuk membuat yang baru.
+tombol **Tiket Baru** di kanan atas untuk membuat yang baru.
 
 1. Pilih tipe laporan kamu: **Bug/Masalah**, **Tugas**, **Pertanyaan**,
    atau **Lainnya**.
@@ -49,7 +49,7 @@ baris riwayat sebagai kondisi awal ticket ini dibuat.
 
 Ticket yang masuk perlu ditugaskan ke seseorang untuk ditindaklanjuti:
 
-1. Buka detail ticket, klik tombol **Update Ticket** di kanan atas.
+1. Buka detail tiket, klik tombol **Perbarui Tiket** di kanan atas.
 2. Ubah **Ditugaskan Ke** ke user yang akan menanganinya, dan ubah
    **Status** menjadi **Sedang Dikerjakan** saat mulai ditangani.
 3. Isi kolom **Konten** dengan catatan progres, lalu klik **Simpan**.
