@@ -180,7 +180,7 @@ describe("Form (Settings/Branches)", () => {
       const user = userEvent.setup({ delay: null });
       renderForm({ initialData: { is_disabled: false } });
 
-      const checkbox = screen.getByRole("forminput");
+      const checkbox = screen.getByRole("checkbox");
       expect(checkbox).toHaveAttribute("data-state", "unchecked");
 
       await user.click(checkbox);
@@ -191,7 +191,7 @@ describe("Form (Settings/Branches)", () => {
     it("checkbox is_disabled dinonaktifkan untuk cabang utama perusahaan", () => {
       renderForm({ initialData: { is_disabled: false, is_main_branch: true } });
 
-      expect(screen.getByRole("forminput")).toBeDisabled();
+      expect(screen.getByRole("checkbox")).toBeDisabled();
     });
 
     it("checkbox is_disabled tetap aktif untuk cabang biasa", () => {
@@ -199,14 +199,14 @@ describe("Form (Settings/Branches)", () => {
         initialData: { is_disabled: false, is_main_branch: false },
       });
 
-      expect(screen.getByRole("forminput")).toBeEnabled();
+      expect(screen.getByRole("checkbox")).toBeEnabled();
     });
 
     it("checkbox is_disabled tercentang saat data.is_disabled true, klik akan unchecked", async () => {
       const user = userEvent.setup({ delay: null });
       renderForm({ initialData: { is_disabled: true } });
 
-      const checkbox = screen.getByRole("forminput");
+      const checkbox = screen.getByRole("checkbox");
       expect(checkbox).toHaveAttribute("data-state", "checked");
 
       await user.click(checkbox);

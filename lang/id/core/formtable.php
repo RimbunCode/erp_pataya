@@ -17,4 +17,9 @@ return [
     'select_all'                 => 'Pilih Semua',
     'hiden_column'               => 'Kolom Tersembunyi',
     'showed_column'              => 'Kolom Ditampilkan',
+    'move_row'                   => 'Pindahkan Baris',
+    'previous_row'               => 'Baris Sebelumnya',
+    'next_row'                   => 'Baris Berikutnya',
+    'move_column'                => 'Pindahkan Kolom',
+    'remove_column'              => 'Hapus Kolom',
 ];

@@ -129,7 +129,7 @@ Route::macro('resourceDetail', function ($name, $controller, bool $isSubmmitable
             Route::put("/{{$name}}/cancel", 'cancel')->name("$uri.cancel");
             Route::put("/{{$name}}/amend", 'amend')->name("$uri.amend");
             Route::put("/{{$name}}/{level?}", 'update')->name("$uri.update");
-            Route::get('/create-print-template', 'createPrintTemplate')->name("$uri.createPrintTemplate");
+            Route::post('/create-print-template', 'createPrintTemplate')->name("$uri.createPrintTemplate");
             Route::get("/{{$name}}/print/{printTemplate?}", 'print')->name("$uri.print");
             Route::post("/{{$name}}/print/{printTemplate}/pdf", 'printPdf')->name("$uri.print.pdf");
             Route::get("/{{$name}}/email/{emailTemplate?}", 'emailPreview')->name("$uri.email.preview");

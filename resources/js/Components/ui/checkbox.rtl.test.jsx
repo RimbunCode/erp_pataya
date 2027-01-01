@@ -11,50 +11,50 @@ const renderWithTooltip = (ui) =>
   render(<TooltipProvider>{ui}</TooltipProvider>);
 
 describe("Checkbox", () => {
-  it("render tanpa crash dengan role 'forminput' (dioverride dari role 'checkbox' default Radix)", () => {
+  it("render tanpa crash dengan role 'checkbox' bawaan Radix (GAPA-408)", () => {
     render(<Checkbox />);
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     expect(checkbox).toBeInTheDocument();
     expect(checkbox.tagName).toBe("BUTTON");
   });
 
   it("default unchecked: data-state='unchecked', aria-checked='false'", () => {
     render(<Checkbox checked={false} />);
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     expect(checkbox).toHaveAttribute("data-state", "unchecked");
     expect(checkbox).toHaveAttribute("aria-checked", "false");
   });
 
   it("checked=true: data-state='checked', aria-checked='true'", () => {
     render(<Checkbox checked={true} />);
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     expect(checkbox).toHaveAttribute("data-state", "checked");
     expect(checkbox).toHaveAttribute("aria-checked", "true");
   });
 
   it("checked='indeterminate': data-state='indeterminate', aria-checked='mixed'", () => {
     render(<Checkbox checked="indeterminate" />);
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     expect(checkbox).toHaveAttribute("data-state", "indeterminate");
     expect(checkbox).toHaveAttribute("aria-checked", "mixed");
   });
 
   it("menggabungkan className custom dengan className default (bukan menggantikan)", () => {
     render(<Checkbox className="custom-class" />);
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     expect(checkbox.className).toContain("custom-class");
     expect(checkbox.className).toContain("border-primary");
   });
 
   it("readOnly=true menambahkan className literal 'pointer-events-none'", () => {
     render(<Checkbox readOnly />);
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     expect(checkbox.className.split(/\s+/)).toContain("pointer-events-none");
   });
 
   it("tanpa prop readOnly, className 'pointer-events-none' TIDAK ditambahkan", () => {
     render(<Checkbox />);
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     expect(checkbox.className.split(/\s+/)).not.toContain(
       "pointer-events-none",
     );
@@ -62,14 +62,14 @@ describe("Checkbox", () => {
 
   it("prop readOnly TIDAK ikut ter-spread sebagai atribut DOM (bukan atribut valid pada <button>)", () => {
     render(<Checkbox readOnly />);
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     expect(checkbox).not.toHaveAttribute("readonly");
   });
 
   it("forwardRef meneruskan ref ke elemen <button> asli", () => {
     const ref = createRef();
     render(<Checkbox ref={ref} />);
-    expect(ref.current).toBe(screen.getByRole("forminput"));
+    expect(ref.current).toBe(screen.getByRole("checkbox"));
     expect(ref.current.tagName).toBe("BUTTON");
   });
 
@@ -77,7 +77,7 @@ describe("Checkbox", () => {
     const user = userEvent.setup();
     const onCheckedChange = vi.fn();
     render(<Checkbox checked={false} onCheckedChange={onCheckedChange} />);
-    await user.click(screen.getByRole("forminput"));
+    await user.click(screen.getByRole("checkbox"));
     expect(onCheckedChange).toHaveBeenCalledWith(true);
   });
 
@@ -87,7 +87,7 @@ describe("Checkbox", () => {
     render(
       <Checkbox checked={false} disabled onCheckedChange={onCheckedChange} />,
     );
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     expect(checkbox).toBeDisabled();
     await user.click(checkbox);
     expect(onCheckedChange).not.toHaveBeenCalled();
@@ -115,7 +115,7 @@ describe("Checkbox", () => {
 describe("FormCheckbox", () => {
   it("render dengan label string -- id checkbox otomatis (useId) sama dengan htmlFor pada <label>", () => {
     render(<FormCheckbox label="Setuju" />);
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     const label = screen.getByText("Setuju").closest("label");
     expect(checkbox.id).toBeTruthy();
     expect(label).toHaveAttribute("for", checkbox.id);
@@ -123,7 +123,7 @@ describe("FormCheckbox", () => {
 
   it("prop id custom dipakai sbg id checkbox & htmlFor label (bukan id otomatis)", () => {
     render(<FormCheckbox id="custom-id" label="Setuju" />);
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     expect(checkbox).toHaveAttribute("id", "custom-id");
     expect(screen.getByText("Setuju").closest("label")).toHaveAttribute(
       "for",
@@ -172,13 +172,13 @@ describe("FormCheckbox", () => {
         onCheckedChange={onCheckedChange}
       />,
     );
-    await user.click(screen.getByRole("forminput"));
+    await user.click(screen.getByRole("checkbox"));
     expect(onCheckedChange).toHaveBeenCalledWith(true);
   });
 
   it("checked tidak diberikan -> checkbox default unchecked (checked ?? false)", () => {
     render(<FormCheckbox label="Setuju" />);
-    expect(screen.getByRole("forminput")).toHaveAttribute(
+    expect(screen.getByRole("checkbox")).toHaveAttribute(
       "data-state",
       "unchecked",
     );
@@ -188,7 +188,7 @@ describe("FormCheckbox", () => {
     renderWithTooltip(
       <FormCheckbox label="Setuju" checked={true} valueBefore={true} />,
     );
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     expect(checkbox.className).not.toContain("bg-yellow-200");
   });
 
@@ -196,14 +196,14 @@ describe("FormCheckbox", () => {
     renderWithTooltip(
       <FormCheckbox label="Setuju" checked={false} valueBefore={true} />,
     );
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     expect(checkbox.className).toContain("bg-yellow-200");
     expect(checkbox.className).toContain("dark:bg-yellow-900");
   });
 
   it("valueBefore tidak diberikan sama sekali (undefined) -> TIDAK pernah dianggap changed walau checked truthy", () => {
     render(<FormCheckbox label="Setuju" checked={true} />);
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     expect(checkbox.className).not.toContain("bg-yellow-200");
   });
 
@@ -211,7 +211,7 @@ describe("FormCheckbox", () => {
     render(
       <FormCheckbox label="Setuju" classNameCheckbox="custom-checkbox-cls" />,
     );
-    expect(screen.getByRole("forminput").className).toContain(
+    expect(screen.getByRole("checkbox").className).toContain(
       "custom-checkbox-cls",
     );
   });
@@ -232,17 +232,17 @@ describe("FormCheckbox", () => {
   it("forwardRef diteruskan hingga ke elemen <button> checkbox asli", () => {
     const ref = createRef();
     render(<FormCheckbox ref={ref} label="Setuju" />);
-    expect(ref.current).toBe(screen.getByRole("forminput"));
+    expect(ref.current).toBe(screen.getByRole("checkbox"));
   });
 
   it("props tambahan (mis. disabled) diteruskan ke Checkbox internal", () => {
     render(<FormCheckbox label="Setuju" disabled />);
-    expect(screen.getByRole("forminput")).toBeDisabled();
+    expect(screen.getByRole("checkbox")).toBeDisabled();
   });
 
   it("tanpa context FormPage & tanpa prop readOnly -> checkbox TIDAK mendapat className pointer-events-none", () => {
     render(<FormCheckbox label="Setuju" />);
-    expect(screen.getByRole("forminput").className.split(/\s+/)).not.toContain(
+    expect(screen.getByRole("checkbox").className.split(/\s+/)).not.toContain(
       "pointer-events-none",
     );
   });
@@ -253,7 +253,7 @@ describe("FormCheckbox", () => {
         <FormCheckbox label="Setuju" />
       </FormPageContext.Provider>,
     );
-    expect(screen.getByRole("forminput").className.split(/\s+/)).toContain(
+    expect(screen.getByRole("checkbox").className.split(/\s+/)).toContain(
       "pointer-events-none",
     );
   });
@@ -264,7 +264,7 @@ describe("FormCheckbox", () => {
         <FormCheckbox label="Setuju" readOnly />
       </FormPageContext.Provider>,
     );
-    expect(screen.getByRole("forminput").className.split(/\s+/)).toContain(
+    expect(screen.getByRole("checkbox").className.split(/\s+/)).toContain(
       "pointer-events-none",
     );
   });

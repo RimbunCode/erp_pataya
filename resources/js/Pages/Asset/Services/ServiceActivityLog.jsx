@@ -22,6 +22,7 @@ import {
 } from "@/Components/ui/tooltip";
 
 import BadgeStatus from "@/Components/BadgeStatus";
+import InputError from "@/Components/InputError";
 import { Button } from "@/Components/ui/button";
 import DatetimePicker from "@/Components/DatetimePicker";
 import { FormPageContent } from "@/Pages/Core/FormPage";
@@ -136,6 +137,10 @@ export function ActivityFormDialog({
   }, [open, activity?.id]);
   const [saving, setSaving] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
+  const [errors, setErrors] = useState({});
+  useEffect(() => {
+    setErrors({});
+  }, [open, activity?.id]);
   const route = window.route;
 
   const isEdit = !!activity?.id;
@@ -165,6 +170,7 @@ export function ActivityFormDialog({
 
   const submit = () => {
     setSaving(true);
+    setErrors({});
     const payload = {
       action_date: form.action_date,
       pic_id: form.pic?.id ?? null,
@@ -188,6 +194,7 @@ export function ActivityFormDialog({
       onSuccess: () => {
         onOpenChange(false);
       },
+      onError: (errors) => setErrors(errors),
       onFinish: () => {
         setSaving(false);
       },
@@ -214,6 +221,7 @@ export function ActivityFormDialog({
                 value={form.action_date}
                 onValueChange={(val) => setForm({ ...form, action_date: val })}
               />
+              <InputError message={errors.action_date} />
             </div>
             <div className="flex flex-col gap-y-1.5">
               <ActivityFieldLabel required>
@@ -236,6 +244,7 @@ export function ActivityFormDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <InputError message={errors.status} />
             </div>
           </div>
           <div className="flex flex-col gap-y-1.5">
@@ -260,6 +269,7 @@ export function ActivityFormDialog({
                 setForm({ ...form, description: e.target.value })
               }
             />
+            <InputError message={errors.description} />
           </div>
 
           <div className="flex flex-col gap-y-2 pt-2 border-t">
@@ -290,6 +300,8 @@ export function ActivityFormDialog({
                               "assetServices.activities.addFile",
                               activity.id,
                             ),
+                            // Tanpa `assetService`, daftar lampiran di dialog tidak ikut segar (W6-2).
+                            reset: ["attachments", "assetService"],
                           }
                         : undefined
                     }

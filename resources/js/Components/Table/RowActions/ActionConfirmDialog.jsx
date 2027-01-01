@@ -54,6 +54,8 @@ export default function ActionConfirmDialog({
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    // Submit React naik lewat portal; form dokumen di luar dialog tidak boleh ikut tersimpan.
+    e.stopPropagation();
     onConfirm(password);
   };
 

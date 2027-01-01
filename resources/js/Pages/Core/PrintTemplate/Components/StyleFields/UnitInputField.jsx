@@ -33,6 +33,12 @@ function UnitInputField({
   const [draftUnit, setDraftUnit] = useState(normalizedUnit);
   const lastNumericValueRef = useRef(parsedValue.numericValue || "");
   const isAuto = draftUnit === "auto";
+  const emptiedRef = useRef(false);
+  // Margin, posisi, dan jarak huruf boleh negatif; ukuran dan padding tidak (W5A-25).
+  const nonNegative =
+    /^(min-|max-)?(width|height)$|^padding|^font-size$|^line-height$|border.*(width|radius)/.test(
+      prop.getId?.() ?? "",
+    );
 
   useEffect(() => {
     setDraftNumericValue(parsedValue.numericValue);
@@ -46,9 +52,10 @@ function UnitInputField({
   const handleNumericChange = (nextNumericValue) => {
     setDraftNumericValue(nextNumericValue);
 
-    if (nextNumericValue !== "") {
-      lastNumericValueRef.current = nextNumericValue;
-    }
+    // Kosong di tengah mengetik tidak ditulis: gaya jatuh ke `auto` dan isian mati (W12C-11).
+    emptiedRef.current = nextNumericValue === "";
+    if (emptiedRef.current) return;
+    lastNumericValueRef.current = nextNumericValue;
 
     prop.upValue?.(combineValueUnit(nextNumericValue, draftUnit));
   };
@@ -83,7 +90,13 @@ function UnitInputField({
         decimalScale={10}
         minDecimalScale={0}
         maxLength={null}
-        allowNegativeValue
+        allowNegativeValue={!nonNegative}
+        max={10000}
+        onBlur={() => {
+          if (!emptiedRef.current) return;
+          emptiedRef.current = false;
+          prop.upValue?.(combineValueUnit("", draftUnit));
+        }}
         value={draftNumericValue === "" ? null : Number(draftNumericValue)}
         disabled={isAuto}
         placeholder={placeholder ?? defaultValue}

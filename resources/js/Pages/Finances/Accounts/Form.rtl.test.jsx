@@ -372,7 +372,7 @@ describe("Form (Finances/Accounts)", () => {
         "true",
       );
 
-      const isGroupCheckbox = screen.getAllByRole("forminput")[0];
+      const isGroupCheckbox = screen.getAllByRole("checkbox")[0];
       expect(isGroupCheckbox).toHaveAttribute("disabled");
     });
 
@@ -390,7 +390,7 @@ describe("Form (Finances/Accounts)", () => {
         "false",
       );
 
-      const isGroupCheckbox = screen.getAllByRole("forminput")[0];
+      const isGroupCheckbox = screen.getAllByRole("checkbox")[0];
       expect(isGroupCheckbox).not.toHaveAttribute("disabled");
     });
 
@@ -437,7 +437,7 @@ describe("Form (Finances/Accounts)", () => {
       const user = userEvent.setup({ delay: null });
       renderForm({ initialData: { is_group: false } });
 
-      const checkboxes = screen.getAllByRole("forminput");
+      const checkboxes = screen.getAllByRole("checkbox");
       // urutan render: is_group lalu is_disabled
       const isGroupCheckbox = checkboxes[0];
       expect(isGroupCheckbox).toHaveAttribute("data-state", "unchecked");
@@ -451,7 +451,7 @@ describe("Form (Finances/Accounts)", () => {
       const user = userEvent.setup({ delay: null });
       renderForm({ initialData: { is_disabled: false } });
 
-      const checkboxes = screen.getAllByRole("forminput");
+      const checkboxes = screen.getAllByRole("checkbox");
       const isDisabledCheckbox = checkboxes[1];
       expect(isDisabledCheckbox).toHaveAttribute("data-state", "unchecked");
 

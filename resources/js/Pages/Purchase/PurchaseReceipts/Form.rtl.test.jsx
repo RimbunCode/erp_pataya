@@ -326,7 +326,7 @@ describe("PurchaseReceipts Form", () => {
     };
     renderForm(<Form />);
 
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     await user.click(checkbox);
 
     expect(checkbox).toHaveAttribute("data-state", "checked");

@@ -78,13 +78,13 @@ describe("Asset Categories Form", () => {
     };
     renderForm(<Form />);
 
-    const checkboxes = screen.getAllByRole("forminput");
+    const checkboxes = screen.getAllByRole("checkbox");
     expect(checkboxes).toHaveLength(1);
     expect(checkboxes[0]).toHaveAttribute("data-state", "unchecked");
 
     await user.click(checkboxes[0]);
 
-    expect(screen.getAllByRole("forminput")[0]).toHaveAttribute(
+    expect(screen.getAllByRole("checkbox")[0]).toHaveAttribute(
       "data-state",
       "checked",
     );

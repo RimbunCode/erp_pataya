@@ -257,10 +257,8 @@ describe("PrintTemplate Form", () => {
         screen.getByText("core.printTemplate.style_settings"),
       ).toBeInTheDocument();
 
-      // FormCheckbox (Components/ui/checkbox.jsx) merender role="forminput"
-      // -- BUKAN role="checkbox" native -- jadi query harus lewat role
-      // tsb + name (accessible name dari label).
-      const checkbox = screen.getByRole("forminput", {
+      // Query lewat role checkbox + name (accessible name dari label).
+      const checkbox = screen.getByRole("checkbox", {
         name: "core.printTemplate.columns.is_letter_head",
       });
       await user.click(checkbox);
@@ -599,9 +597,7 @@ describe("PrintTemplate Form", () => {
         initialData: { is_letter_head: false, show_absolute_values: false },
       });
 
-      // role="forminput" (bukan "checkbox" native), lihat catatan di
-      // FormCheckbox (Components/ui/checkbox.jsx).
-      const checkbox = screen.getByRole("forminput", {
+      const checkbox = screen.getByRole("checkbox", {
         name: /show_absolute_values/i,
       });
       await user.click(checkbox);

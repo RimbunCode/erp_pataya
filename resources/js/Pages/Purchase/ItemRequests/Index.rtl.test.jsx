@@ -159,7 +159,7 @@ describe("Purchase/ItemRequests Index", () => {
     );
 
     await user.click(
-      screen.getByRole("forminput", {
+      screen.getByRole("checkbox", {
         name: "purchase.itemRequest.selectRow",
       }),
     );
@@ -197,7 +197,7 @@ describe("Purchase/ItemRequests Index", () => {
     );
 
     await user.click(
-      screen.getByRole("forminput", {
+      screen.getByRole("checkbox", {
         name: "purchase.itemRequest.selectRow",
       }),
     );

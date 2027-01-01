@@ -197,6 +197,9 @@ describe("FilterTable2", () => {
     );
     await user.click(deleteButton);
 
+    await user.click(
+      await screen.findByRole("button", { name: "TR:core.datatable.delete" }),
+    );
     expect(axiosDelete).toHaveBeenCalledWith(
       'saved-filters.destroy/{"savedFilter":1}',
     );

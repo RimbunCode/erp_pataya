@@ -13,12 +13,12 @@ describe("Label", () => {
     expect(label.tagName).toBe("LABEL");
   });
 
-  it("className default terpakai (text-base, font-medium, leading-none, peer-disabled)", () => {
+  it("className default terpakai (text-base, font-medium, leading-tight, peer-disabled)", () => {
     render(<Label htmlFor="email">Email</Label>);
     const label = screen.getByText("Email");
     expect(label.className).toContain("text-base");
     expect(label.className).toContain("font-medium");
-    expect(label.className).toContain("leading-none");
+    expect(label.className).toContain("leading-tight");
     expect(label.className).toContain("peer-disabled:cursor-not-allowed");
     expect(label.className).toContain("peer-disabled:opacity-70");
   });

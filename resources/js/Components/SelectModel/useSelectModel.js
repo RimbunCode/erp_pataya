@@ -5,6 +5,16 @@ import { gooeyToast } from "@/lib/gooeyToast";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 /** Konstanta internal: view "SELF" = lihat model induk (bukan relasi spesifik). */
+// Sebelum server mengirim `translateKey`: tebak dari nama kelas (`...\\Purchase\\PurchaseRequest`), kalau tidak ada
+// terjemahannya tampilkan namanya dengan spasi (GAPB-15).
+const classTitle = (cls, t) => {
+  const [domain = "", name = ""] = cls.split("\\").slice(-2);
+  const camel = (text) => text.charAt(0).toLowerCase() + text.slice(1);
+  const key = `${camel(domain)}.${camel(name)}.title`;
+  const title = t(key);
+  return title !== key ? title : name.replace(/([a-z])([A-Z])/g, "$1 $2");
+};
+
 export const SELF_OPTION = "__self__";
 
 const DEFAULT_SORT = "-created_at";
@@ -366,7 +376,7 @@ export default function useSelectModel({ from, onSelected }) {
         const tk = translateKeyMap[cls];
         return {
           value: cls,
-          label: tk ? t(`${tk}.title`) : cls.split("\\").pop(),
+          label: tk ? t(`${tk}.title`) : classTitle(cls, t),
         };
       }),
     [modelKeys, t, translateKeyMap],

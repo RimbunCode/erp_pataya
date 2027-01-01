@@ -72,6 +72,11 @@ function DeleteDialog() {
         <AlertDialogTitle>{label("delete")}</AlertDialogTitle>
         <AlertDialogDescription>
           {label("delete.description")}
+          {deleteAttributes?.itemName && (
+            <span className="mt-1 block font-medium text-foreground wrap-break-word">
+              {deleteAttributes.itemName}
+            </span>
+          )}
         </AlertDialogDescription>
       </AlertDialogHeader>
       {deleteAttributes?.usePasswordConfirmation && (
@@ -89,7 +94,7 @@ function DeleteDialog() {
         </AlertDialogCancel>
         <Button
           type="submit"
-          variant="primary"
+          variant="destructive"
           size="lg"
           className="p-2 md:size-fit"
         >

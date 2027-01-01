@@ -1,5 +1,6 @@
 "use client";
 
+import { useLaravelReactI18n } from "laravel-react-i18n";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import * as React from "react";
 
@@ -26,6 +27,12 @@ const DialogOverlay = React.forwardRef(({ className, ...props }, ref) => (
   />
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
+
+// Di luar penyedia i18n (test), `t` mengembalikan string kosong.
+const CloseLabel = () => {
+  const { t } = useLaravelReactI18n();
+  return <span className="sr-only">{t("core.form.close") || "Close"}</span>;
+};
 
 const DialogContent = React.forwardRef(
   (
@@ -78,7 +85,7 @@ const DialogContent = React.forwardRef(
                   {children}
                   <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
                     <X className="w-4 h-4" />
-                    <span className="sr-only">Close</span>
+                    <CloseLabel />
                   </DialogPrimitive.Close>
                 </>
               ) : (

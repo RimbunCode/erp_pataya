@@ -184,10 +184,10 @@ describe("EmailSendDialog", () => {
     await renderDialog();
     await screen.findByDisplayValue("Invoice #123");
 
-    const pdfCheckbox = screen.getByRole("forminput", { name: /invoice.pdf/ });
+    const pdfCheckbox = screen.getByRole("checkbox", { name: /invoice.pdf/ });
     expect(pdfCheckbox).toHaveAttribute("data-state", "checked");
 
-    const nonPdfCheckbox = screen.getByRole("forminput", {
+    const nonPdfCheckbox = screen.getByRole("checkbox", {
       name: /attachment.docx/,
     });
     expect(nonPdfCheckbox).toHaveAttribute("data-state", "unchecked");
@@ -198,7 +198,7 @@ describe("EmailSendDialog", () => {
     await renderDialog();
     await screen.findByDisplayValue("Invoice #123");
 
-    const nonPdfCheckbox = screen.getByRole("forminput", {
+    const nonPdfCheckbox = screen.getByRole("checkbox", {
       name: /attachment.docx/,
     });
     expect(nonPdfCheckbox).toHaveAttribute("data-state", "unchecked");
@@ -232,7 +232,7 @@ describe("EmailSendDialog", () => {
     await user.click(screen.getByText("stub-upload-attach"));
 
     expect(screen.getByText("new-file.pdf")).toBeInTheDocument();
-    const newFileCheckbox = screen.getByRole("forminput", {
+    const newFileCheckbox = screen.getByRole("checkbox", {
       name: /new-file.pdf/,
     });
     expect(newFileCheckbox).toHaveAttribute("data-state", "checked");

@@ -151,4 +151,26 @@ describe("ActionConfirmDialog", () => {
 
     expect(document.querySelector('input[type="password"]')).toHaveValue("");
   });
+
+  it("submit tidak ikut naik ke form pembungkus", async () => {
+    const onSubmit = vi.fn();
+    const onConfirm = vi.fn();
+    render(
+      <form onSubmit={onSubmit}>
+        <ActionConfirmDialog
+          open
+          title="Judul"
+          onConfirm={onConfirm}
+          onOpenChange={vi.fn()}
+        />
+      </form>,
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "TR:core.datatable.confirm" }),
+    );
+
+    expect(onConfirm).toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
 });

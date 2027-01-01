@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 
@@ -201,8 +201,8 @@ describe("FormPage", () => {
   );
 
   it.each([
-    ["active", "core.form.cancel", "core.form.amend"],
-    ["canceled", "core.form.amend", "core.form.cancel"],
+    ["active", "core.form.cancel_document", "core.form.amend"],
+    ["canceled", "core.form.amend", "core.form.cancel_document"],
   ])(
     "halaman Aset berstatus %s menampilkan %s (asset-cancel-and-purchase-return 1)",
     (status, shown, hidden) => {
@@ -273,7 +273,7 @@ describe("FormPage", () => {
       </FormPage>,
     );
     await userEvent.click(
-      screen.getByRole("button", { name: "core.form.cancel" }),
+      screen.getByRole("button", { name: "core.form.cancel_document" }),
     );
 
     expect(
@@ -311,7 +311,7 @@ describe("FormPage", () => {
     rerender(page(false));
 
     await userEvent.click(
-      screen.getByRole("button", { name: "core.form.cancel" }),
+      screen.getByRole("button", { name: "core.form.cancel_document" }),
     );
     await userEvent.click(
       await screen.findByRole("button", {
@@ -526,5 +526,26 @@ describe("FormPage", () => {
     // disabled tidak melempar error di seluruh render tree (banner/print/
     // save button ikut kena kondisi disabled tanpa exception).
     expect(screen.getByText("Konten")).toBeInTheDocument();
+  });
+
+  it("W5D-48: Ctrl+S pada dokumen baru menyimpan, bukan membuka konfirmasi pengajuan", () => {
+    const requestSubmit = vi
+      .spyOn(HTMLFormElement.prototype, "requestSubmit")
+      .mockImplementation(() => {});
+    render(
+      <FormPage name="purchaseOrder" submitable isCreate>
+        <FormPageContent value="detail" title="Detail">
+          <p>x</p>
+        </FormPageContent>
+      </FormPage>,
+    );
+
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+
+    expect(requestSubmit).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByText("core.form.confirmation_submit.title"),
+    ).not.toBeInTheDocument();
+    requestSubmit.mockRestore();
   });
 });

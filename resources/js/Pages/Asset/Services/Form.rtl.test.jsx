@@ -183,7 +183,7 @@ describe("Asset Services Form", () => {
       screen.queryByTestId("forminput-increase_in_asset_life"),
     ).not.toBeInTheDocument();
 
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     await user.click(checkbox);
 
     expect(

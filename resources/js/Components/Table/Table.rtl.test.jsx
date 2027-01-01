@@ -160,12 +160,12 @@ describe("Table / selectable", () => {
 
   it("tidak merender checkbox saat selectable=false", () => {
     render(<Table columns={columns} data={data} />);
-    expect(screen.queryAllByRole("forminput")).toHaveLength(0);
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   });
 
   it("selectable=true merender 1 checkbox header + 1 per baris, semua unchecked awalnya", () => {
     render(<Table columns={columns} data={data} selectable />);
-    const boxes = screen.getAllByRole("forminput");
+    const boxes = screen.getAllByRole("checkbox");
     expect(boxes).toHaveLength(3);
     boxes.forEach((b) => expect(b).toHaveAttribute("data-state", "unchecked"));
   });
@@ -174,11 +174,11 @@ describe("Table / selectable", () => {
     const user = userEvent.setup({ delay: null });
     render(<Table columns={columns} data={data} selectable />);
 
-    const [headerCb] = screen.getAllByRole("forminput");
+    const [headerCb] = screen.getAllByRole("checkbox");
     await user.click(headerCb);
 
     screen
-      .getAllByRole("forminput")
+      .getAllByRole("checkbox")
       .forEach((b) => expect(b).toHaveAttribute("data-state", "checked"));
   });
 
@@ -186,7 +186,7 @@ describe("Table / selectable", () => {
     const user = userEvent.setup({ delay: null });
     render(<Table columns={columns} data={data} selectable />);
 
-    const [headerCb, row1Cb, row2Cb] = screen.getAllByRole("forminput");
+    const [headerCb, row1Cb, row2Cb] = screen.getAllByRole("checkbox");
     await user.click(row1Cb);
 
     expect(row1Cb).toHaveAttribute("data-state", "checked");
