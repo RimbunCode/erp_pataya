@@ -842,3 +842,7 @@ Konteks: setelah Revisi 6 (feedback), search box mencerminkan centangan sebagai 
 
 1. THE test `SearchBar.rtl.test.jsx` SHALL mencakup: konversi `|` → chip (list, boolean, relation, text, number) dengan dropdown tetap terbuka; tombol ×; navigasi ArrowLeft/Right + Backspace/Delete 2 langkah; Enter = selesai (semua vmode, dropdown tertutup, Enter berikutnya apply); pesan bila label tak cocok; resolusi relation async; negasi `!`; prefill chip saat edit; Tab completion (kolom, opsi, saran date); boolean satu chip.
 2. THE test `columnSearch.test.js` SHALL mencakup helper baru (komposisi leaf dari chip) bila ada.
+
+### Judul kolom tanpa terjemahan (1 Januari 2027)
+
+- Panel cari, pilihan kolom, dan header tidak pernah menampilkan kunci terjemahan mentah. Kolom `id` dan `position` memakai label umum `core.form.*`; kolom lain yang belum punya terjemahan memakai namanya yang dirapikan (`LinkModel::computeColumnsFlat`). Temuan QA W5B-23.

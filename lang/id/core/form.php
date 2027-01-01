@@ -173,6 +173,8 @@ return [
     'linkmodel.advance_search' => 'Pencarian Lanjutan',
     'linkmodel.select'         => 'Pilih (:count)',
     'linkmodel.remove'         => 'Hapus :name',
+    'id'                       => 'ID',
+    'position'                 => 'Urutan',
     'created_at'               => 'Dibuat Pada',
     'created_by'               => 'Dibuat Oleh',
     'updated_at'               => 'Diperbarui Pada',

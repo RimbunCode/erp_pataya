@@ -1033,6 +1033,20 @@ trait LinkModel {
             ];
         }
 
+        // Kolom tanpa terjemahan memakai label umum atau namanya yang dirapikan, bukan kunci mentah.
+        foreach ($newColumns as &$column) {
+            $key = $column['titleTrans'] ?? null;
+            if (isset($column['title']) || ($key !== null && Utils::translate($key) !== $key)) {
+                continue;
+            }
+            $common               = \in_array($column['name'], ['id', 'position'], true);
+            $column['titleTrans'] = $common ? 'core.form.' . $column['name'] : null;
+            if (! $common) {
+                $column['title'] = Str::headline($column['name']);
+            }
+        }
+        unset($column);
+
         \usort($newColumns, fn ($a, $b) => $a['name'] <=> $b['name']);
 
         return $newColumns;

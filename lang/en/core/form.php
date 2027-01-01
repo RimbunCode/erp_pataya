@@ -173,6 +173,8 @@ return [
     'linkmodel.advance_search' => 'Advanced Search',
     'linkmodel.select'         => 'Select (:count)',
     'linkmodel.remove'         => 'Remove :name',
+    'id'                       => 'ID',
+    'position'                 => 'Position',
     'created_at'               => 'Created At',
     'created_by'               => 'Created By',
     'updated_at'               => 'Updated At',
