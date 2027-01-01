@@ -631,7 +631,10 @@ export default function DefaultRulesSettings({
   }, [selectedItem?.id, documentType]);
 
   return (
-    <div className="grid gap-6" data-testid="default-rules-settings">
+    <div
+      className="grid grid-cols-1 gap-6"
+      data-testid="default-rules-settings"
+    >
       <p className="text-sm text-muted-foreground">{t("rules.description")}</p>
       <RuleTable
         kind="tax"

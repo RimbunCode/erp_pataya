@@ -224,7 +224,8 @@ const FormPageContent = forwardRef(function FormPageContent(
   const Trigger = effectiveCollapsible
     ? CollapsibleTrigger
     : FormPageContentTrigger;
-  const Content = effectiveCollapsible ? CollapsibleContent : Fragment;
+  // Bentuk pohon tidak boleh ikut jumlah tab: kalau berganti, isian dipasang ulang dan fokus hilang (W9C-6).
+  const Content = collapsible ? CollapsibleContent : Fragment;
   return (
     <TabsContent
       value={
@@ -241,31 +242,30 @@ const FormPageContent = forwardRef(function FormPageContent(
       forceMount={forceMount}
       className="mt-0 data-[state=inactive]:hidden"
     >
-      <Collapsible open={openCollapsible} onOpenChange={setOpenCollapsible}>
+      <Collapsible
+        open={!effectiveCollapsible || openCollapsible}
+        onOpenChange={setOpenCollapsible}
+      >
         <div
           ref={ref}
           className={cn("px-4 py-4 mt-0! border-b-0", className)}
           role="content"
         >
-          {showHeaderSection ? (
-            <>
-              <Trigger className="w-full pt-0 pb-1 mb-3 border-b border-muted-foreground/25 [&[data-state=open]_svg]:rotate-180">
-                {(!haveTitle || (!haveTitle && actions)) && (
-                  <FormPageContentTitle className="flex items-center justify-between gap-x-4">
-                    {title || value}
-                    {actions}
-                    {effectiveCollapsible && (
-                      <ChevronDownIcon className="w-4 h-4 transition-transform duration-200 shrink-0" />
-                    )}
-                  </FormPageContentTitle>
-                )}
-                {headerChildren}
-              </Trigger>
-              <Content>{contentChildren}</Content>
-            </>
-          ) : (
-            children
+          {showHeaderSection && (
+            <Trigger className="w-full pt-0 pb-1 mb-3 border-b border-muted-foreground/25 [&[data-state=open]_svg]:rotate-180">
+              {(!haveTitle || (!haveTitle && actions)) && (
+                <FormPageContentTitle className="flex items-center justify-between gap-x-4">
+                  {title || value}
+                  {actions}
+                  {effectiveCollapsible && (
+                    <ChevronDownIcon className="w-4 h-4 transition-transform duration-200 shrink-0" />
+                  )}
+                </FormPageContentTitle>
+              )}
+              {headerChildren}
+            </Trigger>
           )}
+          <Content>{contentChildren}</Content>
         </div>
       </Collapsible>
     </TabsContent>
@@ -1857,6 +1857,35 @@ const BottombarChildren = memo(
  * @property {React.Dispatch<React.SetStateAction<boolean>>} onOpenChange
  * @property {string} className
  */
+const FIRST_FIELD =
+  'input:not([type="hidden"]):not([disabled]):not([readonly]):not([tabindex="-1"]),textarea:not([disabled]):not([readonly]),[role="combobox"]:not([disabled])';
+
+// Isian dialog dipasang sesudah FocusScope (tab mendaftar lewat effect), jadi field ditunggu sampai ada.
+const focusFirstField = (e) => {
+  e.preventDefault();
+  const dialog = e.target;
+  dialog.focus({ preventScroll: true });
+  const focus = () => {
+    // Pengguna sudah pindah sendiri: jangan direbut.
+    if (![dialog, document.body].includes(document.activeElement)) return true;
+    const field = dialog.querySelector("form")?.querySelector(FIRST_FIELD);
+    field?.focus();
+    // Field tersembunyi menolak fokus; tunggu sampai benar-benar terfokus.
+    return document.activeElement === field;
+  };
+  if (focus()) return;
+  const observer = new MutationObserver(() => {
+    if (focus()) observer.disconnect();
+  });
+  observer.observe(dialog, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["disabled", "readonly"],
+  });
+  setTimeout(() => observer.disconnect(), 5000);
+};
+
 /**
  * @type {React.ForwardRefRenderFunction<HTMLHeadingElement, FormPageProps>}
  */
@@ -2089,14 +2118,7 @@ const FormPageDialog = memo(
             e.preventDefault();
             onClose(false);
           }}
-          onOpenAutoFocus={(e) => {
-            const field = formRef.current?.querySelector(
-              'input:not([type="hidden"]):not([disabled]):not([readonly]):not([tabindex="-1"]),textarea:not([disabled]):not([readonly]),[role="combobox"]:not([disabled])',
-            );
-            if (!field) return;
-            e.preventDefault();
-            field.focus();
-          }}
+          onOpenAutoFocus={focusFirstField}
           className={cn(
             "py-0 overflow-hidden",
             // Lebar dialog = className call-site (mis. max-w-6xl), TETAP saat

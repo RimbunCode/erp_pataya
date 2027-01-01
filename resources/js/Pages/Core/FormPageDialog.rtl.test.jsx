@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 // FormPageDialog (375 baris) membungkus FormChildren + SidebarChildren lewat
 // useDraftForm (form dialog, isDialog:true) -- permukaan mock mirip
@@ -245,5 +245,25 @@ describe("FormPageDialog", () => {
     expect(
       screen.queryByLabelText("core.form.attachments_and_tags"),
     ).not.toBeInTheDocument();
+  });
+
+  it("Y2-1: fokus ke field pertama yang baru dipasang sesudah dialog terbuka", async () => {
+    function Late() {
+      const [ready, setReady] = useState(false);
+      useEffect(() => {
+        const timer = setTimeout(() => setReady(true), 20);
+        return () => clearTimeout(timer);
+      }, []);
+      return ready ? <input aria-label="pertama" /> : null;
+    }
+    render(
+      <FormPageDialog name="purchaseOrder" title="Buat" open={true}>
+        <FormPageContent value="detail" title="Detail">
+          <Late />
+        </FormPageContent>
+      </FormPageDialog>,
+    );
+
+    await waitFor(() => expect(screen.getByLabelText("pertama")).toHaveFocus());
   });
 });

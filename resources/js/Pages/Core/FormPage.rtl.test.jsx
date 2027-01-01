@@ -600,4 +600,27 @@ describe("FormPage", () => {
       await screen.findByText("core.form.confirmation_submit.title"),
     ).toBeInTheDocument();
   });
+
+  it("W9C-6: tab kedua muncul tanpa memasang ulang isian tab pertama", () => {
+    const page = (withSecondTab) => (
+      <FormPage name="purchaseOrder" isCreate>
+        <FormPageContent value="detail" title="Detail">
+          <input aria-label="tetap" />
+        </FormPageContent>
+        {withSecondTab && (
+          <FormPageContent value="lain" title="Lain">
+            <p>x</p>
+          </FormPageContent>
+        )}
+      </FormPage>
+    );
+    const { rerender } = render(page(false));
+    const input = screen.getByLabelText("tetap");
+    input.focus();
+
+    rerender(page(true));
+
+    expect(screen.getByLabelText("tetap")).toBe(input);
+    expect(input).toHaveFocus();
+  });
 });
