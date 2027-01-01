@@ -67,6 +67,27 @@ class FormatingSeriesNumberingTest extends TestCase {
         $this->assertStringStartsWith('BBB/', $code);
     }
 
+    /** GAPA-110: format yang sama dengan jenis dokumen lain ditolak; menyimpan ulang format sendiri tetap boleh. */
+    public function test_format_must_be_unique_across_document_types(): void {
+        $this->withoutMiddleware([AppMiddleware::class, EnsureUserIsOnboarded::class, HandleInertiaRequests::class, LanguageMiddleware::class]);
+        $series = $this->series();
+        FormatingSeries::query()->where('model', DeliveryNote::class)->delete();
+        FormatingSeries::create(['model' => DeliveryNote::class, 'name' => 'DN', 'format' => 'DN-@[iiii]', 'logs' => ['i' => []]]);
+        $this->actingAs(User::factory()->create())->withSession(['permissions' => [FormatingSeries::class => [0 => [[
+            'model'        => FormatingSeries::class,
+            'level'        => 0,
+            'only_creator' => false,
+            'permissions'  => ['read' => true, 'write' => true],
+        ]]]]]);
+
+        $this->putJson(route('formatingSeries.update', $series->id), ['format' => 'DN-@[iiii]'])
+            ->assertJsonValidationErrors(['format']);
+        $this->putJson(route('formatingSeries.update', $series->id), ['format' => 'TD-@[iiii]'])->assertRedirect();
+        $this->putJson(route('formatingSeries.update', $series->id), ['format' => 'TDX-@[iiii]'])->assertRedirect();
+
+        $this->assertDatabaseHas('formating_series', ['id' => $series->id, 'format' => 'TDX-@[iiii]']);
+    }
+
     public function test_unknown_token_is_detected(): void {
         $this->assertSame(['FOO'], FormatingSeries::unknownTokens(Todo::class, 'TD/@[FOO]-@[iiii]/@[yy]'));
     }

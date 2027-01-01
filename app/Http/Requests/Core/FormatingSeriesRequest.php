@@ -5,6 +5,7 @@ namespace App\Http\Requests\Core;
 use App\Http\Requests\BaseFormRequest;
 use App\Models\Core\FormatingSeries;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
 
 class FormatingSeriesRequest extends BaseFormRequest {
     /**
@@ -35,8 +36,14 @@ class FormatingSeriesRequest extends BaseFormRequest {
                         $fail(__('core/errors.series_unknown_token', ['token' => "@[{$unknown[0]}]"]));
                     }
                 },
+                // Dua jenis dokumen tidak boleh memakai format yang sama (GAPA-110).
+                Rule::unique('formating_series', 'format')->ignore($this->route('formatingSeries')),
                 'regex:/^(?:(?=.*@\[(mm|mmm|mmmm)\])(?=.*@\[(yy|yyyy)\])|(?=.*@\[(yy|yyyy)\])|(?!.*@\[(?:mm|mmm|mmmm|yy|yyyy)\]))(?=.*@\[(i+)\]).*$/',
             ],
         ];
+    }
+
+    public function messages(): array {
+        return ['format.unique' => __('core/errors.series_format_taken')];
     }
 }
