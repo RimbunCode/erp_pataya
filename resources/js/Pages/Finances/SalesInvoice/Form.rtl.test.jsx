@@ -1292,8 +1292,8 @@ describe("SalesInvoice Form", () => {
       // basic_amount gross = 2*500 = 1000, tanpa discount_on hasil basic_amount
       // = gross (allocateDiscount return apa adanya).
       expect(result.discount_amount).toBe(0);
-      // dpp_amount = basic_amount_setelah_alokasi * faktor DPP = 1000 * 11/12.
-      expect(result.dpp_amount).toBeCloseTo(1000 * (11 / 12), 5);
+      // dpp_amount = 1000 * 11/12, dibulatkan per baris seperti server.
+      expect(result.dpp_amount).toBe(916.67);
       // tax_amount = dpp_amount * tax_rate/100 = (1000*11/12)*11/100.
       expect(result.tax_amount).toBeCloseTo((1000 * (11 / 12) * 11) / 100, 2);
     });
