@@ -32,6 +32,7 @@ class ReportExportTextColumnTest extends TestCase {
 
         $this->assertStringStartsWith('%PDF', app(ReportExporter::class)->pdf($definition, [], [], collect([$row])));
         $this->assertStringStartsWith('%PDF', app(ReportExporter::class)->pdf($definition, [], [], collect()));
+        $this->assertSame('0', \ini_get('max_execution_time'), 'proses tanpa batas waktu tidak diberi batas');
 
         [$filled, $empty] = $layouts;
         $quantity         = array_search('quantity', array_keys($definition->columns), true);

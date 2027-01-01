@@ -27,6 +27,9 @@ final class ReportExporter {
     /** dompdf menahan seluruh isi di memori: sekitar 0,3 sampai 0,45 MB per baris (diukur 1 Januari 2027). */
     private const string PDF_MEMORY = '512M';
 
+    /** Detik. */
+    private const int PDF_TIME_LIMIT = 120;
+
     /** Baris per tabel di PDF. Satu tabel besar disalin dompdf tiap ganti halaman, jadi memorinya naik jauh lebih cepat. */
     private const int PDF_TABLE_ROWS = 50;
 
@@ -100,7 +103,11 @@ final class ReportExporter {
         if ($memory > 0 && $memory < ini_parse_quantity(self::PDF_MEMORY)) {
             ini_set('memory_limit', self::PDF_MEMORY);
         }
-        set_time_limit(120);
+        // Batas 0 (CLI, worker antrean) tetap tanpa batas.
+        $timeLimit = (int) \ini_get('max_execution_time');
+        if ($timeLimit > 0 && $timeLimit < self::PDF_TIME_LIMIT) {
+            set_time_limit(self::PDF_TIME_LIMIT);
+        }
 
         $instants = $this->columnsOfType($definition, 'datetime');
         $numbers  = $this->columnsOfType($definition, 'numeric', 'number', 'currency');
