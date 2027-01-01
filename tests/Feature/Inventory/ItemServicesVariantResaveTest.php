@@ -7,8 +7,10 @@ use App\Models\Inventory\ItemVariant;
 use App\Services\Inventory\ItemServices;
 use Database\Factories\Inventory\AttributeFactory;
 use Database\Factories\Inventory\ItemFactory;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -81,6 +83,10 @@ class ItemServicesVariantResaveTest extends TestCase {
     /** Keputusan 1 Januari 2027 (INV-18): nilai dilepas, varian terpakai dinonaktifkan, yang belum terpakai dihapus. */
     #[Test]
     public function nilai_yang_dilepas_menonaktifkan_atau_menghapus_variannya(): void {
+        // Kolom ini dibuat `initPermissions()` saat seeding, tidak ada di skema migrasi.
+        if (! Schema::hasColumn('item_variants', 'have_transactions')) {
+            Schema::table('item_variants', fn (Blueprint $table) => $table->boolean('have_transactions')->default(false));
+        }
         [$item, $format, $attributes] = $this->makeItemWithTwoAttributes();
         $service                      = new ItemServices;
         $service->updateVariants($item, $format, $attributes);
