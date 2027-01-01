@@ -124,7 +124,7 @@ final class SalesTemplates {
     </colgroup>
     <thead>
       <tr>
-        <th>Part No</th>
+        <th>Item Code</th>
         <th>Description</th>
         <th class="so-num">Qty</th>
         <th>Unit</th>
@@ -377,7 +377,7 @@ CSS;
 
     /**
      * Internal Order: header 2 kolom (perusahaan di kiri, meta di kanan),
-     * tabel item tanpa harga (Part No, Description, Qty, Unit, Note), dan
+     * tabel item tanpa harga (Item Code, Description, Qty, Unit, Note), dan
      * tanda tangan 2 kolom.
      */
     private static function internalOrder(): array {
@@ -401,7 +401,7 @@ CSS;
                     ]),
                 ]),
                 P::tableWithSummary('doc.items', [
-                    ['label' => 'Part No', 'value' => '{{this.item.item_code}}'],
+                    ['label' => 'Item Code', 'value' => '{{this.item.item_code}}'],
                     ['label' => 'Description', 'value' => '{{this.item.item_name}}'],
                     ['label' => 'Qty', 'value' => '{{this.quantity}}', 'class' => 'col-qty'],
                     ['label' => 'Unit', 'value' => '{{this.unit.code}}'],

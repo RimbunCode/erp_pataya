@@ -45,8 +45,9 @@ class NewPasswordController extends Controller {
         $status = Password::reset(
             [
                 ...$request->only('email', 'password', 'password_confirmation', 'token'),
-                // Akun undangan dikecualikan: kata sandinya hanya dibuat lewat tautan undangan (SEC-12).
-                'status' => fn ($query) => $query->where('status', '!=', FormStatus::INVITED->value),
+                // Akun undangan dikecualikan: kata sandinya hanya dibuat lewat tautan undangan (SEC-12). Akun nonaktif juga
+                // (1 Januari 2027).
+                'status' => fn ($query) => $query->whereNotIn('status', [FormStatus::INVITED->value, FormStatus::INACTIVE->value]),
                 // Email yang baru diganti harus diverifikasi ulang dulu.
                 'verified' => User::excludeUnverifiedEmailChange(...),
             ],

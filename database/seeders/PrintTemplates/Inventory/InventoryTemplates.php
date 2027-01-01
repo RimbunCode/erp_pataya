@@ -47,7 +47,7 @@ final class InventoryTemplates {
                     P::shipToBlock('doc.customer', 'doc.customer_branch', 'Ship To'),
                 ]),
                 P::tableWithSummary('doc.items', [
-                    ['label' => 'Part No', 'value' => '{{this.item.item_code}}'],
+                    ['label' => 'Item Code', 'value' => '{{this.item.item_code}}'],
                     ['label' => 'Description', 'value' => '{{this.item.item_name}}{{#if this.description}}<div class="pre-line">{{this.description}}</div>{{/if}}'],
                     ['label' => 'Qty', 'value' => '{{this.quantity}}', 'class' => 'col-qty'],
                     ['label' => 'Unit', 'value' => '{{this.unit.code}}'],

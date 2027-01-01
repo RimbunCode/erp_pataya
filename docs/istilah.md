@@ -11,7 +11,7 @@ Keputusan pemilik produk — 1 Januari 2027 (UIX-12 & UIX-19, disetujui pemilik 
 | Konsep | Indonesia | Inggris | Catatan |
 | --- | --- | --- | --- |
 | Item (barang/produk) | Barang | Item | Jangan ubah "item" yang berarti butir umum (mis. butir checklist, baris array validasi, open item akuntansi, item menu/panel) atau placeholder `:item`. |
-| Item Code | Kode Barang | Item Code | Menggantikan variasi lama: "Kode Item", "No. Part", "Part No", "Part No.". |
+| Item Code | Kode Barang | Item Code | Menggantikan variasi lama: "Kode Item", "No. Part", "Part No", "Part No.". Templat cetak memakai "Item Code", kecuali Quotation yang tetap "Part No" karena dibaca pelanggan suku cadang (disetujui pemilik produk, 1 Januari 2027). |
 | Customer | Pelanggan | Customer | — |
 | Supplier | Pemasok | Supplier | — |
 | Warehouse | Gudang | Warehouse | — |
@@ -49,11 +49,9 @@ Ditetapkan berdasarkan bentuk yang paling banyak dipakai pada judul halaman dan 
 | Debit Note | Nota Debit | Debit Note | — |
 | Asset Movement | Perpindahan Aset | Asset Movement | — |
 | Asset Value Adjustment | Penyesuaian Nilai Aset | Asset Value Adjustment | — |
+| Item Request | Permintaan Barang | Item Request | Disetujui pemilik produk, 1 Januari 2027; sama dengan menu. |
+| Asset Maintenance | Perawatan Aset | Asset Maintenance | Disetujui pemilik produk, 1 Januari 2027; menggantikan "Maintenance" dan "Pemeliharaan", sama dengan status aset. |
 | Helpdesk Ticket | Tiket | Ticket | Menggantikan "Ticket" di `lang/id`. |
-
-**Menunggu konfirmasi pemilik produk (jumlah pemakaian berimbang):**
-- **Item Request**: `Item Request` (judul halaman) vs `Permintaan Barang` (menu).
-- **Asset Maintenance**: `Maintenance Aset` (judul halaman) vs `Pemeliharaan Aset` (menu) vs `Perawatan` (status/aksi aset).
 
 ---
 

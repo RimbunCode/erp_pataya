@@ -7,8 +7,16 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/Components/ui/tooltip";
-import { Link2, MailIcon, Trash2, UploadIcon } from "lucide-react";
+import {
+  Link2,
+  MailIcon,
+  Trash2,
+  UploadIcon,
+  UserCheck,
+  UserX,
+} from "lucide-react";
 
+import ActionConfirmDialog from "@/Components/Table/RowActions/ActionConfirmDialog";
 import { Button } from "@/Components/ui/button";
 import Form from "./Form";
 import FormChangePassword from "./FormChangePassword";
@@ -35,6 +43,27 @@ export default function Show({ user, hasPassword = true }) {
         preserveState: true,
         onSuccess: () => toast.success(t("user.user.invitation.resent")),
         onError: (errors) => toast.error(errors.invitation),
+      },
+    );
+  };
+  const isInactive = user.status === "inactive";
+  const activeAction = isInactive ? "activate" : "deactivate";
+  const [confirmActive, setConfirmActive] = useState(false);
+  const [savingActive, setSavingActive] = useState(false);
+  const toggleActive = () => {
+    router.put(
+      route("users.setActive", user.id),
+      { active: isInactive },
+      {
+        preserveScroll: true,
+        preserveState: true,
+        onStart: () => setSavingActive(true),
+        onSuccess: () => toast.success(t(`user.user.active.${activeAction}d`)),
+        onError: (errors) => toast.error(Object.values(errors)[0]),
+        onFinish: () => {
+          setSavingActive(false);
+          setConfirmActive(false);
+        },
       },
     );
   };
@@ -152,31 +181,55 @@ export default function Show({ user, hasPassword = true }) {
             );
           }
 
-          return (
-            authUser.id === user.id && (
-              <>
-                <Button type="button" variant="outline" asChild>
-                  <a
-                    href={route("users.connect-provider", [user.id, "google"])}
-                  >
-                    <Link2 />
-                    {t("user.user.connect_provider.connect_google")}
-                  </a>
-                </Button>
+          if (authUser.id !== user.id) {
+            return (
+              !["invited", "pre_registered"].includes(user.status) &&
+              canUser("write") && (
                 <Button
                   type="button"
-                  variant="primary"
-                  onClick={() => changePasswordDialogRef.current?.open()}
+                  variant="outline"
+                  onClick={() => setConfirmActive(true)}
                 >
-                  {t(passwordTitle)}
+                  {isInactive ? <UserCheck /> : <UserX />}
+                  {t(`user.user.active.${activeAction}`)}
                 </Button>
-              </>
-            )
+              )
+            );
+          }
+
+          return (
+            <>
+              <Button type="button" variant="outline" asChild>
+                <a href={route("users.connect-provider", [user.id, "google"])}>
+                  <Link2 />
+                  {t("user.user.connect_provider.connect_google")}
+                </a>
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => changePasswordDialogRef.current?.open()}
+              >
+                {t(passwordTitle)}
+              </Button>
+            </>
           );
         }}
       >
         <Form />
       </FormPage>
+      <ActionConfirmDialog
+        open={confirmActive}
+        title={t(`user.user.active.${activeAction}_title`)}
+        description={t(`user.user.active.${activeAction}_description`, {
+          name: user.name,
+        })}
+        confirmLabel={t(`user.user.active.${activeAction}`)}
+        destructive={!isInactive}
+        processing={savingActive}
+        onConfirm={toggleActive}
+        onOpenChange={setConfirmActive}
+      />
       <FormPageDialog
         ref={changePasswordDialogRef}
         name="change_password"

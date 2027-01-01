@@ -289,7 +289,7 @@ class AssetBranchTest extends TestCase {
         $this->assertSame([$moved->code, $moved->asset_name, null], [$shown->code, $shown->asset_name, $shown->asset_location_id]);
     }
 
-    /** Baris sewa/jual aset tidak punya barang: cetakan memakai kode dan nama aset untuk Part No dan Description. */
+    /** Baris sewa/jual aset tidak punya barang: cetakan memakai kode dan nama aset untuk Item Code dan Description. */
     #[DataProvider('printUsers')]
     public function test_printed_asset_lines_use_the_asset_code_and_name_as_item(bool $queued): void {
         $mine  = $this->asset($this->here);

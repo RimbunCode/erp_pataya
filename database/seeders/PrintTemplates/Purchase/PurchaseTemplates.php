@@ -58,7 +58,7 @@ final class PurchaseTemplates {
 
     /**
      * Pesanan pembelian: header 3 kolom (perusahaan, pemasok, meta kanan),
-     * tabel item mulai dari Part No dengan baris ringkasan menyatu, dan
+     * tabel item mulai dari Item Code dengan baris ringkasan menyatu, dan
      * tanda tangan 3 kolom (Requested by, Approved by, Accepted / Agreed by).
      */
     private static function purchaseOrder(): array {
@@ -85,7 +85,7 @@ final class PurchaseTemplates {
                     ]),
                 ]),
                 P::tableWithSummary('doc.items', [
-                    ['label' => 'Part No', 'value' => '{{this.item.item_code}}'],
+                    ['label' => 'Item Code', 'value' => '{{this.item.item_code}}'],
                     ['label' => 'Description', 'value' => '{{this.item.item_name}}{{#if this.description}}<div class="pre-line">{{this.description}}</div>{{/if}}'],
                     ['label' => 'Qty', 'value' => '{{this.quantity}}', 'class' => 'col-qty'],
                     ['label' => 'Unit', 'value' => '{{this.unit.code}}'],
@@ -139,7 +139,7 @@ final class PurchaseTemplates {
                     ]),
                 ]),
                 P::tableWithSummary('doc.items', [
-                    ['label' => 'Part No', 'value' => '{{this.item.item_code}}'],
+                    ['label' => 'Item Code', 'value' => '{{this.item.item_code}}'],
                     ['label' => 'Description', 'value' => '{{this.item.item_name}}{{#if this.description}}<div class="pre-line">{{this.description}}</div>{{/if}}'],
                     ['label' => 'Qty', 'value' => '{{this.quantity}}', 'class' => 'col-qty'],
                     ['label' => 'Unit', 'value' => '{{this.unit.code}}'],

@@ -349,6 +349,7 @@ Route::middleware(['auth', 'lang', 'onboarded', 'app', 'desk'])->group(function 
     Route::post('/users/{user}/resend-invitation', [UserController::class, 'resendInvitation'])
         ->middleware('throttle:6,1')
         ->name('users.resendInvitation');
+    Route::put('/users/{user}/active', [UserController::class, 'setActive'])->name('users.setActive');
     Route::post('/users/{user}/image', [UserController::class, 'image'])->name('users.image');
     Route::delete('/users/{user}/image', [UserController::class, 'removeImage'])->name('users.removeImage');
     // Tanda tangan: mutasi dikunci ke pemilik akun (lihat

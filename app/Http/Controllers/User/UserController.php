@@ -21,6 +21,7 @@ use App\Services\Core\Notification\NotifyUser;
 use App\Services\Core\PermissionChecker;
 use App\Services\User\EmailChangeService;
 use App\Services\User\Signature\SignatureImageService;
+use App\Services\User\UserSessionService;
 use App\Utils;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -97,7 +98,7 @@ class UserController extends Controller {
     }
 
     protected function enforcePermission($method) {
-        if (\in_array($method, ['image', 'removeImage'])) {
+        if (\in_array($method, ['image', 'removeImage', 'setActive'])) {
             return ['write'];
         }
 
@@ -477,6 +478,39 @@ class UserController extends Controller {
         }
 
         app(NotifyUser::class)->send($user, new UserInvitedNotification);
+
+        return back();
+    }
+
+    /**
+     * Menonaktifkan (menutup akses tanpa menghapus data) atau mengaktifkan kembali pengguna lain; spec `invite-user`,
+     * disetujui pemilik produk 1 Januari 2027.
+     */
+    public function setActive(Request $request, User $user, UserSessionService $sessions) {
+        $active = (bool) $request->validate(['active' => ['required', 'boolean']])['active'];
+
+        if ($user->is($request->user())) {
+            throw ValidationException::withMessages(['status' => __('user/user.active.self')]);
+        }
+        // Izin ubah saja tidak cukup untuk mengunci pengelola aplikasi (disetujui pemilik produk 1 Januari 2027).
+        $isSystemManager = static fn (User $member): bool => $member->roles()->where('name', Role::SYSTEM_MANAGER)->where('is_disabled', false)->exists();
+        if ($isSystemManager($user) && ! $isSystemManager($request->user())
+            && ! PermissionChecker::forUser($request)->canAction(User::class, 'manage_roles')) {
+            throw ValidationException::withMessages(['status' => __('user/user.active.system_manager')]);
+        }
+
+        Role::keepingActiveSystemManager(function () use ($user, $active, $sessions): void {
+            $locked = User::query()->lockForUpdate()->findOrFail($user->getKey());
+            // Diundang atau pra-daftar: nonaktif lalu aktif akan melewati aktivasi undangan dan `/setup`.
+            if (! \in_array($locked->status, [FormStatus::ACTIVE, FormStatus::INACTIVE, null], true)) {
+                throw ValidationException::withMessages(['status' => __('user/user.active.awaiting_activation')]);
+            }
+
+            $locked->fillForUpdate(['status' => $active ? FormStatus::ACTIVE : FormStatus::INACTIVE]);
+            if (! $active) {
+                $sessions->endSessions($locked);
+            }
+        }, 'status');
 
         return back();
     }

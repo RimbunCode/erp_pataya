@@ -2,13 +2,18 @@
 
 namespace Tests\Feature\Core\PrintTemplate;
 
+use App\Models\Asset\AssetService;
 use App\Models\Core\PrintTemplate;
 use App\Models\CRM\Quotation;
 use App\Models\Finances\PurchaseInvoice;
 use App\Models\Finances\SalesInvoice;
+use App\Models\Inventory\DeliveryNote;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseOrderItem;
 use App\Models\Purchase\PurchaseOrderItemTax;
+use App\Models\Purchase\PurchaseReceipt;
+use App\Models\Sales\InternalOrder;
+use App\Models\Sales\SalesOrder;
 use App\Services\Core\PrintTemplate\PrintTemplateProjectBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -116,6 +121,37 @@ class PrintTemplateRoundingMigrationTest extends TestCase {
             ['pages' => [], 'custom' => true],
             json_decode((string) DB::table('print_templates')->where('id', $edited)->value('template'), true),
         );
+    }
+
+    public function test_untouched_templates_say_item_code_instead_of_part_no(): void {
+        $builder  = app(PrintTemplateProjectBuilder::class);
+        $html     = '<table><thead><tr><th>Part No</th><th class="x">Part No</th></tr></thead></table>';
+        $project  = $builder->build($html, '');
+        $pristine = array_map(
+            fn (string $model): string => $this->template(class_basename($model), $model, $html, $project),
+            [
+                SalesOrder::class, InternalOrder::class, DeliveryNote::class,
+                PurchaseOrder::class, PurchaseReceipt::class, PurchaseInvoice::class, AssetService::class,
+            ],
+        );
+        $untouched = [
+            $this->template('disunting', SalesOrder::class, $html, ['pages' => [], 'custom' => true]),
+            $this->template('penawaran-suku-cadang', Quotation::class, $html, $project),
+        ];
+
+        $migration = require database_path('migrations/2027_01_03_400002_rename_part_no_in_stored_print_templates.php');
+        $migration->up();
+        $migration->up();
+
+        $expected = str_replace('Part No', 'Item Code', $html);
+        foreach ($pristine as $id) {
+            $row = DB::table('print_templates')->where('id', $id)->first();
+            $this->assertSame($expected, $row->html);
+            $this->assertSame($builder->build($expected, ''), json_decode((string) $row->template, true));
+        }
+        foreach ($untouched as $id) {
+            $this->assertSame($html, DB::table('print_templates')->where('id', $id)->value('html'));
+        }
     }
 
     public function test_purchase_order_printed_totals_match_stored_items_and_withholding_tax_lines(): void {

@@ -93,7 +93,7 @@ class AssetServiceConnectionTest extends TestCase {
     public function connection_group_title_of_maintenance_task_is_translated(): void {
         $key = (new AssetMaintenanceTask)->connectionTitleKey;
 
-        $this->assertSame('Tugas Maintenance Aset', __($key, [], 'id'));
+        $this->assertSame('Tugas Perawatan Aset', __($key, [], 'id'));
         $this->assertSame('Asset Maintenance Task', __($key, [], 'en'));
     }
 }

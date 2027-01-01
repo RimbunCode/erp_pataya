@@ -485,7 +485,7 @@ class StandardPrintTemplateSeederTest extends TestCase {
             $html = $this->standardTemplate($label)->html;
 
             $this->assertStringContainsString('{{companyDetail "company_name"}}', $html, $label);
-            $this->assertStringContainsString('<th>Part No</th>', $html, $label);
+            $this->assertStringContainsString('<th>Item Code</th>', $html, $label);
             $this->assertStringContainsString('{{this.item.item_code}}', $html, $label);
             $this->assertStringContainsString('formatDate', $html, $label);
             $this->assertStringContainsString('{{this.quantity}}', $html, $label);
@@ -494,7 +494,7 @@ class StandardPrintTemplateSeederTest extends TestCase {
         $invoice = $this->standardTemplate('Sales Invoice')->html;
         $this->assertStringContainsString('<th>Item</th>', $invoice);
         $this->assertStringContainsString('{{relation this.item}}', $invoice);
-        $this->assertStringNotContainsString('<th>Part No</th>', $invoice);
+        $this->assertStringNotContainsString('<th>Item Code</th>', $invoice);
         $this->assertStringNotContainsString('{{this.item.item_code}}', $invoice);
         $this->assertStringContainsString('table-layout: fixed;', $this->standardTemplate('Sales Invoice')->css);
         $this->assertStringContainsString('max-height: 58px !important;', $this->standardTemplate('Sales Invoice')->css);

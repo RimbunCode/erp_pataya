@@ -24,7 +24,7 @@ return [
     'completed_action_date_must_be_latest' => 'Tanggal aktivitas "selesai" harus setelah aktivitas terakhir yang sudah ada.',
 
     'type' => [
-        'maintenance_task' => 'Tugas Maintenance',
+        'maintenance_task' => 'Tugas Perawatan',
         'repair'           => 'Perbaikan',
     ],
 
