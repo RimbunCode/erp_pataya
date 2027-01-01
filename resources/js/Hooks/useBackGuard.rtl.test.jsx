@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 
-import useBackGuard from "./useBackGuard";
+import useBackGuard, { setupBackGuard } from "./useBackGuard";
 import { useIsDirtyForm } from "./useIsDirtyForm";
 
 describe("useBackGuard", () => {
+  let detach = () => {};
   afterEach(() => {
+    detach();
     delete window.navigation;
     vi.restoreAllMocks();
   });
@@ -16,6 +18,8 @@ describe("useBackGuard", () => {
     });
     window.navigation = navigation;
     const go = vi.spyOn(window.history, "go").mockImplementation(() => {});
+    // Urutan yang sama dengan `app.jsx`: penjaga dulu, lalu Inertia, lalu form dipasang.
+    detach = setupBackGuard();
     const inertia = vi.fn();
     window.addEventListener("popstate", inertia);
     const hook = renderHook(() =>
@@ -40,10 +44,28 @@ describe("useBackGuard", () => {
 
     useIsDirtyForm.getState().leave();
     expect(go).toHaveBeenLastCalledWith(-1);
+    navigation.currentEntry = { index: 1 };
     window.dispatchEvent(new PopStateEvent("popstate"));
     expect(inertia).toHaveBeenCalledTimes(1);
 
     hook.unmount();
+    window.removeEventListener("popstate", inertia);
+  });
+
+  it("tanpa perubahan Back diteruskan, dan posisi terakhir tetap diingat", () => {
+    const { navigation, go, inertia, hook } = setup();
+    hook.unmount();
+    navigation.currentEntry = { index: 1 };
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(inertia).toHaveBeenCalledTimes(1);
+
+    const dirty = renderHook(() => useBackGuard({ active: true }));
+    navigation.currentEntry = { index: 2 };
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(inertia).toHaveBeenCalledTimes(1);
+    expect(go).toHaveBeenLastCalledWith(-1);
+
+    dirty.unmount();
     window.removeEventListener("popstate", inertia);
   });
 
@@ -93,6 +115,7 @@ describe("useBackGuard", () => {
     });
     window.navigation = navigation;
     vi.spyOn(window.history, "go").mockImplementation(() => {});
+    detach = setupBackGuard();
     const hook = renderHook(() => useBackGuard({ active: true }));
 
     back(navigation);
@@ -102,6 +125,7 @@ describe("useBackGuard", () => {
   });
 
   it("tanpa Navigation API tidak ada penjaga", () => {
+    detach = setupBackGuard();
     const inertia = vi.fn();
     window.addEventListener("popstate", inertia);
     const hook = renderHook(() => useBackGuard({ active: true }));

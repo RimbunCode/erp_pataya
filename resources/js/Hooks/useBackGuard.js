@@ -3,11 +3,19 @@ import { useEffect, useRef } from "react";
 import { removeFromLocalStorage } from "@/lib/utils";
 import { useIsDirtyForm } from "./useIsDirtyForm";
 
-// Satu listener untuk semua pemakai, supaya dua form kotor tidak meminta konfirmasi dua kali.
+// Form dan dashboard yang punya perubahan belum disimpan.
 const guards = new Set();
-let detach = null;
 
-function attach(navigation) {
+/**
+ * Pasang satu kali di `app.jsx` SEBELUM `createInertiaApp`. Listener `popstate` di `window` dijalankan browser menurut urutan
+ * pendaftaran (opsi capture tidak mendahulukan), jadi bila didaftarkan sesudah Inertia, halaman sudah telanjur dipasang ulang
+ * dan isi form hilang.
+ * @returns {() => void} melepas listener
+ */
+export function setupBackGuard() {
+  const navigation = typeof window === "undefined" ? null : window.navigation;
+  if (!navigation?.currentEntry) return () => {};
+
   let here = navigation.currentEntry.index;
   let restoring = false;
   let leaving = false;
@@ -17,13 +25,17 @@ function attach(navigation) {
     if (e.navigationType !== "traverse") here = navigation.currentEntry.index;
   };
   const onPopState = (e) => {
-    if (leaving) return;
     if (restoring) {
       restoring = false;
       e.stopImmediatePropagation();
       return;
     }
     const delta = navigation.currentEntry.index - here;
+    if (leaving || !guards.size) {
+      leaving = false;
+      here = navigation.currentEntry.index;
+      return;
+    }
     if (!delta) return;
     e.stopImmediatePropagation();
     restoring = true;
@@ -61,11 +73,10 @@ function attach(navigation) {
     store.setShowAlert(true);
   };
 
-  // Fase capture: harus jalan sebelum listener `popstate` milik Inertia.
-  window.addEventListener("popstate", onPopState, true);
+  window.addEventListener("popstate", onPopState);
   navigation.addEventListener("currententrychange", onEntryChange);
   return () => {
-    window.removeEventListener("popstate", onPopState, true);
+    window.removeEventListener("popstate", onPopState);
     navigation.removeEventListener("currententrychange", onEntryChange);
   };
 }
@@ -83,16 +94,8 @@ export default function useBackGuard({ active, draftKey, saveDraft }) {
   latest.current = { draftKey, saveDraft };
 
   useEffect(() => {
-    const navigation = window.navigation;
-    if (!active || !navigation?.currentEntry) return;
-
+    if (!active) return;
     guards.add(latest);
-    detach ??= attach(navigation);
-    return () => {
-      guards.delete(latest);
-      if (guards.size) return;
-      detach();
-      detach = null;
-    };
+    return () => guards.delete(latest);
   }, [active]);
 }
