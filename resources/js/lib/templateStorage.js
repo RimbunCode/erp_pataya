@@ -23,6 +23,13 @@ export default function gjsTemplateStorage(editor) {
   editor.on("storage:error:store", () => {
     editor.getModel()._isStoring = false;
   });
+  // Perubahan selagi simpan berjalan dihitung GrapesJS tetapi tidak dikirim: kirim lagi sesudah penandanya dilepas.
+  editor.on("storage:after:store", () => {
+    setTimeout(() => {
+      // Kegagalannya ditampilkan lewat `storage:error:store`.
+      if (editor.getDirtyCount() > 0) editor.store().catch(() => {});
+    }, 50);
+  });
 }
 
 // `editor.store()` tidak mengirim apa pun (undefined) selagi simpan otomatis berjalan: tunggu, lalu kirim isi terbaru.

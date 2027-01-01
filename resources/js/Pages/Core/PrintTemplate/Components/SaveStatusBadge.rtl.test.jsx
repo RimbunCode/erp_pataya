@@ -5,6 +5,7 @@ const handlers = {};
 const editor = {
   on: (name, handler) => (handlers[name] = handler),
   off: vi.fn(),
+  getDirtyCount: vi.fn(() => 0),
 };
 vi.mock("@grapesjs/react", () => ({ useEditor: () => editor }));
 vi.mock("laravel-react-i18n", () => ({
@@ -36,6 +37,15 @@ describe("SaveStatusBadge", () => {
 
     expect(
       screen.getByText("core.printTemplate.editor.status_save_error"),
+    ).toBeInTheDocument();
+  });
+
+  it("belum tersimpan bila ada perubahan selagi simpan berjalan", () => {
+    editor.getDirtyCount.mockReturnValueOnce(1);
+    trigger("storage:after:store");
+
+    expect(
+      screen.getByText("core.printTemplate.editor.status_not_saved"),
     ).toBeInTheDocument();
   });
 

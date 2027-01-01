@@ -54,6 +54,29 @@ describe("templateStorage", () => {
     expect(model._isStoring).toBe(false);
   });
 
+  it("mengirim perubahan yang dibuat selagi simpan berjalan", () => {
+    vi.useFakeTimers();
+    const handlers = {};
+    const store = vi.fn().mockResolvedValue({});
+    let dirty = 1;
+    gjsTemplateStorage({
+      Storage: { add: vi.fn() },
+      on: (name, handler) => (handlers[name] = handler),
+      getDirtyCount: () => dirty,
+      store,
+    });
+
+    handlers["storage:after:store"]();
+    vi.runAllTimers();
+    expect(store).toHaveBeenCalledTimes(1);
+
+    dirty = 0;
+    handlers["storage:after:store"]();
+    vi.runAllTimers();
+    expect(store).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
   it("mengulang simpan yang dilewati karena simpan otomatis berjalan", async () => {
     const store = vi
       .fn()

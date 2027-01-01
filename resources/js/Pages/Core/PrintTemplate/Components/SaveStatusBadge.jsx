@@ -55,7 +55,8 @@ function SaveStatusBadge() {
     };
 
     const onSaved = () => {
-      setStatus("saved");
+      // Perubahan selagi simpan berjalan belum ikut tersimpan.
+      setStatus(editor.getDirtyCount() > 0 ? "dirty" : "saved");
       setLastSavedAt(new Date());
     };
 
