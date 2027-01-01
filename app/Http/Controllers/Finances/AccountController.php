@@ -60,12 +60,15 @@ class AccountController extends Controller {
 
         DB::beginTransaction();
         try {
-            $data['parent_id']     = $data['parent_account']['id'];
+            $data['parent_id']     = $data['parent_account']['id'] ?? null;
             $data['currency_code'] = isset($data['currency']) ? $data['currency']['code'] : null;
-            $parent_account        = Account::find($data['parent_id']);
-            $data['root_type']     = $parent_account->root_type;
-            $data['report_type']   = $parent_account->report_type;
-            $account               = Account::create($data);
+            // Akun akar tidak punya induk; jenis akarnya tidak diubah.
+            $parent_account = $data['parent_id'] === null ? null : Account::find($data['parent_id']);
+            if ($parent_account !== null) {
+                $data['root_type']   = $parent_account->root_type;
+                $data['report_type'] = $parent_account->report_type;
+            }
+            $account = Account::create($data);
             DB::commit();
 
             return redirect()->route('accounts.show', $account)
@@ -117,11 +120,14 @@ class AccountController extends Controller {
             // Berikutnya paling dulu (lihat `AccountTypeLock::assertAllowedUnderLock`).
             app(AccountTypeLock::class)->assertAllowedUnderLock($account, $data);
 
-            $data['parent_id']     = $data['parent_account']['id'];
+            $data['parent_id']     = $data['parent_account']['id'] ?? null;
             $data['currency_code'] = isset($data['currency']) ? $data['currency']['code'] : null;
-            $parent_account        = Account::find($data['parent_id']);
-            $data['root_type']     = $parent_account->root_type;
-            $data['report_type']   = $parent_account->report_type;
+            // Akun akar tidak punya induk; jenis akarnya tidak diubah.
+            $parent_account = $data['parent_id'] === null ? null : Account::find($data['parent_id']);
+            if ($parent_account !== null) {
+                $data['root_type']   = $parent_account->root_type;
+                $data['report_type'] = $parent_account->report_type;
+            }
             $account->fillForUpdate($data);
             $this->followRoot($account);
         });

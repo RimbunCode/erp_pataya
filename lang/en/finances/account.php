@@ -103,6 +103,8 @@ return [
         'saved'          => 'Cash flow category saved.',
     ],
     'errors' => [
+        'parent_not_group'                      => 'The parent account must be a group account.',
+        'parent_cycle'                          => 'An account cannot be moved under itself or one of its own sub-accounts.',
         'root_type_locked'                      => 'This account or one of its descendants already has journal entries, so it cannot be moved under a parent with a different root type.',
         'group_locked'                          => 'An account that already has transactions cannot become a group.',
         'account_type_locked'                   => 'The account type cannot be changed because the account already has ledger entries or is used on documents.',

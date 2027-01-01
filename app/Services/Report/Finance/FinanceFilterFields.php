@@ -6,6 +6,8 @@ use App\Enums\Permission;
 use App\Models\Core\Branch;
 use App\Models\Finances\FiscalPeriod;
 use App\Services\Core\PermissionChecker;
+use App\Services\Finances\Settlement\FinanceBranchAccess;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -204,7 +206,7 @@ final class FinanceFilterFields {
 
         // Dokumen sumber dipilih lewat tautan pada baris; isian ini ada agar tetap terbawa dan dapat dikosongkan.
         if ($filter->selected('source_id') !== null) {
-            $fields[] = $this->select('source_id', __('report.filter.source_id'), [['value' => $filter->selected('source_id'), 'label' => $filter->selected('source_id')]]);
+            $fields[] = $this->select('source_id', __('report.filter.source_id'), [['value' => $filter->selected('source_id'), 'label' => $this->sourceLabel($filter->selected('source_type'), $filter->selected('source_id'), $permissions)]]);
         }
 
         return $fields;
@@ -259,10 +261,20 @@ final class FinanceFilterFields {
         if ($this->branches->resolve(null) !== null) {
             return [];
         }
-        $branches = Branch::query()->withoutGlobalScope('country')->select(['id', 'name'])->orderBy('name')->get()
+        $branches = Branch::query()->withoutGlobalScope('country')->whereNull('branchable_type')->select(['id', 'name'])->orderBy('name')->get()
             ->map(fn (Branch $branch) => ['value' => (string) $branch->id, 'label' => (string) $branch->name])->all();
 
         return [$this->select('branch_id', __('report.filter.branch'), $branches)];
+    }
+
+    /** Nomor dokumen hanya untuk yang boleh dibaca dan dijangkau cabangnya; selain itu id apa adanya (W13-6). */
+    private function sourceLabel(?string $class, string $id, PermissionChecker $permissions): string {
+        if ($class === null || ! is_subclass_of($class, Model::class) || ! $this->references->allowed($permissions, $class, Permission::Select)) {
+            return $id;
+        }
+
+        // Jenis sumber tanpa kolom kode atau cabang tetap tampil sebagai id.
+        return rescue(fn () => app(FinanceBranchAccess::class)->canAccessDocument($class, $id) ? (string) ($class::query()->whereKey($id)->value('code') ?? $id) : $id, $id, false);
     }
 
     /**

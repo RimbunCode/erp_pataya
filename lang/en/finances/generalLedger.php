@@ -16,6 +16,7 @@ return [
         'view_journal'   => 'View Journal',
     ],
     'columns' => [
+        'transaction_date'            => 'Transaction Date',
         'code'                        => 'Code',
         'created_at'                  => 'Created At',
         'date'                        => 'Date',
