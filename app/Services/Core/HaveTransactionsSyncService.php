@@ -677,7 +677,11 @@ class HaveTransactionsSyncService {
                 }
             });
 
-            $this->foreignKeysCache[$table] = is_array($foreignKeys) ? $foreignKeys : [];
+            // Pivot tanpa foreign key di database tetap dihitung sebagai rujukan.
+            $extra = collect((array) config("have_transactions.extra_references.{$table}", []))
+                ->map(fn ($parent, $column) => ['columns' => [$column], 'foreign_table' => $parent, 'foreign_columns' => ['id']]);
+
+            $this->foreignKeysCache[$table] = [...(is_array($foreignKeys) ? $foreignKeys : []), ...$extra->values()];
         }
 
         return $this->foreignKeysCache[$table];

@@ -65,6 +65,11 @@ return [
         'charts'       => ['chart_assignables'],
     ],
 
+    // Rujukan nyata yang tabelnya tidak punya foreign key: tabel anak => [kolom => tabel induk].
+    'extra_references' => [
+        'user_role' => ['role_id' => 'roles'],
+    ],
+
     'excluded_target_tables' => [
         'files',
         'users',
