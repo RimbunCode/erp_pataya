@@ -5,7 +5,7 @@ mesin, peralatan kantor, dan barang sejenis yang dimiliki/dikuasai
 perusahaan dalam jangka panjang. Mulai dari mendaftarkan aset, memindahkan
 lokasinya, menjadwalkan servis, sampai menyewakan atau menjualnya. Kalau
 kamu bertugas mengurus aset perusahaan (admin aset, staf gudang, teknisi
-maintenance, atau finance), panduan ini untuk kamu.
+perawatan, atau finance), panduan ini untuk kamu.
 
 ## Istilah yang Perlu Kamu Tahu
 
@@ -26,7 +26,7 @@ maintenance, atau finance), panduan ini untuk kamu.
 - **Asset Movement** — dokumen resmi yang mencatat perpindahan aset (lokasi
   atau penanggung jawabnya berubah).
 - **Asset Service** — dokumen pekerjaan servis aset, bisa berupa
-  maintenance terjadwal (rutin) atau repair (perbaikan mendadak).
+  perawatan terjadwal (rutin) atau repair (perbaikan mendadak).
 
 ## Alur Besarnya Seperti Apa?
 
@@ -200,7 +200,7 @@ persetujuan, data Asset yang sebenarnya belum berubah.
 > 💡 Faktur pembelian tidak bisa dibatalkan selama ada aset sudah diajukan
 > yang nilainya berasal dari faktur itu. Batalkan asetnya lebih dulu.
 
-## Servis Aset: Maintenance Terjadwal & Perbaikan (Asset Service)
+## Servis Aset: Perawatan Terjadwal & Perbaikan (Asset Service)
 
 Ada dua jalur untuk mencatat pekerjaan servis pada aset — **Asset
 Service** dipakai untuk keduanya, dibedakan lewat jenisnya:
@@ -208,7 +208,7 @@ Service** dipakai untuk keduanya, dibedakan lewat jenisnya:
 ```mermaid
 flowchart TD
     A["🔧 Asset Service"]
-    A --> B["Maintenance Terjadwal<br/>(rutin, mis. servis oli tiap bulan)"]
+    A --> B["Perawatan Terjadwal<br/>(rutin, mis. servis oli tiap bulan)"]
     A --> C["Repair<br/>(insidental, akibat kerusakan)"]
     B --> D["Auto-approve<br/>langsung jalan tanpa persetujuan"]
     C --> E["Butuh persetujuan dulu"]
@@ -219,17 +219,17 @@ flowchart TD
     style F fill:#22c55e,stroke:#16a34a,color:#fff
 ```
 
-### Jalur Maintenance Terjadwal (Rutin)
+### Jalur Perawatan Terjadwal (Rutin)
 
 Cocok untuk perawatan berkala, misalnya ganti oli tiap bulan atau servis
 AC tiap 3 bulan.
 
-1. Buka menu **Assets → Maintenance Teams → Tambah** untuk mendaftarkan
+1. Buka menu **Assets → Tim Perawatan → Tim Baru** untuk mendaftarkan
    tim teknisi kalau belum ada (nama tim dan anggotanya).
-2. Buka menu **Assets → Asset Maintenance**, pilih aset yang mau
+2. Buka menu **Assets → Perawatan Aset**, pilih aset yang mau
    dijadwalkan servisnya.
 3. Di halaman detail, tambahkan jadwal (task) baru: nama pekerjaan, jenis
-   maintenance, tim yang mengerjakan, dan seberapa sering diulang
+   perawatan, tim yang mengerjakan, dan seberapa sering diulang
    (misalnya tiap 1 bulan).
 4. Begitu jadwal dibuat, sistem langsung membuat pekerjaan Asset Service
    pertamanya secara otomatis — **tidak perlu persetujuan**, langsung
@@ -244,12 +244,12 @@ Cocok untuk kerusakan tak terduga yang perlu diperbaiki segera.
 3. Kalau biaya perbaikan ini mau ditambahkan ke nilai aset (kapitalisasi),
    aktifkan opsi tersebut.
 4. Klik **Save**, lalu **Submit** — pekerjaan repair **butuh persetujuan**
-   atasan dulu sebelum bisa dikerjakan (beda dari maintenance terjadwal
+   atasan dulu sebelum bisa dikerjakan (beda dari perawatan terjadwal
    yang langsung jalan).
 
 ### Mengerjakan dan Menyelesaikan Servis
 
-Setelah Asset Service disetujui (baik maintenance yang auto-approve
+Setelah Asset Service disetujui (baik perawatan yang auto-approve
 maupun repair yang sudah disetujui manual), aset otomatis berstatus
 "Sedang Diservis"/"Rusak", dan kamu bisa mulai mencatat pekerjaan:
 
@@ -264,7 +264,7 @@ maupun repair yang sudah disetujui manual), aset otomatis berstatus
    dialog konfirmasi — klik **Selesaikan** untuk menutup pekerjaan ini.
 
 Begitu dikonfirmasi selesai, aset otomatis kembali ke status Active. Kalau
-ini pekerjaan maintenance terjadwal, jadwal periode berikutnya otomatis
+ini pekerjaan perawatan terjadwal, jadwal periode berikutnya otomatis
 terbentuk (dihitung dari tanggal selesai sekarang ditambah periodenya) —
 kamu tidak perlu membuat Asset Service berikutnya secara manual.
 
@@ -407,8 +407,8 @@ penanggung jawab) yang tidak melibatkan pelanggan. Sewa/jual aset ke
 pelanggan memakai alur Sales Order/Delivery Note biasa, bukan Asset
 Movement.
 
-**Kapan pakai Maintenance Terjadwal, kapan pakai Repair?**
-Pakai Maintenance Terjadwal kalau ini perawatan rutin yang memang
+**Kapan pakai Perawatan Terjadwal, kapan pakai Repair?**
+Pakai Perawatan Terjadwal kalau ini perawatan rutin yang memang
 dijadwalkan berulang (servis oli, ganti filter). Pakai Repair kalau ini
 perbaikan mendadak akibat kerusakan yang tidak terjadwal.
 

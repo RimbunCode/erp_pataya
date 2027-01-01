@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'title'     => 'Item Request',
+    'title'     => 'Permintaan Barang',
     'empty'     => 'Tidak ada kebutuhan barang yang kurang.',
     'selectRow' => 'Pilih baris',
     'actions'   => [

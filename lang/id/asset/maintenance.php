@@ -1,25 +1,25 @@
 <?php
 
 return [
-    'title'              => 'Maintenance Aset',
-    'add'                => 'Maintenance Baru',
-    'new'                => 'Maintenance Baru',
-    'delete'             => 'Hapus Maintenance',
-    'delete.description' => 'Apakah Anda yakin ingin menghapus data maintenance ini?',
+    'title'              => 'Perawatan Aset',
+    'add'                => 'Perawatan Aset Baru',
+    'new'                => 'Perawatan Aset Baru',
+    'delete'             => 'Hapus Perawatan Aset',
+    'delete.description' => 'Apakah Anda yakin ingin menghapus data perawatan aset ini?',
     'delete.confirm'     => 'Hapus',
     'cancel'             => 'Batal',
 
     'columns' => [
         'asset'            => 'Aset',
-        'maintenanceTeam'  => 'Tim Maintenance',
-        'maintenance_team' => 'Tim Maintenance',
+        'maintenanceTeam'  => 'Tim Perawatan',
+        'maintenance_team' => 'Tim Perawatan',
     ],
 
     'task' => [
-        'title'   => 'Tugas Maintenance Aset',
+        'title'   => 'Tugas Perawatan Aset',
         'columns' => [
             'task_name'            => 'Nama Tugas',
-            'maintenance_type'     => 'Jenis Maintenance',
+            'maintenance_type'     => 'Jenis Perawatan',
             'periodicity'          => 'Periode (hari)',
             'next_due_date'        => 'Tanggal Jatuh Tempo Berikutnya',
             'last_completion_date' => 'Tanggal Selesai Terakhir',
@@ -31,10 +31,10 @@ return [
 
     'has_open_service' => 'Masih ada servis terbuka: :codes. Selesaikan atau batalkan servisnya lebih dulu.',
     'already_exists'   => 'Jadwal perawatan untuk aset ini sudah ada.',
-    'team_in_use'      => 'Tim ini masih dipakai jadwal maintenance aset, jadi tidak dapat dihapus.',
+    'team_in_use'      => 'Tim ini masih dipakai jadwal perawatan aset, jadi tidak dapat dihapus.',
 
     'team' => [
-        'title'              => 'Tim Maintenance',
+        'title'              => 'Tim Perawatan',
         'add'                => 'Tim Baru',
         'new'                => 'Tim Baru',
         'delete'             => 'Hapus Tim',
