@@ -67,7 +67,7 @@ export default function Form() {
   return (
     <>
       <FormPageContent title={null} value="detail">
-        <div className="grid gap-x-3 gap-y-4">
+        <div className="grid grid-cols-1 gap-x-3 gap-y-4">
           <FormInput
             name="category_name"
             required={true}

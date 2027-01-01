@@ -17,9 +17,11 @@ import { useIsDirtyForm } from "@/Hooks/useIsDirtyForm";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
 import useTheme from "@/Hooks/useTheme";
+import { setSearchNumberFormat } from "@/Components/Table/Search/columnSearch";
 
 const AlertDialogs = memo(() => {
-  const { lang } = usePage().props;
+  const { lang, preferences } = usePage().props;
+  setSearchNumberFormat(preferences?.default_number_format);
   const { t, setLocale } = useLaravelReactI18n();
 
   useEffect(() => {

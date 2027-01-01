@@ -458,6 +458,7 @@ function SortableBlock({
   insertAfter,
   children,
 }) {
+  const { t } = useLaravelReactI18n();
   const {
     attributes,
     listeners,

@@ -190,6 +190,8 @@ return [
         'time_hours_ago'     => ':countj lalu',
         'save_success'       => 'Template berhasil disimpan.',
         'invalid_image'      => 'Berkas itu bukan gambar yang bisa dibaca.',
+        'document_category'  => 'Dokumen',
+        'document_header'    => 'Header Dokumen',
         'save_error_message' => 'Terjadi kesalahan saat menyimpan template.',
 
         // PreviewModal

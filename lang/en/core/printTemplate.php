@@ -190,6 +190,8 @@ return [
         'time_hours_ago'     => ':counth ago',
         'save_success'       => 'Template saved successfully.',
         'invalid_image'      => 'That file is not a readable image.',
+        'document_category'  => 'Document',
+        'document_header'    => 'Document Header',
         'save_error_message' => 'An error occurred while saving the template.',
 
         // PreviewModal

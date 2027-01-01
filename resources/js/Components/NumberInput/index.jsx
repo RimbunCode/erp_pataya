@@ -11,7 +11,7 @@ import { cn, mergeRefs } from "@/lib/utils";
 import { formatNumber, formatTyping, normalizeSign } from "./formatNumber";
 
 import { cleanNumber } from "./cleanNumber";
-import { parseNumberFormat } from "./parseNumberFormat";
+import { distinctDecimal, parseNumberFormat } from "./parseNumberFormat";
 import { parsePastedNumber } from "./parsePastedNumber";
 import { resolveCurrencyInput, useCurrency } from "./useCurrency";
 import { fetchCompanyRate, fetchExchangeRate } from "./fetchExchangeRate";
@@ -315,8 +315,7 @@ export default forwardRef(function NumberInput(
     const resolved = {
       groupSeparator: group,
       // Format tanpa desimal (`#.###`) tetap butuh pemisah desimal yang beda dari pemisah ribuan.
-      decimalSeparator:
-        decimal === group ? (group === "," ? "." : ",") : decimal,
+      decimalSeparator: distinctDecimal(decimal, group),
       decimalScale,
       minDecimalScale:
         minDecimalScale ?? (keepPrecision ? base.decimalScale : undefined),

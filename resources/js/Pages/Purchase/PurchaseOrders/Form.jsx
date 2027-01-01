@@ -19,6 +19,8 @@ import {
 
 import AdditionalDiscount from "@/Pages/Finances/Components/AdditionalDiscount";
 import NumberInput from "@/Components/NumberInput";
+import { formatNumber } from "@/Components/NumberInput/formatNumber";
+import { numberSeparators } from "@/Components/NumberInput/parseNumberFormat";
 import CurrencyLinkModel from "@/Pages/Core/CurrencyLinkModel";
 import DatetimePicker from "@/Components/DatetimePicker";
 import FormInput from "@/Components/FormInput";
@@ -64,7 +66,7 @@ export function PurchaseOrderFields({
   const pageProps = usePage().props;
   const loadFrom = pageProps.loadFrom;
   const defaults = pageProps.defaults ?? EMPTY_DEFAULTS;
-  const { default_currency_id } = pageProps.preferences;
+  const { default_currency_id, default_number_format } = pageProps.preferences;
   const {
     applyToNewLine,
     applyPaymentTerm,
@@ -520,6 +522,11 @@ export function PurchaseOrderFields({
           : column;
       })
     : itemColumns;
+  // Presisi penuh: kurs kecil tidak boleh tampil 0,00.
+  const rateText = data.exchange_rate
+    ? formatNumber(data.exchange_rate, numberSeparators(default_number_format))
+    : "[?]";
+
   return (
     <>
       <FormPageContent
@@ -609,7 +616,7 @@ export function PurchaseOrderFields({
 
           {data.currency && data.currency.code != default_currency_id && (
             <FormInput
-              description={`1 ${data.currency.code.toUpperCase()} = [?] ${default_currency_id.toUpperCase()}`}
+              description={`1 ${data.currency.code.toUpperCase()} = ${rateText} ${default_currency_id.toUpperCase()}`}
               label={t("purchase.purchaseOrder.columns.exchange_rate")}
               name="exchange_rate"
             >

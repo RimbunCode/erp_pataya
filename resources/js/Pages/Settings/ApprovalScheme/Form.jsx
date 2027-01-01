@@ -219,7 +219,7 @@ function Form() {
   return (
     <>
       <FormPageContent value="detail">
-        <div className="grid gap-x-3 gap-y-4">
+        <div className="grid grid-cols-1 gap-x-3 gap-y-4">
           {!data.is_letter_head && (
             <FormInput
               name="model"

@@ -302,7 +302,7 @@ Setiap entitas bisnis umumnya punya set file konsisten di `Pages/{Modul}/{Entita
 **File:** `resources/js/Layouts/AppLayout.jsx`. Layout utama (auth): sidebar, navbar, alert system. Semua page bisnis memakainya.
 
 ### MasterLayout
-**File:** `resources/js/Layouts/MasterLayout.jsx`. Global dialogs, alert handling, theme. Berisi: alert draft/dirty form, toast (Sonner), theme provider (next-themes), i18n locale setter.
+**File:** `resources/js/Layouts/MasterLayout.jsx`. Global dialogs, alert handling, theme. Berisi: alert draft/dirty form, toast (Sonner), theme provider (next-themes), i18n locale setter, dan format angka filter daftar (`setSearchNumberFormat`).
 
 ### GuestLayout
 **File:** `resources/js/Layouts/GuestLayout.jsx`. Halaman guest (login, register, forgot password).
@@ -316,7 +316,7 @@ Setiap entitas bisnis umumnya punya set file konsisten di `Pages/{Modul}/{Entita
 
 Sub-export: `FormPageContent`, `FormPageLinkModelDialog`, `useFormPage`, `useFormPageMeta`.
 
-Tombol Back/Forward browser saat ada perubahan belum disimpan memunculkan dialog "Tinggalkan Halaman" (`Hooks/useBackGuard`, butuh Navigation API; `setupBackGuard()` dipasang di `app.jsx` sebelum `createInertiaApp`, karena listener `popstate` berjalan menurut urutan pendaftaran). Dashboard yang sedang diubah memakai penjaga yang sama, tanpa pilihan "Simpan sebagai draf". "Revisi" (amend) meminta konfirmasi dulu. Ctrl/Cmd+S berlaku di seluruh halaman.
+Tombol Back/Forward browser saat ada perubahan belum disimpan memunculkan dialog "Tinggalkan Halaman" (`Hooks/useBackGuard`, butuh Navigation API; `setupBackGuard()` dipasang di `app.jsx` sebelum `createInertiaApp`, karena listener `popstate` berjalan menurut urutan pendaftaran). Dashboard yang sedang diubah memakai penjaga yang sama, tanpa pilihan "Simpan sebagai draf". "Revisi" (amend) meminta konfirmasi dulu. Ctrl/Cmd+S berlaku di seluruh halaman. Dialog tambah (`FormPageDialog`) memfokuskan field pertama yang bisa diisi begitu terpasang.
 
 ```jsx
 import { FormPage, FormPageContent } from "@/Pages/Core/FormPage";

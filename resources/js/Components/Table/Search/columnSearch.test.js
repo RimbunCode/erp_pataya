@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   buildDateChipsLeaf,
   buildListLeaf,
@@ -22,6 +22,7 @@ import {
   resolveColumnPath,
   resolveValueMode,
   separatorsFor,
+  setSearchNumberFormat,
   parseDateText,
   periodValueToText,
   suggestionYears,
@@ -1766,5 +1767,37 @@ describe("aturan daftar chip nilai number/date (revisi 12)", () => {
       expect(buildListLeaf(status, [])).toBeNull();
       expect(buildListLeaf(status, undefined)).toBeNull();
     });
+  });
+});
+
+describe("angka berformat pengguna (Y1-3)", () => {
+  const column = { name: "amount", type: "currency" };
+  afterEach(() => setSearchNumberFormat("#,###.##"));
+
+  it.each([
+    ["#.###,##", "1.109.999,99", "=", 1109999.99],
+    ["#.###,##", "1109999,99", "=", 1109999.99],
+    ["#.###,##", "1109999.99", "=", 1109999.99],
+    ["#.###,##", "222.000", "=", 222000],
+    ["#.###,##", ">1.000,5", ">", 1000.5],
+    ["#.###,##", "1.000..2.500,5", "between", [1000, 2500.5]],
+    ["#,###.##", "1,109,999.99", "=", 1109999.99],
+  ])("format %s, ketikan %s", (format, typed, o, v) => {
+    setSearchNumberFormat(format);
+
+    expect(buildLeafFromText(column, typed)).toEqual({ k: "amount", o, v });
+  });
+
+  it.each(["1,2,3", "1.2.3", "100, 200", "5jt"])("%s ditolak", (typed) => {
+    expect(buildLeafFromText(column, typed)).toBeNull();
+  });
+
+  it("chip banyak nilai dan prefill edit memakai format yang sama", () => {
+    setSearchNumberFormat("#.###,##");
+    const leaf = buildChipsLeaf(column, ["1,234", "2.000"]);
+
+    expect(leaf.v).toEqual([1.234, 2000]);
+    expect(leafToText(leaf)).toBe("1,234 | 2000");
+    expect(buildLeafFromText(column, leafToText(leaf))).toEqual(leaf);
   });
 });

@@ -24,8 +24,25 @@ export function buildSubmissionDrafts(state, defaultDate) {
   });
 }
 
-// Nilainya kunci terjemahan; ReviewStep menerjemahkannya (W13-3).
-const errorPrefix = "purchase.purchaseOrder.from_requests.errors.";
+// Nilainya kunci terjemahan; tampilkan lewat `draftErrorMessage` (W13-3).
+const translationPrefix = "purchase.purchaseOrder.from_requests.";
+const errorPrefix = `${translationPrefix}errors.`;
+
+// Pesan server sudah berupa teks, jadi hanya kunci milik kita yang diterjemahkan.
+export const draftErrorMessage = (message, t) =>
+  [message]
+    .flat()
+    .map((text) => (String(text).startsWith(errorPrefix) ? t(text) : text))
+    .join(", ");
+
+// "items.1.taxes" ditampilkan sebagai "Baris 2, Pajak" (W13-3).
+export function draftErrorLabel(path, t) {
+  const [field, row, rowField] = path.split(".");
+  const name = (key) => t(`${translationPrefix}fields.${key}`);
+  return field === "items" && row !== undefined
+    ? `${t(`${translationPrefix}row`, { row: Number(row) + 1 })}, ${name(rowField)}`
+    : name(field);
+}
 
 export function validateSubmissionDrafts(drafts) {
   const errors = {};

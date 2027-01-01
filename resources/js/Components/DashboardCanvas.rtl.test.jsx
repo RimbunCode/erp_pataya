@@ -123,6 +123,20 @@ describe("DashboardCanvas — render dasar", () => {
 });
 
 describe("DashboardCanvas — toolbar per-block (canEdit)", () => {
+  it("Y1-2: mode ubah dengan satu blok tampil, tombolnya berlabel", () => {
+    render(
+      <DashboardCanvas
+        widgets={[{ ref: "a", type: "text", width: 12, children: [] }]}
+        canEdit
+        onChange={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Pindahkan blok" }),
+    ).toBeInTheDocument();
+  });
+
   it("canEdit=false tidak merender toolbar apapun (grip/edit/menu/delete)", () => {
     const widgets = [makeBlock({ ref: "a", type: "text" })];
     render(

@@ -30,7 +30,12 @@ import {
   splitDraft,
 } from "./allocationState";
 import { applyDraftData, buildDraftData } from "./draftData";
-import { buildSubmissionDrafts, validateSubmissionDrafts } from "./reviewData";
+import {
+  buildSubmissionDrafts,
+  draftErrorLabel,
+  draftErrorMessage,
+  validateSubmissionDrafts,
+} from "./reviewData";
 import { QuantityWarnings } from "./AllocationStep";
 import PurchaseRequestNotes from "./PurchaseRequestNotes";
 import NumberInput from "@/Components/NumberInput";
@@ -132,7 +137,10 @@ export default function DraftStep({
       .filter(([path]) =>
         path.startsWith(`drafts.${state.draftOrder.indexOf(draftId)}.`),
       )
-      .map(([path, message]) => [path.replace(/^drafts\.\d+\./, ""), message]),
+      .map(([path, message]) => [
+        path.replace(/^drafts\.\d+\./, ""),
+        draftErrorMessage(message, t),
+      ]),
   );
 
   const setData = (...args) => {
@@ -348,8 +356,7 @@ export default function DraftStep({
                 <ul>
                   {Object.entries(draftErrors).map(([path, message]) => (
                     <li key={path}>
-                      {path}:{" "}
-                      {Array.isArray(message) ? message.join(", ") : message}
+                      {draftErrorLabel(path, t)}: {message}
                     </li>
                   ))}
                 </ul>

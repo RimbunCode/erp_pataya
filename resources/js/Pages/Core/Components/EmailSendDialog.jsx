@@ -117,23 +117,24 @@ export default function EmailSendDialog({
       callback(
         (preview.resolvedFields ?? []).map((f) => ({
           id: f.value,
-          display: f.label,
+          // `label` dari server berupa kunci terjemahan (atau nama field apa adanya).
+          display: t(f.label),
         })),
       );
     },
-    [preview.resolvedFields],
+    [preview.resolvedFields, t],
   );
 
   const mentionSourceForBody = useCallback(
     (query) =>
       Promise.resolve(
         (preview.resolvedFields ?? [])
+          .map((f) => ({ id: f.value, label: t(f.label) }))
           .filter((f) =>
             query ? f.label.toLowerCase().includes(query.toLowerCase()) : true,
-          )
-          .map((f) => ({ id: f.value, label: f.label })),
+          ),
       ),
-    [preview.resolvedFields],
+    [preview.resolvedFields, t],
   );
 
   const toggleFile = (fileId) => {

@@ -11,10 +11,18 @@ import {
   AlertTitle,
 } from "@/Components/ui/alert";
 import { formatNumber } from "@/lib/numberFormat";
+import { formatNumber as formatExactNumber } from "@/Components/NumberInput/formatNumber";
+import { numberSeparators } from "@/Components/NumberInput/parseNumberFormat";
+import { formatDateTime, formatIsoDate } from "@/lib/utils";
 import { EMPTY_TAX_RULE_VERSIONS } from "@/lib/taxRules";
 import { calculatePurchaseOrderAmounts } from "../purchaseOrderAmounts";
 import { formatWarningQuantity, getQuantityWarnings } from "./allocationState";
-import { buildSubmissionDrafts, validateSubmissionDrafts } from "./reviewData";
+import {
+  buildSubmissionDrafts,
+  draftErrorLabel,
+  draftErrorMessage,
+  validateSubmissionDrafts,
+} from "./reviewData";
 
 const translationPrefix = "purchase.purchaseOrder.from_requests.";
 
@@ -33,7 +41,16 @@ export default function ReviewStep({
 }) {
   const taxRuleVersions =
     usePage().props?.taxRuleVersions ?? EMPTY_TAX_RULE_VERSIONS;
-  const numberFormat = usePage().props?.preferences?.default_number_format;
+  const { lang, preferences } = usePage().props;
+  const numberFormat = preferences?.default_number_format;
+  // Qty dan harga tampil dengan presisi penuh, bukan dibulatkan ke skala format.
+  const exact = (value) =>
+    formatExactNumber(value, numberSeparators(numberFormat));
+  // Isian Date menyimpan `YYYY-MM-DD` (bawaan) atau `Date` (pilihan pengguna).
+  const showDate = (value) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(value)
+      ? formatIsoDate(value, lang)
+      : formatDateTime(value, lang, "PP");
   const { t } = useLaravelReactI18n();
   const [pending, setPending] = useState(false);
   const [serverErrors, setServerErrors] = useState({});
@@ -60,15 +77,6 @@ export default function ReviewStep({
     ...clientErrors,
     ...serverErrors,
     ...(sourceErrorMessage ? { sources: sourceErrorMessage } : {}),
-  };
-
-  // "items.1.taxes" ditampilkan sebagai "Baris 2, Pajak" (W13-3).
-  const errorLabel = (path) => {
-    const [field, row, rowField] = path.split(".");
-    const name = (key) => t(`${translationPrefix}fields.${key}`);
-    return field === "items" && row !== undefined
-      ? `${t(`${translationPrefix}row`, { row: Number(row) + 1 })}, ${name(rowField)}`
-      : name(field);
   };
 
   const save = () => {
@@ -192,7 +200,7 @@ export default function ReviewStep({
                   <dt className="text-muted-foreground">
                     {t("purchase.purchaseOrder.columns.date")}
                   </dt>
-                  <dd>{String(draft.date)}</dd>
+                  <dd>{showDate(draft.date)}</dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground">
@@ -235,7 +243,8 @@ export default function ReviewStep({
                             item.item?.id}
                         </span>
                         <span>
-                          {item.quantity} {unitLabel} × {item.rate}
+                          {exact(item.quantity)} {unitLabel} ×{" "}
+                          {exact(item.rate)}
                         </span>
                       </div>
                       {warning && (
@@ -281,11 +290,11 @@ export default function ReviewStep({
                   <ul>
                     {errors.map(([path, message]) => (
                       <li key={path}>
-                        {errorLabel(path.replace(`drafts.${index}.`, ""))}:{" "}
-                        {[message]
-                          .flat()
-                          .map((text) => t(text))
-                          .join(", ")}
+                        {draftErrorLabel(
+                          path.replace(`drafts.${index}.`, ""),
+                          t,
+                        )}
+                        : {draftErrorMessage(message, t)}
                       </li>
                     ))}
                   </ul>
