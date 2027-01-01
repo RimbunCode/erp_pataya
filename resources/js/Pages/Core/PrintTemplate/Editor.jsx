@@ -261,6 +261,11 @@ function PrintTemplate({
       image.src = asset.get("src");
     });
 
+    // GrapesJS menolak berkas yang gagal dimuat sebelum `asset:add` (W13-19).
+    editor.on("asset:upload:error", () => {
+      toast.error(t("core.printTemplate.editor.invalid_image"));
+    });
+
     let removeCanvasEmptyClickListener = null;
     let clearSelectionTimeoutId = null;
 
@@ -702,8 +707,8 @@ function PrintTemplate({
         }}
         plugins={[
           gjsTemplateStorage,
-          gjsTable,
-          gjsDocHeader,
+          (editor) => gjsTable(editor, { t }),
+          (editor) => gjsDocHeader(editor, { t }),
           (editor) =>
             resolveGjsPlugin(gjsBlockBasicModule)(editor, {
               blocks: ["text", "link", "image"],

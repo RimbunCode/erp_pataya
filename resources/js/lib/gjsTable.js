@@ -111,7 +111,9 @@ function enableColumnResize(editor) {
   );
 }
 
-export default function gjsTable(editor) {
+export default function gjsTable(editor, { t } = {}) {
+  const category =
+    t?.("core.printTemplate.editor.document_category") ?? "Dokumen";
   const domc = editor.DomComponents;
   editor.on("load", () => enableColumnResize(editor));
 
@@ -1025,7 +1027,7 @@ export default function gjsTable(editor) {
 
   editor.Blocks.add("gjsTable", {
     label: "Table",
-    category: "Dokumen",
+    category,
     content: { type: "gjsTable" },
   });
 
