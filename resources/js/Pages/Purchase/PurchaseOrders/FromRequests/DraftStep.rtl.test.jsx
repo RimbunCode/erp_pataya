@@ -238,6 +238,7 @@ describe("draft workspace", () => {
       "core.form.errors.title",
     );
     expect(screen.getByRole("alert")).toHaveTextContent("target_warehouse");
+    expect(screen.getByRole("alert")).not.toHaveTextContent(/items\.\d/);
   });
 
   it("continues to review when every draft passes the shared submission validation", async () => {

@@ -57,3 +57,24 @@ export function parseNumberFormat(pattern) {
   // Pemisah terakhir adalah GROUP separator; tidak ada bagian desimal.
   return { groupSeparator: last.char, decimalSeparator: ".", decimalScale: 0 };
 }
+
+/**
+ * Pola tanpa desimal (`#.###`) memberi pemisah desimal yang sama dengan ribuan; bedakan supaya angka berdesimal terbaca.
+ * @param {string} decimal
+ * @param {string} group
+ * @returns {string}
+ */
+export const distinctDecimal = (decimal, group) =>
+  decimal === group ? (group === "," ? "." : ",") : decimal;
+
+/**
+ * @param {string} pattern
+ * @returns {{ groupSeparator: string, decimalSeparator: string }}
+ */
+export function numberSeparators(pattern) {
+  const { groupSeparator, decimalSeparator } = parseNumberFormat(pattern);
+  return {
+    groupSeparator,
+    decimalSeparator: distinctDecimal(decimalSeparator, groupSeparator),
+  };
+}
