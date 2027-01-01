@@ -5,6 +5,7 @@ namespace Tests\Feature\Core;
 use App\Http\Requests\Asset\AssetMovementRequest;
 use App\Http\Requests\Asset\AssetServiceRequest;
 use App\Http\Requests\Core\BranchRequest;
+use App\Http\Requests\CRM\OpportunityRequest;
 use App\Http\Requests\Inventory\ItemRequest;
 use App\Http\Requests\Rules\CustomerBranchRules;
 use App\Models\Core\Branch;
@@ -64,6 +65,13 @@ class QaSev21BranchAndInputTest extends TestCase {
 
         $rules = array_intersect_key(AssetServiceRequest::create('/', 'POST')->rules(), ['consumedItems.*.quantity' => true]);
         $this->assertTrue(Validator::make(['consumedItems' => [['quantity' => 0.00001]]], $rules)->fails());
+    }
+
+    public function test_an_opportunity_value_is_bounded(): void {
+        $rules = (new OpportunityRequest)->rules();
+
+        $this->assertTrue(Validator::make(['title' => 'Peluang', 'stage' => 'identified', 'expected_value' => 1000], $rules)->passes());
+        $this->assertTrue(Validator::make(['title' => 'Peluang', 'stage' => 'identified', 'expected_value' => 1e30], $rules)->fails());
     }
 
     public function test_attributes_that_are_not_a_list_do_not_break_the_item_rules(): void {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\CRM;
 
+use App\Http\Requests\Inventory\InputBounds;
 use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
