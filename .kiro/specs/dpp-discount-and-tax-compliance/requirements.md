@@ -143,4 +143,4 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 ## Keputusan 1 Januari 2027 (disetujui pemilik produk)
 
-- SAL-U4: saat PO, SO, Sales Invoice, atau Purchase Invoice disimpan dengan persen diskon terisi, server menghitung nominalnya dari persen itu; nominal kiriman klien tidak dipakai. Nominal yang diketik tetap utuh karena form mengirim persen turunannya tanpa pembulatan. Alasan: persen dan nominal yang tidak serasi menghasilkan total yang salah. Sinkronisasi baris pesanan dari faktur juga menghitung ulang nominal dari persennya, jadi diskon 10% tetap 10% saat pajak baris berubah.
+- SAL-U4: saat PO, SO, Sales Invoice, atau Purchase Invoice disimpan dengan persen diskon terisi, server menghitung nominalnya dari persen itu; nominal kiriman klien tidak dipakai. Nominal yang diketik tetap utuh karena form mengirim persen turunannya tanpa pembulatan. Alasan: persen dan nominal yang tidak serasi menghasilkan total yang salah. Sinkronisasi baris pesanan dari faktur tetap memakai nominal tersimpan.
