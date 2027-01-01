@@ -37,7 +37,9 @@ export const isChanged = (before, after) => {
   return a !== b;
 };
 
-export const DIFF_HIGHLIGHT = "bg-yellow-200 dark:bg-yellow-900";
+// Varian `readonly` disebut sendiri: tanpa itu latar isian readonly menimpa sorotan (GAPC-R1).
+export const DIFF_HIGHLIGHT =
+  "bg-yellow-200 dark:bg-yellow-900 [&[readonly]]:bg-yellow-200 dark:[&[readonly]]:bg-yellow-900";
 export const DIFF_ADDED = "bg-green-100 dark:bg-green-900/40";
 export const DIFF_REMOVED = "bg-red-100 dark:bg-red-900/40";
 // text-decoration diwariskan ke descendant (beda dari background) — cukup

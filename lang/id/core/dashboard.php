@@ -84,4 +84,10 @@ return [
     'add_desk'                => 'Tambah Desk',
     'hidden'                  => 'Tersembunyi',
     'new_desk'                => 'Desk Baru',
+    'edit_chart'              => 'Ubah Chart',
+    'edit_number_card'        => 'Ubah Number Card',
+    'block_actions'           => 'Aksi blok',
+    'move_block'              => 'Pindahkan blok',
+    'edit_block'              => 'Ubah blok',
+    'delete_block'            => 'Hapus blok',
 ];

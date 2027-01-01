@@ -84,4 +84,10 @@ return [
     'add_desk'                => 'Add Desk',
     'hidden'                  => 'Hidden',
     'new_desk'                => 'New Desk',
+    'edit_chart'              => 'Edit Chart',
+    'edit_number_card'        => 'Edit Number Card',
+    'block_actions'           => 'Block actions',
+    'move_block'              => 'Move block',
+    'edit_block'              => 'Edit block',
+    'delete_block'            => 'Delete block',
 ];

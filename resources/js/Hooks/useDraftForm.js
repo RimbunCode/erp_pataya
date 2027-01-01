@@ -9,6 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useForm, usePage } from "@inertiajs/react";
 
 import { create } from "zustand";
+import useBackGuard from "./useBackGuard";
 import useDidMountEffect from "./useDidMountEffect";
 import { useIsDirtyForm } from "./useIsDirtyForm";
 
@@ -282,6 +283,11 @@ export const useDraftForm = (
       window.removeEventListener("beforeunload", handleBeforeUnload);
     };
   }, [clearAutosaveTimer, flushDraftSave, form.isDirty, key]);
+  useBackGuard({
+    active: form.isDirty,
+    draftKey: key,
+    saveDraft: flushDraftSave,
+  });
   useDidMountEffect(() => {
     setProcessing(form.processing);
   }, [form.processing]);

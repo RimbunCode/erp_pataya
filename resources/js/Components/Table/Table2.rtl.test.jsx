@@ -62,20 +62,20 @@ describe("Table2", () => {
 
   it("tidak merender checkbox saat selectable=false", () => {
     render(<Table2 columns={columns} data={data} selectable={false} />);
-    expect(screen.queryAllByRole("forminput")).toHaveLength(0);
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   });
 
   it("selectable=true merender checkbox per baris + 1 checkbox select-all di header", () => {
     render(<Table2 columns={columns} data={data} selectable />);
     // 2 baris + 1 select-all header
-    expect(screen.getAllByRole("forminput")).toHaveLength(3);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
   });
 
   it("klik checkbox select-all menandai semua baris terpilih", async () => {
     const user = userEvent.setup({ delay: null });
     render(<Table2 columns={columns} data={data} selectable />);
 
-    const [selectAll, ...rowChecks] = screen.getAllByRole("forminput");
+    const [selectAll, ...rowChecks] = screen.getAllByRole("checkbox");
     await user.click(selectAll);
 
     rowChecks.forEach((cb) =>
@@ -86,10 +86,10 @@ describe("Table2", () => {
   it("checkbox baris & header punya aria-label i18n", () => {
     render(<Table2 columns={columns} data={data} selectable />);
     expect(
-      screen.getByRole("forminput", { name: "TR:core.datatable.select_all" }),
+      screen.getByRole("checkbox", { name: "TR:core.datatable.select_all" }),
     ).toBeInTheDocument();
     expect(
-      screen.getAllByRole("forminput", {
+      screen.getAllByRole("checkbox", {
         name: "TR:core.datatable.select_row",
       }),
     ).toHaveLength(2);
@@ -98,7 +98,7 @@ describe("Table2", () => {
   it("uncontrolled: data kosong -> header select-all TIDAK tercentang", () => {
     render(<Table2 columns={columns} data={[]} selectable />);
     expect(
-      screen.getByRole("forminput", { name: "TR:core.datatable.select_all" }),
+      screen.getByRole("checkbox", { name: "TR:core.datatable.select_all" }),
     ).toHaveAttribute("data-state", "unchecked");
   });
 
@@ -109,11 +109,11 @@ describe("Table2", () => {
       setMany: vi.fn(),
     });
     const rowChecks = () =>
-      screen.getAllByRole("forminput", {
+      screen.getAllByRole("checkbox", {
         name: "TR:core.datatable.select_row",
       });
     const headerCheck = () =>
-      screen.getByRole("forminput", { name: "TR:core.datatable.select_all" });
+      screen.getByRole("checkbox", { name: "TR:core.datatable.select_all" });
 
     it("checkbox baris mengikuti selection.isSelected(row)", () => {
       const selection = makeSelection([2]);
@@ -208,7 +208,7 @@ describe("Table2", () => {
         />,
       );
 
-      expect(screen.queryAllByRole("forminput")).toHaveLength(0);
+      expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
     });
 
     it("klik header saat semua terpilih memanggil setMany(data, false)", async () => {
@@ -303,7 +303,7 @@ describe("Table2", () => {
       );
 
       expect(
-        screen.queryByRole("forminput", {
+        screen.queryByRole("checkbox", {
           name: "TR:core.datatable.select_all",
         }),
       ).not.toBeInTheDocument();
@@ -319,7 +319,7 @@ describe("Table2", () => {
     const onRowClick = vi.fn();
     render(<Table2 columns={columns} data={data} onRowClick={onRowClick} />);
 
-    expect(screen.queryAllByRole("forminput")).toHaveLength(0);
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
 
     await user.click(screen.getByText("Item B"));
 

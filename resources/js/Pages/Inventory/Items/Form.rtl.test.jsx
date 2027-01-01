@@ -390,7 +390,7 @@ describe("Inventory/Items Form", () => {
         ],
       });
 
-      const checkboxes = document.querySelectorAll('[role="forminput"]');
+      const checkboxes = document.querySelectorAll("[data-forminput]");
       // Checkbox pertama = allow_alternative_item -> indeterminate.
       expect(checkboxes[0]).toHaveAttribute("data-state", "indeterminate");
     });
@@ -410,7 +410,7 @@ describe("Inventory/Items Form", () => {
         ],
       });
 
-      const checkboxes = document.querySelectorAll('[role="forminput"]');
+      const checkboxes = document.querySelectorAll("[data-forminput]");
       expect(checkboxes[0]).toHaveAttribute("data-state", "checked");
     });
 
@@ -429,7 +429,7 @@ describe("Inventory/Items Form", () => {
         ],
       });
 
-      const checkboxes = document.querySelectorAll('[role="forminput"]');
+      const checkboxes = document.querySelectorAll("[data-forminput]");
       // Checkbox kedua = representasi "tidak disabled" (checked saat disabled===false).
       expect(checkboxes[1]).toHaveAttribute("data-state", "checked");
     });

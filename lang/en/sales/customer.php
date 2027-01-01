@@ -25,7 +25,7 @@ return [
         'country.placeholder'     => 'Select a country',
         'vat'                     => 'VAT Number',
         'is_internal'             => 'Customer Internal',
-        'is_disabled'             => 'Status',
+        'is_disabled'             => 'Disabled',
         'created_at'              => 'Created at',
         'is_disabled.placeholder' => 'Select a status',
         'is_disabled.options'     => [

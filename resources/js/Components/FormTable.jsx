@@ -31,6 +31,7 @@ import {
 import {
   DndContext,
   MouseSensor,
+  KeyboardSensor,
   TouchSensor,
   closestCenter,
   useSensor,
@@ -51,6 +52,7 @@ import React, {
 import {
   SortableContext,
   arrayMove,
+  sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
@@ -452,10 +454,15 @@ const DiffFormTableItem = memo(function DiffFormTableItem({
   );
 });
 
-const FieldCell = ({ name, children }) => {
-  const { message, fieldProps } = useFieldValidity(name);
+const FieldCell = ({ name, label, row, children }) => {
+  const { message, fieldProps, serverRef } = useFieldValidity(name, label);
   return (
-    <div {...fieldProps} className="has-[.custom-cell]:block! flex-wrap">
+    <div
+      {...fieldProps}
+      ref={serverRef}
+      data-row={row}
+      className="has-[.custom-cell]:block! flex-wrap"
+    >
       {children}
       {message && <InputError message={message} className="w-full text-xs" />}
     </div>
@@ -484,6 +491,7 @@ const FormTableItem = memo(function FormTableItem({
   keyItem = "id",
   actions,
 }) {
+  const { t } = useLaravelReactI18n();
   const rowKey = item?.[keyItem];
   const { attributes, listeners, setNodeRef, transform, transition } =
     useSortable({ id: rowKey, disabled: fixedRows });
@@ -524,10 +532,11 @@ const FormTableItem = memo(function FormTableItem({
         {!fixedRows && (
           <button
             className={cn(
-              "hidden cursor-move group-hover:inline ",
+              "hidden cursor-move group-hover:inline group-focus-within:inline",
               ((isEmptyRow && isLast) || readOnly || disabled) && "hidden!",
             )}
             type="button"
+            aria-label={t("core.formtable.move_row")}
             {...listeners}
             {...attributes}
           >
@@ -538,7 +547,12 @@ const FormTableItem = memo(function FormTableItem({
       {columns &&
         columns.map((col) => {
           return (
-            <FieldCell key={col.name} name={col.name}>
+            <FieldCell
+              key={col.name}
+              name={col.name}
+              row={index}
+              label={col.titleTrans ? t(col.titleTrans) : col.title}
+            >
               <Cell
                 onToggleDialog={toggleDialog}
                 onCellKeyDown={cellOnKeyDown}
@@ -568,6 +582,7 @@ const FormTableItem = memo(function FormTableItem({
             size="icon"
             className="size-6 pointer-events-auto!"
             onClick={toggleDialog}
+            aria-label={t("core.formtable.editing_row")}
           >
             <PencilIcon className="size-3" />
           </Button>
@@ -579,6 +594,7 @@ const FormTableItem = memo(function FormTableItem({
             size="icon"
             className={cn("size-6", isEmptyRow && isLast && "hidden")}
             onClick={() => deleteRow(index)}
+            aria-label={t("core.formtable.delete")}
           >
             <Trash2Icon className="size-3 text-destructive" />
           </Button>
@@ -629,8 +645,11 @@ const createHeaders = (key, headers, reset) => {
   columnsFromCookie.forEach((col) => {
     const oriCol = columnsMap.get(col?.name);
     if (!oriCol) return;
+    // Hanya `hidden` yang berarti disembunyikan pengguna; `show: false` lama bisa berasal dari simpan otomatis.
     oriCol.show =
-      col.show || oriCol.required || col.locked || (oriCol.show ?? false);
+      oriCol.required ||
+      oriCol.locked ||
+      (!col.hidden && Boolean(col.show || oriCol.show));
     oriCol.width = col.width ?? oriCol.width ?? 1;
 
     finalColumns.push(oriCol);
@@ -757,21 +776,42 @@ export default memo(
           tolerance: 5,
         },
       }),
-      // useSensor(KeyboardSensor, {
-      //   coordinateGetter: sortableKeyboardCoordinates,
-      // }),
+      useSensor(KeyboardSensor, {
+        coordinateGetter: sortableKeyboardCoordinates,
+      }),
     );
 
     useDidMountEffect(() => {
       setColumns(createHeaders(key, columnsProps));
     }, [columnsProps]);
-    useDidMountEffect(() => {
-      saveToLocalStorage(
-        key,
-        columns.map((x) => ({ name: x.name, show: x.show, width: x.width })),
-        FORMTABLE_COLUMNS_EXPIRED,
-      );
-    }, [columns]);
+    // Disimpan hanya saat pengguna menerapkan setelan; simpan otomatis membekukan bawaan yang bersyarat.
+    const applyColumns = useCallback(
+      (next) => {
+        setColumns(next);
+        const defaultShown = new Set(
+          createHeaders(key, columnsProps, true)
+            .filter((x) => x.show)
+            .map((x) => x.name),
+        );
+        const wasHidden = new Set(
+          (readColumnConfig(key) ?? [])
+            .filter((x) => x.hidden)
+            .map((x) => x.name),
+        );
+        saveToLocalStorage(
+          key,
+          next.map((x) => ({
+            name: x.name,
+            show: x.show,
+            width: x.width,
+            hidden:
+              !x.show && (defaultShown.has(x.name) || wasHidden.has(x.name)),
+          })),
+          FORMTABLE_COLUMNS_EXPIRED,
+        );
+      },
+      [key, columnsProps],
+    );
     if (value && !Array.isArray(value)) {
       throw new Error("value must be an array");
     }
@@ -938,8 +978,9 @@ export default memo(
     const formRef = useRef();
     const onKeyDown = useCallback(
       (e) => {
-        e.stopPropagation();
-        if (e.ctrlKey && e.key == "s") {
+        // Tombol lain harus lewat: fokus-trap Radix memakai Tab yang menggelembung.
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+          e.stopPropagation();
           e.preventDefault();
           const form = formRef.current;
 
@@ -1434,7 +1475,7 @@ export default memo(
     return (
       <>
         <div
-          className={cn("flex flex-col gap-y-2 w-full", className)}
+          className={cn("flex flex-col gap-y-2 w-full min-w-0", className)}
           role={!ignoreDisabled ? "forminput" : ""}
         >
           <Label>{label}</Label>
@@ -1472,11 +1513,13 @@ export default memo(
                   return (
                     <Tooltip key={item.name}>
                       <TooltipTrigger asChild>
-                        <p className="relative text-center justify-start! w-full line-clamp-2 wrap-break-word leading-snug">
-                          {item.titleTrans ? t(item.titleTrans) : item.title}
-                          {item.required && (
-                            <span className="ml-1 text-red-500">*</span>
-                          )}
+                        <p className="relative text-center justify-start! w-full leading-snug">
+                          <span className="line-clamp-2 wrap-break-word">
+                            {item.titleTrans ? t(item.titleTrans) : item.title}
+                            {item.required && (
+                              <span className="ml-1 text-red-500">*</span>
+                            )}
+                          </span>
                         </p>
                       </TooltipTrigger>
                       <TooltipContent>
@@ -1497,6 +1540,7 @@ export default memo(
                   size="icon"
                   className="size-5 pointer-events-auto!"
                   onClick={() => setOpenConfigureColumns(true)}
+                  aria-label={t("core.formtable.configure_columns")}
                 >
                   <SettingsIcon className="size-3" />
                 </Button>
@@ -1624,6 +1668,9 @@ export default memo(
                                     size="sm"
                                     className="size-8"
                                     onClick={() => insertRow(currentIndex - 1)}
+                                    aria-label={t(
+                                      "core.formtable.insert_above",
+                                    )}
                                   >
                                     <svg
                                       xmlns="http://www.w3.org/2000/svg"
@@ -1647,6 +1694,7 @@ export default memo(
                                 size="sm"
                                 className="h-8"
                                 onClick={() => insertRow(currentIndex - 1)}
+                                aria-label={t("core.formtable.insert_above")}
                               >
                                 {t("core.formtable.insert_above")}
                               </Button>
@@ -1663,6 +1711,9 @@ export default memo(
                                     size="sm"
                                     className="size-8"
                                     onClick={() => insertRow(currentIndex + 1)}
+                                    aria-label={t(
+                                      "core.formtable.insert_below",
+                                    )}
                                   >
                                     <svg
                                       xmlns="http://www.w3.org/2000/svg"
@@ -1686,6 +1737,7 @@ export default memo(
                                 size="sm"
                                 className="h-8"
                                 onClick={() => insertRow(currentIndex + 1)}
+                                aria-label={t("core.formtable.insert_below")}
                               >
                                 {t("core.formtable.insert_below")}
                               </Button>
@@ -1705,6 +1757,7 @@ export default memo(
                             size="sm"
                             className="w-8 h-8 sm:w-auto"
                             onClick={() => duplicateRow(currentIndex)}
+                            aria-label={t("core.formtable.duplicate")}
                           >
                             <CopyIcon className="size-4" />
                             <span className="hidden lg:inline">
@@ -1720,6 +1773,7 @@ export default memo(
                               variant="secondary"
                               size="icon"
                               className="h-8 size-8"
+                              aria-label={t("core.formtable.previous_row")}
                               onClick={() => {
                                 setCurrentIndex((prev) => prev - 1);
                                 if (submitable)
@@ -1735,6 +1789,7 @@ export default memo(
                               variant="secondary"
                               size="icon"
                               className="h-8 size-8"
+                              aria-label={t("core.formtable.next_row")}
                               onClick={() => {
                                 setCurrentIndex((prev) => prev + 1);
                                 if (submitable)
@@ -1761,6 +1816,7 @@ export default memo(
                             size="icon"
                             className="h-8 size-8"
                             onClick={() => deleteRow(currentIndex)}
+                            aria-label={t("core.formtable.delete")}
                           >
                             <Trash2Icon className="size-4" />
                           </Button>
@@ -1884,10 +1940,11 @@ export default memo(
         </MyDialog>
         <ConfigureColumns
           columns={columns}
-          setColumns={setColumns}
+          setColumns={applyColumns}
           open={openConfigureColumns}
           setOpen={setOpenConfigureColumns}
           onReset={() => {
+            localStorage.removeItem(key);
             setColumns(createHeaders(key, columnsProps, true));
           }}
         />
@@ -1920,9 +1977,9 @@ const ConfigureColumns = memo(function ConfigureColumns({
         tolerance: 5,
       },
     }),
-    // useSensor(KeyboardSensor, {
-    //   coordinateGetter: sortableKeyboardCoordinates,
-    // }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
   );
   useEffect(() => {
     if (open) {
@@ -2149,6 +2206,7 @@ const ColumnItem = memo(function ColumnItem({
     >
       <button
         className="cursor-move "
+        aria-label={t("core.formtable.move_column")}
         {...listeners}
         {...attributes}
         type="button"
@@ -2180,6 +2238,7 @@ const ColumnItem = memo(function ColumnItem({
             size="icon"
             className={cn("size-6")}
             onClick={() => onRemove(column.name)}
+            aria-label={t("core.formtable.remove_column")}
           >
             <Trash2Icon className="size-3 text-destructive" />
           </Button>

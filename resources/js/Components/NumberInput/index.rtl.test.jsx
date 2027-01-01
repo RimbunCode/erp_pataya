@@ -99,6 +99,31 @@ describe("NumberInput", () => {
     expect(input).toHaveValue("1.01");
   });
 
+  it("GAPB-18: tanpa decimalScale, desimal kecil tampil dan terkirim utuh", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onValueChange = vi.fn();
+    renderInput(<NumberInput onValueChange={onValueChange} />);
+
+    const input = screen.getByRole("textbox");
+    await user.type(input, "0.00001");
+    await user.tab();
+
+    expect(input).toHaveValue("0.00001");
+    expect(onValueChange).toHaveBeenLastCalledWith(0.00001, expect.anything());
+  });
+
+  it("GAPC-A14: ketikan minus yang ditolak memberi peringatan", async () => {
+    const user = userEvent.setup({ delay: null });
+    toastWarning.mockClear();
+    renderInput(<NumberInput />);
+
+    await user.type(screen.getByRole("textbox"), "-5");
+
+    expect(toastWarning).toHaveBeenCalledWith(
+      "TR:core.form.number_negative_not_allowed",
+    );
+  });
+
   it("onBlur meng-clamp ke min/max", async () => {
     const user = userEvent.setup({ delay: null });
     renderInput(<NumberInput min={0} max={100} decimalScale={0} />);

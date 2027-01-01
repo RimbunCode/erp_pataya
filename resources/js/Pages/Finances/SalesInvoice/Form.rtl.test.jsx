@@ -215,7 +215,6 @@ vi.mock("@/Components/ui/checkbox", () => ({
       {label}
       <input
         type="checkbox"
-        role="forminput"
         checked={!!checked}
         onChange={(e) => onCheckedChange?.(e.target.checked)}
       />
@@ -1173,7 +1172,7 @@ describe("SalesInvoice Form", () => {
       });
       render(<Form />);
       getDataModelMock.mockClear();
-      const checkbox = screen.getByRole("forminput", {
+      const checkbox = screen.getByRole("checkbox", {
         name: /finances.salesInvoice.columns.is_return/,
       });
       await user.click(checkbox);
@@ -1217,7 +1216,7 @@ describe("SalesInvoice Form", () => {
 
         render(<Form />);
         getDataModelMock.mockClear();
-        await user.click(screen.getByRole("forminput", { name: checkboxName }));
+        await user.click(screen.getByRole("checkbox", { name: checkboxName }));
 
         const result = lastResult(setData, formPageState.data);
         expect(result.is_return).toBe(false);

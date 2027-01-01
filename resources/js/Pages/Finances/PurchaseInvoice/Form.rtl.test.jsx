@@ -808,7 +808,7 @@ describe("PurchaseInvoice Form", () => {
       });
 
       render(<Form />);
-      const checkbox = screen.getByRole("forminput", {
+      const checkbox = screen.getByRole("checkbox", {
         name: /finances.purchaseInvoice.columns.is_return/,
       });
       await user.click(checkbox);

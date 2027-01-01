@@ -1,10 +1,14 @@
 <?php
 
 return [
-    'date_invalid'         => '":text" is not a readable date.',
-    'number_paste_invalid' => 'The pasted text ":text" is not a number that can be used here.',
-    'rejection_reason'     => 'Rejection reason',
-    'unfinished'           => [
+    'date_invalid'                => '":text" is not a readable date.',
+    'number_paste_invalid'        => 'The pasted text ":text" is not a number that can be used here.',
+    'number_negative_not_allowed' => 'Negative numbers are not allowed here.',
+    'number_too_long'             => 'A number can have at most :max digits.',
+    'close'                       => 'Close',
+    'remove_attachment'           => 'Remove Attachment',
+    'rejection_reason'            => 'Rejection reason',
+    'unfinished'                  => [
         'title'    => 'Unfinished Form',
         'subtitle' => 'You have an incomplete draft of this form. Would you like to continue?',
         'ignore'   => 'Ignore',
@@ -20,16 +24,23 @@ return [
     ],
     'confirmation_submit' => [
         'title'    => 'Submit Confirmation',
-        'subtitle' => 'Are you sure you want to submit this form? This action cannot be undone.',
+        'subtitle' => 'Submit :document? After submission, changes are only possible by cancelling and then amending it.',
         'cancel'   => 'Cancel',
         'submit'   => 'Submit',
     ],
     'confirmation_cancel' => [
         'title'    => 'Cancel Confirmation',
-        'subtitle' => 'Are you sure you want to cancel this form? This action cannot be undone.',
+        'subtitle' => 'Cancel :document? Afterwards you can create a revision with Amend.',
         'cancel'   => 'No',
-        'submit'   => 'Yes',
+        'submit'   => 'Cancel Document',
     ],
+    'confirmation_amend' => [
+        'title'    => 'Amend Confirmation',
+        'subtitle' => 'Create a revision of :document?',
+        'cancel'   => 'Cancel',
+        'submit'   => 'Amend',
+    ],
+    'cancel_document'       => 'Cancel Document',
     'branchChoose'          => 'Choose one of your branches first (branch menu), then repeat this action.',
     'branchConfirmTitle'    => 'Open this document in another branch?',
     'branchConfirmMessage'  => 'This document is in branch :target. Switch from branch :current to branch :target to open it?',

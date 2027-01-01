@@ -330,7 +330,7 @@ describe("Form (PaymentEntries) dengan sakelar pelunasan nyala", () => {
     await screen.findByText("15600", {}, { timeout: 3000 });
 
     await user.click(
-      screen.getByRole("forminput", {
+      screen.getByRole("checkbox", {
         name: "finances.paymentAllocation.ui.rate.override",
       }),
     );
@@ -345,7 +345,7 @@ describe("Form (PaymentEntries) dengan sakelar pelunasan nyala", () => {
     expect(form.current.exchange_rate_override_reason).toBe("Kurs bank");
 
     await user.click(
-      screen.getByRole("forminput", {
+      screen.getByRole("checkbox", {
         name: "finances.paymentAllocation.ui.rate.override",
       }),
     );

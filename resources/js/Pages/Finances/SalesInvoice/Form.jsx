@@ -863,7 +863,8 @@ export default function Form() {
                 >
                   <NumberInput
                     className="text-left"
-                    decimalScale={2}
+                    decimalScale={8}
+                    minDecimalScale={2}
                     value={data.exchange_rate}
                     onValueChange={(value) => {
                       setData("exchange_rate", value);

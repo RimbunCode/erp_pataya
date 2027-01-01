@@ -37,7 +37,7 @@ import React, { useContext, useState } from "react";
 // Select & FormInput di-stub sesuai instruksi supaya test fokus ke logic
 // milik Form.jsx sendiri, bukan internal komponen tersebut (sudah/akan
 // punya test sendiri). FormCheckbox TIDAK distub -- field customable diuji
-// lewat instance nyatanya (role="forminput").
+// lewat instance nyatanya (role="checkbox").
 // ============================================================================
 
 const stableT = (key) => key;
@@ -276,14 +276,14 @@ describe("Inventory/Units Form", () => {
     it("disabled ketika data.group === 'Others'", async () => {
       await renderForm({ data: { id: 1, group: "Others", customable: true } });
 
-      const checkbox = screen.getByRole("forminput");
+      const checkbox = screen.getByRole("checkbox");
       expect(checkbox).toBeDisabled();
     });
 
     it("tidak disabled ketika data.group bukan 'Others'", async () => {
       await renderForm({ data: { id: 1, group: "Weight", customable: false } });
 
-      const checkbox = screen.getByRole("forminput");
+      const checkbox = screen.getByRole("checkbox");
       expect(checkbox).not.toBeDisabled();
     });
 
@@ -293,7 +293,7 @@ describe("Inventory/Units Form", () => {
         data: { id: 1, group: "Weight", customable: false },
       });
 
-      const checkbox = screen.getByRole("forminput");
+      const checkbox = screen.getByRole("checkbox");
       await user.click(checkbox);
 
       expect(getData().customable).toBe(true);

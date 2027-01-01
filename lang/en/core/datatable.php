@@ -3,6 +3,8 @@
 return [
     'reload'                      => 'Reload',
     'show'                        => 'Show',
+    'previous_page'               => 'Go to previous page',
+    'next_page'                   => 'Go to next page',
     'previous'                    => 'Previous',
     'next'                        => 'Next',
     'total'                       => 'Total',
@@ -158,6 +160,7 @@ return [
             ],
         ],
         'saved' => [
+            'delete_confirm'   => 'Delete this saved filter? This cannot be undone.',
             'save'             => 'Save Filter',
             'overwrite'        => 'Overwrite ":name"',
             'update'           => 'Update ":name"',

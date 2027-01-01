@@ -1,3 +1,4 @@
+import useConfirmRemoveSaved from "./useConfirmRemoveSaved";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -242,6 +243,9 @@ function FilterTableContent({
     [loadedFid, activeFid, onSaved, t],
   );
 
+  const [askRemoveSaved, removeSavedDialog] =
+    useConfirmRemoveSaved(removeSaved);
+
   // Validasi frontend dulu, lalu kirim tree utuh ke parent (async save).
   // AlertDialogAction auto-close — kita selalu preventDefault dan mengontrol
   // penutupan dialog secara manual via setOpen agar:
@@ -345,7 +349,7 @@ function FilterTableContent({
               setFromInitial(saved.filter);
               setLoadedFid(saved.id);
             }}
-            onRemove={removeSaved}
+            onRemove={askRemoveSaved}
           />
         )}
 
@@ -392,6 +396,7 @@ function FilterTableContent({
           </div>
         </div>
       </fieldset>
+      {removeSavedDialog}
     </div>
   );
 }

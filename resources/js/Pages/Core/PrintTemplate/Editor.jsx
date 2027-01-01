@@ -313,7 +313,7 @@ function PrintTemplate({
           margin-top: 2px;
           margin-bottom: 2px;
         }
-        [data-gjs-type]:not([data-gjs-type=""]) {
+        [data-gjs-type]:not([data-gjs-type=""]):not([data-gjs-type="wrapper"]) {
           outline: 1px dashed transparent;
           padding: 2px;
           margin: 1px 0;

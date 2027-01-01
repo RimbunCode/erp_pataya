@@ -22,7 +22,7 @@ return [
         'model'                    => 'Model',
         'model.placeholder'        => 'Select a model',
         'is_default'               => 'Is Default',
-        'languange'                => 'Languange',
+        'languange'                => 'Language',
         'default_language'         => 'Default Language',
         'default_language.options' => [
             'en' => 'English',

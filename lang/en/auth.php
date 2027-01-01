@@ -43,6 +43,8 @@ return [
         'email'              => 'Email',
         'password'           => 'Password',
         'password.strengths' => [
+            'met'    => 'Requirement met',
+            'unmet'  => 'Requirement not met',
             'status' => [
                 'weak'   => 'Weak Security',
                 'medium' => 'Medium Security',

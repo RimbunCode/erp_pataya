@@ -16,7 +16,7 @@ const inputVariants = cva(
     px-3 py-2
     text-base md:text-sm
     text-foreground
-    placeholder:text-muted-foreground/80
+    placeholder:text-muted-foreground
     text-ellipsis
     shadow-xs shadow-black/5
     ring-offset-background
@@ -44,9 +44,10 @@ const inputVariants = cva(
   {
     variants: {
       variant: {
-        lg: "h-10 px-4 text-sm rounded-md file:pe-4 file:me-4",
-        md: "h-9 px-3 text-sm rounded-md file:pe-3 file:me-3",
-        sm: "h-8 px-2.5 text-xs rounded-md file:pe-2.5 file:me-2.5",
+        lg: "h-10 px-4 md:text-sm rounded-md file:pe-4 file:me-4",
+        md: "h-9 px-3 md:text-sm rounded-md file:pe-3 file:me-3",
+        // Di bawah `md` huruf tetap 16px: iOS memperbesar layar pada isian yang lebih kecil (W15-4).
+        sm: "h-8 px-2.5 md:text-xs rounded-md file:pe-2.5 file:me-2.5",
       },
     },
     defaultVariants: {

@@ -187,6 +187,27 @@ describe("FormPageDialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("UIX-7: Escape menutup dialog lewat jalur Batal", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onOpenChange = vi.fn();
+    render(
+      <FormPageDialog
+        name="purchaseOrder"
+        title="Buat PO"
+        open={true}
+        onOpenChange={onOpenChange}
+      >
+        <FormPageContent value="detail" title="Detail">
+          <p>x</p>
+        </FormPageContent>
+      </FormPageDialog>,
+    );
+
+    await user.keyboard("{Escape}");
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
   it("errors ditampilkan sebagai blok pesan saat form.errors terisi", () => {
     formErrorsOverride = { name: "Nama wajib diisi" };
     render(

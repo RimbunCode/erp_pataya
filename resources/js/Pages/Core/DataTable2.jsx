@@ -776,13 +776,12 @@ export default memo(
     // Kolom yg dicari chip "Cari": searchScope model (sudah disanitasi BE),
     // fallback kolom TAMPIL. Dipanggil SAAT Enter (bukan state) -- cookie
     // visibility bisa berubah di Table2 tanpa me-render ulang DataTable2.
-    // `createHeaders` MEMUTASI argumennya -> salinan dangkal.
     const getSearchColumns = useCallback(
       () =>
         resolveSearchColumns({
           searchScope,
           columns: mapColumns,
-          visibleNames: createHeaders({ ...mapColumns })
+          visibleNames: createHeaders(mapColumns)
             .filter((h) => h.show)
             .map((h) => h.name),
         }),
@@ -918,6 +917,7 @@ export default memo(
           onSingle: (row) =>
             deleteItem(`${plural}.destroy`, row[primaryKey], {
               usePasswordConfirmation: usePasswordConfirmationForDelete,
+              itemName: row.code ?? row.name,
             }),
           onBulk: (rows) =>
             setBulkDeleteState({
@@ -1050,6 +1050,7 @@ export default memo(
           deleteItem: () =>
             deleteItem(`${plural}.destroy`, row[primaryKey], {
               usePasswordConfirmation: usePasswordConfirmationForDelete,
+              itemName: row.code ?? row.name,
             }),
         });
       }
@@ -1065,7 +1066,7 @@ export default memo(
     };
     // Hanya kolom yang tampil: backend hanya men-select itu. Kolom tautan jadi judul.
     const columnsCard = (row) => {
-      const visible = createHeaders({ ...mapColumns }).filter(
+      const visible = createHeaders(mapColumns).filter(
         (col) =>
           col.show &&
           !["mixed", "json", "relations", "image"].includes(col.type),
@@ -1137,13 +1138,19 @@ export default memo(
       <>
         <AppLayout>
           <Head title={title} />
-          <div className="flex items-center justify-between gap-x-4">
-            <h1 className="text-xl font-bold">{title}</h1>
-            <div className="flex items-center gap-x-4 ">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <h1 className="min-w-0 text-xl font-bold wrap-break-word">
+              {title}
+            </h1>
+            <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
               <div className="flex items-center gap-x-4 lg:hidden">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="secondary" className="p-2! size-fit ">
+                    <Button
+                      variant="secondary"
+                      className="p-2! size-fit "
+                      aria-label={t("core.datatable.action")}
+                    >
                       <Ellipsis />
                     </Button>
                   </DropdownMenuTrigger>
@@ -1194,6 +1201,7 @@ export default memo(
                       variant="secondary"
                       className="p-2! size-fit "
                       onClick={loadData}
+                      aria-label={t("core.datatable.reload")}
                     >
                       <RefreshCw />
                     </Button>
@@ -1258,6 +1266,11 @@ export default memo(
                     className="py-0! h-8 px-2! rounded-r-none border-r  border-muted-foreground/50"
                     variant="secondary"
                     onClick={() => setSort(optionsSortKey)}
+                    aria-label={
+                      optionsSortOrder == "asc"
+                        ? t("core.datatable.sorting.ascending")
+                        : t("core.datatable.sorting.descending")
+                    }
                   >
                     {optionsSortOrder == "asc" ? (
                       <ArrowUpNarrowWide />
@@ -1500,7 +1513,7 @@ export default memo(
             <div
               className={cn(
                 !isMobile || (data.last_page ?? 1) > 1 ? "flex" : "hidden",
-                " justify-between px-4 py-4 border-t border-muted-foreground/25 gap-x-4",
+                " flex-wrap justify-between px-4 py-4 border-t border-muted-foreground/25 gap-x-4 gap-y-2",
               )}
             >
               {!isMobile && (
@@ -1526,7 +1539,7 @@ export default memo(
               {/* Info jumlah data (mis. "1–50 / 200") di sebelah kontrol
                   halaman, format sama dgn pager row group. Saat grouping
                   aktif, angkanya menghitung GRUP level-0 (yang dipaginasi). */}
-              <div className="flex items-center gap-x-3 ml-auto">
+              <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 ml-auto">
                 {pageRangeText && (
                   <span
                     data-testid="page-range"

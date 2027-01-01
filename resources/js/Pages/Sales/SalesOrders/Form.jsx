@@ -589,6 +589,8 @@ export default memo(function Form() {
             {...attributes}
             disabled={!dataRow?.item || !dataRow?.item?.is_stock_item}
             readOnly={true}
+            decimalScale={4}
+            minDecimalScale={0}
             value={
               dataRow?.item?.is_stock_item
                 ? // Stok dalam satuan dasar, ditampilkan dalam satuan baris (SAL-22).
@@ -898,7 +900,8 @@ export default memo(function Form() {
                       setData("exchange_rate", result.rate);
                     }
                   }}
-                  decimalScale={2}
+                  decimalScale={8}
+                  minDecimalScale={2}
                   value={data.exchange_rate}
                   onValueChange={(value) => {
                     setData("exchange_rate", value);

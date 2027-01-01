@@ -35,11 +35,14 @@ export default function KpiStrip({ items = [] }) {
   }
 
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {items.map((item) => (
-        <div key={item.key} className="rounded-lg border bg-card p-4">
+        <div
+          key={item.key}
+          className="min-w-0 rounded-lg border bg-card p-3 sm:p-4"
+        >
           <div className="text-sm text-muted-foreground">{item.label}</div>
-          <div className="text-xl font-semibold tabular-nums">
+          <div className="text-base sm:text-xl font-semibold tabular-nums wrap-break-word">
             {formatValue(item, numberFormat)}
           </div>
           {item.recounted && (

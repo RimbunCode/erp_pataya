@@ -94,6 +94,10 @@ describe("Attachments", () => {
     const row = screen.getByText("dokumen.pdf").closest("li");
     const deleteButton = row.querySelector("button");
     await user.click(deleteButton);
+    expect(routerDelete).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole("button", { name: "TR:core.datatable.delete" }),
+    );
 
     expect(routerDelete).toHaveBeenCalledTimes(1);
     const [calledPath, options] = routerDelete.mock.calls[0];

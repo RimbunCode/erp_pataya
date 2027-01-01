@@ -106,7 +106,7 @@ export const resolveValueMode = (column) => {
   }
   if (column.type === "boolean" || columnHasOptions(column)) return "list";
   if (column.type === "string") return "text";
-  if (column.type === "number" || column.type === "currency") return "number";
+  if (["number", "numeric", "currency"].includes(column.type)) return "number";
   if (column.type === "date" || column.type === "datetime") return "date";
   if (column.type === "relation") return column.related ? "relation" : null;
   return null;

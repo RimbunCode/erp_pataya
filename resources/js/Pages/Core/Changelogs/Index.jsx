@@ -32,7 +32,7 @@ function ChangelogCard({ changelog }) {
       </div>
 
       <div
-        className="prose prose-sm max-w-none dark:prose-invert [&_a]:text-blue-500 [&_a]:underline [&_a]:underline-offset-2"
+        className="prose prose-sm max-w-none min-w-0 wrap-break-word dark:prose-invert [&_a]:text-blue-500 [&_a]:underline [&_a]:underline-offset-2"
         dangerouslySetInnerHTML={{ __html: changelog.content_html }}
       />
     </div>

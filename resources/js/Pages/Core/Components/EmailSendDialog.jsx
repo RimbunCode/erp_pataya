@@ -14,6 +14,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/Components/ui/button";
 import EmailChipInput from "@/Components/EmailChipInput";
 import { FormCheckbox } from "@/Components/ui/checkbox";
+import InputError from "@/Components/InputError";
 import FormInput from "@/Components/FormInput";
 import { Input } from "@/Components/ui/input";
 import { Label } from "@/Components/ui/label";
@@ -75,6 +76,7 @@ export default function EmailSendDialog({
   const [includePdf, setIncludePdf] = useState(false);
   const [newFileIds, setNewFileIds] = useState([]);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [errors, setErrors] = useState({});
 
   useEffect(() => {
     if (!open) return;
@@ -155,6 +157,7 @@ export default function EmailSendDialog({
   const handleSend = () => {
     if (to.length === 0) return;
     setSending(true);
+    setErrors({});
     router.post(
       route(`${resourceNamePlural}.email.send`, documentId),
       {
@@ -173,10 +176,12 @@ export default function EmailSendDialog({
           gooeyToast.success(t("core.emailTemplate.send.queued"));
           onOpenChange(false);
         },
-        onError: (errors) =>
+        onError: (errors) => {
+          setErrors(errors ?? {});
           gooeyToast.error(
             Object.values(errors ?? {})[0] ?? t("core.errors.fetch_failed"),
-          ),
+          );
+        },
         onFinish: () => setSending(false),
       },
     );
@@ -256,7 +261,10 @@ export default function EmailSendDialog({
               </FormInput>
 
               <div>
-                <Label>{t("core.emailTemplate.columns.body")}</Label>
+                <Label>
+                  {t("core.emailTemplate.columns.body")}{" "}
+                  <span className="text-red-500">*</span>
+                </Label>
                 <TiptapEditor
                   ref={editorRef}
                   value={bodyJson ?? bodyHtml}
@@ -266,6 +274,12 @@ export default function EmailSendDialog({
                   }}
                   mentionSource={mentionSourceForBody}
                 />
+                {errors.body && (
+                  <InputError
+                    message={errors.body}
+                    className="mt-0.5 text-sm font-normal"
+                  />
+                )}
               </div>
             </div>
 

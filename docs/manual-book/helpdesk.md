@@ -29,8 +29,6 @@ perlu disetujui atasan.
 Buka menu **Helpdesk → Tickets**. Daftar semua ticket tampil di sini; klik
 tombol **Ticket Baru** di kanan atas untuk membuat yang baru.
 
-![Daftar ticket helpdesk dengan tombol Ticket Baru](/manual-book-images/helpdesk/list-tiket.png)
-
 1. Pilih tipe laporan kamu: **Bug/Masalah**, **Tugas**, **Pertanyaan**,
    atau **Lainnya**.
 2. Pilih tingkat prioritas: Rendah, Sedang, Tinggi, atau Kritis.
@@ -40,12 +38,8 @@ tombol **Ticket Baru** di kanan atas untuk membuat yang baru.
    tertentu), serta pilih siapa yang ditugaskan menangani.
 5. Klik **Simpan**.
 
-![Formulir Ticket Baru terisi lengkap](/manual-book-images/helpdesk/form-tambah-ticket.png)
-
 Begitu tersimpan, sistem otomatis membuatkan kode ticket dan mencatat satu
 baris riwayat sebagai kondisi awal ticket ini dibuat.
-
-![Detail ticket dengan Riwayat Tickets kondisi awal](/manual-book-images/helpdesk/detail-ticket-riwayat.png)
 
 > 💡 Ticket **tidak bisa dihapus** dari tampilan — ini disengaja, supaya
 > riwayat penanganan semua laporan tetap utuh dan bisa ditelusuri kapan
@@ -64,22 +58,14 @@ Ticket yang masuk perlu ditugaskan ke seseorang untuk ditindaklanjuti:
    satu baris riwayat baru otomatis ditambahkan berisi catatan yang kamu
    tulis.
 
-![Formulir Update Ticket dengan perubahan status dan catatan progres](/manual-book-images/helpdesk/assign-dan-status.png)
-
 Setelah disimpan, baris baru langsung muncul di **Riwayat Tickets** —
 mencatat perubahan status "Baru → Sedang Dikerjakan" beserta catatannya.
-
-![Riwayat Tickets bertambah satu baris setelah update](/manual-book-images/helpdesk/riwayat-setelah-update.png)
 
 Kalau kamu hanya ingin menambahkan komentar tanpa mengubah data ticket,
 pakai tombol **Tambah Catatan / Komentar** di bagian **Aktivitas** di
 bawah halaman detail.
 
-![Formulir Tambah Catatan / Komentar](/manual-book-images/helpdesk/tambah-catatan.png)
-
 Komentar yang dikirim langsung tampil di daftar **Aktivitas**.
-
-![Komentar tampil di daftar Aktivitas](/manual-book-images/helpdesk/aktivitas-komentar.png)
 
 ## Langkah 3 — Menandai Ticket Selesai
 
@@ -87,13 +73,9 @@ Kalau masalah/permintaan sudah selesai ditangani, klik tombol **Tandai
 Selesai** pada ticket tersebut. Sistem meminta konfirmasi dulu karena
 aksi ini tidak bisa dibatalkan.
 
-![Dialog konfirmasi Tandai Sebagai Selesai](/manual-book-images/helpdesk/konfirmasi-tandai-selesai.png)
-
 Setelah dikonfirmasi, status berubah jadi "Selesai", progresnya otomatis
 100%, dan tanggal selesainya tercatat otomatis. Semua perubahan ini juga
 tercatat sebagai baris terakhir di Riwayat Tickets.
-
-![Ticket berstatus Selesai dengan Riwayat Tickets lengkap](/manual-book-images/helpdesk/tombol-tandai-selesai.png)
 
 > 💡 Aksi ini **tidak bisa dibatalkan** — pastikan pekerjaannya memang
 > sudah benar-benar selesai sebelum menandainya.

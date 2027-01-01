@@ -83,6 +83,7 @@ export default function Form() {
       {
         name: "to_custodian",
         titleTrans: "asset.movement.columns.to_custodian_id",
+        show: true,
         cell({ data: value, setData, attributes }) {
           return (
             <UserLinkModel

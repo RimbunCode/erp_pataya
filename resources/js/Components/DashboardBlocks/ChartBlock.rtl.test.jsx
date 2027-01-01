@@ -207,7 +207,7 @@ describe("ChartBlock", () => {
           />,
         );
 
-        const link = screen.queryByTitle("Edit Chart");
+        const link = screen.queryByTitle("core.dashboard.edit_chart");
         if (expected) {
           expect(link).toBeInTheDocument();
           expect(link).toHaveAttribute("href", `charts.show/${chartId}`);

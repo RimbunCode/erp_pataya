@@ -393,7 +393,7 @@ describe("Form (Asset/Assets)", () => {
         initialData: { asset_quantity: 5, allow_bulk_quantity: true },
       });
 
-      const [, allowBulkQuantity] = screen.getAllByRole("forminput");
+      const [, allowBulkQuantity] = screen.getAllByRole("checkbox");
       expect(allowBulkQuantity).toHaveAttribute("data-state", "checked");
 
       await user.click(allowBulkQuantity);
@@ -421,7 +421,7 @@ describe("Form (Asset/Assets)", () => {
       // ter-disable, membuktikan independen dari kategori (Requirement 4.3).
       expect(screen.getByTestId("asset-category-link-input")).toHaveValue("");
 
-      const checkboxes = screen.getAllByRole("forminput");
+      const checkboxes = screen.getAllByRole("checkbox");
       expect(checkboxes[0]).toHaveAttribute("data-state", "unchecked");
       expect(checkboxes[1]).toHaveAttribute("data-state", "unchecked");
     });
@@ -430,7 +430,7 @@ describe("Form (Asset/Assets)", () => {
       const user = userEvent.setup({ delay: null });
       renderForm({ initialData: {} });
 
-      const [isRentable, allowBulkQuantity] = screen.getAllByRole("forminput");
+      const [isRentable, allowBulkQuantity] = screen.getAllByRole("checkbox");
       await user.click(isRentable);
 
       expect(isRentable).toHaveAttribute("data-state", "checked");
@@ -606,7 +606,7 @@ describe("Form (Asset/Assets)", () => {
       // allow_bulk_quantity (index 1, section identity) lalu
       // calculate_depreciation (section purchase, index 2), insurance_comprehensive
       // (section insurance, index 3).
-      const checkbox = screen.getAllByRole("forminput")[2];
+      const checkbox = screen.getAllByRole("checkbox")[2];
       expect(checkbox).toHaveAttribute("data-state", "unchecked");
       expect(
         screen.queryByTestId("forminput-depreciation_method"),
@@ -626,7 +626,7 @@ describe("Form (Asset/Assets)", () => {
       const user = userEvent.setup({ delay: null });
       renderForm({ initialData: { calculate_depreciation: false } });
 
-      const checkbox = screen.getAllByRole("forminput")[2];
+      const checkbox = screen.getAllByRole("checkbox")[2];
       await user.click(checkbox);
 
       expect(checkbox).toHaveAttribute("data-state", "checked");
@@ -724,7 +724,7 @@ describe("Form (Asset/Assets)", () => {
       // Ada 1 checkbox forminput lain (calculate_depreciation) yang dirender
       // lebih dulu di section purchase; ambil checkbox terakhir untuk
       // insurance_comprehensive.
-      const checkboxes = screen.getAllByRole("forminput");
+      const checkboxes = screen.getAllByRole("checkbox");
       const insuranceCheckbox = checkboxes[checkboxes.length - 1];
       expect(insuranceCheckbox).toHaveAttribute("data-state", "unchecked");
 
@@ -870,7 +870,7 @@ describe("Form (Asset/Assets)", () => {
       within(screen.getByTestId(`forminput-${name}`)).getByTestId(
         "number-input",
       );
-    const calculateCheckbox = () => screen.getAllByRole("forminput")[2];
+    const calculateCheckbox = () => screen.getAllByRole("checkbox")[2];
 
     it("mencentang Hitung depresiasi pada aset baru mengisi ketiga field dari setting", async () => {
       const user = userEvent.setup({ delay: null });

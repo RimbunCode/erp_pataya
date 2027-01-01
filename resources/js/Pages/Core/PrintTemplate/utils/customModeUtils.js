@@ -22,23 +22,17 @@ export function filterRelationColumns(dataTableColumns, relationName) {
   }
 
   /**
-   * Recursively search for a column node with matching name and type "relations" or "relation"
-   * that represents our target relation table.
+   * Breadth-first: relasi di tingkat terdekat menang atas relasi bernama sama yang lebih dalam (W13-17).
    * @param {Array} columns - Columns array to search
    * @returns {object|null} The matching relation column node, or null if not found
    */
   function findRelation(columns) {
-    for (const col of columns) {
+    const queue = [...columns];
+    for (let i = 0; i < queue.length; i++) {
+      const col = queue[i];
       if (!col || typeof col !== "object") continue;
-
-      if (col.name === relationName && col.type === "relations") {
-        return col;
-      }
-
-      if (Array.isArray(col.columns) && col.columns.length > 0) {
-        const found = findRelation(col.columns);
-        if (found) return found;
-      }
+      if (col.name === relationName && col.type === "relations") return col;
+      if (Array.isArray(col.columns)) queue.push(...col.columns);
     }
     return null;
   }

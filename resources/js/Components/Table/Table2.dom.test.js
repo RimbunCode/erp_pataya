@@ -76,6 +76,21 @@ describe("createHeaders", () => {
     expect(result.every((h) => h.show === true)).toBe(true);
   });
 
+  it("STK-77: kolom muncul lagi sesudah cookie dihapus (Reset)", () => {
+    const headers = {
+      name: { name: "name", title: "Name" },
+      email: { name: "email", title: "Email" },
+    };
+    const key = datatableColumnsCookieKey("/test");
+    document.cookie = `${key}=${JSON.stringify({ name: { order: 0 } })}; path=/`;
+    const hidden = createHeaders(headers);
+    document.cookie = `${key}=; path=/; max-age=0`;
+    const reset = createHeaders(headers);
+
+    expect(hidden.find((h) => h.name === "email").show).toBe(false);
+    expect(reset.find((h) => h.name === "email").show).toBe(true);
+  });
+
   it("menghormati col.show=false eksplisit saat tidak ada cookie", () => {
     const headers = {
       name: { name: "name", title: "Name" },

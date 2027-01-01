@@ -652,6 +652,11 @@ export default memo(
     }, [defaultKey, value]);
 
     const onInputKeyDown = (e) => {
+      // Escape hanya menutup daftar; tanpa ini Escape dianggap ketikan yang mengosongkan pilihan (W6-8).
+      if (e.key == "Escape") {
+        if (open) setOpen(false);
+        return;
+      }
       if (e.key == "Enter" && open) return;
       if (
         e.ctrlKey ||
@@ -946,6 +951,16 @@ export default memo(
         setHighlightedValue(visibleValues[0]);
       }
     }, [visibleValues, flatOptions, isGrouped, firstGroupValue]);
+
+    // Sesudah mengetik, sorotan kembali ke hasil teratas, bukan tertinggal di "Advanced Search" (W9C-5).
+    const firstResultValue = isGrouped
+      ? firstGroupValue
+      : flatOptions?.length
+        ? `${flatOptions[0].id ?? 0}`
+        : undefined;
+    useEffect(() => {
+      if (search && firstResultValue) setHighlightedValue(firstResultValue);
+    }, [search, firstResultValue]);
 
     // Mode tunggal: navigasi nilai terpilih (customNavigation menerima prop `value`).
     const singleNav = resolveNavigation(option, value);

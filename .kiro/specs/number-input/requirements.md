@@ -103,7 +103,7 @@ Keputusan arsitektur inti: format angka memiliki **satu sumber app-wide** yaitu 
 6. WHEN `currencyCode` ter-resolve ke sebuah currency, THE `NumberInput` SHALL menggunakan `symbol` currency tersebut sebagai `prefix` (kecuali prop `prefix` eksplisit diberikan), DAN TIDAK mengubah separator/decimalScale.
 7. WHILE user masih mengetik, THE `NumberInput` SHALL menerapkan group separator secara realtime (via `formatTyping`) NAMUN TIDAK membulatkan/menerapkan decimalScale (desimal dipertahankan apa adanya, termasuk trailing separator/nol) — pembulatan ditunda hingga `onBlur`.
 8. WHILE user masih mengetik, THE `NumberInput` SHALL memanggil `onValueChange` dengan `float` mentah (tanpa pembulatan) hasil `cleanNumber`.
-9. WHEN input kehilangan fokus (`onBlur`) sesudah diketik, THE `NumberInput` SHALL memformat nilai penuh via `formatNumber` (termasuk round half-up sesuai decimalScale efektif).
+9. WHEN input kehilangan fokus (`onBlur`) sesudah diketik, THE `NumberInput` SHALL memformat nilai penuh via `formatNumber` (termasuk round half-up sesuai decimalScale efektif), DAN nilai yang dikirim SHALL sama dengan yang tampil sesudah dibulatkan (1 Januari 2027, QA GAPB-18).
 10. WHEN `onBlur` dan nilai lebih kecil dari `min`, THE `NumberInput` SHALL meng-clamp nilai menjadi `min`.
 11. WHEN `onBlur` dan nilai lebih besar dari `max`, THE `NumberInput` SHALL meng-clamp nilai menjadi `max`.
 12. WHEN prop `value` berubah dari parent, THE `NumberInput` SHALL menyinkronkan dan memformat ulang tampilan.
@@ -117,6 +117,7 @@ Keputusan arsitektur inti: format angka memiliki **satu sumber app-wide** yaitu 
 20. WHEN teks yang ditempel memuat pemisah atau simbol, THE `NumberInput` SHALL menerjemahkannya (`parsePastedNumber`: dua jenis pemisah = yang terakhir desimal; satu jenis berulang = ribuan; `1.234`/`1,234` ambigu = format pengguna), DAN menolak teks yang bukan angka dengan pesan (31 Desember 2026, QA W5A-1).
 21. WHEN user mengetik pemisah ribuan di ujung angka dan hanya 1-2 digit sesudahnya, THE `NumberInput` SHALL membacanya sebagai desimal; tiga digit tetap ribuan (31 Desember 2026, QA W5A-1).
 22. WHEN `enableExchangeRate` dan `value` sudah terisi saat dipasang, THE `NumberInput` SHALL TIDAK mengambil kurs sampai mata uang atau tanggal dokumen diganti (31 Desember 2026, QA W7-3).
+23. WHEN prop `decimalScale` tidak diberikan dan format memakai desimal, THE `NumberInput` SHALL mempertahankan desimal sampai 10 digit (desimal minimum mengikuti format), sehingga qty dan kurs kecil tidak terpotong; kurs pada SO, PO, Sales Invoice, dan Purchase Invoice memakai `decimalScale` 8 (1 Januari 2027, QA GAPB-18).
 
 ### Requirement 7: Komponen lama tidak terdampak
 

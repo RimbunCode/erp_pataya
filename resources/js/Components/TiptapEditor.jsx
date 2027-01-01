@@ -436,6 +436,8 @@ function buildMentionSuggestion(mentionSourceRef) {
 
           component.element.style.position = "absolute";
           component.element.style.zIndex = "100";
+          // Dialog modal mematikan pointer-events pada body; daftar mention harus tetap bisa diklik (GAPC-H7).
+          component.element.style.pointerEvents = "auto";
 
           document.body.appendChild(component.element);
 

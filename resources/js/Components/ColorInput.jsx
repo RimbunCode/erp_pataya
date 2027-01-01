@@ -89,6 +89,8 @@ export default function ColorInput({
       <InputGroupInput
         value={draftValue}
         onValueChange={handleTextChange}
+        // Teks yang bukan warna tidak dibiarkan tampil seolah tersimpan (W5A-17).
+        onBlur={() => setDraftValue(currentValue)}
         placeholder={placeholder}
         className="font-mono text-xs"
       />

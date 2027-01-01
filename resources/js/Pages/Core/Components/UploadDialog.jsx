@@ -357,7 +357,11 @@ function UploadDialog({
   // (ada delay). Tampilkan indikator "saving" & kunci interaksi.
   const isSaving = uploading && (progress?.progress ?? 0) >= 1;
   return (
-    <DialogContent className="max-w-xl overflow-hidden!">
+    <DialogContent
+      className="max-w-xl overflow-hidden!"
+      // Antrean yang batal diunggah tidak boleh muncul lagi saat dialog dibuka ulang (GAPC-H9).
+      onCloseAutoFocus={() => setFiles([])}
+    >
       <DialogHeader className="pb-2 border-b">
         <DialogTitle>{t("core.form.upload_dialog.title")}</DialogTitle>
         <DialogDescription className="sr-only"></DialogDescription>

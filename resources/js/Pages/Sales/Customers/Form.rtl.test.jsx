@@ -202,7 +202,7 @@ describe("Form (Sales/Customers)", () => {
       const user = userEvent.setup({ delay: null });
       renderForm({ initialData: { is_disabled: false } });
 
-      const checkbox = screen.getByRole("forminput");
+      const checkbox = screen.getByRole("checkbox");
       expect(checkbox).toHaveAttribute("data-state", "unchecked");
 
       await user.click(checkbox);
@@ -213,7 +213,7 @@ describe("Form (Sales/Customers)", () => {
     it("checkbox is_disabled: data.is_disabled=true dirender checked", () => {
       renderForm({ initialData: { is_disabled: true } });
 
-      const checkbox = screen.getByRole("forminput");
+      const checkbox = screen.getByRole("checkbox");
       expect(checkbox).toHaveAttribute("data-state", "checked");
     });
   });

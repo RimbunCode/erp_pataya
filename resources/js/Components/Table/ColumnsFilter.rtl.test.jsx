@@ -77,8 +77,7 @@ describe("ColumnsFilter", () => {
       />,
     );
 
-    // Checkbox pakai role="forminput" kustom (bukan role="checkbox" default
-    // Radix), jadi jest-dom .toBeChecked() tidak berlaku -- cek via data-state.
+    // Checkbox Radix: status dicek lewat data-state.
     expect(screen.getByLabelText("Name")).toHaveAttribute(
       "data-state",
       "checked",
@@ -293,7 +292,7 @@ describe("ColumnsFilter", () => {
       { name: "mid", title: "Mid", show: true, type: "string" },
     ];
     const renderedOrder = () =>
-      screen.getAllByRole("forminput").map((el) => el.id);
+      screen.getAllByRole("checkbox").map((el) => el.id);
 
     it("checkbox diurut abjad berdasarkan label, bukan urutan array columns", () => {
       renderWithDialog(

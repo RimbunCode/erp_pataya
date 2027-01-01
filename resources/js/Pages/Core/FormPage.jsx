@@ -8,6 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/Components/ui/alert-dialog";
+import { FormPageContext } from "./formPageContext";
 import { Avatar, AvatarFallback, AvatarImage } from "@/Components/ui/avatar";
 import {
   ChevronDownIcon,
@@ -378,7 +379,7 @@ const FormChildren = memo(function FormChildren({
       <div
         ref={containerRef}
         className={cn(
-          "flex flex-col order-1 max-w-full  border rounded-xl lg:col-start-1 border-muted-foreground/25",
+          "flex flex-col order-1 min-w-0 max-w-full  border rounded-xl lg:col-start-1 border-muted-foreground/25",
           "[&_:not(div[role=content])+div[role=content]]:border-t-0 [&_div[role=content]:first-child]:border-t-0! [&_div[role=content]]:border-t [&_div[role=content]]:border-muted-foreground/25",
         )}
       >
@@ -477,7 +478,6 @@ const FormChildren = memo(function FormChildren({
   );
 });
 
-const FormPageContext = createContext();
 const FormPageMetaContext = createContext();
 
 const FormPageSaveButton = memo(function FormPageSaveButton({
@@ -781,7 +781,12 @@ const FormPage = memo(
     const route = window.route;
     const { deleteItem } = useDeleteModal();
     const { t } = useLaravelReactI18n();
-    const defaultData = usePage().props[name] ?? defaultValues ?? {};
+    const rawDefaultData = usePage().props[name] ?? defaultValues ?? {};
+    // PHP mengirim data awal kosong sebagai `[]`; form berbentuk array selalu terhitung berubah (GAPB-30).
+    const defaultData =
+      Array.isArray(rawDefaultData) && rawDefaultData.length === 0
+        ? {}
+        : rawDefaultData;
     const prints = usePage().props.prints ?? [];
     const emailTemplates = usePage().props.emailTemplates;
     const [emailDialog, setEmailDialog] = useState(null);
@@ -858,6 +863,7 @@ const FormPage = memo(
     );
     const [showAlertBeforeSubmit, setShowAlertBeforeSubmit] = useState(false);
     const [showAlertBeforeCancel, setShowAlertBeforeCancel] = useState(false);
+    const [showAlertBeforeAmend, setShowAlertBeforeAmend] = useState(false);
     const formRef = useRef();
     const beforeSubmitHandlers = useRef(new Set());
     const registerBeforeSubmit = useCallback((handler) => {
@@ -891,28 +897,28 @@ const FormPage = memo(
       tabsEl?.style.setProperty("--tabs-top", nextShow ? "3.5rem" : "0px");
     }, []);
 
-    const onKeyDown = useCallback(
-      (e) => {
-        if (e.ctrlKey && e.key == "s") {
-          e.preventDefault();
-          e.stopPropagation();
-          if (submitable && !isDirty) {
+    // Di `window`: Ctrl/Cmd+S juga berlaku saat fokus di luar <form>. Dialog menangani tombolnya sendiri.
+    useEffect(() => {
+      const onKeyDown = (e) => {
+        if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "s") return;
+        if (e.defaultPrevented) return;
+        e.preventDefault();
+        if (
+          document.querySelector(
+            '[role="dialog"][data-state="open"],[role="alertdialog"][data-state="open"]',
+          )
+        )
+          return;
+        if (submitable && !isCreate && !isDirty) {
+          if (inArray(defaultData?.status, "draft"))
             setShowAlertBeforeSubmit(true);
-            return;
-          }
-          const form = formRef.current;
-
-          if (form) {
-            if (typeof form.requestSubmit === "function") {
-              form.requestSubmit();
-            } else {
-              form.dispatchEvent(new Event("submit", { cancelable: true }));
-            }
-          }
+          return;
         }
-      },
-      [formRef, isDirty, submitable],
-    );
+        formRef.current?.requestSubmit();
+      };
+      window.addEventListener("keydown", onKeyDown);
+      return () => window.removeEventListener("keydown", onKeyDown);
+    }, [isCreate, isDirty, submitable, defaultData?.status]);
     const setData = useCallback(
       (...args) => {
         if (disabled) return;
@@ -955,7 +961,6 @@ const FormPage = memo(
       >
         <form
           noValidate
-          onKeyDown={onKeyDown}
           ref={formRef}
           onSubmit={async (e) => {
             e.preventDefault();
@@ -1061,7 +1066,7 @@ const FormPage = memo(
                                 "core.form.print.errors.no_template.create",
                               ),
                               onClick: () =>
-                                router.visit(
+                                router.post(
                                   route(
                                     `${pluralize.plural(name ?? "")}.createPrintTemplate`,
                                   ),
@@ -1194,7 +1199,7 @@ const FormPage = memo(
                   (submitable && inArray(defaultData?.status, "draft"))) &&
                 deleteable &&
                 defaultData?.canDelete &&
-                defaultData?.id &&
+                defaultData?.[primaryKey] &&
                 can("delete", { user_id: defaultData?.created_by_id }) && (
                   <Button
                     type="button"
@@ -1206,6 +1211,7 @@ const FormPage = memo(
                         `${pluralize.plural(name ?? "")}.destroy`,
                         defaultData[primaryKey],
                         {
+                          itemName: title,
                           usePasswordConfirmation:
                             usePasswordConfirmationForDelete,
                         },
@@ -1247,7 +1253,7 @@ const FormPage = memo(
                             type="button"
                             className="p-2! size-fit h-8"
                             disabled={processing}
-                            onClick={amend}
+                            onClick={() => setShowAlertBeforeAmend(true)}
                             variant="primary"
                           >
                             {t("core.form.amend")}
@@ -1265,7 +1271,7 @@ const FormPage = memo(
                             onClick={cancel}
                             variant="destructive"
                           >
-                            {t("core.form.cancel")}
+                            {t("core.form.cancel_document")}
                           </Button>
                         ))
                 : can(isCreate ? "create" : "write", {
@@ -1298,7 +1304,7 @@ const FormPage = memo(
             className={cn(
               // disabled &&
               //   "[&_[role=title]]:pointer-events-none [&_[role=forminput]]:pointer-events-none [&_button[role=save]]:hidden",
-              "relative grid grid-cols-1 auto-rows-max lg:grid-rows-[auto_1fr] lg:grid-cols-[1fr_auto] flex-1 gap-4 mt-4",
+              "relative grid grid-cols-1 auto-rows-max lg:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,1fr)_auto] flex-1 gap-4 mt-4",
             )}
           >
             {isCreate ? (
@@ -1385,7 +1391,9 @@ const FormPage = memo(
                     {t("core.form.confirmation_submit.title")}
                   </AlertDialogTitle>
                   <AlertDialogDescription>
-                    {t("core.form.confirmation_submit.subtitle")}
+                    {t("core.form.confirmation_submit.subtitle", {
+                      document: title,
+                    })}
                   </AlertDialogDescription>
                   {submitWarning && (
                     <p role="alert" className="text-sm text-destructive">
@@ -1429,7 +1437,9 @@ const FormPage = memo(
                       {t("core.form.confirmation_cancel.title")}
                     </AlertDialogTitle>
                     <AlertDialogDescription>
-                      {t("core.form.confirmation_cancel.subtitle")}
+                      {t("core.form.confirmation_cancel.subtitle", {
+                        document: title,
+                      })}
                     </AlertDialogDescription>
                     {cancelNote}
                     <AlertDialogFooter>
@@ -1454,6 +1464,31 @@ const FormPage = memo(
               </AlertDialogContent>
             </AlertDialog>
           )}
+        <AlertDialog
+          open={showAlertBeforeAmend}
+          onOpenChange={setShowAlertBeforeAmend}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {t("core.form.confirmation_amend.title")}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {t("core.form.confirmation_amend.subtitle", {
+                  document: title,
+                })}
+              </AlertDialogDescription>
+              <AlertDialogFooter>
+                <AlertDialogCancel className="h-8">
+                  {t("core.form.confirmation_amend.cancel")}
+                </AlertDialogCancel>
+                <AlertDialogAction className="h-8" onClick={amend}>
+                  {t("core.form.confirmation_amend.submit")}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogHeader>
+          </AlertDialogContent>
+        </AlertDialog>
         {emailDialog && (
           <EmailSendDialog
             open={!!emailDialog}
@@ -1943,8 +1978,9 @@ const FormPageDialog = memo(
     const formRef = useRef();
     const onKeyDown = useCallback(
       (e) => {
-        e.stopPropagation();
-        if (e.ctrlKey && e.key == "s") {
+        // Tombol lain harus lewat: fokus-trap Radix memakai Tab yang menggelembung.
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+          e.stopPropagation();
           e.preventDefault();
           const form = formRef.current;
 
@@ -2048,6 +2084,18 @@ const FormPageDialog = memo(
     return (
       <AlertDialog open={open}>
         <AlertDialogContent
+          onEscapeKeyDown={(e) => {
+            e.preventDefault();
+            onClose(false);
+          }}
+          onOpenAutoFocus={(e) => {
+            const field = formRef.current?.querySelector(
+              'input:not([type="hidden"]):not([disabled]):not([readonly]):not([tabindex="-1"]),textarea:not([disabled]):not([readonly]),[role="combobox"]:not([disabled])',
+            );
+            if (!field) return;
+            e.preventDefault();
+            field.focus();
+          }}
           className={cn(
             "py-0 overflow-hidden",
             // Lebar dialog = className call-site (mis. max-w-6xl), TETAP saat
@@ -2066,7 +2114,7 @@ const FormPageDialog = memo(
               className={cn(
                 "max-h-screen overflow-y-hidden flex flex-col",
                 disabled &&
-                  " **:[[role=title]]:pointer-events-none **:[[role=forminput]]:pointer-events-none [&_button[role=save]]:hidden",
+                  " **:[[role=title]]:pointer-events-none **:[[role=forminput]]:pointer-events-none **:data-forminput:pointer-events-none [&_button[role=save]]:hidden",
               )}
             >
               <AlertDialogHeader className="pt-6 mb-4 border-b border-muted-foreground/30">
@@ -2280,7 +2328,7 @@ const FormPageDiff = memo(
           <div
             className={cn(
               "**:[[role=title]]:pointer-events-none  [&_button[role=save]]:hidden",
-              "relative grid grid-cols-1 auto-rows-max lg:grid-rows-[auto_1fr] lg:grid-cols-[1fr_auto] flex-1 gap-4 mt-4",
+              "relative grid grid-cols-1 auto-rows-max lg:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,1fr)_auto] flex-1 gap-4 mt-4",
             )}
           >
             <FormChildren

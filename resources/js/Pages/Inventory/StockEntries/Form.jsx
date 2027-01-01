@@ -233,7 +233,6 @@ export default function Form() {
               readOnly={
                 attributes.readOnly || (dataRow.readOnly && !dataRow.isCustom)
               }
-              decimalScale={2}
               value={data}
               onValueChange={(value) => {
                 setData("quantity", value);

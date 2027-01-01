@@ -1,10 +1,14 @@
 <?php
 
 return [
-    'date_invalid'         => '":text" bukan tanggal yang bisa dibaca.',
-    'number_paste_invalid' => 'Teks tempelan ":text" bukan angka yang bisa dipakai di sini.',
-    'rejection_reason'     => 'Alasan penolakan',
-    'unfinished'           => [
+    'date_invalid'                => '":text" bukan tanggal yang bisa dibaca.',
+    'number_paste_invalid'        => 'Teks tempelan ":text" bukan angka yang bisa dipakai di sini.',
+    'number_negative_not_allowed' => 'Angka negatif tidak bisa dipakai di isian ini.',
+    'number_too_long'             => 'Angka paling banyak :max digit.',
+    'close'                       => 'Tutup',
+    'remove_attachment'           => 'Hapus Lampiran',
+    'rejection_reason'            => 'Alasan penolakan',
+    'unfinished'                  => [
         'title'    => 'Formulir Belum Selesai',
         'subtitle' => 'Anda memiliki draf form ini yang belum selesai. Apakah Anda ingin melanjutkan?',
         'ignore'   => 'Abaikan',
@@ -20,16 +24,23 @@ return [
     ],
     'confirmation_submit' => [
         'title'    => 'Konfirmasi Pengajuan',
-        'subtitle' => 'Apakah Anda yakin ingin mengajukan form ini? Tindakan ini tidak dapat dibatalkan.',
+        'subtitle' => 'Ajukan :document? Setelah diajukan, perubahan hanya bisa lewat Batalkan Dokumen lalu Revisi.',
         'cancel'   => 'Batal',
         'submit'   => 'Ajukan',
     ],
     'confirmation_cancel' => [
         'title'    => 'Konfirmasi Pembatalan',
-        'subtitle' => 'Apakah Anda yakin ingin membatalkan form ini? Tindakan ini tidak dapat dibatalkan.',
+        'subtitle' => 'Batalkan :document? Sesudahnya Anda bisa membuat revisinya.',
         'cancel'   => 'Tidak',
-        'submit'   => 'Ya',
+        'submit'   => 'Batalkan Dokumen',
     ],
+    'confirmation_amend' => [
+        'title'    => 'Konfirmasi Revisi',
+        'subtitle' => 'Buat revisi dari :document?',
+        'cancel'   => 'Batal',
+        'submit'   => 'Buat Revisi',
+    ],
+    'cancel_document'       => 'Batalkan Dokumen',
     'branchChoose'          => 'Pilih cabang yang Anda miliki terlebih dahulu (menu cabang), lalu ulangi tindakan ini.',
     'branchConfirmTitle'    => 'Buka dokumen ini di cabang lain?',
     'branchConfirmMessage'  => 'Dokumen ini ada di cabang :target. Pindah dari cabang :current ke cabang :target untuk membukanya?',

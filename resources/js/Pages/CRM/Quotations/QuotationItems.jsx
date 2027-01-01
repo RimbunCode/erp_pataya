@@ -143,7 +143,6 @@ export function buildQuotationItemColumns(
       cell({ dataRow, data: value, setData, attributes }) {
         return (
           <NumberInput
-            decimalScale={2}
             disabled={!dataRow?.item}
             value={value}
             onValueChange={(val) => setData("quantity", val)}

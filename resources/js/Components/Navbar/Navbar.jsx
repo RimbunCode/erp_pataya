@@ -43,8 +43,8 @@ export default memo(function Navbar({
   const breadcrumbsMenu = useMemo(() => {
     if (!breadcrumbs) return null;
     return (
-      <Breadcrumb className="flex w-full ">
-        <BreadcrumbList className="flex  w-full pr-6">
+      <Breadcrumb className="flex w-full min-w-0">
+        <BreadcrumbList className="flex w-full min-w-0 flex-nowrap sm:pr-6">
           {breadcrumbs.length > 1 && (isMobile || breadcrumbs.length > 3) ? (
             <>
               <BreadcrumbItem>
@@ -72,7 +72,7 @@ export default memo(function Navbar({
                 </DropdownMenu>
               </BreadcrumbItem>
               <BreadcrumbSeparator className="" />
-              <BreadcrumbItem className="overflow-hidden block">
+              <BreadcrumbItem className="min-w-0 overflow-hidden block">
                 <BreadcrumbPage className="truncate block w-full">
                   {t(
                     breadcrumbs[breadcrumbs.length - 1].name?.replace(
@@ -104,7 +104,7 @@ export default memo(function Navbar({
               ) : (
                 <BreadcrumbItem
                   key={breadcrumb.name + index}
-                  className="overflow-hidden block"
+                  className="min-w-0 overflow-hidden block"
                 >
                   <BreadcrumbPage className="truncate block w-full">
                     {t(breadcrumb.name?.replace(/__\(\s*(.*?)\s*\)/g, "$1"))}
@@ -116,10 +116,10 @@ export default memo(function Navbar({
         </BreadcrumbList>
       </Breadcrumb>
     );
-  }, [breadcrumbs, isMobile, loading]);
+  }, [breadcrumbs, isMobile, loading, t]);
   return (
     <header className="print:hidden overflow-hidden sticky top-0 bg-background z-10 max-w-full w-full border-b border-muted-foreground/50 flex h-16 justify-between shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
-      <div className="overflow-hidden flex w-full items-center gap-2 px-4">
+      <div className="overflow-hidden flex w-full min-w-0 items-center gap-2 px-2 sm:px-4">
         {!hideSidebar && (
           <>
             <SidebarTrigger className="-ml-1" />
@@ -153,7 +153,7 @@ export default memo(function Navbar({
         )}
         {breadcrumbsMenu}
       </div>
-      <div className="flex flex-1 items-center gap-2 px-4 justify-end">
+      <div className="flex shrink-0 sm:flex-1 items-center gap-2 px-2 sm:px-4 justify-end">
         {actions}
         <Button
           onClick={() => onOpenSearch?.()}

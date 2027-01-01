@@ -447,9 +447,9 @@ describe("Form (Users/ManageUsers)", () => {
         roles: [{ id: 5, name: "Editor", is_disabled: false }],
       });
 
-      // Checkbox stub role="forminput" tidak punya accessible name (label
+      // Checkbox tidak punya accessible name (label
       // terpisah, bukan aria-label) -- ambil langsung via urutan render.
-      const checkbox = screen.getAllByRole("forminput")[0];
+      const checkbox = screen.getAllByRole("checkbox")[0];
       await user.click(checkbox);
 
       expect(checkbox).toHaveAttribute("data-state", "checked");
@@ -463,7 +463,7 @@ describe("Form (Users/ManageUsers)", () => {
         roles: [{ id: 5, name: "Editor", is_disabled: false }],
       });
 
-      const checkbox = screen.getAllByRole("forminput")[0];
+      const checkbox = screen.getAllByRole("checkbox")[0];
       expect(checkbox).toHaveAttribute("data-state", "checked");
 
       await user.click(checkbox);
@@ -494,7 +494,7 @@ describe("Form (Users/ManageUsers)", () => {
         branches: [{ id: 9, name: "Cabang B", is_disabled: false }],
       });
 
-      const checkbox = screen.getAllByRole("forminput")[0];
+      const checkbox = screen.getAllByRole("checkbox")[0];
       await user.click(checkbox);
 
       expect(checkbox).toHaveAttribute("data-state", "checked");
@@ -508,7 +508,7 @@ describe("Form (Users/ManageUsers)", () => {
         branches: [{ id: 9, name: "Cabang B", is_disabled: false }],
       });
 
-      const checkbox = screen.getAllByRole("forminput")[0];
+      const checkbox = screen.getAllByRole("checkbox")[0];
       expect(checkbox).toHaveAttribute("data-state", "checked");
 
       // Ada 2 stub <Select> di halaman ini (gender & default_branch_id),
@@ -558,7 +558,7 @@ describe("Form (Users/ManageUsers)", () => {
         ],
       });
 
-      const checkboxes = screen.getAllByRole("forminput");
+      const checkboxes = screen.getAllByRole("checkbox");
       // checkbox pertama = Cabang B (id 9), bukan default (10)
       await user.click(checkboxes[0]);
 

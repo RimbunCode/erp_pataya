@@ -549,7 +549,7 @@ describe("WorkOrders Form", () => {
       };
       render(<Form />);
 
-      const checkbox = screen.getByRole("forminput", { name: /for_internal/i });
+      const checkbox = screen.getByRole("checkbox", { name: /for_internal/i });
       await user.click(checkbox);
 
       const customerButton = screen.getByTestId("customer-link-model");
@@ -569,7 +569,7 @@ describe("WorkOrders Form", () => {
         screen.getByText("service.workOrder.columns.customer_branch"),
       ).toBeInTheDocument();
 
-      const checkbox = screen.getByRole("forminput", { name: /for_internal/i });
+      const checkbox = screen.getByRole("checkbox", { name: /for_internal/i });
       await user.click(checkbox);
 
       expect(
@@ -614,7 +614,7 @@ describe("WorkOrders Form", () => {
       };
       render(<Form />);
 
-      const checkbox = screen.getByRole("forminput", { name: /for_internal/i });
+      const checkbox = screen.getByRole("checkbox", { name: /for_internal/i });
       await user.click(checkbox);
 
       const branchButton = screen.getByTestId("branch-link-model");

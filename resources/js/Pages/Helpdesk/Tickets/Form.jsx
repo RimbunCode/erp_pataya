@@ -109,7 +109,9 @@ function Form() {
                 step={5}
                 className="mt-2"
               >
-                <SliderThumb />
+                <SliderThumb
+                  aria-label={t("helpdesk.ticket.columns.progress")}
+                />
               </Slider>
             </FormInput>
           </div>

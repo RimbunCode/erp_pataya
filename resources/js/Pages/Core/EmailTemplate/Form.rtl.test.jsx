@@ -197,7 +197,7 @@ describe("EmailTemplate Form", () => {
     formPageSeed = { is_default: false };
     render(<Form />);
 
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     expect(checkbox).toHaveAttribute("data-state", "unchecked");
 
     await user.click(checkbox);

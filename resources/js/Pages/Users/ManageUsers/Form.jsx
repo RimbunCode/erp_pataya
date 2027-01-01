@@ -117,6 +117,7 @@ function Form() {
         </FormPageDescription> */}
         <div className="grid pt-2 gap-x-8 gap-y-4 md:grid-cols-3">
           <FormInput
+            name="email"
             label={t("user.user.columns.email")}
             required={true}
             error={
@@ -127,6 +128,8 @@ function Form() {
           >
             <InputGroup>
               <InputGroupInput
+                name="email"
+                required
                 // Admin boleh membetulkan email pengguna lain; alamat baru diverifikasi ulang.
                 disabled={
                   !isCreate && authUser.id != data?.id && !canUser("write")

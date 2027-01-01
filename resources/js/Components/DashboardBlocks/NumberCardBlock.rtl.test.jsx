@@ -150,28 +150,34 @@ describe("NumberCardBlock — link shortcut edit entity (hover)", () => {
   it("muncul kalau mode edit block nonaktif, punya akses Dashboard, permission write, dan numberCard ber-id", () => {
     renderBlock({ canEdit: false });
 
-    const link = screen.getByTitle("Edit Number Card");
+    const link = screen.getByTitle("core.dashboard.edit_number_card");
     expect(link).toHaveAttribute("href", "numberCards.show/7");
   });
 
   it("TIDAK muncul saat mode edit block SEDANG AKTIF (canEdit=true), walau kondisi lain terpenuhi", () => {
     renderBlock({ canEdit: true });
 
-    expect(screen.queryByTitle("Edit Number Card")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTitle("core.dashboard.edit_number_card"),
+    ).not.toBeInTheDocument();
   });
 
   it("TIDAK muncul kalau user tidak punya hak akses edit Dashboard (page prop canEdit=false)", () => {
     usePageMock.mockReturnValue({ props: { canEdit: false } });
     renderBlock({ canEdit: false });
 
-    expect(screen.queryByTitle("Edit Number Card")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTitle("core.dashboard.edit_number_card"),
+    ).not.toBeInTheDocument();
   });
 
   it("TIDAK muncul kalau permission write ke NumberCard ditolak", () => {
     usePermissionCanMock.mockReturnValue(false);
     renderBlock({ canEdit: false });
 
-    expect(screen.queryByTitle("Edit Number Card")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTitle("core.dashboard.edit_number_card"),
+    ).not.toBeInTheDocument();
     expect(usePermissionCanMock).toHaveBeenCalledWith("write");
   });
 
@@ -181,7 +187,9 @@ describe("NumberCardBlock — link shortcut edit entity (hover)", () => {
       block: { id: "block-4", numberCard: { label: "Belum tersimpan" } },
     });
 
-    expect(screen.queryByTitle("Edit Number Card")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTitle("core.dashboard.edit_number_card"),
+    ).not.toBeInTheDocument();
   });
 });
 

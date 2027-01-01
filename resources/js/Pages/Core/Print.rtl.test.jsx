@@ -582,10 +582,6 @@ describe("Print - kontrol paper/orientation/unit", () => {
     const user = userEvent.setup({ delay: null });
     await render(<Print printTemplate={{}} lang="en" />);
 
-    // Checkbox.jsx menyetel role="forminput" secara eksplisit pada elemen
-    // Radix CheckboxPrimitive.Root (menimpa role default "checkbox" dari
-    // Radix) -- role "checkbox" TIDAK ada di accessibility tree, jadi query
-    // harus lewat label FormCheckbox sendiri, bukan getByRole("checkbox").
     const checkbox = screen.getByLabelText(
       "TR:core.printTemplate.columns.show_absolute_values",
     );

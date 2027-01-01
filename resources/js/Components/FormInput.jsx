@@ -86,7 +86,7 @@ function FormInput({
       role={!ignoreDisabled ? "forminput" : ""}
       {...validity.fieldProps}
     >
-      <Label htmlFor={id} className="truncate mb-2 h-auto">
+      <Label htmlFor={id} className="min-w-0 wrap-break-word mb-2 h-auto">
         {label} {_required && <span className="text-red-500">*</span>}
       </Label>
       {isRenderProp

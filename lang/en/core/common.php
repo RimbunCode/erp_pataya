@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'enabled'            => 'Enabled',
+    'disabled'           => 'Disabled',
     'cancel'             => 'Cancel',
     'rows_per_page'      => 'Rows per Page',
     'upload'             => 'Upload',

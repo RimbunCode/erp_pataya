@@ -384,7 +384,7 @@ export default function Form() {
         {!data?.is_shared_all && (
           <FormTable
             name="ChartAssignables"
-            label="Bagikan ke Role/User"
+            label={t("core.dashboard.share_role_user")}
             className="mt-2"
             columns={nestedColumns}
             value={data?.assignables ?? []}

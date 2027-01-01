@@ -102,8 +102,7 @@ describe("FileItem", () => {
       />,
     );
 
-    // FormCheckbox (Radix) render dengan role="forminput", bukan "checkbox".
-    const checkbox = screen.getByRole("forminput");
+    const checkbox = screen.getByRole("checkbox");
     expect(checkbox).toHaveAttribute("data-state", "unchecked");
 
     await user.click(checkbox);
@@ -123,7 +122,7 @@ describe("FileItem", () => {
       />,
     );
 
-    expect(screen.getByRole("forminput")).toHaveAttribute(
+    expect(screen.getByRole("checkbox")).toHaveAttribute(
       "data-state",
       "checked",
     );
