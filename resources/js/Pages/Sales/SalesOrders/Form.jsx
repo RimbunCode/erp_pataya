@@ -812,6 +812,7 @@ export default memo(function Form() {
               required
               label={t("sales.salesOrder.rent_date")}
               name="rent_date"
+              error={errors?.["rent_date.to"] ?? errors?.["rent_date.from"]}
             >
               <DatetimePicker
                 type="daterange"

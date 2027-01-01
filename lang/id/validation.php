@@ -339,6 +339,8 @@ return [
         'filters'                               => 'filter',
         'frequency_of_depreciation'             => 'frekuensi penyusutan',
         'from'                                  => 'dari',
+        'rent_date.from'                        => 'awal tanggal sewa',
+        'rent_date.to'                          => 'akhir tanggal sewa',
         'from_currency'                         => 'mata uang asal',
         'from_custodian'                        => 'penanggung jawab asal',
         'from_date'                             => 'dari tanggal',

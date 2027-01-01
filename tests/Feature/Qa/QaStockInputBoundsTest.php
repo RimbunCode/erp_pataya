@@ -14,9 +14,11 @@ use App\Http\Requests\Purchase\PurchaseRequestRequest;
 use App\Http\Requests\Sales\InternalOrderRequest;
 use App\Http\Requests\Sales\SalesOrderRequest;
 use App\Models\Inventory\ItemVariant;
+use App\Models\Sales\SalesOrder;
 use Database\Factories\Inventory\ItemFactory;
 use Database\Factories\Inventory\ItemVariantFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -109,6 +111,26 @@ class QaStockInputBoundsTest extends TestCase {
 
         $this->assertTrue($this->failsOn(SalesOrderRequest::class, $rent(9), 'rent_date.to'));
         $this->assertFalse($this->failsOn(SalesOrderRequest::class, $rent(10), 'rent_date.to'));
+    }
+
+    public function test_rent_dates_of_a_draft_can_move_earlier(): void {
+        $fails = function (?int $storedStart, int $from, int $to): bool {
+            $data    = ['rent_date' => ['from' => now()->addDays($from)->toDateString(), 'to' => now()->addDays($to)->toDateString()]];
+            $request = SalesOrderRequest::create('/', 'PUT', $data);
+            $request->setContainer(app());
+            $order = $storedStart === null ? null : (new SalesOrder)->forceFill(['start_date' => now()->addDays($storedStart)]);
+            $request->setRouteResolver(fn () => tap(new Route('PUT', '/', []), function (Route $route) use ($request, $order): void {
+                $route->bind($request);
+                $route->setParameter('salesOrder', $order);
+            }));
+
+            return Validator::make($data, ['rent_date.to' => $request->rules()['rent_date.to']])->fails();
+        };
+
+        $this->assertFalse($fails(10, 5, 8), 'dimajukan, masih di masa depan');
+        $this->assertFalse($fails(-20, -20, -5), 'draft yang sudah mulai');
+        $this->assertTrue($fails(10, -8, -5), 'seluruhnya sudah lewat');
+        $this->assertTrue($fails(null, -8, -5), 'sewa baru yang sudah berakhir');
     }
 
     public function test_extreme_prices_and_document_totals_are_validation_errors(): void {

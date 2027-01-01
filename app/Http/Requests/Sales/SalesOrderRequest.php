@@ -52,7 +52,8 @@ class SalesOrderRequest extends BaseFormRequest {
             'rent_date.from'     => [Rule::requiredIf($this->is_rent ?? false), 'date', ...InputBounds::DATE, 'nullable'],
             'rent_date.to'       => [
                 Rule::requiredIf($this->is_rent ?? false),
-                Rule::date()->afterOrEqual($this->start_date ?? now()),
+                // Sewa baru tidak boleh sudah berakhir; draft yang sudah mulai tetap bisa diubah sampai tanggal mulainya.
+                Rule::date()->afterOrEqual(now()->min($this->route('salesOrder')?->start_date)),
                 'after_or_equal:rent_date.from',
                 'date',
                 ...InputBounds::DATE,
