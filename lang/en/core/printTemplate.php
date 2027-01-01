@@ -279,6 +279,22 @@ return [
 
         // TokenConfigurationManager
         'loading_latest_columns' => 'Loading latest columns...',
+
+        // Block & toolbar labels
+        'block_text'           => 'Text',
+        'block_link'           => 'Link',
+        'block_image'          => 'Image',
+        'custom_html'          => 'Custom HTML',
+        'custom_html_block'    => 'Custom HTML Block',
+        'double_click_to_edit' => 'Double-click to edit',
+        'swap_logo_position'   => 'Swap logo position',
+        'table_add_row'        => 'Add Row (after)',
+        'table_remove_row'     => 'Remove Row',
+        'table_add_column'     => 'Add Column (after)',
+        'table_remove_column'  => 'Remove Column',
+        'table_merge_right'    => 'Merge Right',
+        'table_merge_down'     => 'Merge Down',
+        'resize_sidebar'       => 'Resize sidebar',
     ],
     'unsafe_content' => 'The template cannot be saved because it contains content that is not allowed: :items.',
 ];

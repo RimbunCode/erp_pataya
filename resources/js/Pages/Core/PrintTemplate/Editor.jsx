@@ -713,6 +713,9 @@ function PrintTemplate({
             resolveGjsPlugin(gjsBlockBasicModule)(editor, {
               blocks: ["text", "link", "image"],
               category: t("core.printTemplate.editor.basic_category"),
+              labelText: t("core.printTemplate.editor.block_text"),
+              labelLink: t("core.printTemplate.editor.block_link"),
+              labelImage: t("core.printTemplate.editor.block_image"),
             }),
           (editor) => gjsRelationsTable(editor),
           (editor) => gjsStaticHTML(editor, { t }),
@@ -751,7 +754,7 @@ function PrintTemplate({
                 variant={null}
                 size={null}
                 type="button"
-                aria-label="Resize sidebar"
+                aria-label={t("core.printTemplate.editor.resize_sidebar")}
                 onMouseDown={handleSidebarResizeStart}
                 className="gap-0 rounded-none group flex h-full w-3 cursor-col-resize touch-none items-center justify-center"
               >

@@ -90,4 +90,14 @@ return [
     'move_block'              => 'Pindahkan blok',
     'edit_block'              => 'Ubah blok',
     'delete_block'            => 'Hapus blok',
+    'blocks'                  => [
+        'section'    => 'Section',
+        'text'       => 'Teks',
+        'spacer'     => 'Pemisah',
+        'shortcut'   => 'Pintasan',
+        'link_card'  => 'Kartu Tautan',
+        'quick_list' => 'Daftar Cepat',
+        'chart'      => 'Chart',
+        'card'       => 'Number Card',
+    ],
 ];

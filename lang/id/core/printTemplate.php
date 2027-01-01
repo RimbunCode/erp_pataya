@@ -279,6 +279,22 @@ return [
 
         // TokenConfigurationManager
         'loading_latest_columns' => 'Memuat kolom terbaru...',
+
+        // Block & toolbar labels
+        'block_text'           => 'Teks',
+        'block_link'           => 'Tautan',
+        'block_image'          => 'Gambar',
+        'custom_html'          => 'HTML Kustom',
+        'custom_html_block'    => 'Blok HTML Kustom',
+        'double_click_to_edit' => 'Klik ganda untuk mengubah',
+        'swap_logo_position'   => 'Tukar posisi logo',
+        'table_add_row'        => 'Tambah Baris (setelah)',
+        'table_remove_row'     => 'Hapus Baris',
+        'table_add_column'     => 'Tambah Kolom (setelah)',
+        'table_remove_column'  => 'Hapus Kolom',
+        'table_merge_right'    => 'Gabung ke Kanan',
+        'table_merge_down'     => 'Gabung ke Bawah',
+        'resize_sidebar'       => 'Ubah lebar bilah samping',
     ],
     'unsafe_content' => 'Templat tidak bisa disimpan karena memuat isi yang tidak diizinkan: :items.',
 ];
