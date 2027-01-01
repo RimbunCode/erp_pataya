@@ -34,6 +34,10 @@ class AttributeRequest extends BaseFormRequest {
         });
     }
 
+    protected function prepareForValidation(): void {
+        $this->dropNullFlags(['is_numeric']);
+    }
+
     /**
      * Get the validation rules that apply to the request.
      *
@@ -41,9 +45,9 @@ class AttributeRequest extends BaseFormRequest {
      */
     public function rules(): array {
         $values = $this->is_numeric ? [
-            'from_range' => ['required', 'numeric'],
-            'to_range'   => ['required', 'numeric'],
-            'increment'  => ['required', 'numeric', 'gt:0'],
+            'from_range' => ['required', 'numeric', 'between:-1000000000,1000000000'],
+            'to_range'   => ['required', 'numeric', 'between:-1000000000,1000000000'],
+            'increment'  => ['required', 'numeric', 'gt:0', 'between:-1000000000,1000000000'],
         ] : [
             'values'         => ['required', 'array', 'min:1'],
             'values.*.value' => ['required', 'string', 'min:1', 'max:255', 'distinct'],

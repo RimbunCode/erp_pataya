@@ -16,6 +16,7 @@ use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
+use App\Rules\CustomerOwnedBranch;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\UsableWarehouse;
 use App\Services\Core\Setting\ToleranceCalculator;
@@ -52,7 +53,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
         return [
             'return_against.id'              => ['nullable', new ExistsExcludingTrashed('delivery_notes')],
             'customer.id'                    => [Rule::requiredIf($this->input('reference_to.model') === SalesOrder::class), new ExistsExcludingTrashed('customers')],
-            'customer_branch.id'             => ['required', new ExistsExcludingTrashed('branches')],
+            'customer_branch.id'             => ['required', new ExistsExcludingTrashed('branches'), ...$this->customerBranchRules()],
             'reference_to.id'                => ['required', 'string', new ExistsExcludingTrashed('permissions')],
             'reference_to.*'                 => ['nullable'],
             'referenceable_id'               => ['required', 'string'],
@@ -68,11 +69,25 @@ class DeliveryNoteRequest extends BaseFormRequest {
             'items.*.asset.id'               => ['nullable', new ExistsExcludingTrashed('assets')],
             'items.*.asset.*'                => ['nullable'],
             'items.*.description'            => ['nullable', 'string', 'max:16000'],
-            'items.*.quantity'               => ['required', 'numeric', 'gt:0', InputBounds::QUANTITY],
+            'items.*.quantity'               => ['required', 'numeric', 'min:0.0001', InputBounds::QUANTITY],
             'items.*.unit.id'                => ['nullable', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'                 => ['nullable'],
             'items.*.return_against_item.id' => ['nullable', new ExistsExcludingTrashed('delivery_note_items')],
         ];
+    }
+
+    /** Delivery Note penjualan: cabang pelanggan milik pelanggannya; Internal Order memakai cabang perusahaan (W5A-18). */
+    private function customerBranchRules(): array {
+        if ($this->input('referenceable_type') !== SalesOrder::class) {
+            return [];
+        }
+        $branchOf = fn (string $table, mixed $id): ?string => \is_string($id) ? DB::table($table)->where('id', $id)->value('customer_branch_id') : null;
+
+        return [new CustomerOwnedBranch($this->input('customer.id'), [
+            $this->route('deliveryNote')?->customer_branch_id,
+            $branchOf('sales_orders', $this->input('referenceable_id')),
+            $branchOf('delivery_notes', $this->input('return_against.id')),
+        ])];
     }
 
     public function withValidator(Validator $validator): void {
@@ -359,9 +374,10 @@ class DeliveryNoteRequest extends BaseFormRequest {
 
                 continue;
             }
-            $owners[$index] = $type === SalesOrderItem::class
+            // Id yang tidak ada dianggap bukan milik header.
+            $owners[$index] = ($type === SalesOrderItem::class
                 ? DB::table('sales_order_items')->where('id', $id)->value('sales_order_id')
-                : DB::table('internal_order_items')->where('id', $id)->value('internal_order_id');
+                : DB::table('internal_order_items')->where('id', $id)->value('internal_order_id')) ?? '';
         }
 
         return $owners;

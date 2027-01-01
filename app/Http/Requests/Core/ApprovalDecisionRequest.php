@@ -22,7 +22,7 @@ class ApprovalDecisionRequest extends BaseFormRequest {
         return [
             'decision' => ['required', 'string', 'in:approve,reject'],
             // Alasan penolakan wajib (keputusan pemilik produk 24 Desember 2026, T-APPR3-8).
-            'notes' => ['nullable', 'required_if:decision,reject', 'string'],
+            'notes' => ['nullable', 'required_if:decision,reject', 'string', 'max:16000'],
         ];
     }
 

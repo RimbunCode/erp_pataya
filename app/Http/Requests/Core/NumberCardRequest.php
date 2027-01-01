@@ -18,6 +18,7 @@ class NumberCardRequest extends BaseFormRequest {
 
     protected function prepareForValidation(): void {
         parent::prepareForValidation();
+        $this->dropNullFlags(['show_full_number', 'show_percentage_stats', 'is_shared_all']);
 
         OwnImageGuard::assert('description', $this->input('description.html'), $this->input('description.json'));
     }

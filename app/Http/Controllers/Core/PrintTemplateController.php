@@ -254,10 +254,11 @@ class PrintTemplateController extends Controller {
 
         $data['letter_head_id'] = isset($data['letter_head']) ? $data['letter_head']['id'] : null;
 
-        $printTemplate->fillForUpdate($data['is_letter_head'] ? [
-            'is_letter_head' => $data['is_letter_head'],
+        $isLetterHead = $data['is_letter_head'] ?? $printTemplate->is_letter_head;
+        $printTemplate->fillForUpdate($isLetterHead ? [
+            'is_letter_head' => $isLetterHead,
             'name'           => $data['name'],
-            'is_default'     => $data['is_default'],
+            'is_default'     => $data['is_default'] ?? $printTemplate->is_default,
         ] : $data);
 
         // Re-extract used_relations if model changed and template has content

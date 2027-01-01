@@ -7,6 +7,11 @@ use App\Http\Requests\Inventory\InputBounds;
 use App\Rules\ExistsExcludingTrashed;
 
 class AssetServiceRequest extends BaseFormRequest {
+    protected function prepareForValidation(): void {
+        // `consumedItems` null sama dengan tidak dikirim: daftar suku cadang lama dipertahankan.
+        $this->dropNullFlags(['capitalize_repair_cost', 'consumedItems']);
+    }
+
     public function rules(): array {
         $type = $this->input('type');
 
@@ -38,7 +43,7 @@ class AssetServiceRequest extends BaseFormRequest {
             // InternalOrderItem.item_id, supaya bisa auto-derive 1:1 tanpa ambigu.
             'consumedItems.*.item.id'  => ['required_with:consumedItems', 'string', new ExistsExcludingTrashed('item_variants')],
             'consumedItems.*.unit.id'  => ['required_with:consumedItems', 'string', new ExistsExcludingTrashed('item_units')],
-            'consumedItems.*.quantity' => ['required_with:consumedItems', 'numeric', 'min:0', InputBounds::QUANTITY],
+            'consumedItems.*.quantity' => ['required_with:consumedItems', 'numeric', 'min:0.0001', InputBounds::QUANTITY],
         ];
     }
 }

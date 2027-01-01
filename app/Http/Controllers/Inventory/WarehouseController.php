@@ -45,7 +45,7 @@ class WarehouseController extends Controller {
         $data = $request->validated();
         DB::beginTransaction();
 
-        $data['branch_id'] = isset($data['branch']) ? $data['branch']['id'] : $request->session()->get('currentBranch');
+        $data['branch_id'] = $data['branch']['id'] ?? $request->session()->get('currentBranch');
         if (isset($data['pic'])) {
             $data['user_id'] = $data['pic']['id'];
         }
@@ -81,7 +81,7 @@ class WarehouseController extends Controller {
         $data = $request->validated();
         DB::beginTransaction();
         // Tanpa key `branch` gudang tetap di cabangnya; `pic: null` mengosongkan PIC.
-        if (isset($data['branch'])) {
+        if (isset($data['branch']['id'])) {
             $data['branch_id'] = $data['branch']['id'];
         }
         if ($request->exists('pic')) {

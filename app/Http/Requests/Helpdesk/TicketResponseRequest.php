@@ -72,7 +72,7 @@ class TicketResponseRequest extends BaseFormRequest {
             'buffered_assignees.*.name'                 => ['nullable', 'string'],
             'buffered_assignees.*.todo_type'            => ['nullable', 'string', Rule::in(TodoType::values())],
             'buffered_assignees.*.reminder_lead_days'   => ['nullable', 'array'],
-            'buffered_assignees.*.reminder_lead_days.*' => ['integer', 'min:1'],
+            'buffered_assignees.*.reminder_lead_days.*' => ['integer', 'min:1', 'max:36500'],
             'buffered_assignees.*.priority'             => ['nullable', 'string'],
             'buffered_assignees.*.description'          => ['nullable', 'string', 'max:16000'],
             'buffered_assignees.*.date'                 => ['nullable', 'date', ...InputBounds::DATE],

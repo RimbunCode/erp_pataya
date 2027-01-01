@@ -201,3 +201,7 @@ WHEN dokumen submitable tidak punya pembuat (`created_by_id` null, mis. aset bua
 
 - Penolakan aturan aset (status, jumlah tersedia, isian penyusutan) dijawab 422 dengan pesannya, dan lokasi aset tidak boleh menjadi induk dirinya sendiri (AST-15, W5B-34).
 - Referensi ke data terhapus ditolak di request aset, kecuali pemegang lama pada Asset Movement (W5A-19).
+
+## Perbaikan 1 Januari 2027 (QA sev 2/1)
+
+- Cabang pada Lokasi Aset dan Value Adjustment harus cabang perusahaan yang boleh dipakai pengguna (pengguna cabang utama bebas); nilai tersimpan yang tidak diubah tetap diterima (W5A-18).

@@ -151,3 +151,7 @@ Keputusan 29 Desember 2026 (disetujui pemilik produk):
 
 - Tim maintenance yang dipakai jadwal tidak dapat dihapus, dan nama tim harus unik (AST-14, W5D-49).
 - Aktivitas yang sama persis (waktu, status, deskripsi) ditolak, aktivitas `in_progress` pertama mengisi tanggal mulai, dan penolakan aktivitas dijawab 422 (AST-34, GAPC-S6, GAPC-S2, W11A-5).
+
+## Perbaikan 1 Januari 2027 (QA sev 2/1)
+
+- Cabang tim harus cabang perusahaan yang boleh dipakai pengguna. Kuantitas suku cadang minimum 0,0001. `capitalize_repair_cost`, `certificate_required`, atau `consumedItems` bernilai null diperlakukan sama dengan tidak dikirim (W5A-18, W5A-21, W5A-11).

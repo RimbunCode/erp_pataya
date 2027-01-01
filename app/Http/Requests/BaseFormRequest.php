@@ -9,6 +9,19 @@ use Illuminate\Foundation\Http\FormRequest;
 
 abstract class BaseFormRequest extends FormRequest {
     /**
+     * Isian ya/tidak bernilai null dibuang, sehingga nilai bawaan atau nilai lama dipakai (kolomnya NOT NULL).
+     *
+     * @param  list<string>  $keys
+     */
+    protected function dropNullFlags(array $keys): void {
+        foreach ($keys as $key) {
+            if ($this->exists($key) && $this->input($key) === null) {
+                $this->offsetUnset($key);
+            }
+        }
+    }
+
+    /**
      * Set false pada Request untuk model global yang tidak punya kolom branch
      * (mis. Country, Currency), agar `branch` dan `branch_id` tidak disisipkan.
      */

@@ -16,6 +16,7 @@ class EmailTemplateRequest extends BaseFormRequest {
 
     protected function prepareForValidation(): void {
         parent::prepareForValidation();
+        $this->dropNullFlags(['is_default']);
 
         OwnImageGuard::assert('body_html', $this->input('body_html'), $this->input('body_json'));
     }
@@ -34,8 +35,8 @@ class EmailTemplateRequest extends BaseFormRequest {
             'subject'          => ['required', 'string', 'max:255'],
             'body_html'        => ['required', 'string'],
             'body_json'        => ['nullable', 'array'],
-            'default_language' => ['nullable', 'string'],
-            'recipient_path'   => ['nullable', 'string'],
+            'default_language' => ['nullable', 'string', 'max:255'],
+            'recipient_path'   => ['nullable', 'string', 'max:255'],
         ];
     }
 }

@@ -104,3 +104,7 @@ Disetujui pemilik produk. Alasan: pola ERP lazim (dokumen basi tidak boleh diter
 ### Perbaikan temuan QA (1 Januari 2027)
 
 - Pemilih aset pada Asset Movement hanya menampilkan aset berstatus `active` (W5C-D1).
+
+## Perbaikan 1 Januari 2027 (QA sev 2/1)
+
+- Cabang dokumen mengikuti aturan cabang perusahaan yang sama, dan isian lokasi atau pemegang tanpa id ditolak 422 (W5A-18, W5A-22).

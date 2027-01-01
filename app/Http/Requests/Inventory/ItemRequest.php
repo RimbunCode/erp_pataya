@@ -28,6 +28,7 @@ class ItemRequest extends BaseFormRequest {
      * diganti saat membuat SKU (V-25).
      */
     protected function prepareForValidation(): void {
+        $this->dropNullFlags(['is_disabled', 'allow_alternative_item', 'is_fixed_asset']);
         // Foto punya endpoint sendiri; form ubah mengirim balik id-nya sebagai string.
         if (\is_string($this->input('image'))) {
             $this->replace($this->except('image'));
@@ -156,8 +157,8 @@ class ItemRequest extends BaseFormRequest {
             'uoms.*.readOnly'               => ['nullable', 'boolean'],
             'uoms.*.isManual'               => ['nullable', 'boolean'],
             'uoms.*.generatedByDefaultUnit' => ['nullable', 'boolean'],
-            ...($this->input('attributes') && \count($this->input('attributes')) > 0 ?
-                ['format_variant' => ['required', 'string', 'min:3', new FormatVariantValidation($this->get('attributes'))]] :
+            ...(\is_array($this->input('attributes')) && $this->input('attributes') !== [] ?
+                ['format_variant' => ['required', 'string', 'min:3', 'max:255', new FormatVariantValidation($this->get('attributes'))]] :
                 []),
             'attributes'                  => ['nullable', 'array'],
             'attributes.*.attribute.id'   => ['required', 'string', new ExistsExcludingTrashed('attributes')],

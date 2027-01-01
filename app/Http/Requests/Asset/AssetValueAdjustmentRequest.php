@@ -4,6 +4,7 @@ namespace App\Http\Requests\Asset;
 
 use App\Http\Requests\Inventory\InputBounds;
 use App\Rules\ExistsExcludingTrashed;
+use App\Rules\UsableCompanyBranch;
 use Illuminate\Foundation\Http\FormRequest;
 
 class AssetValueAdjustmentRequest extends FormRequest {
@@ -13,7 +14,7 @@ class AssetValueAdjustmentRequest extends FormRequest {
             'asset.*'         => ['nullable'],
             'date'            => ['required', 'date', ...InputBounds::DATE],
             'new_asset_value' => ['required', 'numeric', 'min:0', InputBounds::MONEY],
-            'branch_id'       => ['nullable', 'string', new ExistsExcludingTrashed('branches')],
+            'branch_id'       => ['nullable', 'string', new ExistsExcludingTrashed('branches'), new UsableCompanyBranch($this->route('assetValueAdjustment')?->branch_id)],
         ];
     }
 }

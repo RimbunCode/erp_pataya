@@ -34,7 +34,7 @@ class AssetServiceActivityRequest extends FormRequest {
         $validator->after(function (Validator $validator) {
             $assetService = $this->route('assetService')
                 ?? $this->route('activity')?->assetService;
-            if (! $assetService) {
+            if (! $assetService || $validator->errors()->has('action_date')) {
                 return;
             }
 

@@ -34,7 +34,7 @@ class TodoRequest extends BaseFormRequest {
             'allocated_to.type'    => ['nullable', 'string', 'in:user,role'],
             'type'                 => ['required', 'string', Rule::in(TodoType::values())],
             'reminder_lead_days'   => ['nullable', 'array'],
-            'reminder_lead_days.*' => ['integer', 'min:1'],
+            'reminder_lead_days.*' => ['integer', 'min:1', 'max:36500'],
             'confirm_reassign'     => ['nullable', 'boolean'],
             'description'          => ['nullable', 'string', 'max:16000'],
             'priority'             => ['required', 'string', 'in:low,medium,high'],

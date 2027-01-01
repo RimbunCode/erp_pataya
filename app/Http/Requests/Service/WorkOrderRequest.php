@@ -4,6 +4,7 @@ namespace App\Http\Requests\Service;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Inventory\InputBounds;
+use App\Rules\CustomerOwnedBranch;
 use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
@@ -33,7 +34,9 @@ class WorkOrderRequest extends BaseFormRequest {
             'for_internal'        => ['nullable', 'boolean'],
             'customer.id'         => [Rule::requiredIf(! $this->for_internal ?? false), new ExistsExcludingTrashed('customers')],
             'customer.*'          => ['nullable'],
-            'customer_branch.id'  => ['required', new ExistsExcludingTrashed('branches')],
+            'customer_branch.id' => ['required', new ExistsExcludingTrashed('branches'), ...($this->for_internal ? [] : [
+                new CustomerOwnedBranch($this->input('customer.id'), [$this->route('workOrder')?->customer_branch_id]),
+            ])],
             'customer_branch.*'   => ['nullable'],
             'item_service.id'     => ['required', new ExistsExcludingTrashed('item_variants')],
             'item_service.*'      => ['nullable'],
@@ -42,7 +45,7 @@ class WorkOrderRequest extends BaseFormRequest {
             'items.*.item.id'     => ['required', new ExistsExcludingTrashed('item_variants'), 'distinct'],
             'items.*.item.*'      => ['nullable'],
             'items.*.description' => ['nullable', 'string', 'max:16000'],
-            'items.*.quantity'    => ['required', 'numeric', 'gt:0', InputBounds::QUANTITY],
+            'items.*.quantity'    => ['required', 'numeric', 'min:0.000001', InputBounds::QUANTITY],
             'items.*.unit.id'     => ['required', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'      => ['nullable'],
             'external_note'       => ['nullable', 'string', 'max:16000'],

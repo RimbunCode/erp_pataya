@@ -87,7 +87,7 @@ class AssetRequest extends FormRequest {
             'opening_number_of_booked_depreciations' => ['integer', 'min:0', 'max:1200'],
             'next_depreciation_date'                 => ['nullable', 'date', ...InputBounds::DATE],
             'expected_value_after_useful_life'       => ['nullable', 'numeric', 'min:0', InputBounds::MONEY],
-            'salvage_value_percentage'               => ['nullable', 'numeric', 'min:0'],
+            'salvage_value_percentage'               => ['nullable', 'numeric', 'min:0', 'max:100'],
             'rate_of_depreciation'                   => ['nullable', 'numeric', 'min:0', 'max:100'],
             'daily_prorata_based'                    => ['boolean'],
             'maintenance_required'                   => ['boolean'],

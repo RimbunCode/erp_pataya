@@ -22,6 +22,7 @@ class AssetCategoryRequest extends FormRequest {
     public function rules(): array {
         $accountRules = [];
         foreach (self::ACCOUNT_RELATIONS as $relation) {
+            $accountRules["accounts.*.{$relation}"]    = ['nullable', 'array', 'required_array_keys:id'];
             $accountRules["accounts.*.{$relation}.id"] = ['nullable', 'string', Rule::exists(Account::class, 'id')
                 // Closure: `where(kolom, false)` pada rule string menjadi teks kosong.
                 ->where(fn ($query) => $query->where('is_group', false)->where('is_disabled', false)->whereNull('deleted_at'))];
@@ -36,8 +37,8 @@ class AssetCategoryRequest extends FormRequest {
             'non_depreciable_category'              => ['boolean'],
             'enable_cwip_accounting'                => ['boolean'],
             'default_depreciation_method'           => ['nullable', 'string', Rule::in(DepreciationMethodFactory::METHODS)],
-            'default_frequency_of_depreciation'     => ['nullable', 'integer', 'min:0'],
-            'default_total_number_of_depreciations' => ['nullable', 'integer', 'min:0'],
+            'default_frequency_of_depreciation'     => ['nullable', 'integer', 'min:0', 'max:1200'],
+            'default_total_number_of_depreciations' => ['nullable', 'integer', 'min:0', 'max:1200'],
         ];
     }
 

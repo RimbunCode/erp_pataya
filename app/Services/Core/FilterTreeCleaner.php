@@ -95,7 +95,7 @@ class FilterTreeCleaner {
      * @return array<string,mixed>
      */
     private function cleanGroup(array $group): array {
-        $children   = $group['c'] ?? $group['children'] ?? [];
+        $children   = (array) ($group['c'] ?? $group['children'] ?? []);
         $groupKey   = ($group['k'] ?? 'and') === 'or' ? 'or' : 'and';
         $cleanChild = [];
 

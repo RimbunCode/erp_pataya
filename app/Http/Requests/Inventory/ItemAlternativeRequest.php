@@ -17,6 +17,10 @@ class ItemAlternativeRequest extends BaseFormRequest {
         return true;
     }
 
+    protected function prepareForValidation(): void {
+        $this->dropNullFlags(['two_way']);
+    }
+
     /**
      * Get the validation rules that apply to the request.
      *

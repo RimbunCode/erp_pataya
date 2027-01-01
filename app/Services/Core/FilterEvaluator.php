@@ -90,7 +90,7 @@ class FilterEvaluator {
      * @param  array<string,mixed>  $group
      */
     private function applyGroup(Builder $query, array $group): void {
-        $children  = $group['c'] ?? $group['children'] ?? [];
+        $children  = (array) ($group['c'] ?? $group['children'] ?? []);
         $groupBool = ($group['k'] ?? 'and') === 'or' ? 'or' : 'and';
 
         $first = true;

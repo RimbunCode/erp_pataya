@@ -16,6 +16,10 @@ class ApprovalSchemeRequest extends BaseFormRequest {
         return true;
     }
 
+    protected function prepareForValidation(): void {
+        $this->dropNullFlags(['is_active']);
+    }
+
     /**
      * Get the validation rules that apply to the request.
      *

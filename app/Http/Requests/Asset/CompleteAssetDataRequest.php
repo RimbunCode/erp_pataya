@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Asset;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetLocation;
 use App\Rules\ExistsExcludingTrashed;
@@ -49,7 +50,7 @@ class CompleteAssetDataRequest extends BaseFormRequest {
             'rows'                     => [$isSplit ? 'required' : 'nullable', 'array', 'min:1'],
             'rows.*.asset_category_id' => ['required_with:rows', 'string', new ExistsExcludingTrashed('asset_categories')],
             'rows.*.asset_location_id' => ['required_with:rows', 'string', new ExistsExcludingTrashed('asset_locations'), AssetLocation::inUserBranch()],
-            'rows.*.quantity'          => ['required_with:rows', 'integer', 'min:1'],
+            'rows.*.quantity'          => ['required_with:rows', 'integer', 'min:1', InputBounds::QUANTITY],
         ];
     }
 

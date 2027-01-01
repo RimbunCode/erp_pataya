@@ -20,9 +20,16 @@ class AssetMaintenanceRequest extends FormRequest {
         }
         if (\is_array($tasks = $this->input('tasks'))) {
             $this->merge(['tasks' => array_map(
-                fn ($task) => \is_array($task) && \array_key_exists('assign_to', $task)
-                    ? [...$task, 'assign_to_id' => $task['assign_to']['id'] ?? null]
-                    : $task,
+                function ($task) {
+                    if (! \is_array($task)) {
+                        return $task;
+                    }
+                    if (\array_key_exists('certificate_required', $task) && $task['certificate_required'] === null) {
+                        unset($task['certificate_required']);
+                    }
+
+                    return \array_key_exists('assign_to', $task) ? [...$task, 'assign_to_id' => $task['assign_to']['id'] ?? null] : $task;
+                },
                 $tasks,
             )]);
         }
@@ -31,6 +38,7 @@ class AssetMaintenanceRequest extends FormRequest {
     public function rules(): array {
         return [
             'asset_id'                     => ['required', 'string', new ExistsExcludingTrashed('assets')],
+            'maintenance_team'             => ['nullable', 'array', 'required_array_keys:id'],
             'maintenance_team_id'          => ['nullable', 'string', new ExistsExcludingTrashed('asset_maintenance_teams')],
             'tasks'                        => ['nullable', 'array'],
             'tasks.*.id'                   => ['nullable', 'string'],
@@ -38,6 +46,7 @@ class AssetMaintenanceRequest extends FormRequest {
             'tasks.*.maintenance_type'     => ['required_with:tasks', 'string', 'max:255'],
             'tasks.*.periodicity'          => ['required_with:tasks', 'integer', 'min:1', 'max:36500'],
             'tasks.*.next_due_date'        => ['required_with:tasks', 'date', ...InputBounds::DATE],
+            'tasks.*.assign_to'            => ['nullable', 'array', 'required_array_keys:id'],
             'tasks.*.assign_to_id'         => ['nullable', 'string', new ExistsExcludingTrashed('users')],
             'tasks.*.certificate_required' => ['nullable', 'boolean'],
             'tasks.*.description'          => ['nullable', 'string', 'max:16000'],

@@ -4,7 +4,7 @@ namespace App\Http\Requests\Asset;
 
 use App\Models\Asset\AssetLocation;
 use App\Rules\ExistsExcludingTrashed;
-use App\Rules\UserHasBranchAccess;
+use App\Rules\UsableCompanyBranch;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -27,9 +27,10 @@ class AssetLocationRequest extends FormRequest {
     public function rules(): array {
         return [
             'location_name' => ['required', 'string', 'max:255', Rule::unique(AssetLocation::class, 'location_name')->ignore($this->route('assetLocation'))],
+            'parent'        => ['nullable', 'array', 'required_array_keys:id'],
             'parent_id'     => ['nullable', 'string', Rule::notIn(array_filter([$this->route('assetLocation')?->id])), new ExistsExcludingTrashed('asset_locations')],
             'is_group'      => ['boolean'],
-            'branch_id'     => ['required', 'string', new ExistsExcludingTrashed('branches'), new UserHasBranchAccess],
+            'branch_id'     => ['required', 'string', new ExistsExcludingTrashed('branches'), new UsableCompanyBranch($this->route('assetLocation')?->branch_id)],
         ];
     }
 }
