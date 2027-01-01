@@ -8,6 +8,7 @@ use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
 use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Inventory\InputBounds;
+use App\Http\Requests\Rules\RowUnitRules;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Purchase\PurchaseRequest;
 use App\Models\Purchase\PurchaseRequestItem;
@@ -51,6 +52,7 @@ class PurchaseOrderRequest extends BaseFormRequest {
             $this->validateSourceLines($validator);
             $this->validateRowTaxCombinations($validator, (array) $this->input('items', []));
             InputBounds::assertWholeFixedAssets($validator, (array) $this->input('items', []));
+            RowUnitRules::validate($validator, RowUnitRules::rows($this->input('items')));
         });
     }
 
@@ -93,6 +95,16 @@ class PurchaseOrderRequest extends BaseFormRequest {
                 }
             }
         }
+    }
+
+    /** Pesan bawaan memuat tanggal mentah ISO (GAPB-3). */
+    public function messages(): array {
+        $message = __('purchase/bounds.required_date_before_order');
+
+        return [
+            'required_date.after_or_equal'         => $message,
+            'items.*.required_date.after_or_equal' => $message,
+        ];
     }
 
     /**

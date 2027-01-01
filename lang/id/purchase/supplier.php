@@ -27,4 +27,8 @@ return [
         'no_acc'              => 'No. Rekening',
         'account'             => 'Nama Akun',
     ],
+    'errors' => [
+        'parent_self'          => 'Pemasok tidak bisa menjadi induk dirinya sendiri.',
+        'parent_not_top_level' => 'Induk harus pemasok tingkat atas, bukan cabang dari pemasok lain.',
+    ],
 ];

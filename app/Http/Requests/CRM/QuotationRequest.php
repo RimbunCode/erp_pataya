@@ -4,6 +4,8 @@ namespace App\Http\Requests\CRM;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\NormalizesRowTaxes;
+use App\Http\Requests\Inventory\InputBounds;
+use App\Http\Requests\Rules\RowUnitRules;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\PrintTemplate\OwnImageGuard;
 use App\Services\Finances\Tax\ItemTaxSelection;
@@ -53,6 +55,7 @@ class QuotationRequest extends BaseFormRequest {
 
     public function withValidator(Validator $validator): void {
         $validator->after(function (Validator $validator): void {
+            RowUnitRules::validate($validator, RowUnitRules::rows($this->input('items'), 'item_unit'), 'item_unit');
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }
@@ -74,22 +77,22 @@ class QuotationRequest extends BaseFormRequest {
             'attn'         => ['required', 'string', 'max:255'],
             'subject'      => [Rule::requiredIf($requiredForLetterTypes), 'nullable', 'string', 'max:255'],
             'issued_city'  => ['nullable', 'string', 'max:255'],
-            'introduction' => ['required', 'string'],
-            'date'         => ['required', 'date'],
-            'valid_until'  => [Rule::requiredIf($requiredForLetterTypes), 'nullable', 'date', 'after_or_equal:date'],
-            'customer.id'  => ['required', 'string', 'exists:customers,id'],
+            'introduction' => ['required', 'string', 'max:16000'],
+            'date'         => ['required', 'date', ...InputBounds::DATE],
+            'valid_until'  => [Rule::requiredIf($requiredForLetterTypes), 'nullable', 'date', ...InputBounds::DATE, 'after_or_equal:date'],
+            'customer.id'  => ['required', 'string', new ExistsExcludingTrashed('customers')],
             // Sumber header; jenis yang disimpan ditentukan `QuotationController`.
             'referenceable_type'      => ['nullable', 'required_with:referenceable_id', 'string'],
             'referenceable_id'        => ['nullable', 'required_with:referenceable_type', 'string'],
-            'opportunity.id'          => ['nullable', 'string', 'exists:opportunities,id'],
-            'items'                   => ['required', 'array', 'min:1'],
+            'opportunity.id'          => ['nullable', 'string', new ExistsExcludingTrashed('opportunities')],
+            'items'                   => ['required', 'array', 'min:1', InputBounds::total('price')],
             'items.*.id'              => ['required', 'string'],
-            'items.*.item.id'         => ['required', 'string', 'exists:item_variants,id'],
-            'items.*.item_unit.id'    => ['nullable', 'string', 'exists:item_units,id'],
-            'items.*.description'     => ['nullable', 'string'],
+            'items.*.item.id'         => ['required', 'string', new ExistsExcludingTrashed('item_variants')],
+            'items.*.item_unit.id'    => ['nullable', 'string', new ExistsExcludingTrashed('item_units')],
+            'items.*.description'     => ['nullable', 'string', 'max:16000'],
             'items.*.remark'          => ['nullable', 'string', 'max:255'],
-            'items.*.quantity'        => ['required', 'numeric', 'min:0.01'],
-            'items.*.price'           => ['nullable', 'numeric', 'min:0'],
+            'items.*.quantity'        => ['required', 'numeric', 'min:0.01', InputBounds::QUANTITY],
+            'items.*.price'           => ['nullable', 'numeric', 'min:0', InputBounds::MONEY],
             'items.*.taxes'           => ['required', 'array', 'min:1', 'max:' . ItemTaxSelection::MAX_TAXES],
             'items.*.taxes.*.id'      => ['required', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
             'items.*.taxes.*.*'       => ['nullable'],

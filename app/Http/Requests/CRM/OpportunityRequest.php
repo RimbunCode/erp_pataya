@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\CRM;
 
+use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -21,14 +22,14 @@ class OpportunityRequest extends FormRequest {
     public function rules(): array {
         return [
             'title'               => ['required', 'string', 'min:3', 'max:255'],
-            'lead.id'             => ['nullable', 'string', 'exists:leads,id'],
-            'customer.id'         => ['nullable', 'string', 'exists:customers,id'],
+            'lead.id'             => ['nullable', 'string', new ExistsExcludingTrashed('leads')],
+            'customer.id'         => ['nullable', 'string', new ExistsExcludingTrashed('customers')],
             'stage'               => ['required', 'string', 'in:identified,qualified,negotiation,won,lost'],
-            'expected_value'      => ['nullable', 'numeric', 'min:0'],
+            'expected_value'      => ['nullable', 'numeric', 'min:0', InputBounds::MONEY],
             'probability'         => ['nullable', 'integer', 'min:0', 'max:100'],
-            'expected_close_date' => ['nullable', 'date'],
-            'assigned_to.id'      => ['nullable', 'string', 'exists:users,id'],
-            'notes'               => ['nullable', 'string'],
+            'expected_close_date' => ['nullable', 'date', ...InputBounds::DATE],
+            'assigned_to.id'      => ['nullable', 'string', new ExistsExcludingTrashed('users')],
+            'notes'               => ['nullable', 'string', 'max:16000'],
         ];
     }
 }
