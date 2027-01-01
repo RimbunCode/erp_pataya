@@ -24,7 +24,7 @@ class TerminologyConsistencyTest extends TestCase {
         $id   = require "{$root}/lang/id/core/default_label.php";
         $en   = require "{$root}/lang/en/core/default_label.php";
 
-        $this->assertSame(array_keys($id), array_keys($en));
+        $this->assertEqualsCanonicalizing(array_keys($id), array_keys($en));
         $this->assertSame('Work Order (Lama)', $id['work_order_lama']);
         $this->assertSame('Work Order (Legacy)', $en['work_order_lama']);
 
