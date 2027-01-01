@@ -125,3 +125,7 @@ Di luar scope: verifikasi email (`MustVerifyEmail` sengaja nonaktif, diabaikan p
 - Reuse `app/Channels/DatabaseChannel.php`, `app/Channels/MyMailChannel.php`, `app/Notifications/BaseNotification.php` versi lama — dibuang, bukan direfactor.
 - Preferensi notifikasi per user (mis. toggle "matikan notifikasi role-based untuk model X") — bisa jadi iterasi lanjutan.
 - Notifikasi push browser (Web Push API) di luar Reverb — di luar scope, fokus in-app + email dulu.
+
+## Pembaruan 1 Januari 2027
+
+- Klik notifikasi membuka dokumen jenis apa pun lewat `url` dari server (W9B-3).

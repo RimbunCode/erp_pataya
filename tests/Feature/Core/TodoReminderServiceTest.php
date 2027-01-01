@@ -16,6 +16,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class TodoReminderServiceTest extends TestCase {
@@ -200,6 +201,25 @@ class TodoReminderServiceTest extends TestCase {
         $result = $this->service->sweep();
 
         $this->assertSame(1, $result['sent']);
+    }
+
+    public function test_overdue_is_sent_at_most_once_a_day_when_catching_up(): void {
+        Notification::fake();
+        Todo::factory()->create(['due_date' => now(), 'type' => 'task']);
+
+        CarbonImmutable::setTestNow(CarbonImmutable::create(2026, 8, 15, 0, 0, 0, 'Asia/Jakarta')->addDays(5));
+        $this->service->sweep();
+
+        $this->assertSame(0, $this->service->sweep()['sent']);
+    }
+
+    public function test_deleting_a_todo_removes_its_notifications(): void {
+        $todo = Todo::factory()->create(['due_date' => now()]);
+        DB::table('notifications')->insert(['id' => (string) Str::uuid(), 'type' => 'x', 'notifiable_type' => 'x', 'notifiable_id' => 'x', 'data' => json_encode(['documentType' => Todo::class, 'documentId' => $todo->id]), 'created_at' => now(), 'updated_at' => now()]);
+
+        $todo->delete();
+
+        $this->assertSame(0, DB::table('notifications')->count());
     }
 
     // --- Auto-close ---

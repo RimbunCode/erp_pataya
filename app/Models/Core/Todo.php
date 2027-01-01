@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -44,6 +45,11 @@ class Todo extends Model {
 
     /** Di endpoint lookup umum, batas baris ToDo sama dengan daftarnya: cabang dokumen rujukan, dan tanpa izin `select` hanya tugas sendiri. */
     protected static function booted(): void {
+        // Notifikasi tentang ToDo yang sudah dihapus hanya membuka halaman 404.
+        static::deleted(static function (Todo $todo): void {
+            DatabaseNotification::query()->where('data->documentType', self::class)->where('data->documentId', $todo->id)->delete();
+        });
+
         static::addGlobalScope('lookup_visibility', static function (Builder $query): void {
             if (! LookupGuard::isActive()) {
                 return;
@@ -67,6 +73,7 @@ class Todo extends Model {
             'order'  => 0,
         ],
         'description' => [
+            'type'  => 'html',
             'show'  => true,
             'order' => 1,
         ],
@@ -88,6 +95,7 @@ class Todo extends Model {
         ],
         'priority' => [
             'valueTrans' => 'core.todo.priority.options',
+            'options'    => ['low', 'medium', 'high'],
             'show'       => true,
             'order'      => 5,
             'groupable'  => true,

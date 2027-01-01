@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Core\Todo;
+use App\Notifications\Concerns\FormatsNotificationText;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\BroadcastMessage;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -17,7 +18,7 @@ use Illuminate\Notifications\Notification;
  * The Todo's own Show page links onward to its `reference` when present.
  */
 class TodoAssignedNotification extends Notification {
-    use Queueable;
+    use FormatsNotificationText, Queueable;
 
     public function __construct(
         public Todo $todo,
@@ -34,7 +35,7 @@ class TodoAssignedNotification extends Notification {
         return [
             'title'   => __('notification.todo_assigned.title'),
             'message' => __('notification.todo_assigned.message', [
-                'document' => $this->documentLabel(),
+                'document' => $this->todoLabel($this->todo),
                 'assigner' => $this->todo->assignedBy?->name ?? '',
             ]),
             'documentType' => Todo::class,
@@ -46,18 +47,12 @@ class TodoAssignedNotification extends Notification {
         return (new MailMessage)
             ->subject(__('notification.todo_assigned.title'))
             ->line(__('notification.todo_assigned.message', [
-                'document' => $this->documentLabel(),
-                'assigner' => $this->todo->assignedBy?->name ?? '',
+                'document' => $this->escapeMarkdown($this->todoLabel($this->todo)),
+                'assigner' => $this->escapeMarkdown($this->todo->assignedBy?->name ?? ''),
             ]));
     }
 
     public function toBroadcast(object $notifiable): BroadcastMessage {
         return new BroadcastMessage($this->toArray($notifiable));
-    }
-
-    private function documentLabel(): string {
-        $reference = $this->todo->reference;
-
-        return $reference?->code ?? $reference?->name ?? $this->todo->description ?? '';
     }
 }
