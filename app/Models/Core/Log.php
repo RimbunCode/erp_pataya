@@ -4,6 +4,7 @@ namespace App\Models\Core;
 
 use App\Casts\Json;
 use App\Casts\LogContent;
+use App\Models\Finances\PaymentSchedule;
 use App\Models\Model;
 use App\Models\User\Permission;
 use App\Models\User\User;
@@ -241,6 +242,7 @@ class Log extends Model {
     public function loggable() {
         return $this->morphTo('loggable', 'loggable_type', 'loggable_id')->morphWith([
             ApprovalInstanceStep::class => ['approvalInstance.document'],
+            PaymentSchedule::class      => ['referenceTo'],
         ]);
     }
 }

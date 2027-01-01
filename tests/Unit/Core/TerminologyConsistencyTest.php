@@ -28,7 +28,8 @@ class TerminologyConsistencyTest extends TestCase {
         $this->assertSame('Work Order (Lama)', $id['work_order_lama']);
         $this->assertSame('Work Order (Legacy)', $en['work_order_lama']);
 
-        foreach (['customer', 'supplier', 'item', 'branch', 'warehouse', 'unit', 'user', 'role'] as $slug) {
+        // Nama modul (`Permission::name`) berbentuk jamak.
+        foreach (['customers', 'suppliers', 'items', 'item_variants', 'payment_schedules', 'branches', 'warehouses', 'units', 'users', 'roles'] as $slug) {
             $this->assertArrayHasKey($slug, $id);
             $this->assertArrayHasKey($slug, $en);
         }
