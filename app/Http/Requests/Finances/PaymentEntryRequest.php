@@ -18,6 +18,7 @@ use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Settlement\PaymentPartyOwnership;
 use App\Services\Finances\Settlement\PaymentRateOverride;
 use App\Services\Finances\Settlement\PaymentSettlementSwitch;
+use App\Services\Finances\Tax\DocumentTaxSnapshot;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Validator;
@@ -75,7 +76,7 @@ class PaymentEntryRequest extends BaseFormRequest {
 
         return [
             'date'              => ['required', 'date', ...InputBounds::DATE],
-            'paid_amount'       => ['required', 'numeric', 'gt:0', fn (string $attribute, mixed $value, Closure $fail) => $this->failWhenOverOutstanding((float) $value, $fail)],
+            'paid_amount'       => ['required', 'numeric', 'gt:0', InputBounds::MONEY, $this->failWhenRoundsToZero(...), fn (string $attribute, mixed $value, Closure $fail) => $this->failWhenOverOutstanding((float) $value, $fail)],
             'payment_type'      => ['required', 'string', 'in:receive,pay,internal_transfer'],
             'payment_method.id' => ['nullable', new ExistsExcludingTrashed('payment_methods')],
             'party_type'        => ['nullable', 'required_unless:payment_type,internal_transfer', 'string', 'in:customer,supplier', $noTransferValue, fn (string $attribute, mixed $value, Closure $fail) => $this->failWhenAdvancePartyDoesNotMatch($settlement, $value, $fail)],
@@ -278,6 +279,14 @@ class PaymentEntryRequest extends BaseFormRequest {
     private function failWhenPartyIsNotInvoiceOwner(Closure $fail): void {
         if ($this->canAccessPaymentable() && app(PaymentPartyOwnership::class)->conflicts($this->input('payment_type'), $this->input('paymentable.id'), $this->input('partyable.id'), $this->input('party_type'))) {
             $fail(__('finances/paymentEntry.errors.party_not_invoice_owner'));
+        }
+    }
+
+    /** Nilai di bawah satuan terkecil mata uang tidak punya jurnal (CLS-8). */
+    private function failWhenRoundsToZero(string $attribute, mixed $value, Closure $fail): void {
+        $currency = $this->input('currency.code');
+        if (is_numeric($value) && round((float) $value, DocumentTaxSnapshot::minorUnitFor(is_string($currency) ? $currency : null)) <= 0) {
+            $fail(__('validation.gt.numeric', ['attribute' => $attribute, 'value' => 0]));
         }
     }
 

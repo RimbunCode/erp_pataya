@@ -458,6 +458,17 @@ class FxRevaluationServiceTest extends TestCase {
         $this->assertSame(['100000.0000', '2'], [$second->total_gain, (string) DB::table('journals')->where('posting_key', 'like', "fx_revaluation:{$period->id}:all:%")->where('posting_key', 'not like', '%:reversal')->count()]);
     }
 
+    public function test_the_preview_reports_a_revaluation_that_is_still_posted(): void {
+        $this->bookedSalesInvoice(1000, '15500');
+        $this->closingRate('15700');
+        $period = $this->period('2026-01');
+        $this->assertNotContains('already_posted', $this->service->preview($period)->blockers);
+
+        $this->service->post($period, $this->user);
+
+        $this->assertContains('already_posted', $this->service->preview($period)->blockers);
+    }
+
     public function test_preview_changed_after_a_new_foreign_document_is_refused(): void {
         $this->bookedSalesInvoice(1000, '15500');
         $this->closingRate('15700');

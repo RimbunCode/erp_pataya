@@ -52,6 +52,8 @@ return [
             'next_period_not_open' => 'The next period is not open, so the automatic reversal cannot be posted.',
             'role_unmapped'        => 'The unrealized gain/loss account roles are not mapped in the Posting Profile.',
 
+            'already_posted' => 'The revaluation of this period is already posted. Reverse it first if you need to revalue again.',
+
             'previous_reversal_pending' => 'The reversal of the previous period revaluation has not been posted yet. Reverse it first (automatically, or manually from the history below) before revaluing this period.',
         ],
         'summary' => [

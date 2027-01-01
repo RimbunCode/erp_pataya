@@ -159,4 +159,21 @@ class PaymentEntryCancelPeriodTest extends TestCase {
             trans('finances/paymentEntry.errors.cancel_period_hard_closed', [], 'en'),
         );
     }
+
+    /** CLS-5: periode tertutup menjadi galat `date`, saat diajukan maupun disetujui. */
+    public function test_submitting_or_approving_in_a_hard_closed_period_is_a_date_error(): void {
+        $payment = $this->receipt($this->bookedSalesInvoice(1_000_000, null, null), 400_000);
+        app(FiscalPeriodService::class)->resolve(Carbon::parse($payment->date))->forceFill(['status' => FiscalPeriod::STATUS_HARD_CLOSED])->save();
+        $service = app(PaymentEntryService::class);
+
+        foreach (['submit', 'onApproved'] as $method) {
+            try {
+                $service->{$method}($payment->fresh());
+                $this->fail("{$method} harus ditolak.");
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('date', $e->errors());
+            }
+        }
+        $this->assertSame(0, Journal::query()->withoutGlobalScopes()->where('source_id', $payment->id)->count());
+    }
 }
