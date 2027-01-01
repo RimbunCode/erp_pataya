@@ -83,6 +83,7 @@ return [
     'done'                    => 'Selesai',
     'add_desk'                => 'Tambah Desk',
     'hidden'                  => 'Tersembunyi',
+    'visible'                 => 'Ditampilkan',
     'new_desk'                => 'Desk Baru',
     'edit_chart'              => 'Ubah Chart',
     'edit_number_card'        => 'Ubah Number Card',

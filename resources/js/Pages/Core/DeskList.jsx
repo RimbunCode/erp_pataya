@@ -443,7 +443,7 @@ export default function DeskList({ desks: initialDesks }) {
     getItemLabel: useCallback(
       (item) => {
         if (item?.id === VISIBLE_CONTAINER) {
-          return t("core.dashboard.title");
+          return t("core.dashboard.visible");
         }
         if (item?.id === HIDDEN_CONTAINER) {
           return t("core.dashboard.hidden");

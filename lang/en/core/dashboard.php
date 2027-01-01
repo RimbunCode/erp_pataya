@@ -83,6 +83,7 @@ return [
     'done'                    => 'Done',
     'add_desk'                => 'Add Desk',
     'hidden'                  => 'Hidden',
+    'visible'                 => 'Visible',
     'new_desk'                => 'New Desk',
     'edit_chart'              => 'Edit Chart',
     'edit_number_card'        => 'Edit Number Card',
