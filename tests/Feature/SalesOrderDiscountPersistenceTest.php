@@ -168,6 +168,13 @@ class SalesOrderDiscountPersistenceTest extends TestCase {
         $this->assertEqualsWithDelta(1973250, $reloaded->amount, 0.01);
     }
 
+    public function test_a_percent_discount_amount_comes_from_the_rate_not_from_the_client(): void {
+        $salesOrder = app(SalesOrderService::class)->create($this->buildPayload('net_total', 10, 0))->fresh();
+
+        $this->assertEqualsWithDelta(200000, $salesOrder->discount_amount, 0.01);
+        $this->assertEqualsWithDelta(1973250, $salesOrder->amount, 0.01);
+    }
+
     public function test_case_c_create_with_ten_percent_discount_on_grand_total(): void {
         $salesOrder = app(SalesOrderService::class)->create(
             $this->buildPayload('grand_total', 10, 219250),

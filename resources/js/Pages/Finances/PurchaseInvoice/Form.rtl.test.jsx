@@ -691,7 +691,7 @@ describe("PurchaseInvoice Form", () => {
       expect(result.items[0].quantity).toBe(5);
       // amount item = basic_amount + tax_amount (bukan net setelah discount).
       expect(result.items[0].amount).toBe(1110);
-      // V-16: diskon, kurs, dan catatan PO terbawa. Nominal diskon dibawa penuh, juga untuk tagihan parsial.
+      // V-16: diskon, kurs, dan catatan PO terbawa ke form. Pada tagihan parsial nominalnya dihitung ulang dari persen (SAL-U4).
       expect(result).toMatchObject({
         discount_on: "net_total",
         discount_rate: 10,

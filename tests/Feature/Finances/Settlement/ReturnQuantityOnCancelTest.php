@@ -133,7 +133,16 @@ class ReturnQuantityOnCancelTest extends TestCase {
         $this->assertNotContains(FormStatus::PAID, $status);
     }
 
-    public function test_canceling_one_of_two_returns_keeps_the_original_partially_returned_status(): void {
+    public function test_a_partial_return_of_an_unpaid_invoice_leaves_it_unpaid(): void {
+        $original = $this->bookedSalesInvoice(1000, null, null);
+        $this->bookedSalesReturn($original, 600);
+
+        $status = $original->fresh()->status;
+        $this->assertContains(FormStatus::UNPAID, $status);
+        $this->assertNotContains(FormStatus::PARTIALLY_PAID, $status);
+    }
+
+    public function test_canceling_one_of_two_returns_leaves_an_unpaid_original_unpaid(): void {
         $original = $this->bookedSalesInvoice(1000, null, null);
         $first    = $this->bookedSalesReturn($original, 600);
         $this->bookedSalesReturn($original->fresh(), 400);
@@ -141,8 +150,9 @@ class ReturnQuantityOnCancelTest extends TestCase {
 
         app(SalesInvoiceService::class)->cancel($first->fresh());
 
+        // Retur yang tersisa hanya sebagian dan belum ada pembayaran: tetap belum dibayar (PUR-12).
         $status = $original->fresh()->status;
-        $this->assertContains(FormStatus::PARTIALLY_PAID, $status);
+        $this->assertContains(FormStatus::UNPAID, $status);
         $this->assertNotContains(FormStatus::PAID, $status);
     }
 

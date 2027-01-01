@@ -116,6 +116,21 @@ class DocumentDiscountCalculator {
         return $basis * (float) $document->discount_rate / 100;
     }
 
+    /**
+     * Diskon berpersen: nominal yang disimpan dihitung server dari persennya, nominal kiriman klien tidak dipakai (SAL-U4).
+     * Nominal yang diketik tetap utuh karena klien mengirim persen turunannya tanpa pembulatan. Dipanggil saat dokumen
+     * disimpan dari form, sebelum `invoiceItemDiscounts()`.
+     *
+     * @param  Collection<int, Model>  $items
+     * @param  array<string, array{rate: float, dpp_factor: float, additive: bool}>  $lineRules
+     * @param  array<string, list<string>>  $itemTaxIds
+     */
+    public static function setAmountFromRate(Model $document, Collection $items, array $lineRules, array $itemTaxIds = []): void {
+        if (\in_array($document->discount_on, [self::BASIS_NET_TOTAL, self::BASIS_GRAND_TOTAL], true) && (float) $document->discount_rate > 0) {
+            $document->discount_amount = round(self::invoiceDiscountFromRate($document, $items, $lineRules, $itemTaxIds), 2);
+        }
+    }
+
     /** @return list<array<string, mixed>> */
     private static function invoiceLines(Collection $items, array $lineRules, array $itemTaxIds): array {
         $lines = [];

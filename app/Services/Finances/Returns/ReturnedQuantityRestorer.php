@@ -449,10 +449,10 @@ final class ReturnedQuantityRestorer {
     }
 
     /**
-     * Status pembayaran faktur asal mengikuti aturan persetujuan retur: seluruh baris teretur menjadi `paid`, sebagian
-     * teretur dan belum ada uang yang menyelesaikannya menjadi `partially_paid`, selebihnya dari uang (terbayar + nota
-     * kredit). Dihitung ulang dari kuantitas teretur yang tersisa, sehingga retur lain yang masih berlaku tetap
-     * diperhitungkan. Status di luar `unpaid`/`partially_paid`/`paid` tidak disentuh.
+     * Status pembayaran faktur asal mengikuti aturan persetujuan retur: seluruh baris teretur menjadi `paid`, selebihnya
+     * dari uang (terbayar + nota kredit), jadi retur sebagian tanpa keduanya tetap `unpaid` (PUR-12). Dihitung ulang dari
+     * kuantitas teretur yang tersisa, sehingga retur lain yang masih berlaku tetap diperhitungkan. Status di luar
+     * `unpaid`/`partially_paid`/`paid` tidak disentuh.
      */
     private function recalculateOriginStatus(Model $return, string $originId, string $itemsTable, string $documentKey): void {
         $origin = $return::query()->withoutGlobalScopes()->lockForUpdate()->find($originId);
@@ -472,7 +472,6 @@ final class ReturnedQuantityRestorer {
 
         $desired = match (true) {
             $returned > self::EPSILON && abs($returned - (float) $totals->sum('quantity')) <= self::EPSILON => FormStatus::PAID,
-            $returned > self::EPSILON && $money === FormStatus::UNPAID                                      => FormStatus::PARTIALLY_PAID,
             default                                                                                         => $money,
         };
 

@@ -3,6 +3,7 @@ import {
   FormPageContentTitle,
   useFormPage,
 } from "@/Pages/Core/FormPage";
+import { shiftTermDates } from "@/lib/shiftTermDates";
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import { calculateArray, generateRandom } from "@/lib/utils";
 import {
@@ -587,9 +588,9 @@ export default function Form() {
               <DatetimePicker
                 type="datetime"
                 value={data?.date}
-                onValueChange={(val) => {
-                  setData("date", val);
-                }}
+                onValueChange={(val) =>
+                  setData((prev) => shiftTermDates(prev, val))
+                }
               />
             </FormInput>
 

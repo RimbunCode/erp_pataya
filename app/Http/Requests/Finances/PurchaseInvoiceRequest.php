@@ -275,6 +275,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             $this->input('discount_rate'),
             $this->input('discount_amount'),
             $this->input('date'),
+            (float) $this->input('discount_rate') > 0 ? 'discount_rate' : 'discount_amount',
         );
         $currencies = app(CurrencyMatcher::class);
         $poRows     = collect($rows)
