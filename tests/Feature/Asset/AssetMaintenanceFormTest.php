@@ -16,6 +16,7 @@ use App\Models\Asset\Maintenance\AssetMaintenanceTeam;
 use App\Models\Core\Branch;
 use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
@@ -84,6 +85,12 @@ class AssetMaintenanceFormTest extends TestCase {
         $this->assertSame('Ganti filter', $saved->fresh()->task_name);
         $this->assertSame($this->user->id, $saved->fresh()->assign_to_id);
         $this->assertSame(1, $maintenance->tasks()->count());
+
+        // Tugas dengan servis terbuka menahan penghapusan (W6-1, 1 Januari 2027).
+        $this->send('PUT', route('assetMaintenances.update', $maintenance), [...$shown, 'tasks' => []])
+            ->assertUnprocessable()->assertJsonValidationErrors('delete');
+        $this->assertSame(1, $maintenance->tasks()->count());
+        DB::table('asset_services')->update(['status' => json_encode([FormStatus::CANCELED->value])]);
 
         $this->send('PUT', route('assetMaintenances.update', $maintenance), [...$shown, 'tasks' => []])->assertRedirect();
         $this->assertSame(0, $maintenance->tasks()->count());

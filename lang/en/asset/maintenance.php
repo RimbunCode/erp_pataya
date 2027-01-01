@@ -29,6 +29,8 @@ return [
         ],
     ],
 
+    'has_open_service' => 'There are still open services: :codes. Complete or cancel them first.',
+    'already_exists'   => 'A maintenance schedule for this asset already exists.',
     'team_in_use' => 'This team is still used by an asset maintenance schedule and cannot be deleted.',
 
     'team' => [
