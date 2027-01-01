@@ -98,6 +98,11 @@ return [
             'grand_total' => 'Total Keseluruhan',
             'net_total'   => 'Total Bersih',
         ],
+        'discount_type'         => 'Tipe Diskon',
+        'discount_type.options' => [
+            'percentage' => 'Persentase',
+            'amount'     => 'Nominal',
+        ],
         'due_date_based_on.options' => [
             'days_after_invoice_date'    => 'Hari setelah tanggal faktur',
             'weeks_after_invoice_week'   => 'Minggu setelah minggu faktur',

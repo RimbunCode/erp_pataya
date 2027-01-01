@@ -98,6 +98,11 @@ return [
             'grand_total' => 'Grand Total',
             'net_total'   => 'Net Total',
         ],
+        'discount_type'         => 'Discount Type',
+        'discount_type.options' => [
+            'percentage' => 'Percentage',
+            'amount'     => 'Amount',
+        ],
         'due_date_based_on.options' => [
             'days_after_invoice_date'    => 'Days after invoice date',
             'weeks_after_invoice_week'   => 'Weeks after invoice week',

@@ -205,6 +205,7 @@ class SalesOrder extends Model {
         ],
         // Dibaca form faktur saat dokumen ini dipilih (V-16); tanpa `linkable` lookup membuangnya.
         'discount_on'                   => ['linkable' => true],
+        'discount_type'                 => ['linkable' => true, 'valueTrans' => 'sales.salesOrder.columns.discount_type.options'],
         'discount_rate'                 => ['type' => 'numeric', 'linkable' => true],
         'discount_amount'               => ['type' => 'numeric', 'linkable' => true],
         'exchange_rate'                 => ['type' => 'numeric', 'linkable' => true],

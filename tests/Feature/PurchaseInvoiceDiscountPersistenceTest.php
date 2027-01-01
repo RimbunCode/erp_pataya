@@ -10,6 +10,7 @@ use App\Models\Inventory\Unit;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\Supplier;
 use App\Models\User\User;
+use App\Services\Finances\DocumentDiscountCalculator;
 use App\Services\Finances\PurchaseInvoiceService;
 use Database\Factories\Core\CountryFactory;
 use Database\Factories\Finances\TaxFactory;
@@ -117,7 +118,7 @@ class PurchaseInvoiceDiscountPersistenceTest extends TestCase {
      * proporsi dengan PurchaseOrderDiscountPersistenceTest (basic_amount total
      * 3.000.000, tax 210.000 [line1] + 200.000 [line2] pada basis 10x).
      */
-    private function createInvoiceViaService(?string $discountOn = null, float $discountRate = 0, float $discountAmount = 0): PurchaseInvoice {
+    private function createInvoiceViaService(?string $discountOn = null, float $discountRate = 0, float $discountAmount = 0, array $firstLine = [], array $header = []): PurchaseInvoice {
         $country  = CountryFactory::new()->create();
         $supplier = Supplier::query()->create(['name' => 'PT Test Supplier', 'is_disabled' => false, 'country_id' => $country->code]);
 
@@ -149,7 +150,8 @@ class PurchaseInvoiceDiscountPersistenceTest extends TestCase {
             'discount_on'          => $discountOn,
             'discount_rate'        => $discountRate,
             'discount_amount'      => $discountAmount,
-            'items'                => [
+            ...$header,
+            'items' => [
                 [
                     'id'                  => (string) Str::ulid(),
                     'purchase_order_item' => ['id' => $line1['po_item_id']],
@@ -157,6 +159,7 @@ class PurchaseInvoiceDiscountPersistenceTest extends TestCase {
                     'tax'                 => ['id' => DB::table('purchase_order_items')->where('id', $line1['po_item_id'])->value('tax_id')],
                     'quantity'            => 10,
                     'rate'                => 100000,
+                    ...$firstLine,
                 ],
                 [
                     'id'                  => (string) Str::ulid(),
@@ -238,5 +241,22 @@ class PurchaseInvoiceDiscountPersistenceTest extends TestCase {
             $reloaded->items->sum('discount_amount'),
             0.01,
         );
+    }
+
+    public function test_a_nominal_discount_is_kept_and_its_rate_is_derived_by_the_server(): void {
+        $purchaseInvoice = $this->createInvoiceViaService('net_total', 55, 150000, header: ['discount_type' => 'amount'])->fresh(['items']);
+
+        $this->assertSame('amount', $purchaseInvoice->discount_type);
+        $this->assertEqualsWithDelta(150000, $purchaseInvoice->discount_amount, 0.001);
+        $this->assertEqualsWithDelta(5, $purchaseInvoice->discount_rate, 0.000001);
+        $this->assertEqualsWithDelta(150000, $purchaseInvoice->items->sum('discount_amount'), 0.01);
+    }
+
+    /** Pesanan bernominal 300.000 dari 3.000.000 disalin sebagai 10%, jadi faktur sebagian tetap proporsional. */
+    public function test_a_partial_invoice_of_a_nominal_order_discount_stays_proportional(): void {
+        $purchaseInvoice = $this->createInvoiceViaService('net_total', 10, 300000, ['quantity' => 5], ['discount_type' => DocumentDiscountCalculator::copiedType('net_total', 10)])->fresh(['items']);
+
+        $this->assertEqualsWithDelta(250000, $purchaseInvoice->discount_amount, 0.001);
+        $this->assertEqualsWithDelta(250000, $purchaseInvoice->items->sum('discount_amount'), 0.01);
     }
 }

@@ -27,6 +27,7 @@ use App\Services\Core\Setting\CurrencyMatcher;
 use App\Services\Core\Setting\RateChangeComparator;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Core\SourceDocumentGuard;
+use App\Services\Finances\DocumentDiscountCalculator;
 use App\Services\Finances\InvoiceBilledValueResolver;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Settlement\InvoiceRateOverride;
@@ -313,7 +314,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
             $this->input('discount_amount'),
             $this->input('date'),
             // Sama dengan service: pada diskon berpersen nominal kiriman klien tidak dipakai.
-            (float) $this->input('discount_rate') > 0 ? 'discount_rate' : 'discount_amount',
+            DocumentDiscountCalculator::keyOf($this->input('discount_type'), $this->input('discount_rate')),
         );
         $currencies = app(CurrencyMatcher::class);
 

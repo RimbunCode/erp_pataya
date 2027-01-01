@@ -10,6 +10,7 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
+use App\Services\Finances\DocumentDiscountCalculator;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Sales\RentalDurationService;
 use Database\Factories\Core\CountryFactory;
@@ -99,7 +100,7 @@ class SalesInvoiceDiscountPersistenceTest extends TestCase {
     /**
      * Line 1 = 10x100.000 @ PPN 11%, line 2 = 10x200.000 @ 10%.
      */
-    private function createInvoiceViaService(?string $discountOn = null, float $discountRate = 0, float $discountAmount = 0, array $firstLine = []): SalesInvoice {
+    private function createInvoiceViaService(?string $discountOn = null, float $discountRate = 0, float $discountAmount = 0, array $firstLine = [], array $header = []): SalesInvoice {
         $country        = Country::query()->find('IDN') ?? CountryFactory::new()->create(['code' => 'IDN']);
         $customer       = CustomerFactory::new()->create(['country_id' => $country->code]);
         $customerBranch = Branch::where('branchable_type', Customer::class)
@@ -136,7 +137,8 @@ class SalesInvoiceDiscountPersistenceTest extends TestCase {
             'discount_on'     => $discountOn,
             'discount_rate'   => $discountRate,
             'discount_amount' => $discountAmount,
-            'items'           => [
+            ...$header,
+            'items' => [
                 [
                     'id'               => (string) Str::ulid(),
                     'sales_order_item' => ['id' => $line1['so_item_id']],
@@ -209,5 +211,22 @@ class SalesInvoiceDiscountPersistenceTest extends TestCase {
             $reloaded->items->sum('discount_amount'),
             0.01,
         );
+    }
+
+    public function test_a_nominal_discount_is_kept_and_its_rate_is_derived_by_the_server(): void {
+        $salesInvoice = $this->createInvoiceViaService('net_total', 55, 150000, header: ['discount_type' => 'amount'])->fresh(['items']);
+
+        $this->assertSame('amount', $salesInvoice->discount_type);
+        $this->assertEqualsWithDelta(150000, $salesInvoice->discount_amount, 0.001);
+        $this->assertEqualsWithDelta(5, $salesInvoice->discount_rate, 0.000001);
+        $this->assertEqualsWithDelta(150000, $salesInvoice->items->sum('discount_amount'), 0.01);
+    }
+
+    /** Pesanan bernominal 300.000 dari 3.000.000 disalin sebagai 10%, jadi faktur sebagian tetap proporsional. */
+    public function test_a_partial_invoice_of_a_nominal_order_discount_stays_proportional(): void {
+        $salesInvoice = $this->createInvoiceViaService('net_total', 10, 300000, ['quantity' => 5], ['discount_type' => DocumentDiscountCalculator::copiedType('net_total', 10)])->fresh(['items']);
+
+        $this->assertEqualsWithDelta(250000, $salesInvoice->discount_amount, 0.001);
+        $this->assertEqualsWithDelta(250000, $salesInvoice->items->sum('discount_amount'), 0.01);
     }
 }

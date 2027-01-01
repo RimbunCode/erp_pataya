@@ -13,6 +13,7 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Sales\SalesOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Core\SourceDocumentGuard;
+use App\Services\Finances\DocumentDiscountCalculator;
 use App\Services\Finances\ReturnPrefill;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Settlement\AllocationPanel;
@@ -96,6 +97,7 @@ class SalesInvoiceController extends Controller {
                                 'currency'        => $so?->currency,
                                 'amount'          => $so?->amount,
                                 'discount_on'     => $so?->discount_on,
+                                'discount_type'   => DocumentDiscountCalculator::copiedType($so?->discount_on, $so?->discount_rate),
                                 'discount_rate'   => $so?->discount_rate,
                                 'discount_amount' => $so?->discount_amount,
                                 'exchange_rate'   => $so?->exchange_rate,
@@ -167,6 +169,7 @@ class SalesInvoiceController extends Controller {
                                 'currency'        => $salesInvoice?->currency,
                                 'amount'          => $salesInvoice?->amount,
                                 'discount_on'     => $salesInvoice?->discount_on,
+                                'discount_type'   => DocumentDiscountCalculator::copiedType($salesInvoice?->discount_on, $salesInvoice?->discount_rate),
                                 'discount_rate'   => $salesInvoice?->discount_rate,
                                 'discount_amount' => ReturnPrefill::discountAmount($salesInvoice->discount_amount, $salesInvoice->items),
                                 'exchange_rate'   => $salesInvoice?->exchange_rate,

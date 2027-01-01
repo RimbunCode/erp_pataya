@@ -191,6 +191,11 @@ return [
             'net_total'   => 'Net Total',
             'grand_total' => 'Grand Total',
         ],
+        'discount_type'         => 'Discount Type',
+        'discount_type.options' => [
+            'percentage' => 'Percentage',
+            'amount'     => 'Amount',
+        ],
         'discount_amount'            => 'Discount Amount',
         'discount_rate'              => 'Discount Rate',
         'additional_discount_rate'   => 'Additional Discount Rate',

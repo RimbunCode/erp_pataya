@@ -12,6 +12,7 @@ use App\Models\Finances\PurchaseInvoice;
 use App\Models\Purchase\PurchaseOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Core\SourceDocumentGuard;
+use App\Services\Finances\DocumentDiscountCalculator;
 use App\Services\Finances\PurchaseInvoiceService;
 use App\Services\Finances\ReturnPrefill;
 use App\Services\Finances\Settlement\AllocationPanel;
@@ -87,6 +88,7 @@ class PurchaseInvoiceController extends Controller {
                                 'currency'        => $po?->currency,
                                 'amount'          => $po?->amount,
                                 'discount_on'     => $po?->discount_on,
+                                'discount_type'   => DocumentDiscountCalculator::copiedType($po?->discount_on, $po?->discount_rate),
                                 'discount_rate'   => $po?->discount_rate,
                                 'discount_amount' => $po?->discount_amount,
                                 'exchange_rate'   => $po?->exchange_rate,
@@ -130,6 +132,7 @@ class PurchaseInvoiceController extends Controller {
                                 'currency'        => $purchaseInvoice?->currency,
                                 'amount'          => $purchaseInvoice?->amount,
                                 'discount_on'     => $purchaseInvoice?->discount_on,
+                                'discount_type'   => DocumentDiscountCalculator::copiedType($purchaseInvoice?->discount_on, $purchaseInvoice?->discount_rate),
                                 'discount_rate'   => $purchaseInvoice?->discount_rate,
                                 'discount_amount' => ReturnPrefill::discountAmount($purchaseInvoice->discount_amount, $purchaseInvoice->items),
                                 'exchange_rate'   => $purchaseInvoice?->exchange_rate,

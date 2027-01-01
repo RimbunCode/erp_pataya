@@ -119,7 +119,7 @@ class SalesOrderService implements SubmitableService {
      * @return array{basic_amount: float, tax_amount: float}
      */
     private function applyDiscountToItems(SalesOrder $salesOrder, Collection $items, array $taxes, array $taxRules, array $itemTaxIds, mixed $date): array {
-        $totals = app(OrderTaxApplier::class)->apply($salesOrder, $items, $taxes, $taxRules, $itemTaxIds, $date, $salesOrder->currency_code, amountFromRate: true);
+        $totals = app(OrderTaxApplier::class)->apply($salesOrder, $items, $taxes, $taxRules, $itemTaxIds, $date, $salesOrder->currency_code);
 
         return ['basic_amount' => $totals['net'], 'tax_amount' => $totals['tax']];
     }
@@ -640,6 +640,8 @@ class SalesOrderService implements SubmitableService {
                 if (abs($amount - (float) $salesOrder->amount) > 0.004) {
                     $salesOrder->update(['amount' => $amount]);
                     $this->refreshPaymentScheduleAmounts($salesOrder);
+                } elseif ($salesOrder->isDirty(['discount_type', 'discount_rate', 'discount_amount'])) {
+                    $salesOrder->save();
                 }
             }
 

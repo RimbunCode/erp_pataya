@@ -213,7 +213,7 @@ class SalesInvoiceService implements SubmitableService {
     private function applyItemTaxes(array $data, SalesInvoice $salesInvoice, Collection $items, array $taxRules, array $itemTaxIds = []): float {
         $lineRules = app(DocumentTaxRules::class)->lineParameters($taxRules, $this->batchLoadTaxes($data));
         // Disimpan oleh `update()` pemanggil.
-        DocumentDiscountCalculator::setAmountFromRate($salesInvoice, $items, $lineRules, $itemTaxIds);
+        DocumentDiscountCalculator::syncDiscount($salesInvoice, $items, $lineRules, $itemTaxIds);
         $discounts = DocumentDiscountCalculator::invoiceItemDiscounts($salesInvoice, $items, $lineRules, $itemTaxIds);
         $minorUnit = DocumentTaxSnapshot::minorUnitFor($salesInvoice->currency_code);
         $totals    = app(InvoiceItemTaxCalculator::class)->apply(

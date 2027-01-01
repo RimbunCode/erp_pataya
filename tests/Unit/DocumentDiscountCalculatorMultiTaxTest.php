@@ -109,6 +109,34 @@ class DocumentDiscountCalculatorMultiTaxTest extends TestCase {
         $this->assertSame($plain, $both, 'Pajak potong tidak mengubah alokasi diskon grand_total.');
     }
 
+    public function test_sync_discount_follows_the_discount_type(): void {
+        $sync = function (array $attributes): SalesInvoice {
+            $document = (new SalesInvoice)->forceFill($attributes);
+            DocumentDiscountCalculator::syncDiscount($document, new Collection([$this->item('i1', 1_000_000, 'ppn')]), []);
+
+            return $document;
+        };
+
+        $zeroPercent = $sync(['discount_on' => 'net_total', 'discount_type' => 'percentage', 'discount_rate' => 0, 'discount_amount' => 500]);
+        $this->assertSame(0.0, (float) $zeroPercent->discount_amount);
+
+        $nominal = $sync(['discount_on' => 'net_total', 'discount_type' => 'amount', 'discount_rate' => 99, 'discount_amount' => 250_000]);
+        $this->assertSame(25.0, (float) $nominal->discount_rate);
+
+        $removed = $sync(['discount_on' => null, 'discount_type' => 'amount']);
+        $this->assertNull($removed->discount_type);
+
+        // Quotation tidak punya kolomnya: tanpa dasar diskon tidak ada atribut baru.
+        $this->assertArrayNotHasKey('discount_type', $sync(['discount_on' => null])->getAttributes());
+    }
+
+    public function test_a_copied_discount_follows_the_source_rate_not_its_type(): void {
+        // Sumber bernominal (persen turunan 33,33...) disalin sebagai persen.
+        $this->assertSame('percentage', DocumentDiscountCalculator::copiedType('net_total', 100 / 3));
+        $this->assertSame('amount', DocumentDiscountCalculator::copiedType('grand_total', 0));
+        $this->assertNull(DocumentDiscountCalculator::copiedType(null, 10));
+    }
+
     private function item(string $id, float $basic, string $taxId): SalesInvoiceItem {
         $item = new SalesInvoiceItem;
         $item->setAttribute('id', $id);

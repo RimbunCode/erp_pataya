@@ -190,6 +190,11 @@ return [
             'net_total'   => 'Total Bersih',
             'grand_total' => 'Total Keseluruhan',
         ],
+        'discount_type'         => 'Tipe Diskon',
+        'discount_type.options' => [
+            'percentage' => 'Persentase',
+            'amount'     => 'Nominal',
+        ],
         'discount_amount'            => 'Jumlah Diskon',
         'discount_rate'              => 'Tingkat Diskon',
         'additional_discount_rate'   => 'Tingkat Diskon Tambahan',
