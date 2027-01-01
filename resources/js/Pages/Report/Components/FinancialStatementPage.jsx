@@ -5,7 +5,7 @@ import { useLaravelReactI18n } from "laravel-react-i18n";
 
 import { Button } from "@/Components/ui/button";
 import AppLayout from "@/Layouts/AppLayout";
-import { cn } from "@/lib/utils";
+import { cn, replaceIsoDates } from "@/lib/utils";
 
 import FinanceBanners from "./FinanceBanners";
 import { formatAmount } from "./formatAmount";
@@ -33,7 +33,8 @@ function visibleRows(rows, collapsed) {
 export default function FinancialStatementPage({
   noteKey = "report.finance.statement.basic_version",
 }) {
-  const { t } = useLaravelReactI18n();
+  const { t, currentLocale } = useLaravelReactI18n();
+  const locale = currentLocale?.();
   const {
     report,
     kpi,
@@ -123,11 +124,13 @@ export default function FinancialStatementPage({
                 <th className="px-3 py-2 text-left">
                   {t("report.finance.columns.account_name")}
                 </th>
-                <th className="px-3 py-2 text-right">{columns?.current}</th>
+                <th className="px-3 py-2 text-right">
+                  {replaceIsoDates(columns?.current, locale)}
+                </th>
                 {compared && (
                   <>
                     <th className="px-3 py-2 text-right">
-                      {columns.comparative}
+                      {replaceIsoDates(columns.comparative, locale)}
                     </th>
                     <th className="px-3 py-2 text-right">
                       {t("report.finance.columns.difference")}

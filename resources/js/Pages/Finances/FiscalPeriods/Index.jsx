@@ -120,7 +120,8 @@ function TaxLockSection({
   enforceFiscalPeriod,
   history,
 }) {
-  const { t } = useLaravelReactI18n();
+  const { t, currentLocale } = useLaravelReactI18n();
+  const locale = currentLocale?.();
   const route = window.route;
   const form = useForm({ tax_lock_date: taxLockDate ?? "", reason: "" });
 
@@ -136,7 +137,8 @@ function TaxLockSection({
     });
   };
 
-  const label = (date) => date ?? t("finances.taxLock.none");
+  const label = (date) =>
+    date ? formatIsoDate(date, locale) : t("finances.taxLock.none");
 
   return (
     <section
@@ -150,7 +152,9 @@ function TaxLockSection({
         </p>
         <p className="text-sm" data-testid="tax-lock-current">
           {taxLockDate
-            ? t("finances.taxLock.current", { date: taxLockDate })
+            ? t("finances.taxLock.current", {
+                date: formatIsoDate(taxLockDate, locale),
+              })
             : t("finances.taxLock.current_none")}
         </p>
         {!canLockTax && (
@@ -393,8 +397,8 @@ export default function Index({
               <h2 className="text-base font-semibold">{year.name}</h2>
               <span className="text-xs text-muted-foreground">
                 {t("finances.fiscalPeriod.list.range", {
-                  start: year.start_date,
-                  end: year.end_date,
+                  start: formatIsoDate(year.start_date, currentLocale?.()),
+                  end: formatIsoDate(year.end_date, currentLocale?.()),
                 })}
               </span>
             </div>

@@ -227,7 +227,7 @@ describe("Finances/FxRevaluations/Index", () => {
     renderPage({ preview: previewOf() });
 
     expect(screen.getByTestId("position-rate-date")).toHaveTextContent(
-      "2026-01-31",
+      "Jan 31, 2026",
     );
     expect(screen.queryByTestId("stale-rates")).not.toBeInTheDocument();
   });
@@ -245,10 +245,10 @@ describe("Finances/FxRevaluations/Index", () => {
     expect(warning).toHaveTextContent(
       "finances.fxRevaluation.preview.stale_rates",
     );
-    expect(warning).toHaveTextContent("USD (2026-01-30)");
-    expect(warning).toHaveTextContent("2026-01-31");
+    expect(warning).toHaveTextContent("USD (Jan 30, 2026)");
+    expect(warning).toHaveTextContent("Jan 31, 2026");
     expect(screen.getByTestId("position-rate-date")).toHaveTextContent(
-      "2026-01-30",
+      "Jan 30, 2026",
     );
   });
 

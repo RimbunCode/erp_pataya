@@ -8,7 +8,7 @@ import { Badge } from "@/Components/ui/badge";
 import { Button } from "@/Components/ui/button";
 import InputError from "@/Components/InputError";
 import Link from "@/Components/Link";
-import { cn } from "@/lib/utils";
+import { cn, formatIsoDate } from "@/lib/utils";
 import { formatAmount } from "@/Pages/Report/Components/formatAmount";
 import RevaluationDialog from "./RevaluationDialog";
 
@@ -47,7 +47,9 @@ export default function Index({
   canPost = false,
   maxReasonLength = 1000,
 }) {
-  const { t } = useLaravelReactI18n();
+  const { t, currentLocale } = useLaravelReactI18n();
+  const locale = currentLocale?.();
+  const formatDate = (value) => formatIsoDate(value, locale);
   const route = window.route;
   const { errors = {}, preferences } = usePage().props;
   const numberFormat = preferences?.default_number_format;
@@ -210,7 +212,7 @@ export default function Index({
                     <dt className="text-muted-foreground">
                       {t("finances.fxRevaluation.preview.as_of")}
                     </dt>
-                    <dd>{preview.as_of}</dd>
+                    <dd>{formatDate(preview.as_of)}</dd>
                   </div>
                   <div className="flex gap-2">
                     <dt className="text-muted-foreground">
@@ -222,7 +224,7 @@ export default function Index({
                     <dt className="text-muted-foreground">
                       {t("finances.fxRevaluation.preview.reverse_on")}
                     </dt>
-                    <dd>{preview.reverse_on}</dd>
+                    <dd>{formatDate(preview.reverse_on)}</dd>
                   </div>
                   <div className="flex gap-2">
                     <dt className="text-muted-foreground">
@@ -275,9 +277,12 @@ export default function Index({
                   <Notice testId="stale-rates">
                     <p>
                       {t("finances.fxRevaluation.preview.stale_rates", {
-                        date: preview.as_of,
+                        date: formatDate(preview.as_of),
                         rates: staleRates
-                          .map(([currency, date]) => `${currency} (${date})`)
+                          .map(
+                            ([currency, date]) =>
+                              `${currency} (${formatDate(date)})`,
+                          )
                           .join(", "),
                       })}
                     </p>
@@ -289,7 +294,7 @@ export default function Index({
                     <p>
                       {t("finances.fxRevaluation.preview.missing_rates", {
                         currencies: missing.join(", "),
-                        date: preview.as_of,
+                        date: formatDate(preview.as_of),
                         days: preview.rate_max_age_days ?? 0,
                       })}
                     </p>
@@ -486,7 +491,7 @@ export default function Index({
                                 className="px-3 py-2 text-right tabular-nums"
                                 data-testid="position-rate-date"
                               >
-                                {position.rate_date}
+                                {formatDate(position.rate_date)}
                               </td>
                             </tr>
                           ))}
@@ -580,7 +585,9 @@ export default function Index({
                           data-testid="history-row"
                         >
                           <td className="px-3 py-2">{row.period}</td>
-                          <td className="px-3 py-2">{row.as_of_date}</td>
+                          <td className="px-3 py-2">
+                            {formatDate(row.as_of_date)}
+                          </td>
                           <td className="px-3 py-2">
                             <Badge
                               variant={
@@ -594,7 +601,9 @@ export default function Index({
                               )}
                             </Badge>
                           </td>
-                          <td className="px-3 py-2">{row.reverse_on}</td>
+                          <td className="px-3 py-2">
+                            {formatDate(row.reverse_on)}
+                          </td>
                           <td className="px-3 py-2 text-right tabular-nums">
                             {money(row.total_gain)}
                           </td>
