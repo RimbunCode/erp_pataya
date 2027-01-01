@@ -30,6 +30,7 @@ use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Services\Core\DerivedQuantity;
 use App\Services\Core\EffectiveLines;
+use App\Services\Core\LocaleNumberFormat;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Ledger\FiscalPeriodService;
@@ -596,7 +597,7 @@ class DeliveryNoteService implements SubmitableService {
                 continue;
             }
             if (! $stock) {
-                $errors[] = "Item {$itemLabel} is not in {$item->sourceWarehouse?->name} stock";
+                $errors[] = __('inventory/stock.not_in_warehouse', ['item' => $itemLabel, 'warehouse' => $item->sourceWarehouse?->name]);
 
                 continue;
             }
@@ -606,7 +607,13 @@ class DeliveryNoteService implements SubmitableService {
             if ($stock->actual_quantity < $required[$stockKey]) {
                 $stockUnitName = $stock->unit?->name;
                 $orderUnitName = $item->unit?->name;
-                $errors[]      = "Item {$itemLabel} in {$item->sourceWarehouse?->name} stock is {$stock->actual_quantity} {$stockUnitName} but you need {$required[$stockKey]} {$stockUnitName} ({$item->quantity} {$orderUnitName})";
+                $errors[]      = __('inventory/stock.insufficient', [
+                    'item'      => $itemLabel,
+                    'warehouse' => $item->sourceWarehouse?->name,
+                    'available' => LocaleNumberFormat::format((float) $stock->actual_quantity, 2) . " {$stockUnitName}",
+                    'needed'    => LocaleNumberFormat::format((float) $required[$stockKey], 2) . " {$stockUnitName}",
+                    'ordered'   => LocaleNumberFormat::format((float) $item->quantity, 2) . " {$orderUnitName}",
+                ]);
             }
         }
 

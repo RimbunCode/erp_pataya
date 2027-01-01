@@ -256,7 +256,9 @@ export default function FormDetail({
           ignoreDiff={isVariant}
         >
           <UnitLinkModel
-            readOnly={isVariant ? item.have_transations : data.have_transations}
+            readOnly={
+              isVariant ? item.have_transactions : data.have_transactions
+            }
             placeholder={t("inventory.item.columns.default_unit.placeholder")}
             disabled={isVariant}
             value={isVariant ? item.default_unit : data.default_unit}

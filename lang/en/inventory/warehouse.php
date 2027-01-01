@@ -10,6 +10,7 @@ return [
     'delete.confirm'     => 'Delete',
     'cancel'             => 'Cancel',
     'columns'            => [
+        'id'                 => 'ID',
         'name'               => 'Name',
         'title'              => 'Code',
         'code'               => 'Code',

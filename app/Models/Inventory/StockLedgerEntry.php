@@ -36,6 +36,11 @@ class StockLedgerEntry extends Model {
             'order'  => 0,
             'isLink' => true,
         ],
+        'transaction_date' => [
+            'type'  => 'datetime',
+            'show'  => true,
+            'order' => 1,
+        ],
         'item' => [
             'show'  => true,
             'order' => 1,
@@ -51,17 +56,20 @@ class StockLedgerEntry extends Model {
             'order' => 3,
         ],
         'valuation_rate' => [
-            'type'  => 'numeric',
+            'type'         => 'currency',
+            'decimalScale' => 2,
             'show'  => true,
             'order' => 4,
         ],
         'balance_stock_value' => [
-            'type'  => 'numeric',
+            'type'         => 'currency',
+            'decimalScale' => 2,
             'show'  => true,
             'order' => 5,
         ],
         'change_in_stock_value' => [
-            'type'  => 'numeric',
+            'type'         => 'currency',
+            'decimalScale' => 2,
             'show'  => true,
             'order' => 6,
         ],
@@ -75,6 +83,8 @@ class StockLedgerEntry extends Model {
 
         'unit',
         'warehouse' => [
+            'show'      => true,
+            'order'     => 2,
             'groupable' => true,
         ],
     ];

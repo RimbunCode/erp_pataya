@@ -26,6 +26,7 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Service\WorkOrder;
 use App\Services\Core\EffectiveLines;
+use App\Services\Core\LocaleNumberFormat;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Core\SourceQuantityGuard;
@@ -305,7 +306,7 @@ class SalesOrderService implements SubmitableService {
                 $isValid = true;
             }
             if (! $stock) {
-                $errorItems[] = "Item {$itemLabel} is not in {$item->sourceWarehouse->name} stock";
+                $errorItems[] = __('inventory/stock.not_in_warehouse', ['item' => $itemLabel, 'warehouse' => $item->sourceWarehouse->name]);
 
                 continue;
             }
@@ -314,7 +315,13 @@ class SalesOrderService implements SubmitableService {
             if ($ready < $quantity) {
                 $stockUnitName = $stock->unit?->name;
                 $orderUnitName = $item->unit?->name;
-                $errorItems[]  = "Item {$itemLabel} in {$item->sourceWarehouse->name} stock is {$ready} {$stockUnitName} but you need {$quantity} {$stockUnitName} ({$item->quantity} {$orderUnitName})";
+                $errorItems[]  = __('inventory/stock.insufficient', [
+                    'item'      => $itemLabel,
+                    'warehouse' => $item->sourceWarehouse->name,
+                    'available' => LocaleNumberFormat::format((float) $ready, 2) . " {$stockUnitName}",
+                    'needed'    => LocaleNumberFormat::format((float) $quantity, 2) . " {$stockUnitName}",
+                    'ordered'   => LocaleNumberFormat::format((float) $item->quantity, 2) . " {$orderUnitName}",
+                ]);
 
                 continue;
             }

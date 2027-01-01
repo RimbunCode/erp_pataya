@@ -64,6 +64,16 @@ class ItemVariantController extends Controller {
 
     public function info(Request $request) {
         $this->assertCanReadStock($request);
+        $request->validate([
+            'data'                       => ['nullable', 'array'],
+            'data.*'                     => ['array'],
+            'data.*.id'                  => ['required'],
+            'data.*.item'                => ['nullable', 'array'],
+            'data.*.item.id'             => ['required_with:data.*.item', 'string'],
+            'data.*.source_warehouse'    => ['nullable', 'array'],
+            'data.*.source_warehouse.id' => ['required_with:data.*.source_warehouse', 'string'],
+            'idChanges'                  => ['nullable', 'array'],
+        ]);
 
         $data           = $request->data ?? [];
         $idChanges      = array_flip($request->idChanges ?? []);

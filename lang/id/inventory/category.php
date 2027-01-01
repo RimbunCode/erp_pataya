@@ -14,12 +14,13 @@ return [
         'name'                     => 'Nama',
         'type'                     => 'Tipe',
         'type.placeholder'         => 'Pilih tipe',
-        'default_unit'             => 'Default Unit',
-        'default_unit.placeholder' => 'Pilih default unit',
+        'default_unit'             => 'Satuan Bawaan',
+        'default_unit.placeholder' => 'Pilih satuan bawaan',
     ],
     'types' => [
         'inventory' => 'Inventaris',
         'vehicle'   => 'Kendaraan',
         'service'   => 'Jasa/Layanan',
+        'item'      => 'Barang',
     ],
 ];

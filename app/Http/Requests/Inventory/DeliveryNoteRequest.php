@@ -67,7 +67,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
             'items.*.item.*'                 => ['nullable'],
             'items.*.asset.id'               => ['nullable', new ExistsExcludingTrashed('assets')],
             'items.*.asset.*'                => ['nullable'],
-            'items.*.description'            => ['nullable', 'string'],
+            'items.*.description'            => ['nullable', 'string', 'max:16000'],
             'items.*.quantity'               => ['required', 'numeric', 'gt:0', InputBounds::QUANTITY],
             'items.*.unit.id'                => ['nullable', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'                 => ['nullable'],

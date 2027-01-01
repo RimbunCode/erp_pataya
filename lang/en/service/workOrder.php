@@ -54,6 +54,7 @@ return [
     ],
     'workOrderItem' => [
         'columns' => [
+            'required_quantity' => 'Required Quantity',
             'work_order' => 'Work Order',
             'item'       => 'Item',
             'quantity'   => 'Quantity',

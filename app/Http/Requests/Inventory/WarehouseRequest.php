@@ -24,7 +24,7 @@ class WarehouseRequest extends BaseFormRequest {
     public function rules(): array {
         return [
             'branch.id' => ['nullable', 'string', new ExistsExcludingTrashed('branches'), new UserHasBranchAccess],
-            'code'      => ['required', 'string', 'min:2', 'max:20', 'regex:/^[\w\-\.\\\\\/]*$/', Rule::unique('warehouses')->whereNull('deleted_at')->ignore($this->id)],
+            'code'      => ['required', 'string', 'min:2', 'max:20', 'regex:/^[\w\-\.\\\\\/]*$/', Rule::unique('warehouses')->whereNull('deleted_at')->ignore($this->route('warehouse'))],
             'name'      => ['required', 'string', 'min:3', 'max:255'],
             'pic.id'    => ['nullable', 'string', new ExistsExcludingTrashed('users')],
         ];

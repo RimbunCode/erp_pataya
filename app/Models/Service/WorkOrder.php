@@ -97,6 +97,7 @@ class WorkOrder extends Model {
             'type'  => 'date',
             'show'  => true,
             'order' => 1,
+            'linkable' => true,
         ],
         'branch',
         'for_internal' => [

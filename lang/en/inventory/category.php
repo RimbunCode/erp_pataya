@@ -21,5 +21,6 @@ return [
         'inventory' => 'Inventory',
         'vehicle'   => 'Vehicle',
         'service'   => 'Service',
+        'item'      => 'Item',
     ],
 ];

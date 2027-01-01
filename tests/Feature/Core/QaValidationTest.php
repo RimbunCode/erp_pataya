@@ -106,11 +106,11 @@ class QaValidationTest extends TestCase {
     }
 
     public function test_category_name_is_unique_per_type_and_self_update_passes(): void {
-        $payload = ['name' => 'Sparepart', 'type' => 'item'];
+        $payload = ['name' => 'Sparepart', 'type' => 'inventory'];
         $this->post(route('categories.store'), $payload)->assertSessionHasNoErrors()->assertRedirect();
         $this->post(route('categories.store'), $payload)->assertSessionHasErrors('name');
         $this->put(route('categories.update', Category::sole()), $payload)->assertSessionHasNoErrors();
-        $this->put(route('categories.update', Category::sole()), ['name' => 'Suku Cadang', 'type' => 'item'])->assertSessionHasNoErrors();
+        $this->put(route('categories.update', Category::sole()), ['name' => 'Suku Cadang', 'type' => 'inventory'])->assertSessionHasNoErrors();
         $this->assertSame('Suku Cadang', Category::sole()->name);
     }
 

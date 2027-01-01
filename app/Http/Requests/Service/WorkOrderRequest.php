@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Service;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Inventory\InputBounds;
 use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
@@ -28,7 +29,7 @@ class WorkOrderRequest extends BaseFormRequest {
         }
 
         return [
-            'date'                => ['required', 'date'],
+            'date'                => ['required', 'date', ...InputBounds::DATE],
             'for_internal'        => ['nullable', 'boolean'],
             'customer.id'         => [Rule::requiredIf(! $this->for_internal ?? false), new ExistsExcludingTrashed('customers')],
             'customer.*'          => ['nullable'],
@@ -40,11 +41,11 @@ class WorkOrderRequest extends BaseFormRequest {
             'items.*.id'          => ['required', 'string'],
             'items.*.item.id'     => ['required', new ExistsExcludingTrashed('item_variants'), 'distinct'],
             'items.*.item.*'      => ['nullable'],
-            'items.*.description' => ['nullable', 'string'],
-            'items.*.quantity'    => ['required', 'numeric', 'gt:0'],
+            'items.*.description' => ['nullable', 'string', 'max:16000'],
+            'items.*.quantity'    => ['required', 'numeric', 'gt:0', InputBounds::QUANTITY],
             'items.*.unit.id'     => ['required', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'      => ['nullable'],
-            'external_note'       => ['nullable', 'string'],
+            'external_note'       => ['nullable', 'string', 'max:16000'],
         ];
     }
 }

@@ -50,7 +50,7 @@ class StockEntryController extends Controller {
             if ($modelOri) {
                 switch ($modelOri) {
                     case 'workOrder':
-                        $workOrder = WorkOrder::find($split[1]);
+                        $workOrder = WorkOrder::find($split[1] ?? null);
                         if ($workOrder) {
                             $defaultData = [
                                 'date'               => now(),

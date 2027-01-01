@@ -80,9 +80,12 @@ class WarehouseController extends Controller {
     public function update(WarehouseRequest $request, Warehouse $warehouse) {
         $data = $request->validated();
         DB::beginTransaction();
-        $data['branch_id'] = isset($data['branch']) ? $data['branch']['id'] : $request->session()->get('currentBranch');
-        if (isset($data['pic'])) {
-            $data['user_id'] = $data['pic']['id'];
+        // Tanpa key `branch` gudang tetap di cabangnya; `pic: null` mengosongkan PIC.
+        if (isset($data['branch'])) {
+            $data['branch_id'] = $data['branch']['id'];
+        }
+        if ($request->exists('pic')) {
+            $data['user_id'] = $request->input('pic.id');
         }
         $warehouse->fillForUpdate($data);
         DB::commit();
