@@ -16,4 +16,16 @@ return [
     'delete'             => 'Delete Record',
     'delete.description' => 'Are you sure you want to delete this record?',
     'delete.confirm'     => 'Delete',
+    'dnd'                => [
+        'instructions'      => 'To pick up a draggable item, press Space or Enter. While dragging, use the arrow keys to move the item. Press Space or Enter again to drop it in its new position, or press Escape to cancel.',
+        'item_position'     => 'item :position',
+        'item_generic'      => 'item',
+        'position'          => 'position :position',
+        'picked_up'         => 'Picked up :item.',
+        'moved_over'        => 'Moved :item over :target.',
+        'moved_no_target'   => ':item is no longer over a droppable area.',
+        'dropped_over'      => 'Dropped :item over :target.',
+        'dropped_no_target' => 'Dropped :item.',
+        'cancelled'         => 'Dragging cancelled. :item was dropped.',
+    ],
 ];

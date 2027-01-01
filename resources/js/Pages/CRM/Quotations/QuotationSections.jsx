@@ -474,7 +474,7 @@ export default function QuotationSections({
             <div className="grid gap-2">
               <Label htmlFor="quotation-template-name">
                 {t("crm.quotation.template_name")}{" "}
-                <span className="text-red-500">*</span>
+                <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="quotation-template-name"
@@ -487,7 +487,7 @@ export default function QuotationSections({
             <div className="grid gap-2">
               <Label htmlFor="quotation-template-title">
                 {t("crm.quotation.columns.section_title")}{" "}
-                <span className="text-red-500">*</span>
+                <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="quotation-template-title"

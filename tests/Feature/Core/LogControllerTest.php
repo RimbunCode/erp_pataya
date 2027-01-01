@@ -207,4 +207,26 @@ class LogControllerTest extends TestCase {
                 ->where('breadcrumbs.0.name', 'core.log.title')
                 ->where('breadcrumbs.0.link', route('logs.index')));
     }
+
+    public function test_log_code_formats_timestamp_according_to_active_locale(): void {
+        $log = Log::create([
+            'user_id'       => $this->user->id,
+            'loggable_type' => Todo::class,
+            'loggable_id'   => Todo::factory()->create()->id,
+            'action'        => 'created',
+            'activity'      => ['en' => 'Created'],
+        ]);
+        $log->forceFill(['created_at' => '2026-12-25 07:30:00'])->save();
+        $log->refresh();
+
+        app()->setLocale('en');
+        $enCode = $log->code;
+        $this->assertStringNotContainsString('2026-12-25', $enCode);
+        $this->assertStringContainsString('December 25, 2026', $enCode);
+
+        app()->setLocale('id');
+        $idCode = $log->code;
+        $this->assertStringNotContainsString('2026-12-25', $idCode);
+        $this->assertStringContainsString('25 Desember 2026', $idCode);
+    }
 }

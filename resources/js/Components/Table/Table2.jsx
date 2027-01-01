@@ -33,6 +33,7 @@ import {
   resolveImageSrc,
   setCookie,
 } from "@/lib/utils";
+import { useDndAccessibility } from "@/lib/dndAccessibility";
 import { router, usePage } from "@inertiajs/react";
 
 import BadgeStatus from "../BadgeStatus";
@@ -955,9 +956,21 @@ const Table2 = forwardRef(function Table2(
       return newData;
     });
   };
+  const dndAccessibility = useDndAccessibility({
+    getItemLabel: useCallback(
+      (item) => {
+        const col = showedColumns.find((x) => x.name === item?.id);
+        return col
+          ? (col.title ?? (col.titleTrans ? t(col.titleTrans) : null))
+          : null;
+      },
+      [showedColumns, t],
+    ),
+  });
   return (
     <div className={cn("flex flex-col min-h-0", className)}>
       <DndContext
+        accessibility={dndAccessibility}
         onDragOver={handleDragOver}
         sensors={sensors}
         collisionDetection={closestCenter}

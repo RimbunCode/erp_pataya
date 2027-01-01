@@ -17,9 +17,9 @@ import { sanitizeHTML } from "@/lib/htmlSanitizer";
 /**
  * Default placeholder content shown in canvas when no HTML is set.
  */
-const PLACEHOLDER_HTML = `<div class="gjs-static-html-placeholder">
-  <span>Custom HTML Block</span>
-  <small>Double-click to edit</small>
+const buildPlaceholderHtml = (t) => `<div class="gjs-static-html-placeholder">
+  <span>${t?.("core.printTemplate.editor.custom_html_block") ?? "Custom HTML Block"}</span>
+  <small>${t?.("core.printTemplate.editor.double_click_to_edit") ?? "Double-click to edit"}</small>
 </div>`;
 
 /**
@@ -52,6 +52,7 @@ const EDITOR_ONLY_STYLES = `
 `;
 
 export default function gjsStaticHTML(editor, { t } = {}) {
+  const placeholderHtml = buildPlaceholderHtml(t);
   // Inject editor-only styles into the canvas iframe (not exported via getCss)
   const injectEditorStyles = () => {
     const frame = editor.Canvas.getFrameEl();
@@ -124,7 +125,7 @@ export default function gjsStaticHTML(editor, { t } = {}) {
           this.set("content", sanitized);
         } else if (!this.get("customHTML")) {
           // Fresh component — show placeholder
-          this.set("content", PLACEHOLDER_HTML);
+          this.set("content", placeholderHtml);
         }
       },
 
@@ -150,7 +151,7 @@ export default function gjsStaticHTML(editor, { t } = {}) {
           this.set("content", result.sanitizedHTML);
         } else {
           this.components().reset();
-          this.set("content", PLACEHOLDER_HTML);
+          this.set("content", placeholderHtml);
         }
 
         // Trigger view re-render
@@ -201,7 +202,7 @@ export default function gjsStaticHTML(editor, { t } = {}) {
 
   // 2. Register the "Static HTML" block in the blocks panel (Requirement 6.1)
   editor.Blocks.add("staticHTML", {
-    label: "Custom HTML",
+    label: t?.("core.printTemplate.editor.custom_html") ?? "Custom HTML",
     category: t?.("core.printTemplate.editor.basic_category") ?? "Basic",
     media: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <polyline points="16 18 22 12 16 6"></polyline>

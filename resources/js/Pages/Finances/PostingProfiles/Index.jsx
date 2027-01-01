@@ -5,6 +5,7 @@ import AppLayout from "@/Layouts/AppLayout";
 import { Badge } from "@/Components/ui/badge";
 import { Button } from "@/Components/ui/button";
 import Link from "@/Components/Link";
+import { formatIsoDate } from "@/lib/utils";
 
 const STATUS_VARIANT = {
   active: "default",
@@ -26,7 +27,8 @@ export default function Index({
   canWrite = false,
   canRead = false,
 }) {
-  const { t } = useLaravelReactI18n();
+  const { t, currentLocale } = useLaravelReactI18n();
+  const locale = currentLocale?.();
   const route = window.route;
   const title = t("finances.postingProfile.title");
 
@@ -109,10 +111,13 @@ export default function Index({
                         )}
                       </Badge>
                     </td>
-                    <td className="px-3 py-2">{profile.effective_from}</td>
                     <td className="px-3 py-2">
-                      {profile.effective_to ??
-                        t("finances.postingProfile.open_ended")}
+                      {formatIsoDate(profile.effective_from, locale)}
+                    </td>
+                    <td className="px-3 py-2">
+                      {profile.effective_to
+                        ? formatIsoDate(profile.effective_to, locale)
+                        : t("finances.postingProfile.open_ended")}
                     </td>
                     <td className="px-3 py-2">
                       {t("finances.postingProfile.list.mapped", {

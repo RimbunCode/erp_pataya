@@ -114,6 +114,19 @@ function enableColumnResize(editor) {
 export default function gjsTable(editor, { t } = {}) {
   const category =
     t?.("core.printTemplate.editor.document_category") ?? "Dokumen";
+  const toolbarTitles = {
+    addRow: t?.("core.printTemplate.editor.table_add_row") ?? "Add Row (after)",
+    removeRow:
+      t?.("core.printTemplate.editor.table_remove_row") ?? "Remove Row",
+    addColumn:
+      t?.("core.printTemplate.editor.table_add_column") ?? "Add Column (after)",
+    removeColumn:
+      t?.("core.printTemplate.editor.table_remove_column") ?? "Remove Column",
+    mergeRight:
+      t?.("core.printTemplate.editor.table_merge_right") ?? "Merge Right",
+    mergeDown:
+      t?.("core.printTemplate.editor.table_merge_down") ?? "Merge Down",
+  };
   const domc = editor.DomComponents;
   editor.on("load", () => enableColumnResize(editor));
 
@@ -149,42 +162,42 @@ export default function gjsTable(editor, { t } = {}) {
               {
                 attributes: {
                   class: "fa fa-plus-square",
-                  title: "Add Row (after)",
+                  title: toolbarTitles.addRow,
                 },
                 command: "add-row",
               },
               {
                 attributes: {
                   class: "fa fa-minus-square",
-                  title: "Remove Row",
+                  title: toolbarTitles.removeRow,
                 },
                 command: "remove-row",
               },
               {
                 attributes: {
                   class: "fa fa-plus-circle",
-                  title: "Add Column (after)",
+                  title: toolbarTitles.addColumn,
                 },
                 command: "add-column",
               },
               {
                 attributes: {
                   class: "fa fa-minus-circle",
-                  title: "Remove Column",
+                  title: toolbarTitles.removeColumn,
                 },
                 command: "remove-column",
               },
               {
                 attributes: {
                   class: "fa fa-object-group",
-                  title: "Merge Right",
+                  title: toolbarTitles.mergeRight,
                 },
                 command: "merge-right",
               },
               {
                 attributes: {
                   class: "fa fa-object-ungroup",
-                  title: "Merge Down",
+                  title: toolbarTitles.mergeDown,
                 },
                 command: "merge-down",
               },
@@ -239,42 +252,42 @@ export default function gjsTable(editor, { t } = {}) {
               {
                 attributes: {
                   class: "fa fa-plus-square",
-                  title: "Add Row (after)",
+                  title: toolbarTitles.addRow,
                 },
                 command: "add-row",
               },
               {
                 attributes: {
                   class: "fa fa-minus-square",
-                  title: "Remove Row",
+                  title: toolbarTitles.removeRow,
                 },
                 command: "remove-row",
               },
               {
                 attributes: {
                   class: "fa fa-plus-circle",
-                  title: "Add Column (after)",
+                  title: toolbarTitles.addColumn,
                 },
                 command: "add-column",
               },
               {
                 attributes: {
                   class: "fa fa-minus-circle",
-                  title: "Remove Column",
+                  title: toolbarTitles.removeColumn,
                 },
                 command: "remove-column",
               },
               {
                 attributes: {
                   class: "fa fa-object-group",
-                  title: "Merge Right",
+                  title: toolbarTitles.mergeRight,
                 },
                 command: "merge-right",
               },
               {
                 attributes: {
                   class: "fa fa-object-ungroup",
-                  title: "Merge Down",
+                  title: toolbarTitles.mergeDown,
                 },
                 command: "merge-down",
               },
@@ -390,36 +403,42 @@ export default function gjsTable(editor, { t } = {}) {
             {
               attributes: {
                 class: "fa fa-plus-square",
-                title: "Add Row (after)",
+                title: toolbarTitles.addRow,
               },
               command: "add-row",
             },
             {
-              attributes: { class: "fa fa-minus-square", title: "Remove Row" },
+              attributes: {
+                class: "fa fa-minus-square",
+                title: toolbarTitles.removeRow,
+              },
               command: "remove-row",
             },
             {
               attributes: {
                 class: "fa fa-plus-circle",
-                title: "Add Column (after)",
+                title: toolbarTitles.addColumn,
               },
               command: "add-column",
             },
             {
               attributes: {
                 class: "fa fa-minus-circle",
-                title: "Remove Column",
+                title: toolbarTitles.removeColumn,
               },
               command: "remove-column",
             },
             {
-              attributes: { class: "fa fa-object-group", title: "Merge Right" },
+              attributes: {
+                class: "fa fa-object-group",
+                title: toolbarTitles.mergeRight,
+              },
               command: "merge-right",
             },
             {
               attributes: {
                 class: "fa fa-object-ungroup",
-                title: "Merge Down",
+                title: toolbarTitles.mergeDown,
               },
               command: "merge-down",
             },
@@ -488,42 +507,42 @@ export default function gjsTable(editor, { t } = {}) {
               {
                 attributes: {
                   class: "fa fa-plus-square",
-                  title: "Add Row (after)",
+                  title: toolbarTitles.addRow,
                 },
                 command: "add-row",
               },
               {
                 attributes: {
                   class: "fa fa-minus-square",
-                  title: "Remove Row",
+                  title: toolbarTitles.removeRow,
                 },
                 command: "remove-row",
               },
               {
                 attributes: {
                   class: "fa fa-plus-circle",
-                  title: "Add Column (after)",
+                  title: toolbarTitles.addColumn,
                 },
                 command: "add-column",
               },
               {
                 attributes: {
                   class: "fa fa-minus-circle",
-                  title: "Remove Column",
+                  title: toolbarTitles.removeColumn,
                 },
                 command: "remove-column",
               },
               {
                 attributes: {
                   class: "fa fa-object-group",
-                  title: "Merge Right",
+                  title: toolbarTitles.mergeRight,
                 },
                 command: "merge-right",
               },
               {
                 attributes: {
                   class: "fa fa-object-ungroup",
-                  title: "Merge Down",
+                  title: toolbarTitles.mergeDown,
                 },
                 command: "merge-down",
               },
@@ -690,42 +709,42 @@ export default function gjsTable(editor, { t } = {}) {
                       {
                         attributes: {
                           class: "fa fa-plus-square",
-                          title: "Add Row (after)",
+                          title: toolbarTitles.addRow,
                         },
                         command: "add-row",
                       },
                       {
                         attributes: {
                           class: "fa fa-minus-square",
-                          title: "Remove Row",
+                          title: toolbarTitles.removeRow,
                         },
                         command: "remove-row",
                       },
                       {
                         attributes: {
                           class: "fa fa-plus-circle",
-                          title: "Add Column (after)",
+                          title: toolbarTitles.addColumn,
                         },
                         command: "add-column",
                       },
                       {
                         attributes: {
                           class: "fa fa-minus-circle",
-                          title: "Remove Column",
+                          title: toolbarTitles.removeColumn,
                         },
                         command: "remove-column",
                       },
                       {
                         attributes: {
                           class: "fa fa-object-group",
-                          title: "Merge Right",
+                          title: toolbarTitles.mergeRight,
                         },
                         command: "merge-right",
                       },
                       {
                         attributes: {
                           class: "fa fa-object-ungroup",
-                          title: "Merge Down",
+                          title: toolbarTitles.mergeDown,
                         },
                         command: "merge-down",
                       },
@@ -742,42 +761,42 @@ export default function gjsTable(editor, { t } = {}) {
                       {
                         attributes: {
                           class: "fa fa-plus-square",
-                          title: "Add Row (after)",
+                          title: toolbarTitles.addRow,
                         },
                         command: "add-row",
                       },
                       {
                         attributes: {
                           class: "fa fa-minus-square",
-                          title: "Remove Row",
+                          title: toolbarTitles.removeRow,
                         },
                         command: "remove-row",
                       },
                       {
                         attributes: {
                           class: "fa fa-plus-circle",
-                          title: "Add Column (after)",
+                          title: toolbarTitles.addColumn,
                         },
                         command: "add-column",
                       },
                       {
                         attributes: {
                           class: "fa fa-minus-circle",
-                          title: "Remove Column",
+                          title: toolbarTitles.removeColumn,
                         },
                         command: "remove-column",
                       },
                       {
                         attributes: {
                           class: "fa fa-object-group",
-                          title: "Merge Right",
+                          title: toolbarTitles.mergeRight,
                         },
                         command: "merge-right",
                       },
                       {
                         attributes: {
                           class: "fa fa-object-ungroup",
-                          title: "Merge Down",
+                          title: toolbarTitles.mergeDown,
                         },
                         command: "merge-down",
                       },
@@ -804,42 +823,42 @@ export default function gjsTable(editor, { t } = {}) {
                       {
                         attributes: {
                           class: "fa fa-plus-square",
-                          title: "Add Row (after)",
+                          title: toolbarTitles.addRow,
                         },
                         command: "add-row",
                       },
                       {
                         attributes: {
                           class: "fa fa-minus-square",
-                          title: "Remove Row",
+                          title: toolbarTitles.removeRow,
                         },
                         command: "remove-row",
                       },
                       {
                         attributes: {
                           class: "fa fa-plus-circle",
-                          title: "Add Column (after)",
+                          title: toolbarTitles.addColumn,
                         },
                         command: "add-column",
                       },
                       {
                         attributes: {
                           class: "fa fa-minus-circle",
-                          title: "Remove Column",
+                          title: toolbarTitles.removeColumn,
                         },
                         command: "remove-column",
                       },
                       {
                         attributes: {
                           class: "fa fa-object-group",
-                          title: "Merge Right",
+                          title: toolbarTitles.mergeRight,
                         },
                         command: "merge-right",
                       },
                       {
                         attributes: {
                           class: "fa fa-object-ungroup",
-                          title: "Merge Down",
+                          title: toolbarTitles.mergeDown,
                         },
                         command: "merge-down",
                       },
@@ -856,42 +875,42 @@ export default function gjsTable(editor, { t } = {}) {
                       {
                         attributes: {
                           class: "fa fa-plus-square",
-                          title: "Add Row (after)",
+                          title: toolbarTitles.addRow,
                         },
                         command: "add-row",
                       },
                       {
                         attributes: {
                           class: "fa fa-minus-square",
-                          title: "Remove Row",
+                          title: toolbarTitles.removeRow,
                         },
                         command: "remove-row",
                       },
                       {
                         attributes: {
                           class: "fa fa-plus-circle",
-                          title: "Add Column (after)",
+                          title: toolbarTitles.addColumn,
                         },
                         command: "add-column",
                       },
                       {
                         attributes: {
                           class: "fa fa-minus-circle",
-                          title: "Remove Column",
+                          title: toolbarTitles.removeColumn,
                         },
                         command: "remove-column",
                       },
                       {
                         attributes: {
                           class: "fa fa-object-group",
-                          title: "Merge Right",
+                          title: toolbarTitles.mergeRight,
                         },
                         command: "merge-right",
                       },
                       {
                         attributes: {
                           class: "fa fa-object-ungroup",
-                          title: "Merge Down",
+                          title: toolbarTitles.mergeDown,
                         },
                         command: "merge-down",
                       },
@@ -918,42 +937,42 @@ export default function gjsTable(editor, { t } = {}) {
                       {
                         attributes: {
                           class: "fa fa-plus-square",
-                          title: "Add Row (after)",
+                          title: toolbarTitles.addRow,
                         },
                         command: "add-row",
                       },
                       {
                         attributes: {
                           class: "fa fa-minus-square",
-                          title: "Remove Row",
+                          title: toolbarTitles.removeRow,
                         },
                         command: "remove-row",
                       },
                       {
                         attributes: {
                           class: "fa fa-plus-circle",
-                          title: "Add Column (after)",
+                          title: toolbarTitles.addColumn,
                         },
                         command: "add-column",
                       },
                       {
                         attributes: {
                           class: "fa fa-minus-circle",
-                          title: "Remove Column",
+                          title: toolbarTitles.removeColumn,
                         },
                         command: "remove-column",
                       },
                       {
                         attributes: {
                           class: "fa fa-object-group",
-                          title: "Merge Right",
+                          title: toolbarTitles.mergeRight,
                         },
                         command: "merge-right",
                       },
                       {
                         attributes: {
                           class: "fa fa-object-ungroup",
-                          title: "Merge Down",
+                          title: toolbarTitles.mergeDown,
                         },
                         command: "merge-down",
                       },
@@ -970,42 +989,42 @@ export default function gjsTable(editor, { t } = {}) {
                       {
                         attributes: {
                           class: "fa fa-plus-square",
-                          title: "Add Row (after)",
+                          title: toolbarTitles.addRow,
                         },
                         command: "add-row",
                       },
                       {
                         attributes: {
                           class: "fa fa-minus-square",
-                          title: "Remove Row",
+                          title: toolbarTitles.removeRow,
                         },
                         command: "remove-row",
                       },
                       {
                         attributes: {
                           class: "fa fa-plus-circle",
-                          title: "Add Column (after)",
+                          title: toolbarTitles.addColumn,
                         },
                         command: "add-column",
                       },
                       {
                         attributes: {
                           class: "fa fa-minus-circle",
-                          title: "Remove Column",
+                          title: toolbarTitles.removeColumn,
                         },
                         command: "remove-column",
                       },
                       {
                         attributes: {
                           class: "fa fa-object-group",
-                          title: "Merge Right",
+                          title: toolbarTitles.mergeRight,
                         },
                         command: "merge-right",
                       },
                       {
                         attributes: {
                           class: "fa fa-object-ungroup",
-                          title: "Merge Down",
+                          title: toolbarTitles.mergeDown,
                         },
                         command: "merge-down",
                       },
@@ -1042,37 +1061,43 @@ export default function gjsTable(editor, { t } = {}) {
           {
             attributes: {
               class: "fa fa-plus-square",
-              title: "Add Row (after)",
+              title: toolbarTitles.addRow,
             },
             command: "add-row",
           },
           {
             attributes: {
               class: "fa fa-minus-square",
-              title: "Remove Row",
+              title: toolbarTitles.removeRow,
             },
             command: "remove-row",
           },
           {
             attributes: {
               class: "fa fa-plus-circle",
-              title: "Add Column (after)",
+              title: toolbarTitles.addColumn,
             },
             command: "add-column",
           },
           {
             attributes: {
               class: "fa fa-minus-circle",
-              title: "Remove Column",
+              title: toolbarTitles.removeColumn,
             },
             command: "remove-column",
           },
           {
-            attributes: { class: "fa fa-object-group", title: "Merge Right" },
+            attributes: {
+              class: "fa fa-object-group",
+              title: toolbarTitles.mergeRight,
+            },
             command: "merge-right",
           },
           {
-            attributes: { class: "fa fa-object-ungroup", title: "Merge Down" },
+            attributes: {
+              class: "fa fa-object-ungroup",
+              title: toolbarTitles.mergeDown,
+            },
             command: "merge-down",
           },
         ]);

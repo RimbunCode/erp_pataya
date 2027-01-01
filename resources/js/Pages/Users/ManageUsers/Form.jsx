@@ -142,7 +142,7 @@ function Form() {
                 <InputGroupAddon align="inline-start">
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <ShieldCheckIcon className="text-green-500 size-5" />
+                      <ShieldCheckIcon className="text-success-text size-5" />
                     </TooltipTrigger>
                     <TooltipContent align="center" side="bottom">
                       {t("user.user.columns.email.verified")}

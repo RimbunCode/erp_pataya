@@ -38,11 +38,11 @@ import { Input } from "@/Components/ui/input";
 import { PlusIcon } from "lucide-react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useDndAccessibility } from "@/lib/dndAccessibility";
 import { generateRandom } from "@/lib/utils";
 import { resolveIcon } from "@/lib/deskIcons";
-import { useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { usePage } from "@inertiajs/react";
-import { useState } from "react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 const TOP_CONTAINER = "top";
@@ -787,6 +787,16 @@ export default function DeskMenuItemManager({ value, onChange, disabled }) {
     });
   }
 
+  const dndAccessibility = useDndAccessibility({
+    getItemLabel: useCallback(
+      (item) => {
+        const row = visibleFlatRows.find((r) => r.rowId === item?.id);
+        return row?.label || null;
+      },
+      [visibleFlatRows],
+    ),
+  });
+
   return (
     <div className="space-y-3">
       <div className="flex gap-2">
@@ -816,6 +826,7 @@ export default function DeskMenuItemManager({ value, onChange, disabled }) {
         </p>
       ) : (
         <DndContext
+          accessibility={dndAccessibility}
           sensors={sensors}
           collisionDetection={closestCenter}
           onDragStart={handleDragStart}

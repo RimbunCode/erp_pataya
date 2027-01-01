@@ -60,7 +60,7 @@ describe("PostingProfiles Index", () => {
       "finances.postingProfile.columns.status.options.draft",
     );
     expect(rows[0]).toHaveTextContent("finances.postingProfile.open_ended");
-    expect(rows[1]).toHaveTextContent("2026-06-30");
+    expect(rows[1]).toHaveTextContent("Jun 30, 2026");
     expect(screen.getByRole("link", { name: "Versi 1" })).toHaveAttribute(
       "href",
       "postingProfiles.show/p1",

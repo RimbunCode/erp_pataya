@@ -1508,7 +1508,7 @@ export default memo(
             }}
           />
           {isDeleted && (
-            <p className="text-sm text-yellow-600 dark:text-yellow-400 mt-1">
+            <p className="text-sm text-warning-text mt-1">
               {requireReselectIfDeleted
                 ? t("core.form.link_model_deleted_reselect_required")
                 : t("core.form.link_model_deleted")}

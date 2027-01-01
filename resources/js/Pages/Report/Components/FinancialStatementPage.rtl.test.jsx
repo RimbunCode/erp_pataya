@@ -166,7 +166,7 @@ describe("Report/Components/FinancialStatementPage", () => {
     });
     render(<FinancialStatementPage />);
 
-    expect(screen.getByText("Per 2025-12-31")).toBeInTheDocument();
+    expect(screen.getByText("Per Dec 31, 2025")).toBeInTheDocument();
     const cells = within(
       screen.getByText("Laba Bersih").closest("tr"),
     ).getAllByRole("cell");

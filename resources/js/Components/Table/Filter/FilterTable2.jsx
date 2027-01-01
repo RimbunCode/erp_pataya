@@ -317,7 +317,7 @@ function FilterTableContent({
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-base font-semibold transition-colors",
                     isDirty
-                      ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                      ? "bg-amber-500/15 text-warning-text"
                       : "bg-primary/10 text-primary",
                   )}
                   title={

@@ -81,9 +81,7 @@ function FilterGroup2({ id, depth = 0 }) {
             <Button
               className={cn(
                 cannotBranch && "opacity-50 cursor-not-allowed",
-                !cannotBranch &&
-                  branchWillBeTooDeep &&
-                  "text-amber-600 hover:text-amber-700 dark:text-amber-400",
+                !cannotBranch && branchWillBeTooDeep && "text-warning-text",
               )}
               size="icon"
               variant="ghost"

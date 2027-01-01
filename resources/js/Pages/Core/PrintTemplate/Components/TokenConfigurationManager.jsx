@@ -38,6 +38,7 @@ import {
 import { Input } from "@/Components/ui/input";
 import { Label } from "@/Components/ui/label";
 import NestedSelect from "@/Components/NestedSelect";
+import { useDndAccessibility } from "@/lib/dndAccessibility";
 import { ChevronDownIcon, GripVerticalIcon, Trash2Icon } from "lucide-react";
 import { buildExampleDataTable } from "@/lib/gjsRelationsTable";
 import { isMetaAppendColumn } from "@/lib/utils";
@@ -473,7 +474,7 @@ function RelationColumnDialog({
                         ? t(column.titleTrans)
                         : (column.title ?? column.name))}
                     {column.required && (
-                      <span className="ml-1 text-red-500">*</span>
+                      <span className="ml-1 text-destructive">*</span>
                     )}
                   </>
                 }
@@ -563,7 +564,7 @@ function SortableColumnItem({ column, onRemove }) {
           (column.titleTrans
             ? t(column.titleTrans)
             : (column.title ?? column.name))}
-        {column.required && <span className="ml-1 text-red-500">*</span>}
+        {column.required && <span className="ml-1 text-destructive">*</span>}
       </div>
 
       <div className="w-10">
@@ -656,6 +657,18 @@ function TokenConfigurationManager() {
       ) || null
     );
   }, [relationConfigs, relationColumnDialogComponentId]);
+
+  const relationColumnDnDAccessibility = useDndAccessibility({
+    getItemLabel: useCallback(
+      (item) => {
+        const col = activeRelationConfig?.columns?.find(
+          (column) => column.name === item?.id,
+        );
+        return col?.label || null;
+      },
+      [activeRelationConfig],
+    ),
+  });
 
   const relationColumnDnDSensors = useSensors(
     useSensor(MouseSensor, {
@@ -1387,6 +1400,7 @@ function TokenConfigurationManager() {
                   </p>
                 ) : (
                   <DndContext
+                    accessibility={relationColumnDnDAccessibility}
                     sensors={relationColumnDnDSensors}
                     collisionDetection={closestCenter}
                     onDragOver={(event) => {

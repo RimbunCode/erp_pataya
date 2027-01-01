@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
   formatIsoDate,
+  formatIsoDateTime,
+  replaceIsoDates,
   isMetaAppendColumn,
   formatBytes,
   isImageUrl,
@@ -360,7 +362,31 @@ describe("formatIsoDate", () => {
   it("memformat tanggal ISO sesuai bahasa dan membiarkan nilai lain", () => {
     expect(formatIsoDate("2026-12-04", "id")).toBe("4 Des 2026");
     expect(formatIsoDate("2026-12-04", "en")).toBe("Dec 4, 2026");
+    expect(formatIsoDate("2026-12-04", "id", "d MMM")).toBe("4 Des");
     expect(formatIsoDate("2026-12-04 10:00", "id")).toBe("2026-12-04 10:00");
     expect(formatIsoDate(null, "id")).toBeNull();
+  });
+});
+
+describe("formatIsoDateTime", () => {
+  it("memformat tanggal atau tanggal-jam ISO tanpa menggeser zona waktu", () => {
+    expect(formatIsoDateTime("2026-12-04", "id")).toBe("4 Des 2026");
+    expect(formatIsoDateTime("2026-12-04 14:30", "id")).toContain("4 Des 2026");
+    expect(formatIsoDateTime("2026-12-04 14:30", "en")).toContain(
+      "Dec 4, 2026",
+    );
+    expect(formatIsoDateTime("2026-12-04 14:30", "en")).toContain("2:30 PM");
+    expect(formatIsoDateTime("bukan tanggal", "id")).toBe("bukan tanggal");
+    expect(formatIsoDateTime(null, "id")).toBeNull();
+  });
+});
+
+describe("replaceIsoDates", () => {
+  it("mengganti tanggal ISO di dalam string label tanpa merusak teks sekitar", () => {
+    expect(replaceIsoDates("Per 2026-12-25", "id")).toBe("Per 25 Des 2026");
+    expect(replaceIsoDates("2026-01-01 s.d. 2026-03-31", "en")).toBe(
+      "Jan 1, 2026 s.d. Mar 31, 2026",
+    );
+    expect(replaceIsoDates(null, "id")).toBeNull();
   });
 });

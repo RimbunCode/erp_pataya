@@ -504,7 +504,7 @@ describe("DashboardCanvas — insert block", () => {
     );
 
     expect(screen.getByRole("button", { name: "Section" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Text" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Teks" })).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Number Card" }),
     ).toBeInTheDocument();
@@ -522,7 +522,7 @@ describe("DashboardCanvas — insert block", () => {
     expect(
       screen.queryByRole("button", { name: "Section" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Text" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Teks" })).toBeInTheDocument();
   });
 
   it("pilih 'Text' dari empty-state menyisipkan block baru dgn defaultConfigFor('text'), width 12, isNew true", async () => {
@@ -532,7 +532,7 @@ describe("DashboardCanvas — insert block", () => {
     await user.click(
       screen.getByRole("button", { name: /Tambah block pertama/ }),
     );
-    await user.click(screen.getByRole("button", { name: "Text" }));
+    await user.click(screen.getByRole("button", { name: "Teks" }));
 
     expect(onChange).toHaveBeenCalledTimes(1);
     const next = onChange.mock.calls[0][0];
@@ -554,7 +554,7 @@ describe("DashboardCanvas — insert block", () => {
     await user.click(
       screen.getByRole("button", { name: /Tambah block pertama/ }),
     );
-    await user.click(screen.getByRole("button", { name: "Shortcut" }));
+    await user.click(screen.getByRole("button", { name: "Pintasan" }));
 
     const next = onChange.mock.calls[0][0];
     expect(next[0]).toMatchObject({
@@ -601,7 +601,7 @@ describe("DashboardCanvas — insert block", () => {
     await user.click(
       screen.getByRole("button", { name: "Sisipkan block sebelum" }),
     );
-    await user.click(screen.getByRole("button", { name: "Spacer" }));
+    await user.click(screen.getByRole("button", { name: "Pemisah" }));
 
     const next = onChange.mock.calls[0][0];
     expect(next).toHaveLength(3);
@@ -632,7 +632,7 @@ describe("DashboardCanvas — insert block", () => {
     await user.click(
       screen.getByRole("button", { name: /Tambah block pertama/ }),
     );
-    await user.click(screen.getByRole("button", { name: "Text" }));
+    await user.click(screen.getByRole("button", { name: "Teks" }));
 
     const next = onChange.mock.calls[0][0];
     rerender(<DashboardCanvas widgets={next} canEdit onChange={onChange} />);

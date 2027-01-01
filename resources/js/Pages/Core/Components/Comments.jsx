@@ -18,15 +18,13 @@ import React, {
   useState,
   useEffect,
 } from "react";
-import { cn, getLocaleDate, resolveImageSrc } from "@/lib/utils";
+import { cn, formatDateTime, resolveImageSrc } from "@/lib/utils";
 
 import { Button } from "@/Components/ui/button";
 import Link from "@/Components/Link";
 import LoadingIcon from "@/Components/LoadingIcon";
 import TiptapEditor from "@/Components/TiptapEditor";
-import { TZDate } from "@date-fns/tz";
 import axios from "axios";
-import { format } from "date-fns";
 import { gooeyToast } from "@/lib/gooeyToast";
 import { sanitizeCommentHTML, sanitizeHTML } from "@/lib/htmlSanitizer";
 import { useLaravelReactI18n } from "laravel-react-i18n";
@@ -274,9 +272,7 @@ export default memo(function Comments() {
                             <span>{t("core.form.commented")}</span>
                             <span className="text-muted-foreground">●</span>
                             <span className="text-muted-foreground text-xs">
-                              {format(new TZDate(created_at), "PPPp", {
-                                locale: getLocaleDate(lang),
-                              })}
+                              {formatDateTime(created_at, lang, "PPPp")}
                             </span>
                             {updated_at != created_at && (
                               <span className="text-xs text-muted-foreground italic">
@@ -320,9 +316,7 @@ export default memo(function Comments() {
                       <>
                         <time className="mb-1 text-xs font-normal leading-none text-muted-foreground">
                           <span>
-                            {format(new TZDate(created_at), "PPPp", {
-                              locale: getLocaleDate(lang),
-                            })}
+                            {formatDateTime(created_at, lang, "PPPp")}
                           </span>
                         </time>
                         <div className="[&_pre]:font-sans! col-start-2 pt-0 **:text-sm font-normal text-foreground ql-container ql-bubble font-sans! [&_a]:underline-offset-2 [&_a]:hover:underline">

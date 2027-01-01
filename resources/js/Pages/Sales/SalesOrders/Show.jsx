@@ -30,7 +30,7 @@ function QtyBadge({ delta }) {
   if (delta === null || delta === undefined) return null;
   if (delta > 0)
     return (
-      <span className="ml-1 text-xs font-medium text-green-600">
+      <span className="ml-1 text-xs font-medium text-success-text">
         {t("core.reconcile.over", { count: `+${delta}` })}
       </span>
     );
@@ -53,11 +53,11 @@ function RentalStatusBadge({ status }) {
     running: { label: t("core.reconcile.running"), className: "text-blue-600" },
     completed: {
       label: t("core.reconcile.completed"),
-      className: "text-green-600",
+      className: "text-success-text",
     },
     partially_completed: {
       label: t("core.reconcile.partially_completed"),
-      className: "text-amber-600",
+      className: "text-warning-text",
     },
   };
   const entry = map[status];
@@ -173,7 +173,7 @@ function ItemsQtyTable({ items, invoicePrices }) {
                 <td className="px-3 py-2 text-right">
                   <QtyBadge delta={deltaBill} />
                 </td>
-                <td className="px-3 py-2 text-right text-amber-600">
+                <td className="px-3 py-2 text-right text-warning-text">
                   {invoicePrices?.[item.id]
                     ?.map((price) => formatNumber(price, { numberFormat }))
                     .join(", ") ?? "-"}

@@ -90,4 +90,14 @@ return [
     'move_block'              => 'Move block',
     'edit_block'              => 'Edit block',
     'delete_block'            => 'Delete block',
+    'blocks'                  => [
+        'section'    => 'Section',
+        'text'       => 'Text',
+        'spacer'     => 'Spacer',
+        'shortcut'   => 'Shortcut',
+        'link_card'  => 'Link Card',
+        'quick_list' => 'Quick List',
+        'chart'      => 'Chart',
+        'card'       => 'Number Card',
+    ],
 ];

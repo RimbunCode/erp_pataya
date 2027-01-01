@@ -13,6 +13,7 @@ import {
 import InputError from "@/Components/InputError";
 import { Label } from "@/Components/ui/label";
 import { Textarea } from "@/Components/ui/textarea";
+import { formatIsoDate } from "@/lib/utils";
 
 /**
  * Dialog konfirmasi posting atau pembalikan manual revaluasi kurs (Finance Fase 6, Task 6.6). Posting mengirim sidik
@@ -45,7 +46,8 @@ export default function RevaluationDialog({
 }
 
 function ActionForm({ target, maxReasonLength, onClose }) {
-  const { t } = useLaravelReactI18n();
+  const { t, currentLocale } = useLaravelReactI18n();
+  const locale = currentLocale?.();
   const route = window.route;
   const isReverse = target.action === "reverse";
   const form = useForm(
@@ -78,8 +80,8 @@ function ActionForm({ target, maxReasonLength, onClose }) {
         </DialogTitle>
         <DialogDescription>
           {t(`${base}.description`, {
-            date: target.asOf ?? "",
-            reverse: target.reverseOn ?? "",
+            date: formatIsoDate(target.asOf, locale) ?? "",
+            reverse: formatIsoDate(target.reverseOn, locale) ?? "",
           })}
         </DialogDescription>
       </DialogHeader>

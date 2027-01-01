@@ -9,7 +9,7 @@ import { Badge } from "@/Components/ui/badge";
 import { Button } from "@/Components/ui/button";
 import InputError from "@/Components/InputError";
 import Link from "@/Components/Link";
-import { cn, getLocaleDate } from "@/lib/utils";
+import { cn, formatIsoDate, getLocaleDate } from "@/lib/utils";
 import CheckItem, { STATUS_CLASS } from "./CheckItem";
 import PeriodActionDialog from "./PeriodActionDialog";
 import { httpErrorKey, inlineHttpErrorHandler } from "./httpError";
@@ -212,8 +212,11 @@ export default function Index({
                   <h2 className="text-lg font-semibold">{selected.name}</h2>
                   <span className="text-xs text-muted-foreground">
                     {t("finances.periodClose.periods.range", {
-                      start: selected.start_date,
-                      end: selected.end_date,
+                      start: formatIsoDate(
+                        selected.start_date,
+                        currentLocale?.(),
+                      ),
+                      end: formatIsoDate(selected.end_date, currentLocale?.()),
                     })}
                   </span>
                   <Badge

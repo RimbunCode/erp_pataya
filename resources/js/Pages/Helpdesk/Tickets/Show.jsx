@@ -13,15 +13,17 @@ import Form from "./Form";
 import { FormPage, FormPageDialog } from "@/Pages/Core/FormPage";
 import ResponseForm from "./ResponseForm";
 import { sanitizeCommentHTML } from "@/lib/htmlSanitizer";
+import { formatDateTime, formatIsoDate } from "@/lib/utils";
 import { router, usePage } from "@inertiajs/react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { useRef, useState } from "react";
 
-/**
- * Locale tanggal mengikuti bahasa aplikasi, bukan bahasa browser (T-LANG-11, T-LANG-12, T-SERVICE-8).
- * @param lang
- */
-const dateLocale = (lang) => (lang === "id" ? "id-ID" : "en-GB");
+const formatTicketDate = (value, lang) => {
+  if (!value) return "-";
+  return /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? formatIsoDate(value, lang, "PPP")
+    : formatDateTime(value, lang, "PPP") || "-";
+};
 
 // ─── TicketResponseDiff ──────────────────────────────────────────
 function TicketResponseDiff({ current, previous }) {
@@ -62,14 +64,12 @@ function TicketResponseDiff({ current, previous }) {
     {
       key: "start_date",
       label: t("helpdesk.ticket.columns.start_date"),
-      format: (v) =>
-        v ? new Date(v).toLocaleDateString(dateLocale(lang)) : "-",
+      format: (v) => formatTicketDate(v, lang),
     },
     {
       key: "due_date",
       label: t("helpdesk.ticket.columns.due_date"),
-      format: (v) =>
-        v ? new Date(v).toLocaleDateString(dateLocale(lang)) : "-",
+      format: (v) => formatTicketDate(v, lang),
     },
   ];
 
@@ -146,7 +146,7 @@ function TicketResponseList({ responses }) {
               <div className="flex items-center gap-2">
                 <span className="text-sm font-medium">{res.user?.name}</span>
                 <span className="text-muted-foreground text-xs">
-                  {new Date(res.created_at).toLocaleString(dateLocale(lang))}
+                  {formatDateTime(res.created_at, lang, "PPPp")}
                 </span>
               </div>
               <div className="flex items-center gap-2">

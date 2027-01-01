@@ -16,4 +16,16 @@ return [
     'delete'             => 'Hapus Data',
     'delete.description' => 'Apakah Anda yakin ingin menghapus data ini?',
     'delete.confirm'     => 'Hapus',
+    'dnd'                => [
+        'instructions'      => 'Untuk mengangkat item yang dapat digeser, tekan Spasi atau Enter. Saat menggeser, gunakan tombol panah untuk memindahkan item. Tekan Spasi atau Enter lagi untuk meletakkannya di posisi baru, atau tekan Escape untuk membatalkan.',
+        'item_position'     => 'item ke-:position',
+        'item_generic'      => 'item',
+        'position'          => 'posisi ke-:position',
+        'picked_up'         => 'Mengangkat :item.',
+        'moved_over'        => 'Menggeser :item ke :target.',
+        'moved_no_target'   => ':item tidak lagi berada di area tujuan.',
+        'dropped_over'      => 'Meletakkan :item di :target.',
+        'dropped_no_target' => 'Meletakkan :item.',
+        'cancelled'         => 'Penggeseran dibatalkan. :item dikembalikan.',
+    ],
 ];

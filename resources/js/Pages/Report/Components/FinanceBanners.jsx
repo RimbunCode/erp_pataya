@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 import { Button } from "@/Components/ui/button";
-import { cn } from "@/lib/utils";
+import { cn, replaceIsoDates } from "@/lib/utils";
 
 import { formatAmount } from "./formatAmount";
 
@@ -72,7 +72,8 @@ export default function FinanceBanners({
   checks = [],
   rowCount = 0,
 }) {
-  const { t } = useLaravelReactI18n();
+  const { t, currentLocale } = useLaravelReactI18n();
+  const locale = currentLocale?.();
   const { report, filters = {}, errors = {}, preferences } = usePage().props;
   const numberFormat = preferences?.default_number_format;
   const messages = Object.entries(errors)
@@ -90,7 +91,7 @@ export default function FinanceBanners({
       )}
       {notices.map((notice) => (
         <div key={notice.key} role="status" className={WARNING_CLASS}>
-          <span>{notice.message}</span>
+          <span>{replaceIsoDates(notice.message, locale)}</span>
           {notice.url && (
             <Link href={notice.url} className="ml-2 font-medium underline">
               {notice.linkLabel}
