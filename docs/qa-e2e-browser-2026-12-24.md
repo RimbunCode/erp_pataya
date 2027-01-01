@@ -625,7 +625,7 @@ Uji ulang browser 1 Januari 2027 (dua lane, 19 butir, lalu 10 butir atas perbaik
 | Z1-4 | 1 | Pesan tolak batal DN dan PR tidak menyebut dokumennya | Nomor faktur atau retur disebut |
 | Z1-5 | 2 | PDF server berbahasa Inggris memakai pemisah angka Indonesia | Mengikuti bahasa templat |
 | Z1-6 | 1 | Pesan tanggal sewa menyebut "tujuan"/"recipient" | Label awal dan akhir tanggal sewa; pesan tampil di bawah isiannya |
-| Z1-7 | 3 | Rentang sewa Sales Order draft tidak bisa dimajukan | Batasnya hari ini atau tanggal mulai tersimpan, mana yang lebih awal |
+| Z1-7 | 3 | Rentang sewa Sales Order draft tidak bisa dimajukan | Tanggal akhir cukup tidak sebelum tanggal mulai; sewa yang terlambat dicatat boleh |
 | Z2-1 | 2 | PDF laporan berbaris banyak menjawab 500 | Batas 1.000 baris dengan pesan; tabel dipecah supaya hemat memori |
 | Z2-2 | 3 | Ringkasan penyusutan di dashboard tidak mengikuti Aturan Cabang | Mengikuti cabang aset |
 | Z2-3 | 2 | Grafik General Ledger per Bulan selalu kosong | Kolom tanggal diperbaiki (migrasi `2027_01_01_000001`) |

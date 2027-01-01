@@ -541,7 +541,7 @@ Enter di `DatetimePicker` di dalam form mengirim form, sama seperti isian tangga
 
 ### Format angka dan tanggal cetakan
 
-`formatData()` di `Pages/Core/Components/printTemplateRender.js` dan kembarannya di `PrintTemplateRenderService` memakai aturan yang sama: desimal mengikuti nilai bila kolom tanpa `decimalScale` (uang berpecahan 2), tanggal `dd MMMM yyyy [HH:mm]`. Simbol mata uang cadangan ada di `lib/currencySymbols.js`. Pemisah angkanya mengikuti bahasa templat (`id`: `1.234,5`; selain itu `1,234.5`) di browser maupun PHP (disamakan 1 Januari 2027); helper `formatNumber` dan `formatCurrency` tetap menulis gaya `id`.
+`formatData()` di `Pages/Core/Components/printTemplateRender.js` dan kembarannya di `PrintTemplateRenderService` memakai aturan yang sama: desimal mengikuti nilai bila kolom tanpa `decimalScale` (uang berpecahan 2), tanggal `dd MMMM yyyy [HH:mm]`. Simbol mata uang cadangan ada di `lib/currencySymbols.js`. Pemisah angkanya mengikuti bahasa templat (`id`: `1.234,5`; selain itu `1,234.5`) di browser maupun PHP (disamakan 1 Januari 2027), termasuk keluaran helper `formatNumber` dan `formatCurrency`.
 
 ## Penggunaan LinkModel
 

@@ -32,6 +32,9 @@ class FormatHelperServiceTest extends TestCase {
 
     public function test_format_number_rounds_half_up(): void {
         $this->assertSame('1,01', $this->service->formatNumber(1.005, 2));
+        $this->assertSame('22,200.50', $this->service->formatNumber('22,200.5', 2, 'en'));
+        $this->assertSame('$ 10,000.33', $this->service->formatCurrency('10,000.33', 'USD', 'en'));
+        $this->assertSame('10.000,33', $this->service->formatNumber('10.000,33', 2, 'id'));
     }
 
     public function test_format_number_handles_negative_values(): void {

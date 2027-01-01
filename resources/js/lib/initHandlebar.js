@@ -12,9 +12,12 @@ import {
 } from "./signatureSlot";
 import { CURRENCY_SYMBOLS } from "./currencySymbols";
 
-// Format angka gaya Indonesia (locale "id"): pemisah ribuan "." dan desimal ",".
-const ID_GROUP_SEPARATOR = ".";
-const ID_DECIMAL_SEPARATOR = ",";
+// Pemisah angka menurut bahasa templat. Kembaran PHP: `FormatHelperService::usesEnglishSeparators`.
+export function separatorsForLocale(lang) {
+  return typeof lang === "string" && lang.toLowerCase().startsWith("id")
+    ? { groupSeparator: ".", decimalSeparator: "," }
+    : { groupSeparator: ",", decimalSeparator: "." };
+}
 
 const ID_MONTH_MAP = {
   Januari: "January",
@@ -276,7 +279,7 @@ export function initHandlebar(trans) {
    * Format a numeric value as currency.
    * Usage: {{formatCurrency amount "IDR"}}
    *
-   * Memakai `formatNumber` (helper internal) dengan format Indonesia. Symbol
+   * Pemisah angkanya mengikuti bahasa templat (tanpa bahasa: gaya Indonesia). Symbol
    * di-resolve dari kode currency via tabel CURRENCY_SYMBOLS (fallback kode).
    */
   Handlebars.registerHelper(
@@ -303,8 +306,7 @@ export function initHandlebar(trans) {
         const code = currency.trim().toUpperCase();
         const symbol = CURRENCY_SYMBOLS[code] ?? code;
         return formatNumberValue(numericValue, {
-          groupSeparator: ID_GROUP_SEPARATOR,
-          decimalSeparator: ID_DECIMAL_SEPARATOR,
+          ...separatorsForLocale(options?.data?.root?.lang ?? "id"),
           decimalScale: 2,
           prefix: `${symbol} `,
         });
@@ -342,8 +344,7 @@ export function initHandlebar(trans) {
         }
 
         return formatNumberValue(numericValue, {
-          groupSeparator: ID_GROUP_SEPARATOR,
-          decimalSeparator: ID_DECIMAL_SEPARATOR,
+          ...separatorsForLocale(options?.data?.root?.lang ?? "id"),
           decimalScale: decimals,
         });
       } catch (e) {

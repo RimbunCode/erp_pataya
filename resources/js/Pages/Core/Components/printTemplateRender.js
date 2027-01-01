@@ -2,6 +2,7 @@ import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 
 import { formatNumber } from "@/Components/NumberInput/formatNumber";
+import { separatorsForLocale } from "@/lib/initHandlebar";
 import { getLocaleDate, getSafePrintFontFamily } from "@/lib/utils";
 
 export const PRINT_TEMPLATE_SCOPES = {
@@ -20,12 +21,6 @@ export const PRINT_WRAPPER_OVERRIDES = `
   display: none !important;
 }
 `;
-
-function separatorsForLocale(lang) {
-  return typeof lang === "string" && lang.toLowerCase().startsWith("id")
-    ? { groupSeparator: ".", decimalSeparator: "," }
-    : { groupSeparator: ",", decimalSeparator: "." };
-}
 
 function replaceBodySelector(selector, scope) {
   let result = "";

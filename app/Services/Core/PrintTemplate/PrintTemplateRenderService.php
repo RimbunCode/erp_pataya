@@ -515,7 +515,7 @@ class PrintTemplateRenderService {
 
         $scale = (int) ($col['decimalScale'] ?? $this->naturalScale($number, ($col['type'] ?? null) === 'currency'));
 
-        return $prefix . $this->formatHelper->formatForLanguage($number, $scale, $opts['lang'] ?? null);
+        return $prefix . $this->formatHelper->formatNumber($number, $scale, $opts['lang'] ?? null);
     }
 
     /**

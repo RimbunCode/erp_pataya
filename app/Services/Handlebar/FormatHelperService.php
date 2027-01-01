@@ -8,9 +8,8 @@ use Throwable;
 /**
  * PHP port of the formatting Handlebars helpers registered in
  * `resources/js/lib/initHandlebar.js` (formatDate, formatCurrency,
- * formatNumber). Number formatting always uses Indonesian-style separators
- * (group ".", decimal ","), matching the JS implementation, which is
- * hardcoded to the same locale for these particular helpers.
+ * formatNumber). Number separators follow the template language; without a
+ * language they are Indonesian-style (group ".", decimal ","), like the JS.
  */
 class FormatHelperService {
     protected const GROUP_SEPARATOR   = '.';
@@ -125,14 +124,11 @@ class FormatHelperService {
         return $this->formatNumberValue($numeric, [
             'decimalScale' => 2,
             'prefix'       => "{$symbol} ",
+            'english'      => self::usesEnglishSeparators($lang),
         ]);
     }
 
-    /** Angka dokumen menurut bahasa templat; kembaran `separatorsForLocale` di printTemplateRender.js. */
-    public function formatForLanguage(float $value, int $decimals, ?string $lang): string {
-        return $this->formatNumberValue($value, ['decimalScale' => $decimals, 'english' => self::usesEnglishSeparators($lang)]);
-    }
-
+    /** Kembaran JS: `separatorsForLocale` di initHandlebar.js. */
     private static function usesEnglishSeparators(?string $lang): bool {
         return $lang !== null && ! str_starts_with(strtolower($lang), 'id');
     }
@@ -152,7 +148,7 @@ class FormatHelperService {
             return '[formatNumber: decimals parameter must be an integer]';
         }
 
-        return $this->formatNumberValue($numeric, ['decimalScale' => $decimals]);
+        return $this->formatNumberValue($numeric, ['decimalScale' => $decimals, 'english' => self::usesEnglishSeparators($lang)]);
     }
 
     /**
