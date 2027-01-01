@@ -634,7 +634,32 @@ Uji ulang browser 1 Januari 2027 (dua lane, 19 butir, lalu 10 butir atas perbaik
 | Z2-6 | 1 | Judul tabel muncul di tengah halaman PDF | Judul digambar di atas tiap halaman |
 | Z2-7 | 2 | Perubahan selagi simpan otomatis berjalan tidak tersimpan di editor templat | Dikirim sesudah simpan pertama selesai |
 
-Belum dikerjakan: temuan severity 2 dan 1 di lampiran, kecuali yang ikut beres bersama akarnya atau bertanda ✓; statusnya belum dicocokkan satu per satu.
+Temuan severity 2 dan 1: lihat bagian 14.
+
+## 14. Status severity 2 dan 1 (1 Januari 2027)
+
+@@ANGKA@@
+
+Perilaku yang berubah dicatat di spec masing-masing (cari "1 Januari 2027").
+
+Uji browser sesudah perbaikan (dua lane) menemukan masalah berikut, semuanya sudah diperbaiki:
+
+| ID | Severity | Temuan | Perbaikan |
+|---|---|---|---|
+| Y1-1 | 3 | Back pada dialog form yang berubah menutup form walau memilih Batal | Penjaga Back didaftarkan sebelum Inertia (`setupBackGuard`) |
+| Y1-2 | 4 | Mode ubah dashboard menjadi halaman kosong | Sumber terjemahan blok dashboard dilengkapi |
+| Y1-3 | 2 | Filter kolom angka menolak format angka Indonesia | Filter membaca format angka pengguna |
+| Y1-4 | 3 | Select dan Textarea wajib yang kosong menahan Simpan tanpa pesan (akar W5C-A9 dan W5D-22) | Pesan wajib tampil di isiannya |
+| Y1-5 | 2 | Wizard PO menampilkan kunci terjemahan mentah | Galat diterjemahkan di satu tempat |
+| Y2-1 | 2 | Dialog tambah memfokuskan tombol Batal | Fokus ke isian pertama yang bisa diisi |
+| Y2-2, Y2-3 | 2 | Negara dan mata uang yang terpakai bisa dihapus atau dijawab 500 | Ditolak dengan pesan |
+| Y2-4 | 3 | Form Asset Category meluber di semua lebar | Lebar grid dibatasi, juga di Approval Scheme dan Default Rules |
+| Y2-5 | 1 | Simpan templat cetak dengan kiriman tak lengkap dijawab 500 | Modul dibaca dari daftar izin |
+| Y2-6 | 2 | Pengguna tanpa peran tidak bisa mention di tiket | Mengikuti aturan tiket yang terbuka |
+| Y2-7 | 2 | Saran mention di dialog kirim email berupa kunci mentah | Diterjemahkan |
+| Y2-8, Y2-9 | 1 | Editor templat: gambar rusak tanpa pesan; label blok tidak ikut bahasa | Pesan tampil; label diterjemahkan |
+
+@@SISA@@
 
 ## Lampiran: semua temuan
 
