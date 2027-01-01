@@ -62,14 +62,8 @@ class ArithmeticHelperService {
         return $numA / $numB;
     }
 
+    /** Nilai dokumen sudah diformat `formatData()` (mis. "2,5", "Rp 10.000"), jadi dibaca dengan pembaca angka yang sama. */
     protected function toFloat(mixed $value): ?float {
-        if (is_int($value) || is_float($value)) {
-            return (float) $value;
-        }
-        if (is_string($value) && is_numeric($value)) {
-            return (float) $value;
-        }
-
-        return null;
+        return FormatHelperService::normalizeNumericValue($value);
     }
 }

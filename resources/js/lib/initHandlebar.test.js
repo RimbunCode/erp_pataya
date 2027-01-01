@@ -197,6 +197,15 @@ describe("helper aritmatika: multiply/subtract/add/divide", () => {
     expect(render("{{multiply a b}}", { a: 3, b: 4 })).toBe("12");
   });
 
+  it("membaca nilai yang sudah diformat menurut bahasa templat", () => {
+    expect(
+      render("{{multiply a b}}", { lang: "id", a: "2,5", b: "Rp 10.000" }),
+    ).toBe("25000");
+    expect(render("{{divide a b}}", { lang: "en", a: "1,000", b: "2.5" })).toBe(
+      "400",
+    );
+  });
+
   it("multiply return 0 untuk nilai non-numeric", () => {
     expect(render("{{multiply a b}}", { a: "x", b: 4 })).toBe("0");
   });

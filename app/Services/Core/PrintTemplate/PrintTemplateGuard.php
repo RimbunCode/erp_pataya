@@ -23,12 +23,16 @@ class PrintTemplateGuard {
     /** Elemen SVG yang memuat isi `href`-nya sendiri. */
     private const array HREF_RESOURCE_ELEMENTS = ['use', 'image', 'feimage'];
 
-    /** Aturan string dan `[...]` sama dengan lexer Handlebars, jadi kurung kurawal dan `}}` di dalamnya ikut terbaca. */
+    /**
+     * Aturan string dan `[...]` sama dengan lexer Handlebars, jadi kurung kurawal dan `}}` di dalamnya ikut terbaca.
+     * Komentar yang akhirnya dibaca berbeda oleh Handlebars.js dan LightnCandy (`{{~!--`, `--~}}`, `{{!--}}`) tidak cocok
+     * dengan pola ini, jadi `{{`-nya tertinggal dan isinya ditolak.
+     */
     private const string HANDLEBARS = <<<'REGEX'
-        ~(?<comment>\{\{\~?!--.*?--\~?\}\}|\{\{\~?!.*?\}\})
+        ~(?<comment>\{\{!--(?!-?\~?\}\})(?>.*?--\~?\}\})(?<!\~\}\})|\{\{\~?!(?!--).*?\}\})
         |\{\{\~?\{(?&body)\}\~?\}\}
         |(?<block>\{\{\~?\s*(?:[#/^]|else\b)(?&body)\}\})
-        |\{\{(?&body)\}\}
+        |\{\{(?!\~?!)(?&body)\}\}
         (?(DEFINE)(?<body>(?:"(?:\\"|[^"])*+"|'(?:\\'|[^'])*+'|\[(?:\\\]|[^\]])*+\]|[^"'\[{}])*+))~xs
         REGEX;
 

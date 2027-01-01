@@ -111,7 +111,7 @@ class FormatHelperService {
         if ($value === null || $value === '') {
             return '';
         }
-        $numeric = $this->normalizeNumericValue($value);
+        $numeric = self::normalizeNumericValue($value);
         if ($numeric === null) {
             return '[formatCurrency: value must be a number or numeric string]';
         }
@@ -135,7 +135,7 @@ class FormatHelperService {
         if ($value === null || $value === '') {
             return '';
         }
-        $numeric = $this->normalizeNumericValue($value);
+        $numeric = self::normalizeNumericValue($value);
         if ($numeric === null) {
             return '[formatNumber: value must be a number or numeric string]';
         }
@@ -152,7 +152,7 @@ class FormatHelperService {
      * "Rp 50.000") kembali ke float supaya helper `formatNumber` dan
      * `formatCurrency` tidak gagal atau salah baca pemisah ribuan sebagai desimal.
      */
-    protected function normalizeNumericValue(mixed $value): ?float {
+    public static function normalizeNumericValue(mixed $value): ?float {
         if (is_int($value) || is_float($value)) {
             return (float) $value;
         }
