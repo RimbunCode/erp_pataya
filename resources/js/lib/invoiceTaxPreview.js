@@ -65,7 +65,10 @@ export function discountKeyOf(data) {
   return data?.discount_rate > 0 ? "discount_rate" : "discount_amount";
 }
 
-/** @returns {"percentage"|"amount"} */
+/**
+ * @param data
+ * @returns {"percentage"|"amount"}
+ */
 export function discountTypeOf(data) {
   return discountKeyOf(data) === "discount_rate" ? "percentage" : "amount";
 }
@@ -73,6 +76,7 @@ export function discountTypeOf(data) {
 /**
  * Jenis diskon faktur yang disalin dari pesanan atau faktur sumber: persen sumber, supaya nominal sumber terbagi
  * proporsional.
+ * @param source
  */
 export function copiedDiscountType(source) {
   return source?.discount_on
