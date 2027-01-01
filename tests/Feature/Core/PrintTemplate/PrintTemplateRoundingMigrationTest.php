@@ -104,7 +104,7 @@ class PrintTemplateRoundingMigrationTest extends TestCase {
         $this->assertStringContainsString('{{formatCurrency doc.printed_subtotal_amount doc.currency_code}}', $html);
         $this->assertStringContainsString('{{formatCurrency doc.printed_discount_amount doc.currency_code}}', $html);
         $this->assertStringContainsString('{{formatCurrency doc.printed_tax_amount doc.currency_code}}', $html);
-        $this->assertStringContainsString('{{formatCurrency doc.withholding_amount doc.currency_code}}', $html);
+        $this->assertStringContainsString('>Withholding Tax (Info)</td><td class="summary-value">{{formatCurrency doc.withholding_amount doc.currency_code}}', $html);
         $this->assertSame(
             $builder->build($html, ''),
             json_decode((string) DB::table('print_templates')->where('id', $pristine)->value('template'), true),
@@ -140,6 +140,11 @@ class PrintTemplateRoundingMigrationTest extends TestCase {
         );
         $this->assertNull((new PurchaseOrder)->printed_subtotal_amount);
         $this->assertNull((new PurchaseOrder)->withholding_amount);
+
+        // Tanpa potongan: null, supaya barisnya tidak tercetak sebagai "Rp 0".
+        $item->setRelation('taxLines', collect());
+        $this->assertNull($po->withholding_amount);
+        $this->assertNull((new SalesInvoice)->setRelation('items', collect([(object) ['withholding_amount' => 0]]))->withholding_amount);
     }
 
     /**

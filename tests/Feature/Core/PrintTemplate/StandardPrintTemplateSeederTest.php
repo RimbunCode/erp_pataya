@@ -341,6 +341,7 @@ class StandardPrintTemplateSeederTest extends TestCase {
         $this->assertStringContainsString('doc.printed_discount_amount', $purchaseOrder);
         $this->assertStringContainsString('doc.printed_tax_amount', $purchaseOrder);
         $this->assertStringContainsString('{{#if doc.withholding_amount}}', $purchaseOrder);
+        $this->assertStringContainsString('>Withholding Tax (Info)</td>', $purchaseOrder);
 
         $movement = $this->standardTemplate('Asset Movement')->html;
         $this->assertStringContainsString('this.source_location.location_name', $movement);

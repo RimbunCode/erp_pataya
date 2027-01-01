@@ -230,7 +230,7 @@ class PurchaseOrder extends Model {
 
     /**
      * Jumlah pajak potong tersimpan dari pivot `purchase_order_item_taxes` (order tidak punya kolom `withholding_amount`
-     * di tabel item seperti invoice). Null bila relasi `items` belum dimuat.
+     * di tabel item seperti invoice). Null bila relasi `items` belum dimuat atau tidak ada potongan (lihat `ExposesInvoicePrintTax`).
      */
     public function getWithholdingAmountAttribute(): ?float {
         if (! $this->relationLoaded('items')) {
@@ -246,7 +246,21 @@ class PurchaseOrder extends Model {
             }
 
             return (float) ($item->withholding_amount ?? 0);
-        }), 6);
+        }), 6) ?: null;
+    }
+
+    /**
+     * Hook `DataTableColumnSelector::applyAppends()`: baris pajak seluruh dokumen pada daftar dimuat dalam satu kueri.
+     *
+     * @param  iterable<int, self>  $orders
+     * @param  list<string>  $appends
+     */
+    public static function preloadAppends(iterable $orders, array $appends): void {
+        if (! \in_array('withholding_amount', $appends, true)) {
+            return;
+        }
+
+        EloquentCollection::make($orders)->loadMissing('items.taxLines');
     }
 
     public function paymentSchedules() {

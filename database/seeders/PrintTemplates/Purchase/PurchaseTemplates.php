@@ -97,7 +97,7 @@ final class PurchaseTemplates {
                     ['Subtotal', '{{formatCurrency doc.printed_subtotal_amount doc.currency_code}}'],
                     ['Discount', '{{formatCurrency doc.printed_discount_amount doc.currency_code}}'],
                     ['Tax', '{{formatCurrency doc.printed_tax_amount doc.currency_code}}'],
-                    ['Withholding Tax', '{{formatCurrency doc.withholding_amount doc.currency_code}}', 'doc.withholding_amount'],
+                    ['Withholding Tax (Info)', '{{formatCurrency doc.withholding_amount doc.currency_code}}', 'doc.withholding_amount'],
                     ['Grand Total', '{{formatCurrency doc.amount doc.currency_code}}'],
                 ]),
                 P::noteInline('Note', 'doc.external_note'),

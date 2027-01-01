@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Templat cetak Purchase Order tersimpan (PUR-19): menyeragamkan label campuran ke bahasa Inggris serta menambahkan
- * baris ringkasan Subtotal, Discount (sebelum pajak), Tax, dan Withholding Tax bila ada. Hanya templat bawaan yang
+ * baris ringkasan Subtotal, Discount (sebelum pajak), Tax, dan Withholding Tax (Info) bila ada. Hanya templat bawaan yang
  * belum disunting pengguna (proyek editornya persis hasil susunan dari html-nya) yang diperbarui.
  */
 return new class extends Migration
@@ -78,7 +78,7 @@ return new class extends Migration
             return sprintf($row, $colspan, 'Subtotal', 'printed_subtotal_amount')
                 . "\n      " . sprintf($row, $colspan, 'Discount', 'printed_discount_amount')
                 . "\n      " . sprintf($row, $colspan, 'Tax', 'printed_tax_amount')
-                . "\n      {{#if doc.withholding_amount}}" . sprintf($row, $colspan, 'Withholding Tax', 'withholding_amount') . '{{/if}}';
+                . "\n      {{#if doc.withholding_amount}}" . sprintf($row, $colspan, 'Withholding Tax (Info)', 'withholding_amount') . '{{/if}}';
         }, $html);
     }
 };
