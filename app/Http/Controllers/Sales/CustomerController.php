@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Sales\CustomerRequest;
 use App\Models\Sales\Customer;
 use App\Services\Sales\CustomerService;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -31,6 +32,11 @@ class CustomerController extends Controller {
     public function create() {
         // Form hanya berupa dialog di daftar; `create=1` membukanya (DataTable2).
         return redirect()->route('customers.index', ['create' => 1]);
+    }
+
+    /** Cabang pelanggan ikut terhapus supaya tidak yatim (CRM-20). */
+    protected function beforeDestroy(Model $data): void {
+        $data->branches()->get()->each->delete();
     }
 
     /**

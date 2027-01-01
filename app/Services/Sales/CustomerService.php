@@ -57,7 +57,7 @@ class CustomerService {
                 'shipping_country_id' => $customer->country_id,
                 'shipping_street'     => $customer->street,
                 'shipping_city'       => $customer->city,
-                'shipping_state'      => $customer->state,
+                'shipping_state'      => $customer->province,
                 'shipping_zip_code'   => $customer->zip_code,
                 'billing_address'     => 'same_shipping',
             ],
