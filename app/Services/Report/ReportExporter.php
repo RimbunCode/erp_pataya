@@ -126,7 +126,8 @@ final class ReportExporter {
             'kpi'         => collect($kpi)->map(fn ($value) => $value instanceof ExportValue ? $value->forExport(false) : $this->number((float) $value))->all(),
             'columns'     => array_values($definition->columns),
             'layout'      => $layout,
-            'chunks'      => array_chunk($cells, self::PDF_TABLE_ROWS),
+            'rows'        => $cells,
+            'tableRows'   => self::PDF_TABLE_ROWS,
         ])->render());
         $dompdf->setPaper('A4', 'landscape');
         $dompdf->render();

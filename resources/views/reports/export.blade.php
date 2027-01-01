@@ -47,9 +47,9 @@
             @endforeach
         </tr>
     </table>
-    @foreach ($chunks as $rows)
+    @foreach (array_chunk($rows, $tableRows) as $tablePart)
         <table class="rows">
-            @foreach ($rows as $row)
+            @foreach ($tablePart as $row)
                 <tr>
                     @foreach ($row as $cell)
                         <td @if ($loop->parent->first) style="width: {{ $layout['widths'][$loop->index] }}%" @endif>{{ $cell }}</td>
