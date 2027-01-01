@@ -1529,7 +1529,7 @@ export default memo(
                   return (
                     <Tooltip key={item.name}>
                       <TooltipTrigger asChild>
-                        <p className="relative text-left justify-start! w-full min-w-0 overflow-hidden leading-snug">
+                        <p className="relative text-center justify-start! w-full min-w-0 overflow-hidden leading-snug">
                           <span className="line-clamp-2 min-w-0 max-w-full overflow-hidden text-ellipsis whitespace-normal break-normal">
                             {item.titleTrans ? t(item.titleTrans) : item.title}
                             {item.required && (
