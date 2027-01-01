@@ -54,8 +54,8 @@ export default function Form() {
   // Subject dan Valid by wajib untuk surat unit baru dan sewa (AC3.2, AC3.5).
   const isLetterWithSubject = type === "new_unit" || type === "rental";
 
-  // Sama dengan angka yang disimpan server: Sub Total + pajak - potongan (CRM-19).
-  const { subTotal, taxAmount, amount } = useMemo(() => {
+  // Sama dengan server: Sub Total + pajak penambah; pajak potong hanya informasi (CRM-19).
+  const { subTotal, taxAmount, withholdingAmount, amount } = useMemo(() => {
     const items = data?.items ?? [];
     const grossAmounts = items.map(
       (item) => (item.quantity ?? 0) * (item.price ?? 0),
@@ -69,10 +69,16 @@ export default function Form() {
     });
     const sum = (values) => values.reduce((total, value) => total + value, 0);
     const subTotal = sum(grossAmounts);
-    const taxAmount = sum(
-      lines.map((line) => line.tax_amount - (line.withholding_amount ?? 0)),
+    const taxAmount = sum(lines.map((line) => line.tax_amount));
+    const withholdingAmount = sum(
+      lines.map((line) => line.withholding_amount ?? 0),
     );
-    return { subTotal, taxAmount, amount: subTotal + taxAmount };
+    return {
+      subTotal,
+      taxAmount,
+      withholdingAmount,
+      amount: subTotal + taxAmount,
+    };
   }, [data?.items, data?.date, pageProps.taxRuleVersions]);
 
   const handleTypeChange = (val) => {
@@ -264,6 +270,15 @@ export default function Form() {
         >
           <NumberInput decimalScale={2} value={taxAmount} readOnly />
         </FormInput>
+        {withholdingAmount > 0 && (
+          <FormInput
+            readOnly
+            label={t("crm.quotation.columns.withholding_amount")}
+            className="md:col-start-2"
+          >
+            <NumberInput decimalScale={2} value={withholdingAmount} readOnly />
+          </FormInput>
+        )}
         <FormInput
           readOnly
           label={t("crm.quotation.columns.amount")}
