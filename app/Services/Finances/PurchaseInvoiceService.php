@@ -51,6 +51,7 @@ use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Finances\Tax\DocumentTaxSnapshot;
 use App\Services\Finances\Tax\InvoiceItemTaxCalculator;
 use App\Services\Finances\Tax\ItemTaxSelection;
+use App\Services\Finances\Tax\ReturnTaxResidual;
 use App\Services\Finances\Tax\TaxPeriodLockService;
 use App\Services\Finances\TaxInvoice\TaxInvoiceRules;
 use App\Services\Inventory\Fifo\StockQueue;
@@ -72,7 +73,7 @@ class PurchaseInvoiceService implements SubmitableService {
         // `tax_breakdown` hanya ditulis `onApproved()` dan immutable sesudahnya (Requirement 5.3).
         unset($data['tax_breakdown']);
 
-        $data['purchase_order_id'] = $data['purchase_order']['id'];
+        $data['purchase_order_id'] = $data['purchase_order']['id'] ?? null;
         $data['supplier_id']       = $data['supplier']['id'];
         $data['supplier_name']     = Supplier::find($data['supplier']['id'])?->name;
 
@@ -204,16 +205,23 @@ class PurchaseInvoiceService implements SubmitableService {
     private function applyItemTaxes(array $data, PurchaseInvoice $purchaseInvoice, Collection $items, array $taxRules, array $itemTaxIds = []): float {
         $lineRules = app(DocumentTaxRules::class)->lineParameters($taxRules, $this->batchLoadTaxes($data));
         $discounts = DocumentDiscountCalculator::invoiceItemDiscounts($purchaseInvoice, $items, $lineRules, $itemTaxIds);
+        $minorUnit = DocumentTaxSnapshot::minorUnitFor($purchaseInvoice->currency_code);
         $totals    = app(InvoiceItemTaxCalculator::class)->apply(
             $items,
             $discounts,
             app(FiscalPeriodService::class)->bookingDate($data['date'] ?? null),
-            DocumentTaxSnapshot::minorUnitFor($purchaseInvoice->currency_code),
+            $minorUnit,
             true,
             $itemTaxIds,
         );
+        if ($purchaseInvoice->return_against_id !== null) {
+            $residual = ReturnTaxResidual::apply($items, 'purchaseInvoice', 'purchase_invoice_id', $minorUnit);
+            $totals['tax'] += $residual['tax'];
+            $totals['withholding'] += $residual['withholding'];
+        }
 
-        return round($totals['net'] + $totals['tax'] - $totals['withholding'], 6);
+        // Dibulatkan sama dengan jurnalnya, supaya sisa tagihan bisa dilunasi (CLS-8).
+        return round($totals['net'] + $totals['tax'] - $totals['withholding'], $minorUnit);
     }
 
     private function fillPaymentScheduleRelations(array $data, PurchaseInvoice $purchaseInvoice) {
@@ -258,6 +266,8 @@ class PurchaseInvoiceService implements SubmitableService {
             $payment_schedule = $this->fillPaymentScheduleRelations($payment_schedule, $purchaseInvoice);
             $purchaseInvoice->paymentSchedules()->create($payment_schedule);
         }
+
+        PaymentTermAmounts::sync($purchaseInvoice);
 
         return $purchaseInvoice;
     }
@@ -383,6 +393,8 @@ class PurchaseInvoiceService implements SubmitableService {
                 ]);
             }
         }
+
+        PaymentTermAmounts::sync($purchaseInvoice);
 
         return $purchaseInvoice;
     }
@@ -599,6 +611,8 @@ class PurchaseInvoiceService implements SubmitableService {
 
             // Retur: kunci item faktur asal, lalu item PO dan baris receipt (urut id) sebelum loop baris, sama dengan pembatalan retur.
             app(ReturnedQuantityRestorer::class)->lockBillingTargets($purchaseInvoice, 'purchase_invoice_items', 'purchase_invoice_id', 'purchase_order_items', 'purchase_order_item_id', reverseReceiptRows: true);
+            $minorUnit = DocumentTaxSnapshot::minorUnitFor($purchaseInvoice->currency_code);
+            $residual  = $returnAgainst ? ReturnTaxResidual::apply($items, 'purchaseInvoice', 'purchase_invoice_id', $minorUnit) : null;
             // Unit aset yang sudah diajukan tidak boleh ikut diretur; di bawah kunci, sebelum efek apa pun.
             $this->assertReturnedAssetsFree($purchaseInvoice, lock: true);
 
@@ -722,11 +736,14 @@ class PurchaseInvoiceService implements SubmitableService {
             event(new PurchaseOrderBillStatusRecalculationRequested($purchaseOrder, $returnAgainst));
 
             $purchaseInvoice->update([
-                'amount' => $totalAmount - $withholdingAmount,
+                'amount' => round($totalAmount - $withholdingAmount, $minorUnit),
                 'status' => $returnAgainst ? FormStatus::RETURNED : FormStatus::UNPAID,
                 // Immutable setelah approve: yang sudah ada tidak pernah dihitung ulang (Requirement 5.3).
                 'tax_breakdown' => $purchaseInvoice->tax_breakdown ?? $this->buildTaxBreakdown($purchaseInvoice, $items),
             ]);
+            if ($residual !== null && array_filter($residual) !== []) {
+                PaymentTermAmounts::sync($purchaseInvoice);
+            }
 
             if ($returnAgainst) {
                 // Lock returnAgainst (PurchaseInvoice asal) untuk kalkulasi status retur (Req 1.6)

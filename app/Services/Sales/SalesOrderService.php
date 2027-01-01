@@ -29,6 +29,7 @@ use App\Services\Core\EffectiveLines;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Core\SourceQuantityGuard;
+use App\Services\Finances\PaymentTermAmounts;
 use App\Services\Finances\Settlement\FinancePermission;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
 use App\Services\Finances\Tax\ItemTaxSelection;
@@ -159,6 +160,8 @@ class SalesOrderService implements SubmitableService {
             ]);
         }
 
+        PaymentTermAmounts::sync($salesOrder);
+
         return $salesOrder;
     }
 
@@ -253,11 +256,20 @@ class SalesOrderService implements SubmitableService {
             }
         }
 
+        PaymentTermAmounts::sync($salesOrder);
+
         return $salesOrder;
     }
 
     public function submit(Model $salesOrder): mixed {
         DB::beginTransaction();
+
+        // Sama dengan Purchase Order: termin yang diisi harus genap 100% (SAL-U3).
+        if ($salesOrder->paymentSchedules()->exists() && abs((float) $salesOrder->paymentSchedules()->sum('invoice_portion') - 100) > 0.00001) {
+            DB::rollBack();
+
+            throw ValidationException::withMessages(['invoice_portion' => __('core/errors.invoice_portion_total')]);
+        }
 
         $salesOrder->update([
             'code' => FormatingSeries::generate(SalesOrder::class, $salesOrder),
@@ -494,9 +506,7 @@ class SalesOrderService implements SubmitableService {
      * `fillPaymentScheduleRelations()`; dipanggil saat total berubah di luar simpan form (sinkronisasi dari invoice).
      */
     private function refreshPaymentScheduleAmounts(SalesOrder $salesOrder): void {
-        foreach ($salesOrder->paymentSchedules()->get() as $schedule) {
-            $schedule->update(['payment_amount' => $salesOrder->amount * ($schedule->invoice_portion / 100)]);
-        }
+        PaymentTermAmounts::sync($salesOrder);
     }
 
     /**

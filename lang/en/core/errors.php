@@ -46,4 +46,9 @@ return [
     'record_stale'                    => 'This data was changed in another tab or by another user. Reload the page, then repeat your change.',
     'update_not_draft'                => 'Only a draft document can be changed.',
     'amend_not_allowed'               => 'Only a canceled or rejected document can be amended.',
+    'delete_blocked'                  => 'This data cannot be deleted because it already has transactions or its status does not allow it.',
+    'discount_over_basis'             => 'The discount cannot exceed its basis (:basis).',
+    'discount_net_total'              => 'Net Total',
+    'discount_grand_total'            => 'Grand Total',
+    'invoice_portion_total'           => 'Total invoice portion must be 100%.',
 ];
