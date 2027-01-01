@@ -454,6 +454,17 @@ class MultiTaxOrderTest extends TestCase {
         $this->assertSame(0, $lazyLoads, 'Tidak ada pemuatan taxLines per item (N+1).');
     }
 
+    /** SAL-U4: diskon persen tetap sebesar persennya saat pesanan tersimpan dihitung ulang. */
+    public function test_recomputing_a_stored_order_follows_the_discount_rate(): void {
+        $order = $this->createSalesOrder([$this->ppn()]);
+        $order->forceFill(['discount_on' => 'net_total', 'discount_rate' => 10, 'discount_amount' => 1])->saveQuietly();
+        $order = $order->fresh(['items']);
+
+        app(OrderTaxApplier::class)->applyStored($order, $order->items, $order->date, $order->currency_code);
+
+        $this->assertEqualsWithDelta((float) $order->items->sum('basic_amount') * 0.1, (float) $order->discount_amount, 0.01);
+    }
+
     public function test_the_stored_base_currency_tax_follows_the_engine_tax_amount(): void {
         $item = $this->createSalesOrder([$this->luxury(), $this->ppn()])->items->first();
 
@@ -714,7 +725,7 @@ class MultiTaxOrderTest extends TestCase {
         $rows     = [
             ['sales_order_item' => ['id' => 'so-1'], 'taxes' => [['id' => $ppn->getKey()], ['id' => $pph->getKey()]]],
             ['sales_order_item' => ['id' => 'so-1'], 'taxes' => [['id' => $ppn->getKey()]]],
-            ['taxes' => [['id' => $pph->getKey()]]],
+            ['taxes'            => [['id' => $pph->getKey()]]],
         ];
 
         $aligned = $resolver->alignTaxesToSource($rows, fn (array $row) => isset($row['sales_order_item']) ? $source : null);

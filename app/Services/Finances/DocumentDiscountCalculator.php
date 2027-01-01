@@ -118,8 +118,8 @@ class DocumentDiscountCalculator {
 
     /**
      * Diskon berpersen: nominal yang disimpan dihitung server dari persennya, nominal kiriman klien tidak dipakai (SAL-U4).
-     * Nominal yang diketik tetap utuh karena klien mengirim persen turunannya tanpa pembulatan. Dipanggil saat dokumen
-     * disimpan dari form, sebelum `invoiceItemDiscounts()`.
+     * Nominal yang diketik tetap utuh karena klien mengirim persen turunannya tanpa pembulatan. Dipanggil sebelum
+     * `invoiceItemDiscounts()`, saat dokumen disimpan dan saat pesanan tersimpan dihitung ulang.
      *
      * @param  Collection<int, Model>  $items
      * @param  array<string, array{rate: float, dpp_factor: float, additive: bool}>  $lineRules

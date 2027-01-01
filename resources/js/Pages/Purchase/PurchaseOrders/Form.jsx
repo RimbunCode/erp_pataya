@@ -1,6 +1,6 @@
 import { FormPageContent, useFormPage } from "@/Pages/Core/FormPage";
 import { gooeyToast } from "@/lib/gooeyToast";
-import { shiftTermDates } from "@/lib/shiftTermDates";
+import { useShiftTermDates } from "@/lib/shiftTermDates";
 import React, { useCallback, useEffect, useRef } from "react";
 import SelectModel, { loadFromModel } from "@/Components/SelectModel";
 import { generateRandom } from "@/lib/utils";
@@ -65,6 +65,7 @@ export function PurchaseOrderFields({
   renderSourceWarning,
 }) {
   const { t } = useLaravelReactI18n();
+  const changeDate = useShiftTermDates(setData, data?.date);
   const pageProps = usePage().props;
   const loadFrom = pageProps.loadFrom;
   const defaults = pageProps.defaults ?? EMPTY_DEFAULTS;
@@ -556,9 +557,7 @@ export function PurchaseOrderFields({
               <DatetimePicker
                 type="datetime"
                 value={data.date}
-                onValueChange={(val) =>
-                  setData((prev) => shiftTermDates(prev, val))
-                }
+                onValueChange={changeDate}
               />
             </FormInput>
             <FormInput

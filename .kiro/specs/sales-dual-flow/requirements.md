@@ -249,6 +249,6 @@ Berlaku juga untuk Purchase Invoice. Data lama tidak dimigrasikan.
 ## Keputusan 1 Januari 2027 (disetujui pemilik produk)
 
 - SAL-U3: termin yang jatuh temponya sebelum tanggal Sales Order ditolak saat simpan dan saat ajukan (dibandingkan per hari perusahaan).
-- GAPB-11: saat tanggal dokumen diubah di form SO, PO, Sales Invoice, atau Purchase Invoice, semua jatuh tempo termin (termasuk tanggal diskonnya) digeser sebesar selisih hari; yang kosong tetap kosong.
+- GAPB-11: saat tanggal dokumen diubah di form SO, PO, Sales Invoice, atau Purchase Invoice, semua jatuh tempo termin (termasuk tanggal diskonnya) digeser sebesar selisih hari; yang kosong tetap kosong. Tanggal yang dikosongkan lalu diisi lagi dihitung dari tanggal terakhir yang terisi.
 - K-b5: Delivery Note dari Internal Order dan Work Order internal hanya menerima cabang tujuan yang merupakan cabang perusahaan aktif; cabang yang sudah tersimpan pada dokumen atau Delivery Note yang diretur tetap boleh.
 - W10A-10: centang "Using Transit" di Stock Entry disembunyikan dan nilai kiriman diabaikan sampai alur transit ada.

@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import { shiftTermDates } from "@/lib/shiftTermDates";
+import { useShiftTermDates } from "@/lib/shiftTermDates";
 import {
   FormPageContent,
   FormPageContentTitle,
@@ -76,6 +76,7 @@ export default function Form() {
       notUseWhenCreate: true,
     },
   );
+  const changeDate = useShiftTermDates(setData, data?.date);
   const pageProps = usePage().props;
   // Kosong bila perusahaan belum punya mata uang dasar: form tetap terbuka dengan peringatan (BaseCurrencyWarning).
   const default_currency_id = pageProps.preferences?.default_currency_id ?? "";
@@ -707,9 +708,7 @@ export default function Form() {
               <DatetimePicker
                 type="datetime"
                 value={data?.date}
-                onValueChange={(val) =>
-                  setData((prev) => shiftTermDates(prev, val))
-                }
+                onValueChange={changeDate}
               />
             </FormInput>
             <FormInput

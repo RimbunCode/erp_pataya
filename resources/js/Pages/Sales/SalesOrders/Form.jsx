@@ -1,5 +1,5 @@
 import { FormPageContent, useFormPage } from "@/Pages/Core/FormPage";
-import { shiftTermDates } from "@/lib/shiftTermDates";
+import { useShiftTermDates } from "@/lib/shiftTermDates";
 import React, { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import SelectModel, { loadFromModel } from "@/Components/SelectModel";
 import { calculateArray, generateRandom } from "@/lib/utils";
@@ -91,6 +91,7 @@ export default memo(function Form() {
       },
       { trackDefaultValue: false },
     );
+  const changeDate = useShiftTermDates(setData, data?.date);
   const pageProps = usePage().props;
   // Gudang sumber harus dari cabang dokumen: baru = cabang aktif, ubah = cabang tersimpan.
   const sourceBranchId =
@@ -786,9 +787,7 @@ export default memo(function Form() {
             <DatetimePicker
               type="datetime"
               value={data?.date}
-              onValueChange={(val) =>
-                setData((prev) => shiftTermDates(prev, val))
-              }
+              onValueChange={changeDate}
             />
           </FormInput>
           {data.referenceable && (

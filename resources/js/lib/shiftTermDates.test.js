@@ -28,4 +28,14 @@ describe("shiftTermDates", () => {
     expect(result.payment_schedules).toBe(schedules);
     expect(result.date).toEqual(day(4));
   });
+
+  it("memakai tanggal acuan bila tanggal dokumen sempat dikosongkan", () => {
+    const result = shiftTermDates(
+      { date: null, payment_schedules: [{ due_date: day(10) }] },
+      day(4),
+      day(1),
+    );
+
+    expect(result.payment_schedules[0].due_date).toEqual(day(13));
+  });
 });

@@ -70,14 +70,11 @@ final class OrderTaxApplier {
      * @param  array<string, TaxRuleVersion>  $taxRules  hasil `resolveRules()`
      * @param  array<string, list<string>>  $itemTaxIds  id pajak terurut per kunci item
      * @param  array<string, array<string, string>>  $pinnedVersions  versi aturan terkunci per kunci item lalu `tax_id` (Quotation yang diedit mempertahankan pajak yang tidak diganti)
-     * @param  bool  $amountFromRate  true saat menyimpan dari form: nominal diskon berpersen dihitung dari persennya
      * @return array{net: float, tax: float, withholding: float}
      */
-    public function apply(Model $document, Collection $items, array $taxes, array $taxRules, array $itemTaxIds, mixed $date, ?string $currencyCode, array $pinnedVersions = [], bool $amountFromRate = false): array {
+    public function apply(Model $document, Collection $items, array $taxes, array $taxRules, array $itemTaxIds, mixed $date, ?string $currencyCode, array $pinnedVersions = []): array {
         $lineRules = $this->rules->lineParameters($taxRules, $taxes);
-        if ($amountFromRate) {
-            DocumentDiscountCalculator::setAmountFromRate($document, $items, $lineRules, $itemTaxIds);
-        }
+        DocumentDiscountCalculator::setAmountFromRate($document, $items, $lineRules, $itemTaxIds);
         $discounts = DocumentDiscountCalculator::invoiceItemDiscounts($document, $items, $lineRules, $itemTaxIds);
 
         $totals = $this->calculator->apply(
