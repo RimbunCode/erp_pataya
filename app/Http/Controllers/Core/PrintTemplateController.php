@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Core;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Core\PrintTemplateRequest;
 use App\Models\Core\PrintTemplate;
+use App\Models\User\Permission;
 use App\Services\Core\PrintTemplate\ExampleDataService;
 use App\Services\Core\PrintTemplate\PrintTemplateGuard;
 use App\Services\Core\PrintTemplate\PrintTemplateProjectBuilder;
@@ -83,9 +84,7 @@ class PrintTemplateController extends Controller {
         }
         $data = $request->validated();
         DB::beginTransaction();
-        $data['permission_id'] = isset($data['permission']) ? $data['permission']['id'] : null;
-        $data['model']         = isset($data['permission']) ? $data['permission']['model'] : null;
-        $data['name_model']    = isset($data['permission']) ? $data['permission']['name'] : null;
+        $data = [...$data, ...$this->documentAttributes($data['permission']['model'] ?? null)];
 
         $data['letter_head_id'] = isset($data['letter_head']) ? $data['letter_head']['id'] : null;
 
@@ -93,6 +92,17 @@ class PrintTemplateController extends Controller {
         DB::commit();
 
         return redirect()->route('printTemplates.show', $printTemplate)->with('id', $printTemplate->id);
+    }
+
+    /**
+     * Id dan nama modul diambil dari tabel `permissions` (satu baris per model), bukan dari kiriman.
+     *
+     * @return array{permission_id: ?string, model: ?string, name_model: ?string}
+     */
+    private function documentAttributes(?string $model): array {
+        $permission = $model === null ? null : Permission::query()->where('model', $model)->first();
+
+        return ['permission_id' => $permission?->id, 'model' => $model, 'name_model' => $permission?->name];
     }
 
     private function templateGuard(): PrintTemplateGuard {
@@ -248,9 +258,7 @@ class PrintTemplateController extends Controller {
     public function update(PrintTemplateRequest $request, PrintTemplate $printTemplate) {
         $data = $request->validated();
         DB::beginTransaction();
-        $data['permission_id'] = isset($data['permission']) ? $data['permission']['id'] : null;
-        $data['model']         = isset($data['permission']) ? $data['permission']['model'] : null;
-        $data['name_model']    = isset($data['permission']) ? $data['permission']['name'] : null;
+        $data = [...$data, ...$this->documentAttributes($data['permission']['model'] ?? null)];
 
         $data['letter_head_id'] = isset($data['letter_head']) ? $data['letter_head']['id'] : null;
 
