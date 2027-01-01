@@ -72,6 +72,7 @@ return [
     'image'         => 'The :attribute field must be an image.',
     'in'            => 'The selected :attribute is invalid.',
     'in_array'      => 'The :attribute field must exist in :other.',
+    'inactive_item' => 'The selected item is inactive.',
     'inactive_user' => 'The selected user is inactive.',
     'integer'       => 'The :attribute field must be an integer.',
     'ip'            => 'The :attribute field must be a valid IP address.',

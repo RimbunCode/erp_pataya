@@ -15,6 +15,7 @@ import React from "react";
 import SupplierLinkModel from "../Suppliers/SupplierLinkModel";
 import { Textarea } from "@/Components/ui/textarea";
 import { generateRandom } from "@/lib/utils";
+import { ACTIVE_VARIANT_FILTER } from "@/lib/activeVariantFilter";
 import { EMPTY_DEFAULTS, useDocumentDefaults } from "@/lib/documentDefaults";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { useMemo } from "react";
@@ -145,9 +146,12 @@ function Form() {
                       "purchase.purchaseReceipt.columns.item.group_other",
                     ),
                     // Item yang sudah ada di PO dipilih lewat PO Item, bukan di sini.
-                    filters: poVariantIds.length
-                      ? { id: { notIn: poVariantIds } }
-                      : undefined,
+                    filters: {
+                      ...ACTIVE_VARIANT_FILTER,
+                      ...(poVariantIds.length && {
+                        id: { notIn: poVariantIds },
+                      }),
+                    },
                     with: ["defaultUom"],
                     fields: ["default_uom"],
                     as: "item:item_id",

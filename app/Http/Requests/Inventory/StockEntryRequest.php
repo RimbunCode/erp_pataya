@@ -5,6 +5,7 @@ namespace App\Http\Requests\Inventory;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Rules\RowUnitRules;
 use App\Models\Inventory\ItemVariant;
+use App\Rules\ActiveItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\UsableWarehouse;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -39,7 +40,7 @@ class StockEntryRequest extends BaseFormRequest {
             'notes'                       => ['nullable', 'string', 'max:16000'],
             'items'                       => ['required', 'array', 'min:1', InputBounds::total('basic_rate')],
             'items.*.id'                  => ['required'],
-            'items.*.item.id'             => ['required', new ExistsExcludingTrashed('item_variants')],
+            'items.*.item.id'             => ['required', new ExistsExcludingTrashed('item_variants'), ...($this->filled('referenceable_id') ? [] : [new ActiveItemVariant($this->route('stockEntry')?->items()->pluck('item_id')->all() ?? [])])],
             'items.*.item.*'              => ['nullable'],
             'items.*.quantity'            => ['required', 'numeric', 'min:0.000001', InputBounds::QUANTITY],
             'items.*.unit.id'             => ['required', new ExistsExcludingTrashed('item_units')],

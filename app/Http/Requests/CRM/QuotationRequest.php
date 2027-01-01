@@ -6,6 +6,7 @@ use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Concerns\NormalizesRowTaxes;
 use App\Http\Requests\Inventory\InputBounds;
 use App\Http\Requests\Rules\RowUnitRules;
+use App\Rules\ActiveItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\PrintTemplate\OwnImageGuard;
 use App\Services\Finances\Tax\ItemTaxSelection;
@@ -87,7 +88,7 @@ class QuotationRequest extends BaseFormRequest {
             'opportunity.id'          => ['nullable', 'string', new ExistsExcludingTrashed('opportunities')],
             'items'                   => ['required', 'array', 'min:1', InputBounds::total('price')],
             'items.*.id'              => ['required', 'string'],
-            'items.*.item.id'         => ['required', 'string', new ExistsExcludingTrashed('item_variants')],
+            'items.*.item.id'         => ['required', 'string', new ExistsExcludingTrashed('item_variants'), new ActiveItemVariant($this->route('quotation')?->items()->pluck('item_id')->all() ?? [])],
             'items.*.item_unit.id'    => ['nullable', 'string', new ExistsExcludingTrashed('item_units')],
             'items.*.description'     => ['nullable', 'string', 'max:16000'],
             'items.*.remark'          => ['nullable', 'string', 'max:255'],

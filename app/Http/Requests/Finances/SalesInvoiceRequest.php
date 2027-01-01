@@ -21,6 +21,7 @@ use App\Models\Inventory\ItemUnit;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Rules\AccessibleFinanceDocument;
+use App\Rules\ActiveItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\Setting\CurrencyMatcher;
 use App\Services\Core\Setting\RateChangeComparator;
@@ -74,7 +75,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
             'items.*.id'                     => ['required', 'string'],
             'items.*.sales_order_item.id'    => ['nullable', 'required_without_all:items.*.item.id,items.*.asset.id', new ExistsExcludingTrashed('sales_order_items')],
             'items.*.sales_order_item.*'     => ['nullable'],
-            'items.*.item.id'                => ['nullable', new ExistsExcludingTrashed('item_variants')],
+            'items.*.item.id'                => ['nullable', new ExistsExcludingTrashed('item_variants'), new ActiveItemVariant($this->route('salesInvoice')?->items()->pluck('item_id')->all() ?? [])],
             'items.*.item.*'                 => ['nullable'],
             'items.*.asset.id'               => ['nullable', new ExistsExcludingTrashed('assets')],
             'items.*.asset.*'                => ['nullable'],

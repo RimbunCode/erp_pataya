@@ -20,6 +20,7 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Service\WorkOrder;
 use App\Models\Service\WorkOrderItem;
+use App\Rules\ActiveItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\UsableWarehouse;
 use App\Services\Core\SourceDocumentGuard;
@@ -72,7 +73,7 @@ class SalesOrderRequest extends BaseFormRequest {
             'reference_so.*'                => ['nullable'],
             'items'                         => ['required', 'array', 'min:1', InputBounds::total('price', $this->input('exchange_rate'))],
             'items.*.id'                    => ['required', 'string'],
-            'items.*.item.id'               => ['required_without:items.*.asset.id', 'nullable', new ExistsExcludingTrashed('item_variants')],
+            'items.*.item.id'               => ['required_without:items.*.asset.id', 'nullable', new ExistsExcludingTrashed('item_variants'), new ActiveItemVariant($this->route('salesOrder')?->items()->pluck('item_id')->all() ?? [])],
             'items.*.item.*'                => ['nullable'],
             'items.*.asset.id'              => ['required_without:items.*.item.id', 'nullable', new ExistsExcludingTrashed('assets')],
             'items.*.asset.*'               => ['nullable'],

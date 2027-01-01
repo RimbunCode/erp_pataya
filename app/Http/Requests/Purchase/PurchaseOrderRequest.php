@@ -15,6 +15,7 @@ use App\Models\Purchase\PurchaseRequestItem;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Service\WorkOrderItem;
+use App\Rules\ActiveItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\UsableWarehouse;
 use App\Services\Core\BranchAccess;
@@ -138,7 +139,7 @@ class PurchaseOrderRequest extends BaseFormRequest {
             'currency.*'                  => ['nullable'],
             'items'                       => ['required', 'array', 'min:1', InputBounds::total('rate', $request->input('exchange_rate'))],
             'items.*.id'                  => ['required', 'string'],
-            'items.*.item.id'             => ['required', new ExistsExcludingTrashed('item_variants')],
+            'items.*.item.id'             => ['required', new ExistsExcludingTrashed('item_variants'), new ActiveItemVariant($request->route('purchaseOrder')?->items()->pluck('item_id')->all() ?? [])],
             'items.*.item.*'              => ['nullable'],
             'items.*.description'         => ['nullable', 'string'],
             'items.*.referenceable_type'  => ['nullable', 'string'],

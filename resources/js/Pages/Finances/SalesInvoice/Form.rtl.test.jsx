@@ -333,6 +333,7 @@ vi.mock("../Components/AdditionalDiscount", async (importOriginal) => {
 });
 
 import Form from "./Form";
+import { ACTIVE_VARIANT_FILTER } from "@/lib/activeVariantFilter";
 
 function makeFormPageState(overrides = {}) {
   const state = {
@@ -1554,7 +1555,10 @@ describe("SalesInvoice Form", () => {
       expect(cell.props.subModels).toEqual([
         expect.objectContaining({
           model: VARIANT_MODEL,
-          filters: { "item.is_fixed_asset": false },
+          filters: {
+            ...ACTIVE_VARIANT_FILTER,
+            "item.is_fixed_asset": false,
+          },
         }),
         expect.objectContaining({
           model: ASSET_MODEL,

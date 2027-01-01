@@ -10,6 +10,7 @@ use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
+use App\Rules\ActiveItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\UsableWarehouse;
 use App\Services\Core\SourceDocumentGuard;
@@ -42,6 +43,7 @@ class InternalOrderRequest extends BaseFormRequest {
             'items.*.item.id'    => [
                 'required',
                 new ExistsExcludingTrashed('item_variants'),
+                new ActiveItemVariant($this->route('internalOrder')?->items()->pluck('item_id')->all() ?? []),
                 // Requirement 4, spec asset-service-internal-order: distinct
                 // TIDAK berlaku untuk baris referenceable — 2 AssetServiceConsumedItem
                 // beda bisa saja pakai ItemVariant sama (part identik, servis beda).

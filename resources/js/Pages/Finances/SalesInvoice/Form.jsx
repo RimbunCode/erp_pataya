@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 import { useShiftTermDates } from "@/lib/shiftTermDates";
+import { ACTIVE_VARIANT_FILTER } from "@/lib/activeVariantFilter";
 import {
   FormPageContent,
   FormPageContentTitle,
@@ -379,7 +380,10 @@ export default function Form() {
                         label: t(
                           "finances.salesInvoice.columns.item.group_item",
                         ),
-                        filters: { "item.is_fixed_asset": false },
+                        filters: {
+                          ...ACTIVE_VARIANT_FILTER,
+                          "item.is_fixed_asset": false,
+                        },
                         with: ["defaultUom", "item"],
                         disabledAddButton: true,
                       },

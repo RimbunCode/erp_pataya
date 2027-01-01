@@ -5,6 +5,7 @@ namespace App\Http\Requests\Purchase;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Inventory\InputBounds;
 use App\Http\Requests\Rules\RowUnitRules;
+use App\Rules\ActiveItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
@@ -41,7 +42,7 @@ class PurchaseRequestRequest extends BaseFormRequest {
             'external_note'              => ['nullable', 'string'],
             'items'                      => ['required', 'array', 'min:1'],
             'items.*.id'                 => ['required', 'string'],
-            'items.*.item.id'            => ['required', new ExistsExcludingTrashed('item_variants')],
+            'items.*.item.id'            => ['required', new ExistsExcludingTrashed('item_variants'), new ActiveItemVariant($this->route('purchaseRequest')?->items()->pluck('item_variant_id')->all() ?? [])],
             'items.*.item.*'             => ['nullable'],
             'items.*.description'        => ['nullable', 'string'],
             'items.*.referenceable_type' => ['nullable', 'string'],

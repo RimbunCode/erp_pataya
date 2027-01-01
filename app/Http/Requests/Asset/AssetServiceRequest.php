@@ -4,6 +4,7 @@ namespace App\Http\Requests\Asset;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Inventory\InputBounds;
+use App\Rules\ActiveItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 
 class AssetServiceRequest extends BaseFormRequest {
@@ -41,7 +42,7 @@ class AssetServiceRequest extends BaseFormRequest {
             // Requirement 4.5, spec asset-service-billing: item.id sekarang
             // ItemVariant (bukan Item langsung) — selaras SalesOrderItem/
             // InternalOrderItem.item_id, supaya bisa auto-derive 1:1 tanpa ambigu.
-            'consumedItems.*.item.id'  => ['required_with:consumedItems', 'string', new ExistsExcludingTrashed('item_variants')],
+            'consumedItems.*.item.id'  => ['required_with:consumedItems', 'string', new ExistsExcludingTrashed('item_variants'), new ActiveItemVariant($this->route('assetService')?->consumedItems()->pluck('item_variant_id')->all() ?? [])],
             'consumedItems.*.unit.id'  => ['required_with:consumedItems', 'string', new ExistsExcludingTrashed('item_units')],
             'consumedItems.*.quantity' => ['required_with:consumedItems', 'numeric', 'min:0.0001', InputBounds::QUANTITY],
         ];

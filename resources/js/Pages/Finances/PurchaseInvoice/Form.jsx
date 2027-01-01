@@ -4,6 +4,7 @@ import {
   useFormPage,
 } from "@/Pages/Core/FormPage";
 import { useShiftTermDates } from "@/lib/shiftTermDates";
+import { ACTIVE_VARIANT_FILTER } from "@/lib/activeVariantFilter";
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import { calculateArray, generateRandom } from "@/lib/utils";
 import {
@@ -364,9 +365,12 @@ export default function Form() {
                       "finances.purchaseInvoice.columns.item.group_other",
                     ),
                     // Item yang sudah ada di PO ditagih lewat PO Item, bukan di sini.
-                    filters: poVariantIds.length
-                      ? { id: { notIn: poVariantIds } }
-                      : undefined,
+                    filters: {
+                      ...ACTIVE_VARIANT_FILTER,
+                      ...(poVariantIds.length && {
+                        id: { notIn: poVariantIds },
+                      }),
+                    },
                     with: ["defaultUom"],
                     fields: ["default_uom"],
                     as: "item:item_id",

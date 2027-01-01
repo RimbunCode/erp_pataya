@@ -24,6 +24,7 @@ use App\Models\Sales\InternalOrderItem;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Service\WorkOrderItem;
 use App\Rules\AccessibleFinanceDocument;
+use App\Rules\ActiveItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\Setting\CurrencyMatcher;
 use App\Services\Core\Setting\RateChangeComparator;
@@ -81,7 +82,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             'items.*.purchase_order_item.*'    => ['nullable'],
             'items.*.purchase_receipt_item.id' => ['nullable', new ExistsExcludingTrashed('purchase_receipt_items')],
             'items.*.purchase_receipt_item.*'  => ['nullable'],
-            'items.*.item.id'                  => ['nullable', new ExistsExcludingTrashed('item_variants')],
+            'items.*.item.id'                  => ['nullable', new ExistsExcludingTrashed('item_variants'), new ActiveItemVariant($this->route('purchaseInvoice')?->items()->pluck('item_id')->all() ?? [])],
             'items.*.item.*'                   => ['nullable'],
             'items.*.description'              => ['nullable', 'string'],
             'items.*.referenceable_type'       => ['nullable', 'string', Rule::in(self::REFERENCEABLE_TYPES)],

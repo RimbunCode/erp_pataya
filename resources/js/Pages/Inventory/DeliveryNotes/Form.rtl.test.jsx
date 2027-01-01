@@ -294,6 +294,7 @@ vi.mock("@/Components/NumberInput", () => ({
 import { useState } from "react";
 import SalesOrderItemLinkModel from "@/Pages/Sales/SalesOrders/SalesOrderItemLinkModel";
 import Form from "./Form";
+import { ACTIVE_VARIANT_FILTER } from "@/lib/activeVariantFilter";
 
 function TestFormPageState({ initial, stateRef, children }) {
   const [data, setDataState] = useState(initial.data);
@@ -982,7 +983,10 @@ describe("Inventory DeliveryNotes Form.jsx", () => {
       expect(cell.props.subModels).toEqual([
         expect.objectContaining({
           model: VARIANT_MODEL,
-          filters: { "item.is_fixed_asset": false },
+          filters: {
+            ...ACTIVE_VARIANT_FILTER,
+            "item.is_fixed_asset": false,
+          },
         }),
         expect.objectContaining({
           model: ASSET_MODEL,
