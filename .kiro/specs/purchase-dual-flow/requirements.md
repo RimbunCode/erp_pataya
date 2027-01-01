@@ -281,3 +281,8 @@ Disetujui pemilik produk, alasan: pola ERP lazim.
 - W5B-36: cakupan Item Request dicatat satu kali per baris Purchase Request/Order, saat simpan dan diulang saat ajukan, sehingga revisi hasil amend ikut terhitung. Dokumen draft, ditolak, atau batal tidak dihitung.
 - W5C-A15: PO yang bersumber dari suku cadang servis aset bisa disetujui.
 - GAPC-S5: menyimpan Purchase Request atau Purchase Order berisi suku cadang servis mengubah status servis `need_confirmation` menjadi `waiting_parts` (`asset-service-progress-workflow` Requirement 4.3).
+
+## Perbaikan 1 Januari 2027 (QA sev 2/1)
+
+- Satuan baris harus satuan milik barangnya; nama barang Purchase Request diambil dari master (CRM-14, PUR-8).
+- Tautan buat Purchase Receipt atau Delivery Note dari dokumen sumber cabang lain yang boleh dipakai menampilkan konfirmasi pindah cabang (W11C-13, W11C-15).

@@ -2,6 +2,7 @@
 
 namespace App\Services\Core;
 
+use App\Enums\Permission;
 use App\Exceptions\Core\NoUsableBranchException;
 use App\Models\Core\Branch;
 use App\Models\Helpdesk\Ticket;
@@ -195,6 +196,18 @@ final class BranchAccess {
             return;
         }
         self::confirmDocumentBranchById($request, $user, $class, $id, false);
+    }
+
+    /**
+     * Dokumen sumber pada `create/{ref}`: konfirmasi pindah cabang yang sama, hanya bagi yang boleh membaca semua dokumen
+     * jenis itu (izin hanya-milik-sendiri tidak membuka keberadaan dokumen orang lain).
+     */
+    public static function confirmSourceDocumentBranch(Request $request, string $class, ?string $id): void {
+        $permissions = PermissionChecker::forUser($request);
+        if (! $permissions->can($class, Permission::Read) || $permissions->isOnlyCreator($class, Permission::Read)) {
+            return;
+        }
+        self::confirmLoggedDocumentBranch($request, $request->user(), $class, $id);
     }
 
     private static function confirmDocumentBranchById(Request $request, User $user, string $class, string $value, bool $onlyCreator): void {

@@ -83,3 +83,8 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 | No | Keputusan | Alasan | Temuan | Status |
 |---|---|---|---|---|
 | 12 | Purchase Request tidak bisa dibatalkan selama Purchase Order turunannya masih aktif. | PO kehilangan dasar permintaannya | PUR-25 | Selesai 26 Desember 2026. "Aktif" = tidak batal, tidak ditolak, tidak dihapus (PO draft ikut menahan). 27 Desember 2026: PR dikunci saat dibatalkan, dan PO baru atau yang diubah menolak PR sumber yang sudah batal. 31 Desember 2026 (disetujui pemilik produk; alasan: revisi PO batal bisa diajukan ulang tanpa disimpan): pengajuan dan persetujuan PO, termasuk hasil amend, menolak PR sumber yang batal atau tidak berlaku (draft, menunggu persetujuan, ditolak, ditutup, nonaktif, terhapus). |
+
+## Perbaikan 1 Januari 2027 (QA sev 2/1)
+
+- Tanggal dibutuhkan header rancangan mengikuti baris paling awal bila belum diisi; pajak wajib di langkah tinjau; galat menyebut nomor baris dan nama isian terjemahan (W5B-40, W13-2, W13-3).
+- Penyaring impor Purchase Request dan Work Order pada Purchase Order menyembunyikan sumber draft, menunggu persetujuan, ditolak, batal, ditutup, nonaktif, dan terhapus (sama dengan `SourceDocumentGuard`).

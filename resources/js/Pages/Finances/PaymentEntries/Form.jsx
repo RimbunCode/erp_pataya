@@ -105,14 +105,7 @@ export default function Form() {
       type: "text",
       width: 2,
       cell({ dataRow, data, attributes }) {
-        return (
-          <Textarea
-            disabled={!dataRow?.item}
-            rows={1}
-            value={data ?? ""}
-            {...attributes}
-          />
-        );
+        return <Textarea rows={1} value={data ?? ""} {...attributes} />;
       },
     },
     // Jumlah, dibayar, nota kredit, dan sisa ditampilkan bersama: retur dapat

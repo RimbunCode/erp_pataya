@@ -89,7 +89,11 @@ export function setAllocationQuantity(state, id, quantity) {
     ...clearConfirmation(state),
     allocationsById: {
       ...state.allocationsById,
-      [id]: { ...allocation, quantity: quantityValue(quantity) },
+      [id]: {
+        ...allocation,
+        // Isian yang sedang dikosongkan tetap kosong, bukan 0 (W5B-39).
+        quantity: quantity == null ? null : quantityValue(quantity),
+      },
     },
   };
 }

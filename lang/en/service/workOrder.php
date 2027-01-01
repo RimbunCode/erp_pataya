@@ -38,7 +38,7 @@ return [
         'external_note'                => 'External Note',
         'items'                        => 'Items',
         'item'                         => 'Item',
-        'item.placeholder'             => 'Select a item',
+        'item.placeholder'             => 'Select an item',
         'description'                  => 'Description',
         'quantity'                     => 'Quantity',
         'unit'                         => 'Unit',

@@ -52,6 +52,7 @@ function Form() {
           };
           if (newItem.quantity <= 0) {
             itemMap.delete(key);
+            return;
           }
           if (itemMap.has(key)) {
             // update quantity sesuai newItem
