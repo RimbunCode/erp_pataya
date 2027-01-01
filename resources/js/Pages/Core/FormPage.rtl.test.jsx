@@ -548,4 +548,56 @@ describe("FormPage", () => {
     ).not.toBeInTheDocument();
     requestSubmit.mockRestore();
   });
+
+  it.each([
+    ["popover (daftar LinkModel)", true, 1],
+    ["dialog modal", false, 0],
+  ])("Ctrl+S saat %s terbuka", (_label, isPopper, calls) => {
+    const requestSubmit = vi
+      .spyOn(HTMLFormElement.prototype, "requestSubmit")
+      .mockImplementation(() => {});
+    const overlay = document.createElement("div");
+    if (isPopper) overlay.setAttribute("data-radix-popper-content-wrapper", "");
+    overlay.innerHTML = '<div role="dialog" data-state="open"></div>';
+    document.body.appendChild(overlay);
+    render(
+      <FormPage name="purchaseOrder" isCreate>
+        <FormPageContent value="detail" title="Detail">
+          <p>x</p>
+        </FormPageContent>
+      </FormPage>,
+    );
+
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+
+    expect(requestSubmit).toHaveBeenCalledTimes(calls);
+    overlay.remove();
+    requestSubmit.mockRestore();
+  });
+
+  it("Ctrl+S pada draft yang tidak berubah membuka konfirmasi pengajuan", async () => {
+    usePageMock.mockReturnValue({
+      props: basePageProps({
+        purchaseOrder: {
+          id: "po-1",
+          code: "PO-0001",
+          status: ["draft"],
+          created_by_id: 1,
+        },
+      }),
+    });
+    render(
+      <FormPage name="purchaseOrder" submitable>
+        <FormPageContent value="detail" title="Detail">
+          <p>x</p>
+        </FormPageContent>
+      </FormPage>,
+    );
+
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+
+    expect(
+      await screen.findByText("core.form.confirmation_submit.title"),
+    ).toBeInTheDocument();
+  });
 });

@@ -69,9 +69,11 @@ const AlertDialogs = memo(() => {
               >
                 {t("core.form.leave.leave")}
               </AlertDialogCancel>
-              <AlertDialogAction className="h-8" onClick={saveAsDraft}>
-                {t("core.form.leave.save_as_draft")}
-              </AlertDialogAction>
+              {saveAsDraft && (
+                <AlertDialogAction className="h-8" onClick={saveAsDraft}>
+                  {t("core.form.leave.save_as_draft")}
+                </AlertDialogAction>
+              )}
             </AlertDialogFooter>
           </AlertDialogHeader>
         </AlertDialogContent>
