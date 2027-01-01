@@ -162,6 +162,11 @@ class CommandSearchIndexService {
         $this->branchScope->constrainRecords($builder);
 
         $candidateLimit = $searchQuery === '' ? $limit : max(120, $limit * 8);
+        // Judul yang sama persis atau berawalan kata cari diambil dulu, sebelum `limit` memotong menurut abjad.
+        if ($searchQuery !== '') {
+            $needle = mb_strtolower($searchQuery);
+            $builder->orderByRaw('CASE WHEN LOWER(title) = ? THEN 0 WHEN LOWER(title) LIKE ? THEN 1 ELSE 2 END', [$needle, $needle . '%']);
+        }
         $rows           = $builder
             ->orderBy('title')
             ->limit($candidateLimit)

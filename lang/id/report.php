@@ -72,8 +72,8 @@ return [
     'transaction_type' => [
         'unknown'          => 'Tidak diketahui',
         'purchase_receipt' => 'Penerimaan Pembelian',
-        'delivery_note'    => 'Delivery Note',
-        'stock_entry'      => 'Stock Entry',
+        'delivery_note'    => 'Surat Jalan',
+        'stock_entry'      => 'Entri Stok',
         'purchase_invoice' => 'Invoice Pembelian (penyesuaian nilai)',
     ],
 

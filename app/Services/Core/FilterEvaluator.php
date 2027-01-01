@@ -7,6 +7,7 @@ use App\Services\Core\DataTable\Template\TemplateDependencyExtractor;
 use App\Services\Core\Lookup\LookupFilterGate;
 use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Finances\Ledger\FiscalPeriodService;
+use App\Utils;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -36,6 +37,7 @@ class FilterEvaluator {
         'string'     => ['=', '!=', 'matches', '!matches', 'starts_with', 'ends_with', 'in', '!in'],
         'number'     => ['=', '!=', '>', '>=', '<', '<=', 'in', '!in', 'between', '!between'],
         'currency'   => ['=', '!=', '>', '>=', '<', '<=', 'in', '!in', 'between', '!between'],
+        'numeric'    => ['=', '!=', '>', '>=', '<', '<=', 'in', '!in', 'between', '!between'],
         'time'       => ['=', '!=', '>', '>=', '<', '<=', 'in', '!in', 'between', '!between'],
         'date'       => ['in_period', '!in_period'],
         'datetime'   => ['in_period', '!in_period'],
@@ -210,6 +212,23 @@ class FilterEvaluator {
             $value = $this->normalizeDigitsOnlyValue($base, $value);
         }
 
+        // Kolom pilihan: kata yang diketik juga dicocokkan dengan label terjemahan yang terlihat.
+        if ($base === 'matches' && isset($column['valueTrans']) && is_scalar($value)) {
+            $codes = array_keys(array_filter(
+                Utils::translateOptions($column['valueTrans']),
+                fn ($label) => is_string($label) && mb_stripos($label, (string) $value) !== false,
+            ));
+            if ($codes !== []) {
+                $name = $this->qualifiedColumn($key);
+                $query->where(function (Builder $q) use ($name, $type, $negate, $value, $codes) {
+                    $this->applyScalar($q, $name, $type, 'matches', $negate, $value, 'and');
+                    $negate ? $q->whereNotIn($name, $codes) : $q->orWhereIn($name, $codes);
+                }, null, null, $boolean);
+
+                return;
+            }
+        }
+
         // Scalar
         $this->applyScalar($query, $this->qualifiedColumn($key), $type, $base, $negate, $value, $boolean);
     }
@@ -279,6 +298,17 @@ class FilterEvaluator {
                 // Di dalam relasi: expression/single berlaku (SQL tanpa kualifikasi tabel);
                 // `dependsOn` butuh resolver model anak sehingga tak didukung (diabaikan).
                 $this->applySearchVia($q, $leafColumn, $type, $base, $negate, $value, 'and', null);
+
+                return;
+            }
+            if ($type === 'relations' && $base === 'matches') {
+                $this->applyRelationsMatches($q, $leafColumn, false, $value, 'and');
+
+                return;
+            }
+            // Kolom akhir berupa relasi bukan kolom SQL: saring lewat record terkaitnya.
+            if (in_array($type, ['relation', 'relations'], true)) {
+                $this->applyRelation($q, $leafColumn, $base, $negate, $value, 'and');
 
                 return;
             }
@@ -598,7 +628,7 @@ class FilterEvaluator {
     private function isTypeCompatible(string $leftType, string $rightType): bool {
         $categorize = function (string $type): string {
             return match ($type) {
-                'number', 'currency'         => 'numeric',
+                'number', 'currency', 'numeric' => 'numeric',
                 'string'                     => 'string',
                 'date', 'datetime'           => 'date',
                 'time'                       => 'time',
@@ -941,10 +971,34 @@ class FilterEvaluator {
         }
 
         $child  = new self($related::getColumns(1, true), true);
+        // Placeholder yang berupa relasi (`:item`) diturunkan ke placeholder templat model terkaitnya.
+        $deps   = $child->expandRelationDeps($deps);
         $method = $this->method($boolean, $negate ? 'whereDoesntHave' : 'whereHas');
         $query->{$method}($relation, function (Builder $q) use ($child, $deps, $value): void {
             $child->applyDependsOnSearch($q, ['dependsOn' => $deps], 'matches', false, $value, 'and', $child->resolver);
         });
+    }
+
+    /**
+     * @param  list<string>  $deps
+     * @return list<string>
+     */
+    private function expandRelationDeps(array $deps, int $depth = 2): array {
+        $expanded = [];
+        foreach ($deps as $dep) {
+            $path    = $this->resolver->resolvePath($dep) ?? $this->resolver->resolvePath($this->snakePath($dep));
+            $related = $path['column']['related'] ?? null;
+            if ($depth > 0 && is_string($related) && method_exists($related, 'templateLink')
+                && in_array($path['column']['type'] ?? null, ['relation', 'relations'], true)) {
+                $children = array_map(fn (string $child) => "{$dep}.{$child}", TemplateDependencyExtractor::extract($related::templateLink()));
+                array_push($expanded, ...$this->expandRelationDeps($children, $depth - 1));
+
+                continue;
+            }
+            $expanded[] = $dep;
+        }
+
+        return $expanded;
     }
 
     // ---- Relation handlers ----------------------------------------------

@@ -6,6 +6,7 @@ use App\Http\Requests\BaseFormRequest;
 use App\Models\Core\SavedFilter;
 use App\Services\Core\FilterTreeCleaner;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class UpdateSavedFilterRequest extends BaseFormRequest {
@@ -22,9 +23,13 @@ class UpdateSavedFilterRequest extends BaseFormRequest {
         return [
             // name & filter sama-sama opsional: promote-with-name, rename, atau
             // overwrite tree (timpa filter named existing) — minimal salah satu.
-            'name'   => ['nullable', 'string', 'max:255'],
+            'name' => ['nullable', 'string', 'max:255', Rule::unique('saved_filters', 'name')
+                ->where('user_id', $this->user()?->id)
+                ->where('model', $this->route('savedFilter')?->model)
+                ->where('is_saved', true)
+                ->ignore($this->route('savedFilter')?->id)],
             'filter' => ['nullable', 'array'],
-            'sort'   => ['nullable', 'string', 'regex:/^-?[a-zA-Z0-9_.]+$/'],
+            'sort'   => ['nullable', 'string', 'max:255', 'regex:/^-?[a-zA-Z0-9_.]+$/'],
             ...SavedFilter::groupValidationRules(),
         ];
     }

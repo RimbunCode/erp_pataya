@@ -38,6 +38,7 @@ class FilterTreeCleaner {
         'string'       => ['=', '!=', 'matches', '!matches', 'starts_with', 'ends_with', 'in', '!in'],
         'number'       => ['=', '!=', '>', '>=', '<', '<=', 'in', '!in', 'between', '!between'],
         'currency'     => ['=', '!=', '>', '>=', '<', '<=', 'in', '!in', 'between', '!between'],
+        'numeric'      => ['=', '!=', '>', '>=', '<', '<=', 'in', '!in', 'between', '!between'],
         'time'         => ['=', '!=', '>', '>=', '<', '<=', 'in', '!in', 'between', '!between'],
         'date'         => ['in_period', '!in_period'],
         'datetime'     => ['in_period', '!in_period'],
@@ -269,7 +270,7 @@ class FilterTreeCleaner {
         }
 
         return match ($type) {
-            'number', 'currency', 'progress' => $this->isNumeric($value),
+            'number', 'currency', 'numeric', 'progress' => $this->isNumeric($value),
             'time'                           => $this->isTime($value),
             default                          => $this->isFilled($value),
         };
@@ -490,7 +491,7 @@ class FilterTreeCleaner {
     private function isTypeCompatible(string $leftType, string $rightType): bool {
         $categorize = function (string $type): string {
             return match ($type) {
-                'number', 'currency'         => 'numeric',
+                'number', 'currency', 'numeric' => 'numeric',
                 'string'                     => 'string',
                 'date', 'datetime'           => 'date',
                 'time'                       => 'time',

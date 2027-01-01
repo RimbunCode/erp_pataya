@@ -19,7 +19,7 @@ final class StockBalanceKpiBuilder {
         $row = $query
             ->selectRaw(
                 'COUNT(*) AS row_count,'
-                . ' SUM(CASE WHEN quantity > 0 THEN 1 ELSE 0 END) AS total_item,'
+                . ' COUNT(DISTINCT CASE WHEN quantity > 0 THEN item_variant_id END) AS total_item,'
                 . ' COALESCE(SUM(stock_value), 0) AS total_value',
             )
             ->first();

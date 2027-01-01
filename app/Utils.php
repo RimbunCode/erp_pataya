@@ -35,6 +35,24 @@ class Utils {
     }
 
     /**
+     * Daftar pilihan (kode => label) di balik kunci seperti `inventory.stockEntry.types`.
+     *
+     * @return array<array-key, mixed>
+     */
+    public static function translateOptions(string $key): array {
+        $parts = explode('.', $key);
+        foreach ([1, 2] as $depth) {
+            $lines = count($parts) > $depth ? trans()->get(implode('/', array_slice($parts, 0, $depth))) : null;
+            $value = is_array($lines) ? self::findLine($lines, implode('.', array_slice($parts, $depth))) : null;
+            if (is_array($value)) {
+                return $value;
+            }
+        }
+
+        return [];
+    }
+
+    /**
      * Seperti `Arr::get`, tetapi juga menemukan kunci yang memuat titik, tanpa meratakan seluruh berkas bahasa.
      *
      * @param  array<array-key, mixed>  $lines

@@ -2,6 +2,8 @@
 
 namespace App\Services\Report\Sparepart;
 
+use App\Models\Asset\Asset;
+use App\Models\Inventory\ItemVariant;
 use App\Services\Report\ReportFilter;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -47,10 +49,10 @@ final class SparepartUsageFilter extends ReportFilter {
             $summary[__('report.filter.date_to')] = $this->dateTo;
         }
         if ($this->itemVariantId !== null) {
-            $summary[__('report.filter.item')] = $this->itemVariantId;
+            $summary[__('report.filter.item')] = (string) (ItemVariant::query()->whereKey($this->itemVariantId)->value('code') ?? $this->itemVariantId);
         }
         if ($this->assetId !== null) {
-            $summary[__('report.filter.asset')] = $this->assetId;
+            $summary[__('report.filter.asset')] = (string) (Asset::query()->whereKey($this->assetId)->value('asset_name') ?? $this->assetId);
         }
 
         return $summary;
