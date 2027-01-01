@@ -291,6 +291,8 @@ class FinanceBranchLimitsTest extends TestCase {
      * produk 11 dan 21 Desember 2026, Aturan Cabang butir 3; diubah 1 Januari 2027 dari 404).
      */
     public function test_a_main_user_on_a_regular_branch_may_use_an_invoice_of_another_branch_as_source(): void {
+        // SQLite tidak punya `json_overlaps`, dipakai form retur.
+        DB::connection()->getPdo()->sqliteCreateFunction('json_overlaps', fn (?string $a, ?string $b): int => array_intersect((array) json_decode($a ?? '[]', true), (array) json_decode($b ?? '[]', true)) !== [] ? 1 : 0, 2);
         $schedule = PaymentSchedule::query()->where('payment_scheduleable_id', $this->salesB->id)->firstOrFail();
 
         $this->http($this->user, $this->branchA->id)->get(route('salesInvoices.create', "salesInvoice/{$this->salesB->id}"))->assertOk();
