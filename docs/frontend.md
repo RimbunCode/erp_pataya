@@ -403,6 +403,7 @@ Tab di `LinkModel` dan `MultiSelect` hanya menulis label opsi tersorot bila peng
 | `additionalData` | object / `(value) => object` | Data ekstra per baris (keyed by id) |
 | `asyncAdditionalData` | `(value, idChanges) => Promise` | Fetch data ekstra (mis. stok tersedia) |
 | `keyItem` | string | Field key baris (default `id`) |
+| `errorKey` | string | Kunci galat server tabel ini (mis. `items`, `payment_schedules`); wajib bila dua tabel dalam satu form punya kolom senama |
 
 **`ColumnProps`:**
 
