@@ -297,7 +297,9 @@ class FinanceBranchLimitsTest extends TestCase {
 
         $this->http($this->user, $this->branchA->id)->get(route('salesInvoices.create', "salesInvoice/{$this->salesB->id}"))->assertOk();
         $this->http($this->user, $this->branchA->id)->get(route('purchaseInvoices.create', "purchaseInvoice/{$this->purchaseB->id}"))->assertOk();
-        $this->http($this->user, $this->branchA->id)->get(route('paymentEntries.create', "salesInvoice/{$this->salesB->id}"))->assertOk();
+        // Faktur B sudah punya pembayaran draft milik pengguna ini, jadi draft itu yang dibuka.
+        $this->http($this->user, $this->branchA->id)->get(route('paymentEntries.create', "salesInvoice/{$this->salesB->id}"))->assertRedirect(route('paymentEntries.show', $this->paymentB));
+        $this->http($this->user, $this->branchA->id)->get(route('paymentEntries.create', "purchaseInvoice/{$this->purchaseB->id}"))->assertOk();
         $this->http($this->user, $this->branchA->id)->get(route('paymentEntries.create', "paymentSchedule/{$schedule->id}"))->assertOk();
     }
 
