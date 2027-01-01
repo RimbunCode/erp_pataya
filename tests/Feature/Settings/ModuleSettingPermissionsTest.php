@@ -420,6 +420,8 @@ class ModuleSettingPermissionsTest extends TestCase {
 
         $this->postJson(route('companies.image'), ['filesId' => [$fileId]])->assertRedirect();
         $this->assertSame($fileId, CoreSetting::current()->company_image_id);
+        // GAPA-102: berkas non-publik yang dipilih sebagai logo ditandai publik.
+        $this->assertDatabaseHas('files', ['id' => $fileId, 'is_public' => 1]);
         $this->assertDatabaseMissing('preferences', ['key' => 'company_image']);
 
         $this->deleteJson(route('companies.removeImage'))->assertRedirect();
