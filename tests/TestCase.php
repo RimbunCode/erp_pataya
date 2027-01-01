@@ -73,6 +73,10 @@ abstract class TestCase extends BaseTestCase {
         // Daftar model lookup diingat statis per proses.
         LookupModels::forgetMemo();
 
+        // Migrasi view laporan memakai `DB::pretend()`, yang meninggalkan kuerinya di log. Tanpa ini, test penghitung kueri
+        // yang kebetulan jalan pertama di satu proses ikut menghitungnya.
+        DB::flushQueryLog();
+
         // View laporan (modul-laporan) membaca tabel sumber. Di SQLite, ALTER TABLE yang
         // dipakai initPermissions() untuk menambah kolom runtime gagal bila view memakai
         // tabel itu ("no such table: main.sales_orders" saat rename). Mode legacy menonaktifkan
