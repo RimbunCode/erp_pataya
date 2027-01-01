@@ -190,7 +190,7 @@ class NumberCardControllerTest extends TestCase {
     }
 
     /** GAPA-2 (mengubah gate lama): izin baca model sumber cukup; izin atas entitas Number Card tidak diperlukan. */
-    public function test_get_value_needs_only_the_source_model_permission(): void {
+    public function test_get_value_needs_the_source_model_permission_and_visibility(): void {
         $card = NumberCard::create(['label' => 'X', 'model_class' => NumberCardTargetRecord::class, 'function' => 'count']);
 
         $this
@@ -198,9 +198,12 @@ class NumberCardControllerTest extends TestCase {
                 'model'       => NumberCardTargetRecord::class, 'level' => 0, 'only_creator' => false,
                 'permissions' => ['select' => true, 'read' => true],
             ]]]], 'permissions_version' => '0|0|0|0', 'currentBranch' => null])
-            ->actingAs($this->user)
-            ->postJson(route('numberCards.getValue', $card))
-            ->assertOk();
+            ->actingAs($this->user);
+
+        $this->postJson(route('numberCards.getValue', $card))->assertForbidden();
+
+        $card->update(['is_shared_all' => true]);
+        $this->postJson(route('numberCards.getValue', $card))->assertOk();
     }
 
     /** GAPA-2: kartu tanpa model sumber butuh visibilitas, yaitu dibagikan atau terpasang di desk yang terlihat. */

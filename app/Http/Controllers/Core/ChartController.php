@@ -132,10 +132,10 @@ class ChartController extends Controller {
         $timeColumns  = ['based_on', 'value_based_on', 'time_interval', 'timespan', 'from_date', 'to_date', 'heatmap_year'];
 
         return array_fill_keys(match ($sourceType) {
-            'group_by'       => $timeColumns,
-            'count'          => [...$groupColumns, 'value_based_on'],
+            'group_by' => $timeColumns,
+            'count'    => [...$groupColumns, 'value_based_on'],
             'sum', 'average' => $groupColumns,
-            default          => [...$groupColumns, ...$timeColumns],
+            default => [...$groupColumns, ...$timeColumns],
         }, null);
     }
 
@@ -183,16 +183,12 @@ class ChartController extends Controller {
     private function assertUsable(Chart $chart, Request $request): ?string {
         $class = WidgetSourceAccess::canonical($chart->model_class);
         if ($class !== null) {
-            abort_unless(WidgetSourceAccess::canUse($request, $class), 403);
+            abort_unless(WidgetSourceAccess::canUse($request, $class) && WidgetSourceAccess::isVisible($request, $chart), 403);
 
             return $class;
         }
 
-        abort_unless(
-            $chart->isSharedWith($request->user(), $request->user()->activeRoles()->pluck('roles.id')->all())
-                || WidgetSourceAccess::onVisibleDesk($request, 'chart_id', $chart->id),
-            403,
-        );
+        abort_unless(WidgetSourceAccess::isSharedOrOnDesk($request, $chart), 403);
 
         return null;
     }

@@ -167,16 +167,12 @@ class NumberCardController extends Controller {
     private function assertUsable(NumberCard $card, Request $request): ?string {
         $class = WidgetSourceAccess::canonical($card->model_class);
         if ($class !== null) {
-            abort_unless(WidgetSourceAccess::canUse($request, $class), 403);
+            abort_unless(WidgetSourceAccess::canUse($request, $class) && WidgetSourceAccess::isVisible($request, $card), 403);
 
             return $class;
         }
 
-        abort_unless(
-            $card->isSharedWith($request->user(), $request->user()->activeRoles()->pluck('roles.id')->all())
-                || WidgetSourceAccess::onVisibleDesk($request, 'number_card_id', $card->id),
-            403,
-        );
+        abort_unless(WidgetSourceAccess::isSharedOrOnDesk($request, $card), 403);
 
         return null;
     }
