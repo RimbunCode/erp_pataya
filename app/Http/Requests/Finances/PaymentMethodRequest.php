@@ -5,6 +5,7 @@ namespace App\Http\Requests\Finances;
 use App\Http\Requests\BaseFormRequest;
 use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
 
 class PaymentMethodRequest extends BaseFormRequest {
     /**
@@ -21,9 +22,9 @@ class PaymentMethodRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'name'               => ['required', 'string', 'min:3', 'max:255'],
-            'description'        => ['nullable', 'string'],
-            'default_account.id' => ['nullable', 'string', new ExistsExcludingTrashed('accounts')],
+            'name'               => ['required', 'string', 'min:3', 'max:255', Rule::unique('payment_methods', 'name')->whereNull('deleted_at')->ignore($this->route('paymentMethod'))],
+            'description'        => ['nullable', 'string', 'max:16000'],
+            'default_account.id' => ['nullable', 'string', new ExistsExcludingTrashed('accounts'), Rule::exists('accounts', 'id')->where('is_group', 0)],
         ];
     }
 }

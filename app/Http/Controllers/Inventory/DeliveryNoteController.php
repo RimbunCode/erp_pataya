@@ -13,6 +13,7 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\User\Permission;
 use App\Rules\UsableWarehouse;
+use App\Services\Core\BranchAccess;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Settlement\DerivedDocumentBranch;
@@ -67,6 +68,8 @@ class DeliveryNoteController extends Controller {
             if ($modelOri) {
                 switch ($modelOri) {
                     case 'salesOrder':
+                        // Sumber di cabang lain: tawarkan pindah cabang, bukan form kosong (W11C-13, W11C-15).
+                        BranchAccess::confirmSourceDocumentBranch($request, SalesOrder::class, $split[1] ?? null);
                         $so = SalesOrder::find($split[1]);
                         // Pesanan "Selesai" tidak ditawarkan sebagai sumber.
                         if ($so && ! \in_array(FormStatus::COMPLETED, (array) $so->status, true)) {
@@ -114,6 +117,8 @@ class DeliveryNoteController extends Controller {
                         break;
 
                     case 'internalOrder':
+                        // Sumber di cabang lain: tawarkan pindah cabang, bukan form kosong (W11C-13, W11C-15).
+                        BranchAccess::confirmSourceDocumentBranch($request, InternalOrder::class, $split[1] ?? null);
                         $io = InternalOrder::find($split[1]);
                         if ($io) {
                             $do = DeliveryNote::where('referenceable_type', InternalOrder::class)

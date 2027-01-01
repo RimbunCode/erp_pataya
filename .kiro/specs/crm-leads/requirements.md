@@ -102,3 +102,9 @@ Requirement berikut secara eksplisit **tidak** termasuk dalam v1 dan didokumenta
 - Pipeline otomatis email masuk → Lead (email-to-lead).
 - Entity `Deal`/Opportunity dengan pipeline stage terpisah.
 - Layar konfigurasi terpusat ala "CRM Settings" (default lead source, aturan round-robin assignee, dsb).
+
+## Perbaikan 1 Januari 2027 (QA sev 2/1)
+
+- Konversi Lead ditolak dengan pesan bila nama pelanggan sudah dipakai (CRM-9).
+- Total Quotation di form memuat pajak, sama dengan yang disimpan (CRM-19).
+- Isian CRM yang merujuk pelanggan, lead, opportunity, varian barang, satuan, atau pengguna menolak data yang sudah dihapus (W5A-19).

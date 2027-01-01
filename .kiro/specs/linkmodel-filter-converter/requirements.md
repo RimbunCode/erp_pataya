@@ -137,3 +137,7 @@ mappings and edge cases are proven and protected against regression.
 4. THE `FilterEvaluatorTest` yang ada SHALL tetap lulus (tidak tersentuh).
 5. THE helper JS SHALL diverifikasi renderable di FilterBuilder untuk beragam type, dan round-trip arah-balik setara.
 6. WHEN semua test hijau, THE perubahan SHALL lolos `vendor/bin/pint --dirty --format agent` dan eslint pada file JS baru.
+
+## Perbaikan 1 Januari 2027 (QA sev 2/1)
+
+- `%` dan `_` yang diketik pada filter teks dicari apa adanya (W5B-22).

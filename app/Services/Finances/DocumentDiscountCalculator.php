@@ -211,9 +211,10 @@ class DocumentDiscountCalculator {
             ? $discountAmount
             : $basis * $discountRate / 100;
 
-        if ($basis > 0 && $discountValue > $basis + 1e-9) {
+        // Basis 0 juga tidak boleh diberi diskon (dpp-discount-and-tax-compliance R1.8).
+        if ($discountValue > $basis + 1e-9) {
             throw ValidationException::withMessages([
-                'discount_amount' => 'Diskon tidak boleh melebihi basis (' . ($discountOn === self::BASIS_NET_TOTAL ? 'Total Bersih' : 'Total Keseluruhan') . ').',
+                'discount_amount' => __('core/errors.discount_over_basis', ['basis' => __($discountOn === self::BASIS_NET_TOTAL ? 'core/errors.discount_net_total' : 'core/errors.discount_grand_total')]),
             ]);
         }
         $discountValue = $basis > 0 ? min($discountValue, $basis) : 0.0;

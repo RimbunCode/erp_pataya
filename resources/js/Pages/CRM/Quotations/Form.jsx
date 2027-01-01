@@ -15,7 +15,8 @@ import NumberInput from "@/Components/NumberInput";
 import OpportunityLinkModel from "@/Pages/CRM/Opportunities/OpportunityLinkModel";
 import Select from "@/Components/Select";
 import { Textarea } from "@/Components/ui/textarea";
-import { calculateArray } from "@/lib/utils";
+import { previewInvoiceLines } from "@/lib/invoiceTaxPreview";
+import { rulesOf } from "@/lib/taxRules";
 import { EMPTY_DEFAULTS, useDocumentDefaults } from "@/lib/documentDefaults";
 import { useFollowingDate } from "@/lib/otherModuleDefaults";
 import { useLaravelReactI18n } from "laravel-react-i18n";
@@ -53,15 +54,26 @@ export default function Form() {
   // Subject dan Valid by wajib untuk surat unit baru dan sewa (AC3.2, AC3.5).
   const isLetterWithSubject = type === "new_unit" || type === "rental";
 
-  const amount = useMemo(() => {
-    return calculateArray(
-      (data?.items ?? []).map((item) => ({
-        amount: (item.quantity ?? 0) * (item.price ?? 0),
-      })),
-      "amount",
-      "+",
+  // Sama dengan angka yang disimpan server: Sub Total + pajak - potongan (CRM-19).
+  const { subTotal, taxAmount, amount } = useMemo(() => {
+    const items = data?.items ?? [];
+    const grossAmounts = items.map(
+      (item) => (item.quantity ?? 0) * (item.price ?? 0),
     );
-  }, [data?.items]);
+    const lines = previewInvoiceLines({
+      grossAmounts,
+      entriesList: items.map((item) =>
+        rulesOf(item, pageProps.taxRuleVersions ?? [], data?.date),
+      ),
+      discount: { on: null },
+    });
+    const sum = (values) => values.reduce((total, value) => total + value, 0);
+    const subTotal = sum(grossAmounts);
+    const taxAmount = sum(
+      lines.map((line) => line.tax_amount - (line.withholding_amount ?? 0)),
+    );
+    return { subTotal, taxAmount, amount: subTotal + taxAmount };
+  }, [data?.items, data?.date, pageProps.taxRuleVersions]);
 
   const handleTypeChange = (val) => {
     setData((prev) => {
@@ -238,6 +250,20 @@ export default function Form() {
       />
 
       <FormPageContent value="detail" title={null}>
+        <FormInput
+          readOnly
+          label={t("crm.quotation.columns.sub_total")}
+          className="md:col-start-2"
+        >
+          <NumberInput decimalScale={2} value={subTotal} readOnly />
+        </FormInput>
+        <FormInput
+          readOnly
+          label={t("crm.quotation.columns.tax_amount")}
+          className="md:col-start-2"
+        >
+          <NumberInput decimalScale={2} value={taxAmount} readOnly />
+        </FormInput>
         <FormInput
           readOnly
           label={t("crm.quotation.columns.amount")}

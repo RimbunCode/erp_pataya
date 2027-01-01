@@ -10,6 +10,8 @@ use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
 use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Inventory\InputBounds;
+use App\Http\Requests\Rules\CustomerBranchRules;
+use App\Http\Requests\Rules\RowUnitRules;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\CRM\Quotation;
@@ -57,10 +59,12 @@ class SalesOrderRequest extends BaseFormRequest {
                 ...InputBounds::DATE,
                 'nullable',
             ],
-            'is_rent'                     => ['nullable', 'boolean'],
-            'customer.id'                 => [Rule::requiredIf(! ($this->is_rent ?? false)), new ExistsExcludingTrashed('customers')],
-            'customer.*'                  => ['nullable'],
-            'customer_branch.id'          => ['required', new ExistsExcludingTrashed('branches')],
+            'is_rent'            => ['nullable', 'boolean'],
+            'customer.id'        => [Rule::requiredIf(! ($this->is_rent ?? false)), new ExistsExcludingTrashed('customers')],
+            'customer.*'         => ['nullable'],
+            'customer_branch.id' => ['required', new ExistsExcludingTrashed('branches'), ...CustomerBranchRules::make($this->input('customer.id'), $this->input('customer_branch.id'), [
+                'sales_orders' => [$this->route('salesOrder')?->id, $this->input('reference_so.id')],
+            ])],
             'customer_branch.*'           => ['nullable'],
             'reference_so.id'             => ['nullable', new ExistsExcludingTrashed('sales_orders')],
             'reference_so.*'              => ['nullable'],
@@ -98,6 +102,7 @@ class SalesOrderRequest extends BaseFormRequest {
         parent::prepareForValidation();
         $this->normalizeRowTaxes();
         $this->nestWorkOrderReferences();
+        $this->dropNullFlags(['is_rent']);
     }
 
     /** Impor baris Work Order mengirim rujukan datar (`referenceable_type`/`referenceable_id`). */
@@ -143,6 +148,7 @@ class SalesOrderRequest extends BaseFormRequest {
 
     public function withValidator(Validator $validator): void {
         $validator->after(function (Validator $validator): void {
+            RowUnitRules::validate($validator, RowUnitRules::rows($this->input('items')));
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }

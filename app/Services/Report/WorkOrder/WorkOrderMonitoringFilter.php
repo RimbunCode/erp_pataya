@@ -31,7 +31,8 @@ final class WorkOrderMonitoringFilter extends ReportFilter {
         return new self(
             dateFrom: $values['date_from'] ?? null,
             dateTo: $values['date_to'] ?? null,
-            progressStatus: $values['progress_status'] ?? null,
+            // Status di luar daftar diabaikan (W5D-6).
+            progressStatus: \in_array($values['progress_status'] ?? null, self::PROGRESS_STATUSES, true) ? $values['progress_status'] : null,
             serviceType: $values['service_type'] ?? null,
             assetId: $values['asset_id'] ?? null,
         );

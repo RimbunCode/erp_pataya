@@ -39,6 +39,7 @@ return [
         'date'                    => 'Tanggal',
         'valid_until'             => 'Berlaku Hingga',
         'amount'                  => 'Jumlah',
+        'sub_total'               => 'Sub Total',
         'status'                  => 'Status',
         'reference_to'            => 'Referensi Ke',
         'item'                    => 'Item',

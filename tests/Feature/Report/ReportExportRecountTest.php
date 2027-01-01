@@ -122,7 +122,7 @@ class ReportExportRecountTest extends TestCase {
             ->assertOk()
             ->getContent();
 
-        $this->assertSame('2026-02-01 01:00:00', $this->csvTableRows($content)[0][0]);
+        $this->assertSame('01-02-2026 01:00', $this->csvTableRows($content)[0][0]);
     }
 
     #[Test]

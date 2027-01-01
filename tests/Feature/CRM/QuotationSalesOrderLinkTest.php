@@ -10,10 +10,12 @@ use App\Http\Requests\Sales\InternalOrderRequest;
 use App\Http\Requests\Sales\SalesOrderRequest;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
+use App\Models\Core\Branch;
 use App\Models\CRM\Opportunity;
 use App\Models\CRM\Quotation;
 use App\Models\Inventory\ItemUnit;
 use App\Models\Inventory\Unit;
+use App\Models\Sales\Customer;
 use App\Models\Sales\InternalOrder;
 use App\Models\Sales\SalesOrder;
 use App\Models\Service\WorkOrder;
@@ -92,7 +94,7 @@ class QuotationSalesOrderLinkTest extends QuotationTestCase {
         return [
             'date'               => '2026-09-23 03:00:00',
             'customer'           => ['id' => $this->customer->id],
-            'customer_branch'    => ['id' => $this->branch->id],
+            'customer_branch'    => ['id' => Branch::query()->where('branchable_type', Customer::class)->where('branchable_id', $this->customer->id)->firstOrFail()->id],
             'referenceable_type' => $sourceType,
             'referenceable_id'   => $sourceId,
             'items'              => [['id' => 'new1', 'item' => ['id' => $this->variant->id], 'unit' => ['id' => $this->itemUnitId ??= $this->makeItemUnit()->id], 'tax' => ['id' => $this->taxIdForPayload()], 'quantity' => 2, 'price' => 100]],
@@ -496,5 +498,15 @@ class QuotationSalesOrderLinkTest extends QuotationTestCase {
         $this->actingAs($this->user)->withSession($this->bothPermissions())
             ->putJson(route('salesOrders.submit', $salesOrder))
             ->assertRedirect();
+    }
+
+    /** W5A-18: cabang perusahaan bukan cabang pelanggan. */
+    public function test_a_branch_that_is_not_the_customers_is_refused(): void {
+        $quotation = $this->quotation(FormStatus::SUBMITTED);
+        $payload   = [...$this->salesOrderPayload(Quotation::class, $quotation->id), 'customer_branch' => ['id' => $this->branch->id]];
+
+        $this->actingAs($this->user)->withSession($this->bothPermissions())
+            ->postJson(route('salesOrders.store'), $payload)
+            ->assertJsonValidationErrors('customer_branch.id');
     }
 }

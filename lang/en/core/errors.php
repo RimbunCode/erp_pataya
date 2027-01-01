@@ -51,4 +51,9 @@ return [
     'comment_remove_failed'           => 'Failed to delete the comment.',
     'print_template_missing'          => 'No print template is available for this document. Create one first.',
     'series_unknown_token'            => 'The token :token is not available for this document.',
+    'delete_blocked'                  => 'This data cannot be deleted because it already has transactions or its status does not allow it.',
+    'discount_over_basis'             => 'The discount cannot exceed its basis (:basis).',
+    'discount_net_total'              => 'Net Total',
+    'discount_grand_total'            => 'Grand Total',
+    'invoice_portion_total'           => 'Total invoice portion must be 100%.',
 ];

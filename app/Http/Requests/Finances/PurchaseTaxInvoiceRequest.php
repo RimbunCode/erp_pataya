@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Finances;
 
+use App\Http\Requests\Inventory\InputBounds;
 use App\Services\Finances\TaxInvoice\TaxInvoiceRules;
 use App\Services\Finances\TaxInvoiceSerialAllocator;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -32,7 +33,7 @@ class PurchaseTaxInvoiceRequest extends FormRequest {
         return [
             'tax_invoice_transaction_code' => ['required', 'string', Rule::in(TaxInvoiceSerialAllocator::TRANSACTION_CODES)],
             'tax_invoice_serial_number'    => ['required', 'string', 'max:' . TaxInvoiceRules::SERIAL_MAX_LENGTH, 'regex:' . TaxInvoiceRules::SERIAL_PATTERN],
-            'tax_invoice_date'             => ['required', 'date_format:Y-m-d'],
+            'tax_invoice_date'             => ['required', 'date_format:Y-m-d', ...InputBounds::DATE],
         ];
     }
 

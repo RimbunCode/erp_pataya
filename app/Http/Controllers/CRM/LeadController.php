@@ -6,10 +6,12 @@ use App\Events\CRM\LeadConvertedToCustomer;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CRM\LeadRequest;
 use App\Models\CRM\Lead;
+use App\Models\Sales\Customer;
 use App\Services\CRM\LeadService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class LeadController extends Controller {
@@ -86,6 +88,11 @@ class LeadController extends Controller {
     public function convert(Lead $lead) {
         if ($lead->converted_customer_id) {
             return back()->with('id', $lead->converted_customer_id);
+        }
+
+        // Nama pelanggan unik termasuk yang sudah dihapus; tanpa cek ini jadi 500 (CRM-9).
+        if (Customer::query()->withoutGlobalScopes()->where('name', $lead->company_name)->exists()) {
+            throw ValidationException::withMessages(['company_name' => __('crm/lead.errors.customer_name_taken', ['name' => $lead->company_name])]);
         }
 
         $customerId = (string) Str::ulid();

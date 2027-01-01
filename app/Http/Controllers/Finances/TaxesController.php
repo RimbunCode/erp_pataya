@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Finances;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Finances\TaxRequest;
+use App\Models\Finances\FinanceSetting;
 use App\Models\Finances\Tax;
 use App\Models\Finances\TaxRuleVersion;
+use App\Services\Core\Setting\SettingsService;
 use App\Services\Finances\Tax\UnclassifiedTaxUsage;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -76,6 +78,7 @@ class TaxesController extends Controller {
                 'canViewRuleVersions'   => $canViewVersions,
                 'canManageRuleVersions' => $canViewVersions && $this->hasVersionPermission('manage_rule_versions'),
                 'ruleVersions'          => $canViewVersions ? $this->ruleVersionRows($tax) : [],
+                'taxEngineActive'       => fn () => (bool) app(SettingsService::class)->get(FinanceSetting::class)->tax_engine_calc_enabled,
                 'ruleVersionDefaults'   => [
                     'dpp_numerator'   => TaxRuleVersion::LEGACY_DPP_NUMERATOR,
                     'dpp_denominator' => TaxRuleVersion::LEGACY_DPP_DENOMINATOR,

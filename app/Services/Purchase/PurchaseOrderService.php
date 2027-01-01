@@ -32,6 +32,7 @@ use App\Services\Core\DerivedQuantity;
 use App\Services\Core\EffectiveLines;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\SourceDocumentGuard;
+use App\Services\Finances\PaymentTermAmounts;
 use App\Services\Finances\Settlement\FinancePermission;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
 use App\Services\Finances\Tax\ItemTaxSelection;
@@ -195,6 +196,8 @@ class PurchaseOrderService implements SubmitableService {
             $purchaseOrder->items()->where('referenceable_type', AssetServiceConsumedItem::class)->pluck('referenceable_id')->all(),
         );
 
+        PaymentTermAmounts::sync($purchaseOrder);
+
         return $purchaseOrder;
     }
 
@@ -314,6 +317,8 @@ class PurchaseOrderService implements SubmitableService {
             $purchaseOrder->items()->where('referenceable_type', AssetServiceConsumedItem::class)->pluck('referenceable_id')->all(),
         );
 
+        PaymentTermAmounts::sync($purchaseOrder);
+
         return $purchaseOrder;
     }
 
@@ -336,7 +341,7 @@ class PurchaseOrderService implements SubmitableService {
             if ($totalInvoicePortion != 100) {
                 DB::rollBack();
                 throw ValidationException::withMessages([
-                    'invoice_portion' => 'Total invoice portion must be 100%',
+                    'invoice_portion' => __('core/errors.invoice_portion_total'),
                 ]);
             }
         }
@@ -662,9 +667,7 @@ class PurchaseOrderService implements SubmitableService {
      * `fillPaymentScheduleRelations()`; dipanggil saat total berubah di luar simpan form (sinkronisasi dari invoice).
      */
     private function refreshPaymentScheduleAmounts(PurchaseOrder $purchaseOrder): void {
-        foreach ($purchaseOrder->paymentSchedules()->get() as $schedule) {
-            $schedule->update(['payment_amount' => $purchaseOrder->amount * ($schedule->invoice_portion / 100)]);
-        }
+        PaymentTermAmounts::sync($purchaseOrder);
     }
 
     /** Kuantitas baris faktur atau penerimaan dalam satuan PO Item. */

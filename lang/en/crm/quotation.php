@@ -39,6 +39,7 @@ return [
         'date'                    => 'Date',
         'valid_until'             => 'Valid Until',
         'amount'                  => 'Amount',
+        'sub_total'               => 'Sub Total',
         'status'                  => 'Status',
         'reference_to'            => 'Reference To',
         'item'                    => 'Item',

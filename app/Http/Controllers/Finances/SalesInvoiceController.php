@@ -13,6 +13,7 @@ use App\Models\Finances\SalesInvoice;
 use App\Models\Sales\SalesOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Core\SourceDocumentGuard;
+use App\Services\Finances\ReturnPrefill;
 use App\Services\Finances\SalesInvoiceService;
 use App\Services\Finances\Settlement\AllocationPanel;
 use App\Services\Finances\Settlement\DerivedDocumentBranch;
@@ -167,14 +168,10 @@ class SalesInvoiceController extends Controller {
                                 'amount'          => $salesInvoice?->amount,
                                 'discount_on'     => $salesInvoice?->discount_on,
                                 'discount_rate'   => $salesInvoice?->discount_rate,
-                                'discount_amount' => $salesInvoice?->discount_amount,
+                                'discount_amount' => ReturnPrefill::discountAmount($salesInvoice->discount_amount, $salesInvoice->items),
                                 'exchange_rate'   => $salesInvoice?->exchange_rate,
                                 'external_note'   => $salesInvoice?->external_note,
-                                'items'           => $salesInvoice?->items->map(fn ($item) => [
-                                    ...$item->toArray(),
-                                    'id'                     => Utils::generateRandom(5),
-                                    'return_against_item_id' => $item->id,
-                                ]),
+                                'items'           => ReturnPrefill::items($salesInvoice->items),
 
                                 'payment_schedules' => $salesInvoice?->paymentSchedules->map(fn ($paymentSchedule) => [
                                     ...$paymentSchedule->toArray(),

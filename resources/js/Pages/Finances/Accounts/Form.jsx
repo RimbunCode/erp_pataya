@@ -67,7 +67,7 @@ export default function Form() {
           <FormInput
             name="parent_account"
             label={t("finances.account.columns.parent_account")}
-            required
+            required={!(data?.id && data?.parent_id === null)}
             readOnly={data?.have_transactions}
           >
             <AccountLinkModel

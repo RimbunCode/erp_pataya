@@ -44,6 +44,7 @@ class InvoiceRateOverrideTest extends TestCase {
     private Tax $tax;
     private string $customerBranchId;
     private string $itemUnitId;
+    private string $itemId;
 
     protected function setUp(): void {
         parent::setUp();
@@ -66,6 +67,7 @@ class InvoiceRateOverrideTest extends TestCase {
             'is_main_branch'  => true,
         ])->id;
         $item             = ItemVariantFactory::new()->create()->item;
+        $this->itemId     = $item->id;
         $unit             = Unit::create(['code' => 'PCS-' . Str::random(4), 'name' => 'Pieces', 'conversion_factor' => 1, 'is_default' => true]);
         $this->itemUnitId = ItemUnit::create(['item_id' => $item->id, 'unit_id' => $unit->id, 'conversion_factor' => 1, 'is_default' => true])->id;
     }
@@ -83,7 +85,7 @@ class InvoiceRateOverrideTest extends TestCase {
      * @return array<string, mixed>
      */
     private function payload(string $class, array $extra = []): array {
-        $variant = ItemVariantFactory::new()->create();
+        $variant = ItemVariantFactory::new()->create(['item_id' => $this->itemId]);
         $row     = ['id' => (string) Str::ulid(), 'item' => ['id' => $variant->id], 'taxes' => [['id' => $this->tax->id]], 'quantity' => 1];
         $base    = ['date' => now()->toDateString(), 'currency' => ['code' => 'USD'], 'exchange_rate' => 9000, 'payment_schedules' => []];
 
@@ -278,7 +280,9 @@ class InvoiceRateOverrideTest extends TestCase {
             ? ['customer' => ['id' => $this->makeCustomerId()]]
             : ['supplier' => ['id' => $this->makeSupplierId()]];
         if ($class === SalesInvoice::class) {
-            $other['customer_branch'] = ['id' => $this->customerBranchId];
+            $other['customer_branch'] = ['id' => Branch::create([
+                'code' => 'OTHER', 'name' => 'Other', 'branchable_type' => Customer::class, 'branchable_id' => $other['customer']['id'],
+            ])->id];
         }
 
         $this->http($class, false, $colleague)->put("{$url}/{$invoice->id}", [...$same, ...$other])

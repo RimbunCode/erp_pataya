@@ -11,6 +11,8 @@ use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
 use App\Http\Requests\Inventory\InputBounds;
+use App\Http\Requests\Rules\CustomerBranchRules;
+use App\Http\Requests\Rules\RowUnitRules;
 use App\Http\Requests\Sales\Rules\OffSourceItemRules;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
@@ -57,15 +59,18 @@ class SalesInvoiceRequest extends BaseFormRequest {
      */
     public function rules(): array {
         return [
-            'date'                           => ['required', 'date', ...InputBounds::DATE],
-            'sales_order.id'                 => ['nullable', new ExistsExcludingTrashed('sales_orders')],
-            'sales_order.*'                  => ['nullable'],
-            'return_against.id'              => ['nullable', 'bail', new ExistsExcludingTrashed('sales_invoices'), new AccessibleFinanceDocument(SalesInvoice::class)],
-            'customer.id'                    => ['required', new ExistsExcludingTrashed('customers')],
-            'customer.*'                     => ['nullable'],
-            'customer_branch.id'             => ['required', new ExistsExcludingTrashed('branches')],
+            'date'               => ['required', 'date', ...InputBounds::DATE],
+            'sales_order.id'     => ['nullable', new ExistsExcludingTrashed('sales_orders')],
+            'sales_order.*'      => ['nullable'],
+            'return_against.id'  => ['nullable', 'bail', new ExistsExcludingTrashed('sales_invoices'), new AccessibleFinanceDocument(SalesInvoice::class)],
+            'customer.id'        => ['required', new ExistsExcludingTrashed('customers')],
+            'customer.*'         => ['nullable'],
+            'customer_branch.id' => ['required', new ExistsExcludingTrashed('branches'), ...CustomerBranchRules::make($this->input('customer.id'), $this->input('customer_branch.id'), [
+                'sales_invoices' => [$this->route('salesInvoice')?->id, $this->input('return_against.id')],
+                'sales_orders'   => [$this->input('sales_order.id'), ...$this->lineOrderIds()],
+            ])],
             'customer_branch.*'              => ['nullable'],
-            'items'                          => ['required', 'array', 'min:1'],
+            'items'                          => ['required', 'array', 'min:1', InputBounds::total('price', $this->input('exchange_rate'))],
             'items.*.id'                     => ['required', 'string'],
             'items.*.sales_order_item.id'    => ['nullable', 'required_without_all:items.*.item.id,items.*.asset.id', new ExistsExcludingTrashed('sales_order_items')],
             'items.*.sales_order_item.*'     => ['nullable'],
@@ -74,7 +79,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
             'items.*.asset.id'               => ['nullable', new ExistsExcludingTrashed('assets')],
             'items.*.asset.*'                => ['nullable'],
             'items.*.description'            => ['nullable', 'string'],
-            'items.*.quantity'               => ['required', 'numeric', 'gt:0'],
+            'items.*.quantity'               => ['required', 'numeric', 'gt:0', InputBounds::QUANTITY],
             'items.*.unit.id'                => ['nullable', new ExistsExcludingTrashed('item_units')],
             'items.*.unit.*'                 => ['nullable'],
             'items.*.tax.id'                 => ['nullable', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
@@ -82,7 +87,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
             'items.*.taxes'                  => ['nullable', 'array', 'max:' . ItemTaxSelection::MAX_TAXES],
             'items.*.taxes.*.id'             => ['required', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
             'items.*.taxes.*.*'              => ['nullable'],
-            'items.*.price'                  => ['nullable', 'numeric', 'min:0', 'required_without:items.*.sales_order_item.id'],
+            'items.*.price'                  => ['nullable', 'numeric', 'min:0', InputBounds::MONEY, 'required_without:items.*.sales_order_item.id'],
             'items.*.rental_billed_until'    => ['nullable', 'date'],
             'items.*.rental_billed_from'     => ['nullable', 'date'],
             'items.*.rental_duration_days'   => ['nullable', 'integer', 'min:0', 'max:36500'],
@@ -96,9 +101,17 @@ class SalesInvoiceRequest extends BaseFormRequest {
         ];
     }
 
+    /** @return array<int, mixed> */
+    private function lineOrderIds(): array {
+        $lineIds = collect((array) $this->input('items', []))->pluck('sales_order_item.id')->filter(fn ($id): bool => \is_string($id))->all();
+
+        return $lineIds === [] ? [] : SalesOrderItem::query()->whereKey($lineIds)->pluck('sales_order_id')->all();
+    }
+
     public function withValidator(Validator $validator): void {
         $this->validateDerivedBranch($validator, 'forSalesInvoice');
         $validator->after(function (Validator $validator): void {
+            RowUnitRules::validate($validator, RowUnitRules::rows($this->input('items')));
             if ($validator->errors()->isNotEmpty() || filled($this->input('return_against.id'))) {
                 return;
             }

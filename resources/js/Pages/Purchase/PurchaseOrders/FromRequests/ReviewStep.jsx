@@ -62,6 +62,15 @@ export default function ReviewStep({
     ...(sourceErrorMessage ? { sources: sourceErrorMessage } : {}),
   };
 
+  // "items.1.taxes" ditampilkan sebagai "Baris 2, Pajak" (W13-3).
+  const errorLabel = (path) => {
+    const [field, row, rowField] = path.split(".");
+    const name = (key) => t(`${translationPrefix}fields.${key}`);
+    return field === "items" && row !== undefined
+      ? `${t(`${translationPrefix}row`, { row: Number(row) + 1 })}, ${name(rowField)}`
+      : name(field);
+  };
+
   const save = () => {
     if (pending || Object.keys(clientErrors).length) return;
     const signature = JSON.stringify({ token, drafts });
@@ -83,8 +92,11 @@ export default function ReviewStep({
           setServerErrors(errors);
           onErrors?.(errors);
         },
-        onHttpException: () => {
-          setServerErrors({ request: t(`${translationPrefix}save_failed`) });
+        onHttpException: (response) => {
+          // 404 = token alur sudah habis (120 menit); menekan simpan lagi tidak akan berhasil (W13-4).
+          const key =
+            response?.status === 404 ? "session_expired" : "save_failed";
+          setServerErrors({ request: t(`${translationPrefix}${key}`) });
           return false;
         },
         onNetworkError: () => {
@@ -269,8 +281,11 @@ export default function ReviewStep({
                   <ul>
                     {errors.map(([path, message]) => (
                       <li key={path}>
-                        {path.replace(`drafts.${index}.`, "")}:{" "}
-                        {Array.isArray(message) ? message.join(", ") : message}
+                        {errorLabel(path.replace(`drafts.${index}.`, ""))}:{" "}
+                        {[message]
+                          .flat()
+                          .map((text) => t(text))
+                          .join(", ")}
                       </li>
                     ))}
                   </ul>

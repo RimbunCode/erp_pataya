@@ -145,6 +145,7 @@ class MultiTaxPerItemTest extends TestCase {
                 'quantity' => $row['quantity'] ?? 1,
                 'price'    => $row['price'],
                 ...$this->taxPayload($row),
+                ...array_intersect_key($row, ['return_against_item_id' => true]),
             ];
         }
 
@@ -692,6 +693,40 @@ class MultiTaxPerItemTest extends TestCase {
         $this->assertEqualsWithDelta(20_000, $journal['C:' . $this->withholdingReceivable->id], 0.01);
         $this->assertEqualsWithDelta(1_090_000, $journal['C:' . $this->receivable->id], 0.01);
         $this->assertBalanced($journal);
+    }
+
+    /** CLS-1: PPN asal 146.666,67 dan PPh 26.666,67; empat retur qty 1 harus berjumlah persis sama. */
+    public function test_the_returns_that_exhaust_a_line_add_up_to_the_original_tax(): void {
+        $taxes    = [$this->ppn()->getKey(), $this->pph(2)->getKey()];
+        $approved = $this->approveSales($this->createSalesInvoice([['taxes' => $taxes, 'price' => 333_333.33, 'quantity' => 4]]));
+        $origin   = $approved->items()->firstOrFail();
+
+        $tax         = [];
+        $withholding = [];
+        foreach (range(1, 4) as $day) {
+            $return = $this->approveSales($this->createSalesInvoice(
+                [['taxes' => $taxes, 'price' => 333_333.33, 'return_against_item_id' => $origin->id]],
+                "2026-03-0{$day}",
+                ['return_against' => ['id' => $approved->id]],
+            ));
+            $item          = $return->items()->firstOrFail();
+            $tax[]         = round((float) $item->tax_amount, 2);
+            $withholding[] = round((float) $item->withholding_amount, 2);
+            $this->assertItemAggregatesMatchPivot($item);
+            $this->assertBalanced($this->journalOf($return->id));
+        }
+
+        $this->assertSame([36_666.67, 36_666.67, 36_666.67, 36_666.66], $tax);
+        $this->assertSame([6_666.67, 6_666.67, 6_666.67, 6_666.66], $withholding);
+        // 333.333,33 + 36.666,66 - 6.666,66
+        $this->assertEqualsWithDelta(363_333.33, (float) $return->amount, 0.001);
+    }
+
+    /** CLS-8: total dokumen sama dengan satuan terkecil yang masuk jurnal. */
+    public function test_the_invoice_total_is_rounded_to_the_minor_unit(): void {
+        $invoice = $this->createSalesInvoice([['taxes' => [], 'price' => 100.004]]);
+
+        $this->assertEqualsWithDelta(100.0, (float) $invoice->amount, 0.00001);
     }
 
     public function test_approve_is_rejected_when_any_item_tax_has_a_stale_version(): void {

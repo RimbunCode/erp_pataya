@@ -61,7 +61,7 @@ abstract class FinanceReportFilter extends ReportFilter {
         $from                   = $this->day($values, 'date_from');
         $to                     = $this->day($values, 'date_to');
         if ($from !== null && $to !== null && $from > $to) {
-            throw ValidationException::withMessages(['date_to' => __('validation.after_or_equal', ['attribute' => 'date_to', 'date' => 'date_from'])]);
+            throw ValidationException::withMessages(['date_to' => __('validation.after_or_equal', ['attribute' => __('report.filter.date_to'), 'date' => __('report.filter.date_from')])]);
         }
         $this->range = new DateRange($from, $to);
     }

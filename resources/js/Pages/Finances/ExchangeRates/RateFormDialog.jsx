@@ -153,28 +153,44 @@ export default function RateFormDialog({ rateTypes, row, onClose }) {
               label={t("finances.exchangeRate.columns.from_currency_code")}
               error={errors.from_currency_code}
             >
-              <CurrencyLinkModel
-                id="exchange-rate-from"
-                disabled={isCorrection}
-                value={values.from_currency_code}
-                onValueChange={(val) =>
-                  setField("from_currency_code", val ?? "")
-                }
-              />
+              {isCorrection ? (
+                <Input
+                  id="exchange-rate-from"
+                  data-testid="exchange-rate-from"
+                  disabled
+                  value={values.from_currency_code ?? ""}
+                />
+              ) : (
+                <CurrencyLinkModel
+                  id="exchange-rate-from"
+                  value={values.from_currency_code}
+                  onValueChange={(val) =>
+                    setField("from_currency_code", val ?? "")
+                  }
+                />
+              )}
             </Field>
             <Field
               id="exchange-rate-to"
               label={t("finances.exchangeRate.columns.to_currency_code")}
               error={errors.to_currency_code}
             >
-              <CurrencyLinkModel
-                id="exchange-rate-to"
-                disabled={isCorrection}
-                value={values.to_currency_code}
-                onValueChange={(val) =>
-                  setField("to_currency_code", val ?? null)
-                }
-              />
+              {isCorrection ? (
+                <Input
+                  id="exchange-rate-to"
+                  data-testid="exchange-rate-to"
+                  disabled
+                  value={values.to_currency_code ?? ""}
+                />
+              ) : (
+                <CurrencyLinkModel
+                  id="exchange-rate-to"
+                  value={values.to_currency_code}
+                  onValueChange={(val) =>
+                    setField("to_currency_code", val ?? null)
+                  }
+                />
+              )}
             </Field>
             <Field
               id="exchange-rate-type"

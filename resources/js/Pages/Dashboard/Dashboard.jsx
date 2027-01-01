@@ -75,6 +75,26 @@ export default function Dashboard({ dashboard, canEdit: canEditPermission }) {
     setWidgets(initialWidgets());
   }, [dashboard]);
 
+  // Susunan yang belum disimpan tidak boleh hilang tanpa konfirmasi (REP-5).
+  const hasUnsaved = isEditing && widgets !== draftBeforeEdit;
+  useEffect(() => {
+    if (!hasUnsaved) return;
+    const onBeforeUnload = (event) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    const off = router.on?.("before", (event) => {
+      // Muat ulang sebagian (sesudah simpan) tetap di halaman ini.
+      if (event.detail.visit.only?.length) return true;
+      return window.confirm(t("core.toast.dashboard_unsaved"));
+    });
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      off?.();
+    };
+  }, [hasUnsaved, t]);
+
   const startEditing = () => {
     setDraftBeforeEdit(widgets);
     setIsEditing(true);
@@ -95,7 +115,7 @@ export default function Dashboard({ dashboard, canEdit: canEditPermission }) {
       .then(() => {
         setDraftBeforeEdit(null);
         setIsEditing(false);
-        gooeyToast.success("Dashboard tersimpan.");
+        gooeyToast.success(t("core.toast.dashboard_saved"));
         // Muat ulang props dasbor supaya widget baru memakai id dari server
         // (bukan id sementara) pada simpan berikutnya.
         // isSaving tetap true sampai props baru tiba, supaya Edit tidak terbuka

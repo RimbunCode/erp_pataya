@@ -110,6 +110,13 @@ final class FxRevaluationService {
         if ($period->isHardClosed()) {
             $blockers[] = 'period_hard_closed';
         }
+        // Revaluasi yang masih berlaku harus dibalik dulu; yang jurnalnya sudah dibalik di luar halaman ini tidak dihitung (CLS-2).
+        $posted = DB::table('fx_revaluations as r')->join('journals as j', 'j.id', '=', 'r.journal_id')
+            ->where('r.fiscal_period_id', $period->getKey())->where('r.scope', self::SCOPE_ALL)
+            ->where('r.status', FxRevaluation::STATUS_POSTED)->whereNull('j.reversed_by_journal_id');
+        if ($posted->exists()) {
+            $blockers[] = 'already_posted';
+        }
         // Pembalikan revaluasi periode sebelumnya belum terjadi: nilai tercatat masih memuatnya, jadi revaluasi periode
         // ini akan salah begitu pembaliknya diposting (selaras dengan `RevaluationReversalPendingCheck`).
         if ($this->pendingReversals($asOf)->exists()) {

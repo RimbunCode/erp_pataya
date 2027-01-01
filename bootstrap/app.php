@@ -4,6 +4,8 @@ use App\Console\Commands\ModelCacheCommand;
 use App\Exceptions\Core\BusinessRuleException;
 use App\Exceptions\Core\NoUsableBranchException;
 use App\Exceptions\Finances\TaxPeriodLockedException;
+use App\Exceptions\Finances\UnmappedWithholdingRoleException;
+use App\Exceptions\Finances\UnresolvedAccountRoleException;
 use App\Http\Middleware\AppMiddleware;
 use App\Http\Middleware\EncryptCookies;
 use App\Http\Middleware\EnsureUserHasUsableBranch;
@@ -112,6 +114,9 @@ return Application::configure(dirname(__DIR__))
         // periode lain (`ClosedPeriodException`) tidak berubah.
         $exceptions->map(TaxPeriodLockedException::class, fn (TaxPeriodLockedException $e): ValidationException => ValidationException::withMessages(['date' => $e->getMessage()]));
         $exceptions->map(BusinessRuleException::class, fn (BusinessRuleException $e): ValidationException => ValidationException::withMessages(['status' => $e->getMessage()]));
+        // Akun peran yang belum dipetakan saat posting inline: 422 dengan pesan yang bisa ditindaklanjuti (W7-A1).
+        $exceptions->map(UnresolvedAccountRoleException::class, fn (UnresolvedAccountRoleException $e): ValidationException => $e->toValidationException());
+        $exceptions->map(UnmappedWithholdingRoleException::class, fn (UnmappedWithholdingRoleException $e): ValidationException => ValidationException::withMessages(['status' => $e->getMessage()]));
         // Dua simpan bersamaan lolos aturan `unique` pada request; indeks DB yang menang dijawab 422, bukan 500.
         $exceptions->map(UniqueConstraintViolationException::class, function (UniqueConstraintViolationException $e): Throwable {
             foreach ([

@@ -2194,8 +2194,13 @@ class CommandSearchIndexService {
 
     private function resolveTemplateTitle(EloquentModel $model): string {
         try {
+            // Relasi yang disebut template harus termuat dulu (REP-8).
+            if (method_exists($model, 'templateLink') && preg_match_all('/:([a-zA-Z_]\w*)/', (string) $model::templateLink(), $names)) {
+                $model->loadMissing(array_values(array_filter($names[1], $model->isRelation(...))));
+            }
             $title = Utils::convertTemplateLink($model->toArray());
-            if (is_string($title) && trim($title) !== '') {
+            // Sisa `:nama` berarti isiannya tidak ada; pakai kolom cadangan.
+            if (is_string($title) && trim($title) !== '' && preg_match('/(^|\s):[a-zA-Z_]/', $title) !== 1) {
                 return trim($title);
             }
         } catch (\Throwable) {

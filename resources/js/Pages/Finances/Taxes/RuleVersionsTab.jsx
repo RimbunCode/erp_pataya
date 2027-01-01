@@ -95,6 +95,8 @@ function Field({ id, label, error, children }) {
  */
 function VersionDialog({ taxId, version, initial, onClose }) {
   const { t } = useLaravelReactI18n();
+  // Petunjuk faktor DPP hanya berlaku selagi mesin hitung mati (W5C-C3).
+  const taxEngineActive = Boolean(usePage().props.taxEngineActive);
   const route = window.route;
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState({});
@@ -139,9 +141,11 @@ function VersionDialog({ taxId, version, initial, onClose }) {
                 })
               : t("finances.taxRuleVersion.tab.form.new_title")}
           </DialogTitle>
-          <DialogDescription>
-            {t("finances.taxRuleVersion.tab.dpp_hint")}
-          </DialogDescription>
+          {!taxEngineActive && (
+            <DialogDescription>
+              {t("finances.taxRuleVersion.tab.dpp_hint")}
+            </DialogDescription>
+          )}
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field

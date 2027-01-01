@@ -46,6 +46,21 @@ class PurchaseOrderBatchRequest extends BaseFormRequest {
         $this->merge(['drafts' => $drafts]);
     }
 
+    /** Nama isian di pesan galat; nomor barisnya ditambahkan layar (W13-3). */
+    public function attributes(): array {
+        $names = [
+            'supplier.id'     => 'supplier', 'date' => 'date', 'required_date' => 'required_date',
+            'items.*.item.id' => 'item', 'items.*.unit.id' => 'unit', 'items.*.taxes' => 'taxes', 'items.*.quantity' => 'quantity',
+            'items.*.rate'    => 'rate', 'items.*.target_warehouse.id' => 'target_warehouse', 'items.*.required_date' => 'required_date',
+        ];
+        $attributes = [];
+        foreach ($names as $key => $field) {
+            $attributes["drafts.*.{$key}"] = __("purchase/purchaseOrder.from_requests.fields.{$field}");
+        }
+
+        return $attributes;
+    }
+
     /**
      * Aturan kombinasi pajak (duplikat, lebih dari satu PPN standar, batas jumlah) tiap baris draft, dilaporkan pada
      * `drafts.{n}.items.{i}.taxes`; sama dengan `PurchaseOrderRequest` untuk satu dokumen.

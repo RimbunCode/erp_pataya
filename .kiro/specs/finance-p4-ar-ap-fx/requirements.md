@@ -311,3 +311,10 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 
 - FIN-4: memindahkan akun ke induk lain memperbarui `root_type` dan `report_type` semua turunannya, bukan hanya akun itu.
 - FIN-5: akun yang sudah dipakai (baris `general_ledgers` atau tercatat pada kolom akun dokumen, aturan R-4) tidak bisa dijadikan grup.
+
+## Perbaikan 1 Januari 2027 (QA sev 2/1)
+
+- Jumlah termin dihitung dari total dokumen terkini dibulatkan ke satuan terkecil; bila porsinya 100%, sisa pembulatan masuk termin terakhir (PUR-29).
+- Payment Entry pada periode tertutup ditolak dengan galat pada tanggal saat diajukan dan disetujui (CLS-5).
+- `base_paid_amount` = jumlah bayar x kurs, diisi saat simpan (W10A-9).
+- Form retur faktur hanya menawarkan sisa qty, dan diskon nominal diprorata mengikuti sisa itu (PUR-12).

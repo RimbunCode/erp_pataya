@@ -302,3 +302,7 @@ Kodenya sudah diubah. Data lama tidak dimigrasikan.
 ### Koreksi harga saat Purchase Invoice dibatalkan (29 Desember 2026)
 
 Disetujui pemilik produk. Aturan Purchase Receipt juga membentuk jurnal koreksi (`purpose` `price_correction:{id faktur}`): `stock` dan `cost_of_goods_sold` lawan `stock_received_but_not_billed`, sisi mengikuti tanda, bukan varian retur. Rincian di spek `purchase-dual-flow`.
+
+## Perbaikan 1 Januari 2027 (QA sev 2/1)
+
+- Akun peran yang belum dipetakan saat approve dijawab galat validasi, bukan galat server (W7-A1).

@@ -16,6 +16,7 @@ return [
         'view_journal'   => 'Lihat Jurnal',
     ],
     'columns' => [
+        'transaction_date'            => 'Tanggal Transaksi',
         'code'                        => 'Kode',
         'created_at'                  => 'Dibuat Pada',
         'date'                        => 'Tanggal',

@@ -61,6 +61,7 @@ use App\Services\Finances\Tax\DocumentTaxRules;
 use App\Services\Finances\Tax\DocumentTaxSnapshot;
 use App\Services\Finances\Tax\InvoiceItemTaxCalculator;
 use App\Services\Finances\Tax\ItemTaxSelection;
+use App\Services\Finances\Tax\ReturnTaxResidual;
 use App\Services\Sales\RentalDurationService;
 use App\Traits\HasDefaultDelete;
 use App\Utils;
@@ -216,16 +217,23 @@ class SalesInvoiceService implements SubmitableService {
             $salesInvoice->discount_amount = round(DocumentDiscountCalculator::invoiceDiscountFromRate($salesInvoice, $items, $lineRules, $itemTaxIds), 2);
         }
         $discounts = DocumentDiscountCalculator::invoiceItemDiscounts($salesInvoice, $items, $lineRules, $itemTaxIds);
+        $minorUnit = DocumentTaxSnapshot::minorUnitFor($salesInvoice->currency_code);
         $totals    = app(InvoiceItemTaxCalculator::class)->apply(
             $items,
             $discounts,
             app(FiscalPeriodService::class)->bookingDate($data['date'] ?? null),
-            DocumentTaxSnapshot::minorUnitFor($salesInvoice->currency_code),
+            $minorUnit,
             false,
             $itemTaxIds,
         );
+        if ($salesInvoice->return_against_id !== null) {
+            $residual = ReturnTaxResidual::apply($items, 'salesInvoice', 'sales_invoice_id', $minorUnit);
+            $totals['tax'] += $residual['tax'];
+            $totals['withholding'] += $residual['withholding'];
+        }
 
-        return round($totals['net'] + $totals['tax'] - $totals['withholding'], 6);
+        // Dibulatkan sama dengan jurnalnya, supaya sisa tagihan bisa dilunasi (CLS-8).
+        return round($totals['net'] + $totals['tax'] - $totals['withholding'], $minorUnit);
     }
 
     private function fillPaymentScheduleRelations(array $data, SalesInvoice $salesInvoice) {
@@ -270,6 +278,8 @@ class SalesInvoiceService implements SubmitableService {
                 ...$payment_schedule,
             ]);
         }
+
+        PaymentTermAmounts::sync($salesInvoice);
 
         return $salesInvoice;
     }
@@ -396,6 +406,8 @@ class SalesInvoiceService implements SubmitableService {
                 ]);
             }
         }
+
+        PaymentTermAmounts::sync($salesInvoice);
 
         return $salesInvoice;
     }
@@ -553,6 +565,8 @@ class SalesInvoiceService implements SubmitableService {
 
             // Retur: kunci item faktur asal lalu item SO (urut id) sebelum loop baris, sama dengan pembatalan retur.
             app(ReturnedQuantityRestorer::class)->lockBillingTargets($salesInvoice, 'sales_invoice_items', 'sales_invoice_id', 'sales_order_items', 'sales_order_item_id');
+            $minorUnit = DocumentTaxSnapshot::minorUnitFor($salesInvoice->currency_code);
+            $residual  = $returnAgainst ? ReturnTaxResidual::apply($items, 'salesInvoice', 'sales_invoice_id', $minorUnit) : null;
 
             if (! $returnAgainst) {
                 $this->assertRateChanges($salesInvoice, $items);
@@ -652,11 +666,14 @@ class SalesInvoiceService implements SubmitableService {
             }
 
             $salesInvoice->update([
-                'amount' => $totalAmount - $withholdingAmount,
+                'amount' => round($totalAmount - $withholdingAmount, $minorUnit),
                 'status' => $returnAgainst ? FormStatus::RETURNED : FormStatus::UNPAID,
                 // Immutable setelah approve: yang sudah ada tidak pernah dihitung ulang (Requirement 5.3).
                 'tax_breakdown' => $salesInvoice->tax_breakdown ?? $this->buildTaxBreakdown($salesInvoice, $items),
             ]);
+            if ($residual !== null && array_filter($residual) !== []) {
+                PaymentTermAmounts::sync($salesInvoice);
+            }
 
             if ($returnAgainst) {
                 // Faktur asal dan barisnya dibaca ulang berkunci: statusnya bisa sudah ditulis transaksi lain.

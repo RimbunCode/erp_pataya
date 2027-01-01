@@ -36,6 +36,7 @@ function completeState() {
       items: data.items.map((item) => ({
         ...item,
         target_warehouse: { id: "warehouse-1" },
+        taxes: [{ id: "tax-1" }],
         rate: 12,
       })),
     });

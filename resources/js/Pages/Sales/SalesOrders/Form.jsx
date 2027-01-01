@@ -306,6 +306,7 @@ export default memo(function Form() {
           };
           if (newItem.quantity <= 0) {
             itemMap.delete(key);
+            return;
           }
           if (itemMap.has(key)) {
             // update quantity sesuai newItem
@@ -590,7 +591,9 @@ export default memo(function Form() {
             readOnly={true}
             value={
               dataRow?.item?.is_stock_item
-                ? (additionalData?.available_stock ?? 0)
+                ? // Stok dalam satuan dasar, ditampilkan dalam satuan baris (SAL-22).
+                  (additionalData?.available_stock ?? 0) /
+                  (Number(dataRow?.unit?.conversion_factor) || 1)
                 : "∞"
             }
           />

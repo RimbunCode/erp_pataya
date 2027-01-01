@@ -27,4 +27,8 @@ return [
         'no_acc'              => 'No.Account',
         'account'             => 'Account Name',
     ],
+    'errors' => [
+        'parent_self'          => 'A supplier cannot be its own parent.',
+        'parent_not_top_level' => 'The parent supplier must be a top-level supplier, not a branch of another one.',
+    ],
 ];

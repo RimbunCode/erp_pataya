@@ -13,6 +13,7 @@ export default function ItemForm({ getColumn }) {
             {getColumn("quantity")}
             {getColumn("rate")}
             {getColumn("unit")}
+            {getColumn("taxes")}
           </div>
         </div>
       </FormPageContent>

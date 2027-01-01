@@ -9,6 +9,7 @@ use App\Http\Requests\Purchase\PurchaseReceiptRequest;
 use App\Models\Asset\Asset;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseReceipt;
+use App\Services\Core\BranchAccess;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Settlement\DerivedDocumentBranch;
@@ -48,6 +49,8 @@ class PurchaseReceiptController extends Controller {
             if ($modelOri) {
                 switch ($modelOri) {
                     case 'purchaseOrder':
+                        // Sumber di cabang lain: tawarkan pindah cabang, bukan form kosong (W11C-13, W11C-15).
+                        BranchAccess::confirmSourceDocumentBranch($request, PurchaseOrder::class, $split[1] ?? null);
                         $purchaseOrder = PurchaseOrder::find($split[1]);
                         // Pesanan "Selesai" tidak ditawarkan sebagai sumber.
                         if ($purchaseOrder && ! \in_array(FormStatus::COMPLETED, (array) $purchaseOrder->status, true)) {

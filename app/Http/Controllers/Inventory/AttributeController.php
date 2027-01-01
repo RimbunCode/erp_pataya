@@ -50,6 +50,11 @@ class AttributeController extends Controller {
         $attribute = Attribute::create($data);
         DB::commit();
 
+        // Dari halaman "baru" pindah ke rincian; dari dialog tambah cepat tetap di halaman asal (W10B-5).
+        if (parse_url(url()->previous(), PHP_URL_PATH) === route('attributes.create', absolute: false)) {
+            return redirect()->route('attributes.show', $attribute)->with('id', $attribute->id);
+        }
+
         return back()->with('id', $attribute->id);
     }
 

@@ -5,7 +5,7 @@ export default function ItemForm({ getColumn }) {
     <>
       <FormPageContent value="detail" title={null}>
         <div className="flex flex-col gap-y-4">
-          {getColumn("item")}
+          {getColumn("purchase_order_item")}
           {getColumn("unit")}
           <div className="grid grid-cols-2 gap-4">
             {getColumn("quantity")}

@@ -76,7 +76,7 @@ trait LinkModel {
             }
 
             throw ValidationException::withMessages([
-                'delete' => 'Data tidak dapat dihapus karena sudah memiliki transaksi atau status tidak mengizinkan.',
+                'delete' => __('core/errors.delete_blocked'),
             ]);
         });
     }

@@ -80,9 +80,10 @@ class SalesOrder extends Model {
                 'from' => $this->start_date,
                 'to'   => $this->end_date,
             ],
+            // `Carbon::parse(null)` berarti sekarang, jadi isian kosong disimpan null (W6-4).
             set: fn ($value) => [
-                'start_date' => Carbon::parse($value['from'])->utc(),
-                'end_date'   => Carbon::parse($value['to'])->utc(),
+                'start_date' => blank($value['from'] ?? null) ? null : Carbon::parse($value['from'])->utc(),
+                'end_date'   => blank($value['to'] ?? null) ? null : Carbon::parse($value['to'])->utc(),
             ],
         );
     }

@@ -23,6 +23,7 @@ return [
     ],
     'import_items' => 'Impor Item',
     'columns'      => [
+        'purchase_request'         => 'Purchase Request',
         'code'                     => 'Kode',
         'customer'                 => 'Pelanggan',
         'customer_branch'          => 'Cabang Pelanggan',

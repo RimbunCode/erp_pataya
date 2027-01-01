@@ -8,6 +8,7 @@ use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\ModelConnection;
 use App\Models\Inventory\ItemUnit;
+use App\Models\Inventory\ItemVariant;
 use App\Models\Model;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseOrderItem;
@@ -32,9 +33,10 @@ class PurchaseRequestService implements SubmitableService {
     }
 
     private function fillItemRelations(array $data, array $units = []) {
-        $unit                      = $units[$data['unit']['id']] ?? null;
-        $data['item_variant_id']   = $data['item']['id'];
-        $data['item_name']         = $data['item']['code'];
+        $unit                    = $units[$data['unit']['id']] ?? null;
+        $data['item_variant_id'] = $data['item']['id'];
+        // Nama diambil dari master, bukan dari kiriman klien (PUR-8).
+        $data['item_name']         = ItemVariant::query()->whereKey($data['item']['id'])->value('code');
         $data['item_unit_id']      = $data['unit']['id'];
         $data['unit_name']         = $unit?->name ?? $data['unit']['name'] ?? null;
         $data['conversion_factor'] = $unit?->conversion_factor ?? 1;
@@ -167,7 +169,10 @@ class PurchaseRequestService implements SubmitableService {
                 'model_id'   => $sourceItem->$parentRelationKey,
             ];
         }
-        $modelConnections = \collect($modelConnections)->unique('model_id')->toArray();
+        // Baris sumber dikirim sebagai `model`, dokumen induknya sebagai `model_id`; keduanya dibedakan (W5B-7).
+        $modelConnections = \collect($modelConnections)
+            ->unique(fn (array $row): string => isset($row['model']) ? \get_class($row['model']) . $row['model']->id : $row['model_type'] . $row['model_id'])
+            ->toArray();
 
         // Create ModelConnection for each item
         foreach ($modelConnections as $modelConnection) {

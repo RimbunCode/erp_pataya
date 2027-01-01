@@ -37,6 +37,17 @@ import { useLaravelReactI18n } from "laravel-react-i18n";
 import { useMemo } from "react";
 import { usePage } from "@inertiajs/react";
 
+// Status yang tidak boleh jadi sumber impor, sama dengan SourceDocumentGuard di server.
+const UNUSABLE_SOURCE_STATUSES = [
+  "draft",
+  "need_approval",
+  "rejected",
+  "canceled",
+  "closed",
+  "inactive",
+  "deleted",
+];
+
 export function PurchaseOrderFields({
   data,
   setData,
@@ -160,7 +171,7 @@ export function PurchaseOrderFields({
             // ...item,
             id: generateRandom(5),
             item: item.item,
-            target_warehouse: item.target_warehouse,
+            target_warehouse: item.target_warehouse ?? prev.target_warehouse,
             description: item.description,
             required_date: prev.required_date,
             quantity: item.unordered_quantity,
@@ -170,17 +181,21 @@ export function PurchaseOrderFields({
           };
           if (newItem.quantity <= 0) {
             itemMap.delete(key);
+            return;
           }
-          if (itemMap.has(key)) {
-            // update quantity sesuai newItem
-            itemMap.set(key, {
-              ...itemMap.get(key),
-              ...newItem,
-            });
-          } else {
-            // tambah item baru
-            itemMap.set(key, newItem);
-          }
+          const existing = itemMap.get(key);
+          // Impor ulang hanya menyegarkan kuantitas dan satuannya; isian lain milik pengguna tetap (W11A-1).
+          itemMap.set(
+            key,
+            existing
+              ? {
+                  ...newItem,
+                  ...existing,
+                  quantity: newItem.quantity,
+                  unit: newItem.unit,
+                }
+              : newItem,
+          );
         });
 
         return {
@@ -633,7 +648,9 @@ export function PurchaseOrderFields({
                     unordered_quantity: "required_quantity",
                   },
                   filters: {
-                    status: "submitted",
+                    status: {
+                      jsonDoesntContains: UNUSABLE_SOURCE_STATUSES,
+                    },
                   },
                   selects: {
                     items: {
@@ -654,7 +671,9 @@ export function PurchaseOrderFields({
                 "App\\Models\\Purchase\\PurchaseRequest": {
                   columns: ["code", "date", "status"],
                   filters: {
-                    status: "submitted",
+                    status: {
+                      jsonDoesntContains: UNUSABLE_SOURCE_STATUSES,
+                    },
                   },
                   selects: {
                     items: {

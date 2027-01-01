@@ -48,10 +48,13 @@ final class ReportFilterStore {
                     throw ValidationException::withMessages([$key => __('validation.string', ['attribute' => $key])]);
                 }
                 // Tanggal yang tidak terbaca tidak boleh tersimpan: `Carbon::parse` akan gagal di setiap kunjungan berikutnya.
-                if (str_starts_with($key, 'date_') && $request->filled($key) && strtotime((string) $value) === false) {
-                    throw ValidationException::withMessages([$key => __('validation.date', ['attribute' => $key])]);
+                if (str_starts_with($key, 'date_') && $request->filled($key) && (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', (string) $value, $part) !== 1 || ! checkdate((int) $part[2], (int) $part[3], (int) $part[1]))) {
+                    throw ValidationException::withMessages([$key => __('validation.date_format', ['attribute' => $key, 'format' => 'Y-m-d'])]);
                 }
                 $values[$key] = $request->filled($key) ? (string) $value : null;
+            }
+            if (isset($values['date_from'], $values['date_to']) && $values['date_from'] > $values['date_to']) {
+                throw ValidationException::withMessages(['date_to' => __('validation.after_or_equal', ['attribute' => __('report.filter.date_to'), 'date' => __('report.filter.date_from')])]);
             }
             $request->session()->put($sessionKey, $values);
 

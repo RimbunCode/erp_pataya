@@ -645,3 +645,13 @@ describe("allocation state", () => {
     expect(next.confirmationRequired).toBe(false);
   });
 });
+
+describe("W5B-39", () => {
+  it("menyimpan kuantitas yang dikosongkan sebagai null", () => {
+    const state = { allocationsById: { a1: { id: "a1", quantity: 5 } } };
+
+    expect(
+      setAllocationQuantity(state, "a1", undefined).allocationsById.a1.quantity,
+    ).toBeNull();
+  });
+});

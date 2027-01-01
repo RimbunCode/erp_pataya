@@ -13,6 +13,7 @@ use App\Models\Purchase\PurchaseOrder;
 use App\Services\Core\Setting\DocumentDefaultsResolver;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\PurchaseInvoiceService;
+use App\Services\Finances\ReturnPrefill;
 use App\Services\Finances\Settlement\AllocationPanel;
 use App\Services\Finances\Settlement\DerivedDocumentBranch;
 use App\Services\Finances\Settlement\FinanceBranchAccess;
@@ -130,14 +131,10 @@ class PurchaseInvoiceController extends Controller {
                                 'amount'          => $purchaseInvoice?->amount,
                                 'discount_on'     => $purchaseInvoice?->discount_on,
                                 'discount_rate'   => $purchaseInvoice?->discount_rate,
-                                'discount_amount' => $purchaseInvoice?->discount_amount,
+                                'discount_amount' => ReturnPrefill::discountAmount($purchaseInvoice->discount_amount, $purchaseInvoice->items),
                                 'exchange_rate'   => $purchaseInvoice?->exchange_rate,
                                 'external_note'   => $purchaseInvoice?->external_note,
-                                'items'           => $purchaseInvoice?->items->map(fn ($item) => [
-                                    ...$item->toArray(),
-                                    'id'                     => Utils::generateRandom(5),
-                                    'return_against_item_id' => $item->id,
-                                ]),
+                                'items'           => ReturnPrefill::items($purchaseInvoice->items),
 
                                 'payment_schedules' => $purchaseInvoice?->paymentSchedules->map(fn ($paymentSchedule) => [
                                     ...$paymentSchedule->toArray(),

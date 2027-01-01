@@ -330,7 +330,7 @@ export default function AllocationStep({
                           setAllocationQuantity(
                             current,
                             allocation.id,
-                            quantity ?? 0,
+                            quantity,
                           ),
                         )
                       }
