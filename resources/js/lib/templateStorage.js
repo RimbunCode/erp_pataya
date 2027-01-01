@@ -26,8 +26,11 @@ export default function gjsTemplateStorage(editor) {
 }
 
 // `editor.store()` tidak mengirim apa pun (undefined) selagi simpan otomatis berjalan: tunggu, lalu kirim isi terbaru.
-export async function storeTemplate(editor, waitMs = 200) {
-  while ((await editor.store()) === undefined) {
+// Batasnya mencegah tombol simpan berputar selamanya bila simpan otomatis itu tidak pernah selesai.
+export async function storeTemplate(editor, waitMs = 200, maxAttempts = 150) {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if ((await editor.store()) !== undefined) return;
     await new Promise((resolve) => setTimeout(resolve, waitMs));
   }
+  throw new Error("Previous template save never finished");
 }

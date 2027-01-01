@@ -223,12 +223,15 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         return $receipt->items()->firstOrFail();
     }
 
-    private function assertRejected(callable $action, string $key = 'status'): void {
+    private function assertRejected(callable $action, string $key = 'status', ?string $message = null): void {
         try {
             $action();
             $this->fail('Diharapkan ValidationException.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey($key, $exception->errors());
+            if ($message !== null) {
+                $this->assertSame($message, $exception->errors()[$key][0]);
+            }
         }
     }
 
@@ -295,7 +298,7 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         $receipt = $this->approveReceipt(4);
         $return  = $this->approveReceipt(1, ['return_against_item_id' => $this->rowOf($receipt)->id], $receipt);
 
-        $this->assertRejected(fn () => $this->service->cancel($receipt->fresh()));
+        $this->assertRejected(fn () => $this->service->cancel($receipt->fresh()), message: __('purchase/purchaseReceipt.validation.cancel_blocked_by_return', ['returns' => $return->fresh()->code]));
         $this->assertEqualsWithDelta(3.0, (float) $this->stock()->quantity, 0.0001);
 
         $this->service->cancel($return);
@@ -311,7 +314,7 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
         $receipt = $this->approveReceipt(4);
         $invoice = $this->approveInvoice(4);
 
-        $this->assertRejected(fn () => $this->service->cancel($receipt->fresh()));
+        $this->assertRejected(fn () => $this->service->cancel($receipt->fresh()), message: __('purchase/purchaseReceipt.validation.cancel_blocked_by_invoice', ['invoices' => $invoice->fresh()->code]));
         $this->assertEqualsWithDelta(4.0, (float) $this->stock()->quantity, 0.0001);
 
         DB::table('purchase_invoices')->where('id', $invoice->id)->update(['status' => json_encode([FormStatus::CANCELED->value]), 'canceled_at' => now()]);
