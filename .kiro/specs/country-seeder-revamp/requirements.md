@@ -78,7 +78,7 @@ lengkap pada tabel `countries` dan `currencies`, serta menyediakan halaman manaj
 4. THE administrator SHALL dapat membuka detail negara via `/settings/countries/{code}`
 5. THE halaman detail SHALL menampilkan semua field: code, name, lang_code, url_flag, timezones
 6. THE administrator SHALL dapat mengupdate data negara
-7. THE administrator SHALL dapat menghapus negara
+7. THE administrator SHALL dapat menghapus negara yang belum dirujuk data lain; yang sudah dipakai ditolak dengan 422 dan pesan (1 Januari 2027, QA Y2-2 dan Y2-3: dulu rujukannya dikosongkan atau dijawab 500)
 8. THE navigasi sidebar group Settings SHALL menampilkan item "Countries"
 9. THE Countries menu SHALL hanya muncul jika user memiliki permission `select` pada `App\Models\Core\Country`
 
@@ -96,7 +96,7 @@ lengkap pada tabel `countries` dan `currencies`, serta menyediakan halaman manaj
 4. THE administrator SHALL dapat membuka detail mata uang via `/settings/currencies/{code}`
 5. THE halaman detail SHALL menampilkan semua field: code, name, symbol, number_format
 6. THE administrator SHALL dapat mengupdate data mata uang
-7. THE administrator SHALL dapat menghapus mata uang
+7. THE administrator SHALL dapat menghapus mata uang yang belum dirujuk data lain; yang sudah dipakai ditolak dengan 422 dan pesan (1 Januari 2027, QA Y2-2 dan Y2-3: dulu rujukannya dikosongkan atau dijawab 500)
 8. THE navigasi sidebar group Settings SHALL menampilkan item "Currencies"
 9. THE Currencies menu SHALL hanya muncul jika user memiliki permission `select` pada `App\Models\Core\Currency`
 

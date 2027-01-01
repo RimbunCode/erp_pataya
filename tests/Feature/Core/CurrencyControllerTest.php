@@ -8,6 +8,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LanguageMiddleware;
 use App\Models\Core\Currency;
 use App\Models\User\User;
+use Database\Factories\Sales\SalesOrderFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -123,6 +124,18 @@ class CurrencyControllerTest extends TestCase {
             ->assertRedirect();
 
         $this->assertDatabaseMissing('currencies', ['code' => 'GBP']);
+    }
+
+    public function test_a_currency_in_use_cannot_be_deleted(): void {
+        $currency = Currency::factory()->create(['code' => 'GBP']);
+        $order    = SalesOrderFactory::new()->create(['currency_code' => 'GBP']);
+
+        $this->actingAs($this->makeUser())
+            ->withSession($this->permissions())
+            ->deleteJson(route('currencies.destroy', $currency->code))
+            ->assertUnprocessable()->assertJsonValidationErrors('delete');
+
+        $this->assertDatabaseHas('sales_orders', ['id' => $order->id, 'currency_code' => 'GBP']);
     }
 
     public function test_store_requires_code_and_name(): void {

@@ -4,10 +4,11 @@ namespace App\Models\Core;
 
 use App\Models\Model;
 use App\Traits\DataTable;
+use App\Traits\RefusesDeleteWhenReferenced;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 
 class Country extends Model {
-    use DataTable, HasFactory;
+    use DataTable, HasFactory, RefusesDeleteWhenReferenced;
 
     public string $formComponent   = 'Settings/Countries/Form';
     protected $primaryKey          = 'code';

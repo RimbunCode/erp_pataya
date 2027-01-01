@@ -89,6 +89,9 @@ class HaveTransactionsSyncService {
         return $this->markReferences($references, $trackedTables);
     }
 
+    /** @var list<array{0: string, 1: string, 2: string}>|null tabel induk, tabel anak, kolom */
+    private ?array $foreignKeyColumns = null;
+
     /** Master yang penandanya hanya berasal dari rujukan; `accounts` dan `units` juga ditandai manual, jadi tidak dilepas. */
     private const array RELEASABLE_TABLES = ['warehouses', 'taxes', 'roles', 'number_cards', 'charts'];
 
@@ -132,6 +135,25 @@ class HaveTransactionsSyncService {
         if (in_array($table, self::RELEASABLE_TABLES, true) && ! $this->isReferenced($table, $id)) {
             DB::table($table)->where('id', $id)->update(['have_transactions' => false]);
         }
+    }
+
+    /**
+     * Ada baris mana pun (termasuk yang terhapus lunak atau dibatalkan) yang merujuk record ini. Dipakai master yang tidak
+     * punya kolom `have_transactions`.
+     */
+    public function isForeignKeyReferenced(string $table, string $key): bool {
+        $this->foreignKeyColumns ??= collect($this->resolveScannableChildTables())
+            ->flatMap(fn (string $child) => collect($this->getForeignKeys($child))
+                ->map(fn (array $foreign) => [$this->normalizeTableName((string) $foreign['foreign_table']), $child, $foreign['columns'][0]]))
+            ->all();
+
+        foreach ($this->foreignKeyColumns as [$parent, $child, $column]) {
+            if ($parent === $table && DB::table($child)->where($column, $key)->exists()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Aturan rujukannya sama dengan `recalculate()`, untuk satu record. */

@@ -67,7 +67,9 @@ return [
 
     // Rujukan nyata yang tabelnya tidak punya foreign key: tabel anak => [kolom => tabel induk].
     'extra_references' => [
-        'user_role' => ['role_id' => 'roles'],
+        'user_role'       => ['role_id' => 'roles'],
+        'branches'        => ['shipping_country_id' => 'countries', 'billing_country_id' => 'countries'],
+        'payment_entries' => ['base_currency_code' => 'currencies'],
     ],
 
     'excluded_target_tables' => [
