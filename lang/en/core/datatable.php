@@ -244,6 +244,7 @@ return [
             'examples'            => 'Examples: 2026, Q2 2025, January 2025, 15/09/2026',
             'lock_plain'          => 'Other values exist: the > < .. symbols cannot be used',
             'enter_chip'          => 'Turn the typed text into a chip',
+            'enter_date_apply'    => 'One value: apply right away',
             'enter_symbol_finish' => 'A symbol value is the only value: finishes right away',
             'enter_finish'        => 'Finish: save the values to the filter',
             'enter_finish_empty'  => 'Finish (no value = cancel)',

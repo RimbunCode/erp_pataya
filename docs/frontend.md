@@ -343,6 +343,8 @@ Cookie `datatable_columns_*` hanya ditulis untuk kolom yang diubah pengguna (QA 
 
 Tab di `LinkModel` dan `MultiSelect` hanya menulis label opsi tersorot bila pengguna sudah mengetik atau menekan panah, dan hanya sekali: Tab yang sekadar lewat, Tab berikutnya, Shift+Tab, dan Tab dari tombol di dalam isian memindahkan fokus seperti biasa (QA W5D-46, W5D-47, W9C-4, W10B-9).
 
+Pada pemilih berkelompok, sesudah mengetik sorotan jatuh ke barang pertama grup pertama (bukan header), jadi Enter memilih barang itu (QA W9C-5). Filter tanggal: satu nilai + Enter langsung diterapkan; banyak nilai lewat chip (QA W12C-15).
+
 | Prop | Tipe | Default | Deskripsi |
 |---|---|---|---|
 | `model` | string | required | FQCN model Laravel (mis. `App\\Models\\Inventory\\Item`) |

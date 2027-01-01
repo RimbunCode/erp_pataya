@@ -25,6 +25,7 @@ const LEGEND_KEYS = {
   lock_plain: [],
   // kotak search
   enter_chip: ["Enter"],
+  enter_date_apply: ["Enter"],
   enter_symbol_finish: ["Enter"],
   enter_finish: ["Enter"],
   enter_finish_empty: ["Enter"],
@@ -78,6 +79,7 @@ const HAS_SYMBOLS = new Set(["number", "date"]);
  * @param {boolean} [ctx.optionActive] sorotan opsi terlihat (mode value)
  * @param {boolean} [ctx.editing] sedang mengedit chip/filter
  * @param {boolean} [ctx.excluded] mode kecualikan (`!`) aktif
+ * @param {boolean} [ctx.singleChip] tepat satu chip nilai
  * @param {"plain"|null} [ctx.chipLock] number/date: sudah ada nilai polos
  *   ("plain": simbol ditolak -- daftar = N nilai polos ATAU satu nilai bersimbol)
  * @param {boolean} [ctx.typingSymbol] ketikan number/date bersimbol -> Enter
@@ -90,6 +92,7 @@ export const legendTipsFor = ({
   vmode = null,
   isBoolean = false,
   hasChips = false,
+  singleChip = false,
   chipFocused = false,
   typing = false,
   optionActive = false,
@@ -128,6 +131,8 @@ export const legendTipsFor = ({
   const chipMode = ["text", "number", "date"].includes(vmode);
   const listMode = kind === "list" || kind === "relation" || kind === "boolean";
   const tips = [];
+  // Date: Enter menerapkan hanya bila hasilnya satu nilai (W12C-15).
+  const dateApplies = isDate && (!hasChips || (editing && singleChip));
 
   if (optionActive) {
     tips.push("option_move", "option_back");
@@ -135,14 +140,22 @@ export const legendTipsFor = ({
     tips.push(
       isBoolean
         ? "option_pick_apply"
-        : typingSymbol
-          ? "option_pick_symbol"
-          : "option_pick",
+        : dateApplies
+          ? "option_pick_apply"
+          : typingSymbol
+            ? "option_pick_symbol"
+            : "option_pick",
     );
     if (listMode || isDate) tips.push("complete");
   } else if (typing) {
     if (chipMode) {
-      tips.push(typingSymbol ? "enter_symbol_finish" : "enter_chip");
+      tips.push(
+        dateApplies
+          ? "enter_date_apply"
+          : typingSymbol
+            ? "enter_symbol_finish"
+            : "enter_chip",
+      );
       tips.push(
         vmode === "number" || isDate ? "separator_number" : "separator",
       );
@@ -152,11 +165,13 @@ export const legendTipsFor = ({
   } else {
     // Kotak kosong, fokus di kotak.
     tips.push(
-      editing
-        ? "enter_edit_save"
-        : hasChips
-          ? "enter_finish"
-          : "enter_finish_empty",
+      isDate && singleChip && !editing
+        ? "enter_date_apply"
+        : editing
+          ? "enter_edit_save"
+          : hasChips
+            ? "enter_finish"
+            : "enter_finish_empty",
     );
     if (listMode || isDate || chipMode) tips.push("option_down");
     if (hasChips) tips.push("chip_focus");
