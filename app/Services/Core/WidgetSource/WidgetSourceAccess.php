@@ -4,10 +4,12 @@ namespace App\Services\Core\WidgetSource;
 
 use App\Enums\Permission;
 use App\Models\Core\Log;
+use App\Models\DashboardWidget;
 use App\Models\User\Permission as PermissionModel;
 use App\Services\Core\BranchAccess;
 use App\Services\Core\ColumnVisibility;
 use App\Services\Core\CommandBranchScope;
+use App\Services\Core\Desk\DeskResolverService;
 use App\Services\Core\Lookup\FinancialData;
 use App\Services\Core\Lookup\LookupColumns;
 use App\Services\Core\Lookup\LookupGuard;
@@ -133,6 +135,14 @@ final class WidgetSourceAccess {
      */
     public static function canReadFully(Request $request, string $class): bool {
         return self::canRead($request, $class) && self::creatorScope($request, $class) === null;
+    }
+
+    /** Kartu atau chart terpasang di dashboard salah satu desk yang terlihat oleh pengguna. */
+    public static function onVisibleDesk(Request $request, string $column, string $id): bool {
+        $dashboards = app(DeskResolverService::class)->visibleDesksFor($request->user(), PermissionChecker::forUser($request))
+            ->pluck('dashboard_id')->filter();
+
+        return DashboardWidget::query()->whereIn('dashboard_id', $dashboards)->where($column, $id)->exists();
     }
 
     /**

@@ -27,7 +27,7 @@ return [
     ],
     'descriptions' => [
         'show_full_number'      => 'Tampilkan angka lengkap dengan pemisah ribuan (mis. 1.234.567). Jika nonaktif, angka disingkat (mis. 1,2 jt).',
-        'show_percentage_stats' => 'Tampilkan badge persentase perubahan (naik/turun) dibandingkan periode sebelumnya sesuai interval "Bandingkan Dengan".',
+        'show_percentage_stats' => 'Tampilkan badge persentase perubahan (naik/turun) dibandingkan periode sebelumnya sesuai interval "Bandingkan Dengan". Kartu berfilter periode relatif (hari ini, bulan ini) dibandingkan dengan periode sebelumnya yang setara.',
         'is_shared_all'         => 'Number Card ini terlihat oleh SEMUA user, berapa pun permission-nya ke model target. Ini tambahan, bukan pengganti — user yang punya permission Select ke model target tetap bisa melihat Number Card ini meski opsi ini nonaktif.',
     ],
 

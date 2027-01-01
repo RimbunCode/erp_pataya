@@ -27,7 +27,7 @@ return [
     ],
     'descriptions' => [
         'show_full_number'      => 'Show the full number with thousand separators (e.g. 1,234,567). If off, the number is abbreviated (e.g. 1.2M).',
-        'show_percentage_stats' => 'Show a percentage change badge (up/down) compared to the previous period, based on the "Compare Against" interval.',
+        'show_percentage_stats' => 'Show a percentage change badge (up/down) compared to the previous period, based on the "Compare Against" interval. Cards filtered by a relative period (today, this month) are compared with the matching previous period.',
         'is_shared_all'         => 'This Number Card is visible to ALL users, regardless of their permission on the target model. This is additive, not a replacement — users with Select permission on the target model can still see this card even when this option is off.',
     ],
 
