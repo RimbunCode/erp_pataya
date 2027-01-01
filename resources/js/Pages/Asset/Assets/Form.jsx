@@ -403,11 +403,14 @@ export default function Form() {
             label={t("asset.asset.columns.total_asset_cost")}
             disabled
           >
-            <Input
+            <NumberInput
+              // Nilai dari server berupa teks desimal, jadi dijumlah sebagai angka.
               value={
-                (data?.gross_purchase_amount ?? 0) +
-                (data?.additional_asset_cost ?? 0)
+                Number(data?.gross_purchase_amount ?? 0) +
+                Number(data?.additional_asset_cost ?? 0)
               }
+              decimalScale={2}
+              className="text-left"
               disabled
             />
           </FormInput>

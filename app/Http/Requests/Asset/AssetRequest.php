@@ -13,8 +13,10 @@ use App\Models\Purchase\PurchaseReceipt;
 use App\Models\Purchase\PurchaseReceiptItem;
 use App\Models\Purchase\Supplier;
 use App\Models\Sales\Customer;
+use App\Rules\ExistsExcludingTrashed;
 use App\Services\Asset\AssetPurchaseReturn;
 use App\Services\Asset\AssetPurchaseValuation;
+use App\Services\Asset\Depreciation\DepreciationMethodFactory;
 use App\Services\Core\BranchAccess;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use Carbon\Carbon;
@@ -52,46 +54,46 @@ class AssetRequest extends FormRequest {
     public function rules(): array {
         return [
             'asset_name'                       => ['required', 'string', 'max:255'],
-            'asset_category.id'                => ['required', 'string', 'exists:asset_categories,id'],
+            'asset_category.id'                => ['required', 'string', new ExistsExcludingTrashed('asset_categories')],
             'asset_category.*'                 => ['nullable'],
-            'asset_location.id'                => ['required', 'string', 'exists:asset_locations,id', AssetLocation::inUserBranch()],
+            'asset_location.id'                => ['required', 'string', new ExistsExcludingTrashed('asset_locations'), AssetLocation::inUserBranch()],
             'asset_location.*'                 => ['nullable'],
             'asset_type'                       => ['string', Rule::in(['existing_asset', 'composite_asset', 'composite_component'])],
-            'item_id'                          => ['required', 'string', 'exists:items,id'],
+            'item_id'                          => ['required', 'string', new ExistsExcludingTrashed('items')],
             'purchase_receipt_id'              => ['bail', 'nullable', 'string', $this->linkableDocument(...)],
             'purchase_invoice_id'              => ['bail', 'nullable', 'string', $this->linkableDocument(...)],
             'purchase_receipt_item_id'         => ['bail', 'nullable', 'string', $this->linkableDocument(...)],
             'purchase_invoice_item_id'         => ['bail', 'nullable', 'string', $this->linkableDocument(...)],
-            'asset_quantity'                   => ['integer', 'min:1'],
+            'asset_quantity'                   => ['integer', 'min:1', InputBounds::QUANTITY],
             'is_rentable'                      => ['boolean'],
             'allow_bulk_quantity'              => ['boolean'],
             'ownership_type'                   => ['string', Rule::in(['company', 'supplier', 'customer'])],
             'ownership_id'                     => ['nullable', 'string'],
             'ownership_customer_branch_id'     => ['nullable', 'string'],
-            'custodian_id'                     => ['nullable', 'string', 'exists:users,id'],
+            'custodian_id'                     => ['nullable', 'string', new ExistsExcludingTrashed('users')],
             'purchase_date'                    => ['nullable', 'date', ...InputBounds::DATE],
             'available_for_use_date'           => ['nullable', 'date', ...InputBounds::DATE],
-            'net_purchase_amount'              => ['numeric', 'min:0'],
-            'gross_purchase_amount'            => ['sometimes', 'required', 'numeric', 'min:0'],
-            'additional_asset_cost'            => ['numeric', 'min:0'],
+            'net_purchase_amount'              => ['numeric', 'min:0', InputBounds::MONEY],
+            'gross_purchase_amount'            => ['sometimes', 'required', 'numeric', 'min:0', InputBounds::MONEY],
+            'additional_asset_cost'            => ['numeric', 'min:0', InputBounds::MONEY],
             'calculate_depreciation'           => ['boolean'],
             'is_depreciable'                   => ['nullable', 'boolean'],
-            'depreciation_method'              => ['nullable', 'string'],
+            'depreciation_method'              => ['nullable', 'string', Rule::in(DepreciationMethodFactory::METHODS)],
             'frequency_of_depreciation'        => ['nullable', 'integer', 'min:0', 'max:1200'],
             'total_number_of_depreciations'    => ['nullable', 'integer', 'min:0', 'max:1200'],
-            'opening_accumulated_depreciation' => ['numeric', 'min:0'],
+            'opening_accumulated_depreciation' => ['numeric', 'min:0', InputBounds::MONEY],
             'manual_depreciation_amount'       => ['nullable', 'numeric', 'min:0', 'max:9999999999999.99'],
 
             'opening_number_of_booked_depreciations' => ['integer', 'min:0', 'max:1200'],
             'next_depreciation_date'                 => ['nullable', 'date', ...InputBounds::DATE],
-            'expected_value_after_useful_life'       => ['nullable', 'numeric', 'min:0'],
+            'expected_value_after_useful_life'       => ['nullable', 'numeric', 'min:0', InputBounds::MONEY],
             'salvage_value_percentage'               => ['nullable', 'numeric', 'min:0'],
             'rate_of_depreciation'                   => ['nullable', 'numeric', 'min:0', 'max:100'],
             'daily_prorata_based'                    => ['boolean'],
             'maintenance_required'                   => ['boolean'],
-            'insurance_policy_number'                => ['nullable', 'string'],
-            'insurance_insurer'                      => ['nullable', 'string'],
-            'insurance_insured_value'                => ['nullable', 'numeric', 'min:0'],
+            'insurance_policy_number'                => ['nullable', 'string', 'max:255'],
+            'insurance_insurer'                      => ['nullable', 'string', 'max:255'],
+            'insurance_insured_value'                => ['nullable', 'numeric', 'min:0', InputBounds::MONEY],
             'insurance_start_date'                   => ['nullable', 'date', ...InputBounds::DATE],
             'insurance_end_date'                     => ['nullable', 'date', ...InputBounds::DATE],
             'insurance_comprehensive'                => ['nullable', 'boolean'],

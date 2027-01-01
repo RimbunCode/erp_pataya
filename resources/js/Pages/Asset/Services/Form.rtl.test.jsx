@@ -154,7 +154,10 @@ describe("Asset Services Form", () => {
   it("type='maintenance_task' menampilkan field asset_maintenance_task (read-only), TIDAK menampilkan field repair", () => {
     formPageSeed = {
       type: "maintenance_task",
-      assetMaintenanceTask: { task_name: "Ganti Oli" },
+      asset_maintenance_task: {
+        task_name: "Ganti Oli",
+        asset_maintenance: { asset: { asset_name: "Genset" } },
+      },
     };
     renderForm(<Form />);
 
@@ -163,6 +166,11 @@ describe("Asset Services Form", () => {
     ).getByRole("textbox");
     expect(taskField).toHaveValue("Ganti Oli");
     expect(taskField).toBeDisabled();
+    expect(
+      within(screen.getByTestId("forminput-maintenance_asset")).getByRole(
+        "textbox",
+      ),
+    ).toHaveValue("Genset");
     expect(screen.queryByTestId("forminput-asset")).not.toBeInTheDocument();
   });
 

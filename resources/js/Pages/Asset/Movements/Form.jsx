@@ -41,6 +41,8 @@ export default function Form() {
         cell({ data: value, setData, attributes }) {
           return (
             <AssetLinkModel
+              // Hanya aset aktif yang bisa dipindahkan.
+              filters={{ status: { jsonContains: ["active"] } }}
               value={value}
               onValueChange={(val) => setData("asset", val)}
               {...attributes}

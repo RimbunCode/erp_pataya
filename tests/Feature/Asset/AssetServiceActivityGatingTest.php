@@ -108,7 +108,7 @@ class AssetServiceActivityGatingTest extends TestCase {
                 'description' => 'test',
                 'status'      => FormStatus::IN_PROGRESS->value,
             ])
-            ->assertStatus(500);
+            ->assertSessionHasErrors('status');
     }
 
     public function test_creating_activity_on_approved_service_is_accepted(): void {
@@ -219,7 +219,7 @@ class AssetServiceActivityGatingTest extends TestCase {
                 'description' => 'harusnya ditolak',
                 'status'      => FormStatus::IN_PROGRESS->value,
             ])
-            ->assertStatus(500);
+            ->assertSessionHasErrors('status');
 
         $this->assertDatabaseMissing('asset_service_activities', ['description' => 'harusnya ditolak']);
     }
@@ -290,7 +290,7 @@ class AssetServiceActivityGatingTest extends TestCase {
         $this->assertSame([FormStatus::ACTIVE], $asset->fresh()->status);
 
         $activity = $service->activities()->sole();
-        $send('PUT', route('assetServices.activities.update', $activity), ['status' => 'in_progress', 'action_date' => now()->toDateTimeString(), 'pic_id' => $user->id, 'description' => 'Buka lagi'])->assertServerError();
+        $send('PUT', route('assetServices.activities.update', $activity), ['status' => 'in_progress', 'action_date' => now()->toDateTimeString(), 'pic_id' => $user->id, 'description' => 'Buka lagi'])->assertUnprocessable();
 
         $this->assertSame([FormStatus::COMPLETED], $service->fresh()->status);
         $this->assertSame('Selesai', $activity->fresh()->description);
@@ -344,8 +344,8 @@ class AssetServiceActivityGatingTest extends TestCase {
         Fileable::create(['fileable_id' => $activity->id, 'fileable_type' => AssetServiceActivity::class, 'file_id' => $file->id]);
         $send = fn (string $method, string $uri, array $data = []) => $this->actingAs($user)->withSession($this->permissions())->json($method, $uri, $data);
 
-        $send('POST', route('assetServices.activities.addFile', $activity), ['filesId' => [$file->id]])->assertServerError();
-        $send('DELETE', route('assetServices.activities.removeFile', [$activity, $file]))->assertServerError();
+        $send('POST', route('assetServices.activities.addFile', $activity), ['filesId' => [$file->id]])->assertUnprocessable();
+        $send('DELETE', route('assetServices.activities.removeFile', [$activity, $file]))->assertUnprocessable();
         foreach ([$file, $folder] as $target) {
             try {
                 $target->fresh()->delete();

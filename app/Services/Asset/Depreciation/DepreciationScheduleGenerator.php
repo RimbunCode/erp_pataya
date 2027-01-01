@@ -3,13 +3,13 @@
 namespace App\Services\Asset\Depreciation;
 
 use App\Enums\FormStatus;
+use App\Exceptions\Core\BusinessRuleException;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetDepreciationSchedule;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
-use LogicException;
 
 class DepreciationScheduleGenerator {
     use SplitsDepreciationPeriods;
@@ -19,10 +19,10 @@ class DepreciationScheduleGenerator {
             return;
         }
         if (empty($asset->total_number_of_depreciations)) {
-            throw new LogicException(__('asset/asset.total_number_of_depreciations_required'));
+            throw new BusinessRuleException(__('asset/asset.total_number_of_depreciations_required'));
         }
         if ((int) $asset->frequency_of_depreciation < 1) {
-            throw new LogicException(__('asset/asset.frequency_of_depreciation_required'));
+            throw new BusinessRuleException(__('asset/asset.frequency_of_depreciation_required'));
         }
 
         $strategy = DepreciationMethodFactory::make($asset->depreciation_method);

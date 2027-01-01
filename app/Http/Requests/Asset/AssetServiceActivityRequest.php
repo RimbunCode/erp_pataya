@@ -4,6 +4,7 @@ namespace App\Http\Requests\Asset;
 
 use App\Enums\FormStatus;
 use App\Http\Requests\Inventory\InputBounds;
+use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -12,8 +13,8 @@ class AssetServiceActivityRequest extends FormRequest {
     public function rules(): array {
         return [
             'action_date' => ['required', 'date', ...InputBounds::DATE],
-            'pic_id'      => ['nullable', 'string', 'exists:users,id'],
-            'description' => ['required', 'string'],
+            'pic_id'      => ['nullable', 'string', new ExistsExcludingTrashed('users')],
+            'description' => ['required', 'string', 'max:16000'],
             'status'      => ['required', Rule::in([
                 FormStatus::IN_PROGRESS->value,
                 FormStatus::RESOLVED->value,

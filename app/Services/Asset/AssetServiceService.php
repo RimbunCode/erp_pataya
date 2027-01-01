@@ -6,6 +6,7 @@ use App\Contracts\SubmitableService;
 use App\Enums\AssetServiceType;
 use App\Enums\FormStatus;
 use App\Events\Asset\AssetServiceCompleted;
+use App\Exceptions\Core\BusinessRuleException;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceActivity;
@@ -369,7 +370,7 @@ class AssetServiceService implements SubmitableService {
      */
     public function startWork(AssetService $assetService): AssetService {
         if (! $this->hasStockAvailable($assetService)) {
-            throw new LogicException(__('asset/service.no_stock_available'));
+            throw new BusinessRuleException(__('asset/service.no_stock_available'));
         }
 
         return DB::transaction(function () use ($assetService) {
@@ -377,7 +378,7 @@ class AssetServiceService implements SubmitableService {
             // aktivitas baru pada servis yang sudah selesai akan membukanya lagi.
             $current = AssetService::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($assetService->getKey());
             if (! \in_array(FormStatus::NEED_CONFIRMATION, $current->status ?? [], true)) {
-                throw new LogicException(__('asset/service.start_work_not_allowed'));
+                throw new BusinessRuleException(__('asset/service.start_work_not_allowed'));
             }
 
             $assetService->update(['start_date' => now()]);
@@ -396,7 +397,7 @@ class AssetServiceService implements SubmitableService {
     public function whileActivitiesEditable(AssetService $assetService, Closure $change): void {
         DB::transaction(function () use ($assetService, $change) {
             if (AssetService::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($assetService->getKey())->isActivityLocked()) {
-                throw new LogicException(__('asset/service.activity_locked_after_completed'));
+                throw new BusinessRuleException(__('asset/service.activity_locked_after_completed'));
             }
             $change();
         });
@@ -414,17 +415,26 @@ class AssetServiceService implements SubmitableService {
             $this->assetOf($assetService)->lockForUpdate()->first();
             $current = AssetService::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($assetService->getKey());
             if ($current->isActivityLocked()) {
-                throw new LogicException(__('asset/service.activity_locked_after_completed'));
+                throw new BusinessRuleException(__('asset/service.activity_locked_after_completed'));
             }
             // Pembatalan bisa selesai sesudah pemeriksaan controller; aktivitas baru akan menimpa status `canceled`.
             if (! $current->hasPassedApproval()) {
-                throw new LogicException(__('asset/service.activity_requires_approval'));
+                throw new BusinessRuleException(__('asset/service.activity_requires_approval'));
             }
 
             if ($activity) {
                 $activity->update($data);
             } else {
+                // Kiriman ganda (klik dua kali, koneksi lambat) menghasilkan aktivitas yang sama persis.
+                $stored = (new AssetServiceActivity($data))->getAttributes();
+                if ($current->activities()->where(Arr::only($stored, ['action_date', 'status', 'description']))->exists()) {
+                    throw new BusinessRuleException(__('asset/service.duplicate_activity'));
+                }
                 $activity = $current->activities()->create($data);
+            }
+
+            if ($activity->status === FormStatus::IN_PROGRESS && $current->start_date === null) {
+                $current->update(['start_date' => $activity->action_date]);
             }
 
             if ($activity->status === FormStatus::COMPLETED) {
@@ -498,7 +508,7 @@ class AssetServiceService implements SubmitableService {
      */
     public function complete(AssetService $assetService): AssetService {
         if (! $assetService->isFullyChecked()) {
-            throw new LogicException(__('asset/service.checklist_not_complete'));
+            throw new BusinessRuleException(__('asset/service.checklist_not_complete'));
         }
 
         return DB::transaction(function () use ($assetService) {
@@ -533,7 +543,8 @@ class AssetServiceService implements SubmitableService {
 
             event(new AssetServiceCompleted($assetService));
 
-            if ($assetService->type === AssetServiceType::MAINTENANCE_TASK) {
+            // Tugas yang sudah dihapus tidak punya siklus berikutnya.
+            if ($assetService->type === AssetServiceType::MAINTENANCE_TASK && $assetService->assetMaintenanceTask) {
                 $this->scheduleNextCycle($assetService->assetMaintenanceTask);
             }
 

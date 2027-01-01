@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Asset;
 
 use App\Http\Requests\Inventory\InputBounds;
+use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Foundation\Http\FormRequest;
 
 class AssetMaintenanceRequest extends FormRequest {
@@ -29,15 +30,15 @@ class AssetMaintenanceRequest extends FormRequest {
 
     public function rules(): array {
         return [
-            'asset_id'                     => ['required', 'string', 'exists:assets,id'],
-            'maintenance_team_id'          => ['nullable', 'string', 'exists:asset_maintenance_teams,id'],
+            'asset_id'                     => ['required', 'string', new ExistsExcludingTrashed('assets')],
+            'maintenance_team_id'          => ['nullable', 'string', new ExistsExcludingTrashed('asset_maintenance_teams')],
             'tasks'                        => ['nullable', 'array'],
             'tasks.*.id'                   => ['nullable', 'string'],
             'tasks.*.task_name'            => ['required_with:tasks', 'string', 'max:255'],
             'tasks.*.maintenance_type'     => ['required_with:tasks', 'string', 'max:255'],
             'tasks.*.periodicity'          => ['required_with:tasks', 'integer', 'min:1', 'max:36500'],
             'tasks.*.next_due_date'        => ['required_with:tasks', 'date', ...InputBounds::DATE],
-            'tasks.*.assign_to_id'         => ['nullable', 'string', 'exists:users,id'],
+            'tasks.*.assign_to_id'         => ['nullable', 'string', new ExistsExcludingTrashed('users')],
             'tasks.*.certificate_required' => ['nullable', 'boolean'],
             'tasks.*.description'          => ['nullable', 'string', 'max:16000'],
         ];

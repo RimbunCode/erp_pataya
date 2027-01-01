@@ -117,9 +117,8 @@ export function ActivityFormDialog({
   const [form, setForm] = useState(activity ?? defaultForm());
   // ActivityFormDialog selalu mounted (dialog cuma disembunyikan via prop
   // `open`, bukan di-unmount) -- useState initializer di atas cuma jalan
-  // sekali saat mount pertama. Tanpa effect ini, ganti activity yang diedit
-  // (atau pindah Add<->Edit) tidak pernah re-sync form ke data yang baru --
-  // field selalu kosong/basi. Sengaja BUKAN pakai `key` di parent (itu
+  // sekali saat mount pertama. Tanpa effect ini, dialog yang dibuka lagi (atau
+  // ganti activity yang diedit) tetap berisi data lama. Sengaja BUKAN pakai `key` di parent (itu
   // unmount+remount <Dialog>, bentrok dengan animasi transisi Radix --
   // TimeoutError "Transition aborted" muncul di console saat dicoba).
   //
@@ -128,12 +127,13 @@ export function ActivityFormDialog({
   // tiap kali walau field lain sama persis). Kalau effect ini trigger ulang
   // di setiap reload, perubahan description/dll yang sedang diketik user
   // (belum sempat Simpan) akan ketimpa balik ke nilai lama tiap kali attach
-  // file -- effect ini HARUS hanya reset saat activity yang diedit benar2
-  // BERGANTI (ganti id, atau pindah Add<->Edit), bukan tiap reload activity
-  // yang sama.
+  // file -- effect ini HARUS hanya reset saat dialog dibuka atau activity
+  // yang diedit BERGANTI, bukan tiap reload activity yang sama.
   useEffect(() => {
-    setForm(activity ?? defaultForm());
-  }, [activity?.id]);
+    if (open) {
+      setForm(activity ?? defaultForm());
+    }
+  }, [open, activity?.id]);
   const [saving, setSaving] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
   const route = window.route;

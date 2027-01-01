@@ -29,6 +29,8 @@ return [
         ],
     ],
 
+    'team_in_use' => 'This team is still used by an asset maintenance schedule and cannot be deleted.',
+
     'team' => [
         'title'              => 'Maintenance Team',
         'add'                => 'Add Team',

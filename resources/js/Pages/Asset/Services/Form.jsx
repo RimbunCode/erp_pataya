@@ -190,16 +190,31 @@ export default function Form() {
         )}
 
         {isMaintenanceTask && (
-          <FormInput
-            name="asset_maintenance_task"
-            label={t("asset.maintenance.task.columns.task_name")}
-          >
-            <Input
-              value={data?.assetMaintenanceTask?.task_name ?? ""}
-              disabled
-              readOnly
-            />
-          </FormInput>
+          <>
+            <FormInput
+              name="asset_maintenance_task"
+              label={t("asset.maintenance.task.columns.task_name")}
+            >
+              <Input
+                value={data?.asset_maintenance_task?.task_name ?? ""}
+                disabled
+                readOnly
+              />
+            </FormInput>
+            <FormInput
+              name="maintenance_asset"
+              label={t("asset.service.columns.asset_id")}
+            >
+              <Input
+                value={
+                  data?.asset_maintenance_task?.asset_maintenance?.asset
+                    ?.asset_name ?? ""
+                }
+                disabled
+                readOnly
+              />
+            </FormInput>
+          </>
         )}
 
         <FormInput

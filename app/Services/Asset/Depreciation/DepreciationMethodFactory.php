@@ -9,6 +9,8 @@ use App\Services\Asset\Depreciation\Methods\WrittenDownValueDepreciationMethod;
 use LogicException;
 
 class DepreciationMethodFactory {
+    public const METHODS = ['straight_line', 'double_declining_balance', 'written_down_value', 'manual'];
+
     public static function make(string $method): DepreciationMethodContract {
         return match ($method) {
             'straight_line'            => new StraightLineDepreciationMethod,
