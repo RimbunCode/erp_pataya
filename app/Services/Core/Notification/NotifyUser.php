@@ -28,7 +28,8 @@ class NotifyUser {
         $syncChannels = array_values(array_intersect($channels, ['database', 'broadcast']));
         if ($syncChannels !== []) {
             // Sesudah commit: klien memuat ulang daftar begitu siaran tiba, jadi barisnya harus sudah terlihat.
-            DB::afterCommit(fn () => NotificationFacade::sendNow($notifiable, $notification, $syncChannels));
+            // Datanya sudah tersimpan, jadi kegagalan kirim cukup dicatat.
+            DB::afterCommit(fn () => rescue(fn () => NotificationFacade::sendNow($notifiable, $notification, $syncChannels)));
         }
 
         if (in_array('mail', $channels, true)) {
