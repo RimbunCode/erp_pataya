@@ -93,3 +93,10 @@ _(Ditambahkan 2026-12-06, SEC-12 di `docs/prd/finance-decision-log.md`, 2026-12-
 
 - Disetujui pemilik produk (alasan: aplikasi tidak boleh kehilangan pengelolanya). Perubahan peran, penonaktifan, atau penghapusan pengguna yang membuat tidak ada lagi System Manager aktif ditolak. Peran bawaan System Manager tidak bisa dihapus, dinonaktifkan, atau diganti namanya. Aktif berarti tidak terhapus dan bukan berstatus nonaktif, diundang, atau pra-daftar.
 - Disetujui pemilik produk. Peran yang hanya dirujuk pengguna terhapus boleh dihapus; rujukannya di `user_role` ikut dilepas sehingga pemulihan pengguna tidak galat.
+
+## Menonaktifkan dan mengaktifkan pengguna (1 Januari 2027, disetujui pemilik produk)
+
+- Rincian pengguna menyediakan tombol "Nonaktifkan" atau "Aktifkan" dengan konfirmasi (`PUT /users/{user}/active`, `UserController::setActive`). Alasan: akses karyawan yang keluar harus bisa ditutup tanpa menghapus datanya.
+- Pelaku wajib punya izin `write` pengguna. Akun sendiri, akun yang masih menunggu aktivasi undangan, dan System Manager aktif terakhir ditolak (422).
+- Saat dinonaktifkan, semua sesi pengguna itu diakhiri, `remember_token` diputar, dan tautan reset kata sandi dihapus (`UserSessionService`). Login dengan kata sandi, Google, dan SSO aplikasi lama ditolak selama nonaktif.
+- Kata sandi, peran, cabang, dan data pengguna tidak berubah, sehingga pengguna yang diaktifkan kembali langsung bisa masuk.

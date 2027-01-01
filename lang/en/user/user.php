@@ -48,6 +48,18 @@ return [
         'resent'      => 'Invitation resent.',
         'not_pending' => 'This account is not waiting for invitation activation.',
     ],
+    'active' => [
+        'deactivate'             => 'Deactivate',
+        'activate'               => 'Activate',
+        'deactivate_title'       => 'Deactivate this user?',
+        'deactivate_description' => ':name is signed out of every device right away and cannot sign in until activated again. Their data is kept.',
+        'activate_title'         => 'Activate this user?',
+        'activate_description'   => ':name can sign in again with the same password, roles, and branches.',
+        'deactivated'            => 'User deactivated.',
+        'activated'              => 'User activated.',
+        'self'                   => 'You cannot deactivate or activate your own account.',
+        'awaiting_activation'    => 'This account is still waiting for invitation activation.',
+    ],
     'connect_provider' => [
         'connect_google' => 'Connect Google',
     ],

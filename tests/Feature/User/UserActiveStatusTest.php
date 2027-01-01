@@ -1,0 +1,100 @@
+<?php
+
+namespace Tests\Feature\User;
+
+use App\Enums\FormStatus;
+use App\Models\User\Role;
+use App\Models\User\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+/** Nonaktifkan/aktifkan pengguna dari rincian (spec `invite-user`, 1 Januari 2027). */
+class UserActiveStatusTest extends TestCase {
+    use RefreshDatabase;
+
+    private User $actor;
+
+    protected function setUp(): void {
+        parent::setUp();
+
+        foreach (Schema::getTables() as $tableInfo) {
+            if (! Schema::hasColumn($tableInfo['name'], 'is_example')) {
+                Schema::table($tableInfo['name'], fn ($t) => $t->boolean('is_example')->default(false));
+            }
+        }
+
+        $this->actor = User::factory()->create(['status' => FormStatus::ACTIVE]);
+    }
+
+    private function setActive(User $user, mixed $active, bool $write = true) {
+        return $this
+            ->withSession([
+                'permissions' => [User::class => [0 => [[
+                    'model'        => User::class,
+                    'level'        => 0,
+                    'only_creator' => false,
+                    'permissions'  => ['select' => true, 'read' => true, 'write' => $write],
+                ]]]],
+                'permissions_version' => '0|0|0|0',
+                'currentBranch'       => null,
+            ])
+            ->withCookie('lang', 'en')
+            ->actingAs($this->actor)
+            ->put(route('users.setActive', $user->id), ['active' => $active]);
+    }
+
+    public function test_deactivating_ends_every_session_and_activating_restores_access(): void {
+        $user = User::factory()->create(['status' => FormStatus::ACTIVE, 'remember_token' => 'lama']);
+        foreach ([$user, $this->actor] as $owner) {
+            DB::table('sessions')->insert(['id' => "sesi-{$owner->id}", 'user_id' => $owner->id, 'payload' => '', 'last_activity' => time()]);
+        }
+
+        $this->setActive($user, false)->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertSame(FormStatus::INACTIVE, $user->fresh()->status);
+        $this->assertNotSame('lama', $user->fresh()->remember_token);
+        $this->assertDatabaseMissing('sessions', ['user_id' => $user->id]);
+        $this->assertDatabaseHas('sessions', ['user_id' => $this->actor->id]);
+
+        $this->setActive($user, true)->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertSame(FormStatus::ACTIVE, $user->fresh()->status);
+    }
+
+    public function test_write_permission_is_required_even_for_the_own_account(): void {
+        $user = User::factory()->create(['status' => FormStatus::ACTIVE]);
+
+        $this->setActive($user, false, write: false)->assertForbidden();
+        $this->setActive($this->actor, false, write: false)->assertForbidden();
+
+        $this->assertSame(FormStatus::ACTIVE, $user->fresh()->status);
+    }
+
+    public function test_own_account_pending_invitation_and_malformed_input_are_rejected(): void {
+        $invited = User::factory()->create(['status' => FormStatus::INVITED, 'password' => null]);
+        $user    = User::factory()->create(['status' => FormStatus::ACTIVE]);
+
+        $this->setActive($this->actor, false)->assertSessionHasErrors('status');
+        $this->setActive($invited, true)->assertSessionHasErrors('status');
+        $this->setActive($user, ['x'])->assertSessionHasErrors('active');
+
+        $this->assertSame(FormStatus::ACTIVE, $this->actor->fresh()->status);
+        $this->assertSame(FormStatus::INVITED, $invited->fresh()->status);
+        $this->assertSame(FormStatus::ACTIVE, $user->fresh()->status);
+    }
+
+    public function test_the_last_active_system_manager_cannot_be_deactivated(): void {
+        $role    = Role::create(['name' => Role::SYSTEM_MANAGER]);
+        $manager = User::factory()->create(['status' => FormStatus::ACTIVE]);
+        $manager->roles()->attach($role->id);
+
+        $this->setActive($manager, false)->assertSessionHasErrors('status');
+        $this->assertSame(FormStatus::ACTIVE, $manager->fresh()->status);
+
+        User::factory()->create(['status' => FormStatus::ACTIVE])->roles()->attach($role->id);
+        $this->setActive($manager, false)->assertSessionHasNoErrors();
+        $this->assertSame(FormStatus::INACTIVE, $manager->fresh()->status);
+    }
+}

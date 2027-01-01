@@ -48,6 +48,18 @@ return [
         'resent'      => 'Undangan dikirim ulang.',
         'not_pending' => 'Akun ini tidak sedang menunggu aktivasi undangan.',
     ],
+    'active' => [
+        'deactivate'             => 'Nonaktifkan',
+        'activate'               => 'Aktifkan',
+        'deactivate_title'       => 'Nonaktifkan pengguna ini?',
+        'deactivate_description' => ':name langsung dikeluarkan dari semua perangkat dan tidak bisa masuk lagi sampai diaktifkan kembali. Datanya tetap tersimpan.',
+        'activate_title'         => 'Aktifkan pengguna ini?',
+        'activate_description'   => ':name bisa masuk kembali dengan kata sandi, peran, dan cabang yang sama.',
+        'deactivated'            => 'Pengguna dinonaktifkan.',
+        'activated'              => 'Pengguna diaktifkan.',
+        'self'                   => 'Anda tidak bisa menonaktifkan atau mengaktifkan akun sendiri.',
+        'awaiting_activation'    => 'Akun ini masih menunggu aktivasi undangan.',
+    ],
     'connect_provider' => [
         'connect_google' => 'Hubungkan Google',
     ],

@@ -35,11 +35,13 @@ vi.mock("laravel-react-i18n", () => ({
 const routerDelete = vi.fn();
 const usePageMock = vi.fn();
 const routerPost = vi.fn();
+const routerPut = vi.fn();
 vi.mock("@inertiajs/react", () => ({
   usePage: () => usePageMock(),
   router: {
     delete: (...a) => routerDelete(...a),
     post: (...a) => routerPost(...a),
+    put: (...a) => routerPut(...a),
   },
 }));
 
@@ -474,5 +476,63 @@ describe("Show — kirim ulang undangan", () => {
     renderShow({ user: { ...invited, status: "active" } });
 
     expect(resendButton()).not.toBeInTheDocument();
+  });
+});
+
+describe("Show — nonaktifkan dan aktifkan pengguna", () => {
+  const other = { id: 2, name: "Karyawan", picture: null, status: "active" };
+  const button = (action) =>
+    screen.queryByRole("button", { name: `user.user.active.${action}` });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    canMock.mockReturnValue(true);
+  });
+
+  it.each([
+    ["active", "deactivate", false],
+    ["inactive", "activate", true],
+  ])(
+    "pengguna %s: tombol %s baru mengirim permintaan sesudah dikonfirmasi",
+    async (status, action, active) => {
+      const user = userEvent.setup({ delay: null });
+      renderShow({ user: { ...other, status } });
+
+      await user.click(button(action));
+      expect(routerPut).not.toHaveBeenCalled();
+
+      const dialog = await screen.findByRole("alertdialog");
+      await user.click(
+        within(dialog).getByRole("button", {
+          name: `user.user.active.${action}`,
+        }),
+      );
+
+      expect(canMock).toHaveBeenCalledWith("write");
+      const [url, data, options] = routerPut.mock.calls[0];
+      expect(url).toBe(`users.setActive/${JSON.stringify(2)}`);
+      expect(data).toEqual({ active });
+      options.onSuccess();
+      expect(toastMock.success).toHaveBeenCalledWith(
+        `user.user.active.${action}d`,
+      );
+      options.onError({ status: "ditolak" });
+      expect(toastMock.error).toHaveBeenCalledWith("ditolak");
+    },
+  );
+
+  it("tidak tampil tanpa izin ubah, untuk akun sendiri, dan untuk akun undangan", () => {
+    canMock.mockReturnValue(false);
+    const { unmount } = renderShow({ user: other });
+    expect(button("deactivate")).not.toBeInTheDocument();
+    unmount();
+
+    canMock.mockReturnValue(true);
+    const own = renderShow({ user: { ...other, id: 1 } });
+    expect(button("deactivate")).not.toBeInTheDocument();
+    own.unmount();
+
+    renderShow({ user: { ...other, status: "invited" } });
+    expect(button("deactivate")).not.toBeInTheDocument();
   });
 });
