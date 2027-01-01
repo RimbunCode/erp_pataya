@@ -5,6 +5,7 @@ namespace App\Http\Requests\Finances;
 use App\Enums\CashFlowCategory;
 use App\Http\Requests\BaseFormRequest;
 use App\Models\Finances\Account;
+use App\Models\Finances\PaymentMethod;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Finances\AccountTypeLock;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -65,6 +66,11 @@ class AccountRequest extends BaseFormRequest {
 
             if ($account instanceof Account && app(AccountTypeLock::class)->rejectsParent($account, $this->input('parent_account.id'))) {
                 $validator->errors()->add('parent_account.id', __('finances/account.errors.root_type_locked'));
+            }
+
+            if ($account instanceof Account && $this->boolean('is_disabled') && ! $account->is_disabled
+                && PaymentMethod::query()->where('default_account_id', $account->getKey())->exists()) {
+                $validator->errors()->add('is_disabled', __('finances/account.errors.used_by_payment_method'));
             }
 
             $parentId = $this->input('parent_account.id');

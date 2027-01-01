@@ -68,6 +68,7 @@ return [
         'unknown_currency'     => 'Kode mata uang ":code" tidak ditemukan.',
         'invalid_type'         => 'Tipe kurs ":type" tidak dikenal.',
         'invalid_date'         => 'Tanggal kurs ":date" tidak valid; gunakan format YYYY-MM-DD.',
+        'date_too_far'         => 'Tanggal kurs tidak boleh lebih dari 1 tahun ke depan.',
         'missing_field'        => 'Kolom ":field" wajib diisi.',
         'duplicate_in_file'    => 'Pasangan, tipe, dan tanggal yang sama muncul lebih dari satu kali dalam berkas (baris :first).',
         'referenced_conflict'  => 'Kurs untuk pasangan, tipe, dan tanggal ini sudah ada, sudah dipakai transaksi, dan nilainya berbeda; tidak dapat diubah.',
