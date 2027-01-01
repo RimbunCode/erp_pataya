@@ -312,3 +312,14 @@ describe("helper: formatNumber/formatCurrency mengikuti bahasa template", () => 
     expect(render("{{formatNumber total 0}}", data)).toBe("22.200");
   });
 });
+
+describe("formatDate atas tanggal hasil formatData", () => {
+  it.each([
+    ["31 Desember 2026 08:00", "id"],
+    ["31 December 2026 08:00", "en"],
+  ])("membaca %s", (value, lang) => {
+    const render = Handlebars.compile('{{formatDate at "DD-MM-YYYY"}}');
+
+    expect(render({ at: value, lang })).toBe("31-12-2026");
+  });
+});

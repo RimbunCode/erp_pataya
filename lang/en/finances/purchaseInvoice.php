@@ -34,6 +34,9 @@ return [
         'tax_amount'                    => 'Tax Amount',
         'tax_breakdown'                 => 'Tax Breakdown',
         'printed_dpp_amount'            => 'Printed Tax Base Amount',
+        'printed_subtotal_amount'       => 'Printed Subtotal',
+        'printed_discount_amount'       => 'Printed Discount',
+        'printed_tax_amount'            => 'Printed Tax',
         'paid_amount'                   => 'Paid Amount',
         'discount_amount_base_currency' => 'Discount Amount (Base Currency)',
         'withholding_amount'            => 'Tax Withheld',
@@ -117,6 +120,7 @@ return [
         'tax_invoice_ppnbm_amount'     => 'Tax Invoice PPnBM',
     ],
     'validation' => [
+        'cancel_blocked_by_assets'  => 'This Purchase Invoice cannot be canceled because asset :assets has been submitted. Cancel the asset first.',
         'line_of_other_order'       => 'This line belongs to another Purchase Order.',
         'rate_changed'              => 'Purchase Order rate :source differs from this invoice rate :document.',
         'purchase_order_required'   => 'A Purchase Order is required to bill an item outside the PO.',

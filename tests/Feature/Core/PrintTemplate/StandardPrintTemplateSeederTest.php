@@ -293,6 +293,9 @@ class StandardPrintTemplateSeederTest extends TestCase {
         $this->assertStringContainsString('Total Harga', $invoice);
         // Bagian B: DPP hanya dari baris berfaktor selain 1/1 dan pajak potong tampil terpisah agar Grand Total cocok.
         $this->assertStringContainsString('doc.printed_dpp_amount', $invoice);
+        $this->assertStringContainsString('doc.printed_subtotal_amount', $invoice);
+        $this->assertStringContainsString('doc.printed_discount_amount', $invoice);
+        $this->assertStringContainsString('doc.printed_tax_amount', $this->standardTemplate('Purchase Invoice')->html);
         $this->assertStringNotContainsString('doc.dpp_amount', $invoice);
         $this->assertStringContainsString('{{#if doc.withholding_amount}}', $invoice);
         $this->assertStringContainsString('Pajak Dipotong', $invoice);
@@ -473,7 +476,7 @@ class StandardPrintTemplateSeederTest extends TestCase {
             $this->assertStringContainsString('<th>Part No</th>', $html, $label);
             $this->assertStringContainsString('{{this.item.item_code}}', $html, $label);
             $this->assertStringContainsString('formatDate', $html, $label);
-            $this->assertStringContainsString('formatNumber this.quantity 0', $html, $label);
+            $this->assertStringContainsString('{{this.quantity}}', $html, $label);
         }
 
         $invoice = $this->standardTemplate('Sales Invoice')->html;

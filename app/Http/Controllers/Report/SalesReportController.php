@@ -76,12 +76,12 @@ class SalesReportController extends Controller {
                 ['key' => 'customer_id', 'label' => __('report.filter.customer'), 'type' => 'select', 'options' => $options->customers()],
                 ['key' => 'item_variant_id', 'label' => __('report.filter.item'), 'type' => 'select', 'options' => $options->items()],
             ],
-            'kpi' => [
+            'kpi' => array_values(array_filter([
                 ['key' => 'total_transaction', 'label' => __('report.sales.kpi.total_transaction'), 'value' => $kpi->values['total_transaction'], 'type' => 'number'],
-                ['key' => 'total_quantity', 'label' => __('report.sales.kpi.total_quantity'), 'value' => $kpi->values['total_quantity'], 'type' => 'number'],
+                ['key' => 'total_quantity', 'label' => __('report.sales.kpi.total_quantity'), 'value' => $kpi->values['total_quantity'] ?? null, 'type' => 'number'],
                 ['key' => 'sales_value', 'label' => __('report.sales.kpi.sales_value'), 'value' => $kpi->values['sales_value'], 'type' => 'currency'],
                 ['key' => 'tax_value', 'label' => __('report.sales.kpi.tax_value'), 'value' => $kpi->values['tax_value'], 'type' => 'currency'],
-            ],
+            ], fn (array $item) => $item['value'] !== null)),
             'chart' => [
                 'title'      => __('report.sales.chart'),
                 'valueLabel' => __('report.sales.kpi.sales_value'),

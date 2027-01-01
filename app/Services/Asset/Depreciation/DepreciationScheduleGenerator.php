@@ -12,9 +12,17 @@ use Illuminate\Support\Str;
 use LogicException;
 
 class DepreciationScheduleGenerator {
+    use SplitsDepreciationPeriods;
+
     public function generate(Asset $asset): void {
+        if ($asset->is_depreciable === false) {
+            return;
+        }
         if (empty($asset->total_number_of_depreciations)) {
             throw new LogicException(__('asset/asset.total_number_of_depreciations_required'));
+        }
+        if ((int) $asset->frequency_of_depreciation < 1) {
+            throw new LogicException(__('asset/asset.frequency_of_depreciation_required'));
         }
 
         $strategy = DepreciationMethodFactory::make($asset->depreciation_method);
@@ -45,14 +53,16 @@ class DepreciationScheduleGenerator {
 
         $frequency = max(1, (int) $asset->frequency_of_depreciation);
         // `increase_in_asset_life` dalam bulan (kumulatif di aset); sisa bulan yang tidak genap satu periode diabaikan.
-        $target = (int) $asset->total_number_of_depreciations + intdiv(max(0, (int) $asset->increase_in_asset_life), $frequency);
+        $life   = (int) $asset->total_number_of_depreciations + intdiv(max(0, (int) $asset->increase_in_asset_life), $frequency);
+        $booked = max(0, (int) $asset->opening_number_of_booked_depreciations);
+        // Periode yang sudah dibukukan di saldo awal tidak punya baris jadwal.
+        $target = max(0, $life - $booked);
         $posted = $all->count() - $unposted->count();
-        // `opening_number_of_booked_depreciations` tidak dipakai kalkulator mana pun, jadi tidak mengurangi sisa periode.
-        $left = max(0, $target - $posted);
+        $left   = max(0, $target - $posted);
 
         $lastDate = Carbon::parse($all->last()->schedule_date);
         for ($i = $all->count(); $i < $target; $i++) {
-            $lastDate = $lastDate->copy()->addMonths($frequency);
+            $lastDate = ($asset->depreciation_start_date ?? $asset->available_for_use_date) ? $this->periodDate($asset, $booked + $i + 1) : $lastDate->copy()->addMonthsNoOverflow($frequency);
             $unposted->push(new AssetDepreciationSchedule(Arr::except($this->row($asset, $lastDate, 0.0, 0.0), ['id'])));
         }
 
@@ -61,7 +71,7 @@ class DepreciationScheduleGenerator {
         $fresh = null;
         if (! $manual && $posted === 0 && (float) $asset->opening_accumulated_depreciation <= 0) {
             $copy                                = clone $asset;
-            $copy->total_number_of_depreciations = $target;
+            $copy->total_number_of_depreciations = $life;
             $fresh                               = DepreciationMethodFactory::make($asset->depreciation_method)->calculate($copy);
         }
 
@@ -78,8 +88,8 @@ class DepreciationScheduleGenerator {
                 default         => min(round($rest, 2), match ($asset->depreciation_method) {
                     // Tarif dari umur total, bukan dari sisa periode, supaya tidak melonjak di akhir umur; baris terakhir
                     // menyapu sisa yang belum tersusutkan (keputusan 27 Desember 2026).
-                    'double_declining_balance' => $index === $left - 1 ? round($rest, 2) : round($book * 2 / $target, 2),
-                    'written_down_value'       => round($book * (float) $asset->rate_of_depreciation, 2),
+                    'double_declining_balance' => $index === $left - 1 ? round($rest, 2) : round($book * 2 / $life, 2),
+                    'written_down_value'       => round($book * $this->periodRate($asset), 2),
                     default                    => $index === $left - 1 ? round($rest, 2) : $perPeriod,
                 }),
             };

@@ -418,13 +418,16 @@ class Asset extends Model {
         // Dibaca sebelum transaksi: bacaan pertama di dalamnya harus berkunci.
         $returns = app(AssetPurchaseReturn::class);
         $row     = $this->purchase_receipt_item_id ? PurchaseReceiptItem::find($this->purchase_receipt_item_id) : null;
+        // Aset faktur yang barisnya sudah ditagih lewat penerimaan tidak punya unit lagi.
+        $superseded = false;
         if ($this->purchase_receipt_item_id === null && $this->purchase_invoice_item_id !== null) {
-            $line = PurchaseInvoiceItem::find($this->purchase_invoice_item_id);
-            $row  = $line !== null && $returns->isDirectInvoiceLine($line) ? $line : null;
+            $line       = PurchaseInvoiceItem::find($this->purchase_invoice_item_id);
+            $row        = $line !== null && $returns->isDirectInvoiceLine($line) ? $line : null;
+            $superseded = $line !== null && $row === null;
         }
 
-        return DB::transaction(function () use ($withRelations, $row, $returns) {
-            $units = $row ? $returns->lockAmendableUnits($this, $row) : null;
+        return DB::transaction(function () use ($withRelations, $row, $returns, $superseded) {
+            $units = $row ? $returns->lockAmendableUnits($this, $row) : ($superseded ? 0 : null);
             if ($units !== null && $units <= 0) {
                 throw ValidationException::withMessages(['status' => __('asset/asset.amend_no_units')]);
             }
@@ -614,20 +617,41 @@ class Asset extends Model {
     }
 
     public function sell(): void {
-        $this->addSoldQuantity((float) $this->asset_quantity - (float) $this->sold_quantity - (float) $this->rental_quantity);
+        // Tanpa unit tersisa (disewa atau terjual habis) penjualan 0 unit malah membuat aset tampak aktif lagi.
+        if ($this->available_quantity <= 0) {
+            throw ValidationException::withMessages(['asset' => __('asset/asset.insufficient_available_quantity')]);
+        }
+        $this->addSoldQuantity($this->available_quantity);
     }
 
     /**
+     * @param  list<FormStatus>  $blocked
+     *
      * @throws ValidationException
      */
-    private function assertNotCanceled(): void {
+    public function assertStatusNotIn(array $blocked): void {
         if ($this->isCanceled()) {
             throw ValidationException::withMessages(['asset' => __('asset/asset.is_canceled', ['code' => $this->code])]);
         }
+        $found = array_intersect(array_column((array) $this->status, 'value'), array_column($blocked, 'value'));
+        if ($found !== []) {
+            throw ValidationException::withMessages(['asset' => __('asset/asset.status_not_allowed', [
+                'code'   => $this->code,
+                'status' => FormStatus::from(reset($found))->label(),
+            ])]);
+        }
+    }
+
+    /** Aset yang belum disetujui, sudah dibuang, rusak, atau sedang dirawat tidak bisa disewakan atau dijual. */
+    private function assertAvailableForSaleOrRent(): void {
+        $this->assertStatusNotIn([
+            FormStatus::DRAFT, FormStatus::NEED_APPROVAL, FormStatus::REJECTED, FormStatus::SCRAPPED,
+            FormStatus::OUT_OF_ORDER, FormStatus::IN_MAINTENANCE,
+        ]);
     }
 
     public function addRentedQuantity(float $quantity): void {
-        $this->assertNotCanceled();
+        $this->assertAvailableForSaleOrRent();
         if ($quantity > $this->available_quantity) {
             throw new LogicException(__('asset/asset.insufficient_available_quantity'));
         }
@@ -646,7 +670,7 @@ class Asset extends Model {
     }
 
     public function addSoldQuantity(float $quantity): void {
-        $this->assertNotCanceled();
+        $this->assertAvailableForSaleOrRent();
         if ($quantity > $this->available_quantity) {
             throw new LogicException(__('asset/asset.insufficient_available_quantity'));
         }
@@ -720,13 +744,14 @@ class Asset extends Model {
     private function recomputeQuantityStatus(FormStatus $fullStatus, FormStatus $partialStatus, float $movedQuantity): void {
         $statuses = $this->removeStatuses([$fullStatus, $partialStatus, FormStatus::ACTIVE]);
 
+        // Aset yang kembali selagi rusak atau dirawat belum aktif.
+        $active = $this->isUnderService() ? [] : [FormStatus::ACTIVE];
         if ($movedQuantity <= 0) {
-            $statuses[] = FormStatus::ACTIVE;
+            array_push($statuses, ...$active);
         } elseif ($this->available_quantity <= 0) {
             $statuses[] = $fullStatus;
         } else {
-            $statuses[] = FormStatus::ACTIVE;
-            $statuses[] = $partialStatus;
+            array_push($statuses, ...$active, ...[$partialStatus]);
         }
 
         $this->status = $statuses;
@@ -741,9 +766,16 @@ class Asset extends Model {
         $this->save();
     }
 
+    private function isUnderService(): bool {
+        return array_intersect(array_column((array) $this->status, 'value'), [FormStatus::OUT_OF_ORDER->value, FormStatus::IN_MAINTENANCE->value]) !== [];
+    }
+
     public function setOutOfOrder(): void {
+        // Aset yang disewa penuh bisa diperbaiki; status sewanya tetap. Sudah rusak tidak bisa dirusakkan lagi.
         $this->assertStatusTransition(
-            allowedFrom: [FormStatus::ACTIVE, FormStatus::ISSUED, FormStatus::IN_MAINTENANCE],
+            allowedFrom: \in_array(FormStatus::OUT_OF_ORDER, $this->status ?? [], true)
+                ? []
+                : [FormStatus::ACTIVE, FormStatus::ISSUED, FormStatus::IN_MAINTENANCE, FormStatus::IN_RENT],
             to: FormStatus::OUT_OF_ORDER,
         );
         $this->status = [...$this->removeStatuses([FormStatus::ACTIVE, FormStatus::ISSUED, FormStatus::IN_MAINTENANCE]), FormStatus::OUT_OF_ORDER];
@@ -755,7 +787,11 @@ class Asset extends Model {
             allowedFrom: [FormStatus::OUT_OF_ORDER, FormStatus::IN_MAINTENANCE, FormStatus::ISSUED],
             to: FormStatus::ACTIVE,
         );
-        $this->status = [...$this->removeStatuses([FormStatus::OUT_OF_ORDER, FormStatus::IN_MAINTENANCE, FormStatus::ISSUED]), FormStatus::ACTIVE];
+        $this->status = $this->removeStatuses([FormStatus::OUT_OF_ORDER, FormStatus::IN_MAINTENANCE, FormStatus::ISSUED]);
+        // Disewa atau terjual habis: tidak ada unit yang aktif kembali.
+        if ($this->available_quantity > 0) {
+            $this->status = [...$this->status, FormStatus::ACTIVE];
+        }
         $this->save();
     }
 
@@ -801,6 +837,21 @@ class Asset extends Model {
                 ! $asset->exists
                 && $asset->asset_category_id
                 && ($asset->is_depreciable === null || ! $asset->isDirty('is_depreciable'))
+            ) {
+                $category = AssetCategory::find($asset->asset_category_id);
+                if ($category) {
+                    $asset->is_depreciable = ! $category->non_depreciable_category;
+                }
+            }
+
+            // Aset tanpa kategori (dibuat dari pembelian) mendapat default database `false`; nilainya baru bisa
+            // diturunkan saat kategori pertama kali diisi.
+            if (
+                $asset->exists
+                && $asset->isDirty('asset_category_id')
+                && $asset->getOriginal('asset_category_id') === null
+                && ! $asset->isDirty('is_depreciable')
+                && ($asset->ownership_type ?? AssetOwnershipType::COMPANY) === AssetOwnershipType::COMPANY
             ) {
                 $category = AssetCategory::find($asset->asset_category_id);
                 if ($category) {

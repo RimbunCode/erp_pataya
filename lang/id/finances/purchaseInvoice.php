@@ -34,6 +34,9 @@ return [
         'tax_amount'                    => 'Jumlah Pajak',
         'tax_breakdown'                 => 'Rincian Pajak',
         'printed_dpp_amount'            => 'DPP Tercetak',
+        'printed_subtotal_amount'       => 'Subtotal Tercetak',
+        'printed_discount_amount'       => 'Potongan Tercetak',
+        'printed_tax_amount'            => 'Pajak Tercetak',
         'paid_amount'                   => 'Jumlah Dibayar',
         'discount_amount_base_currency' => 'Jumlah Diskon (Mata Uang Dasar)',
         'withholding_amount'            => 'Pajak Dipotong (Withholding)',
@@ -117,6 +120,7 @@ return [
         'tax_invoice_ppnbm_amount'     => 'PPnBM Faktur Pajak',
     ],
     'validation' => [
+        'cancel_blocked_by_assets'  => 'Purchase Invoice ini tidak dapat dibatalkan karena aset :assets sudah diajukan. Batalkan aset itu dulu.',
         'line_of_other_order'       => 'Baris ini milik Purchase Order lain.',
         'rate_changed'              => 'Tarif Purchase Order :source berbeda dengan tarif invoice ini :document.',
         'purchase_order_required'   => 'Purchase Order wajib untuk menagih item di luar PO.',

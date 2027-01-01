@@ -15,6 +15,7 @@ class AssetDepreciationScheduleGenerationTest extends TestCase {
     public function generates_schedule_when_calculate_depreciation_is_true(): void {
         $asset = Asset::factory()->create([
             'calculate_depreciation'           => true,
+            'is_depreciable'                   => true,
             'depreciation_method'              => 'straight_line',
             'gross_purchase_amount'            => 12000,
             'expected_value_after_useful_life' => 0,
@@ -42,6 +43,7 @@ class AssetDepreciationScheduleGenerationTest extends TestCase {
     public function no_gl_posting_status_is_created_at_generation_time(): void {
         $asset = Asset::factory()->create([
             'calculate_depreciation'           => true,
+            'is_depreciable'                   => true,
             'depreciation_method'              => 'straight_line',
             'gross_purchase_amount'            => 6000,
             'expected_value_after_useful_life' => 0,
@@ -59,6 +61,7 @@ class AssetDepreciationScheduleGenerationTest extends TestCase {
     public function existing_asset_starts_from_opening_accumulated_depreciation(): void {
         $asset = Asset::factory()->create([
             'calculate_depreciation'           => true,
+            'is_depreciable'                   => true,
             'depreciation_method'              => 'straight_line',
             'gross_purchase_amount'            => 10000,
             'expected_value_after_useful_life' => 0,

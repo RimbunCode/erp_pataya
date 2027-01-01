@@ -193,6 +193,16 @@ body { font-family: ${fontFamily}; margin: ${margins}; }
 }`;
 }
 
+// Desimal bila kolom tidak menetapkannya: sesuai nilainya (maks. 6), uang berpecahan selalu 2.
+// Kembaran PHP: `PrintTemplateRenderService::naturalScale`.
+function naturalScale(value, money) {
+  const [, fraction = ""] = Math.abs(Number(value))
+    .toFixed(6)
+    .replace(/\.?0+$/, "")
+    .split(".");
+  return money && fraction ? 2 : fraction.length;
+}
+
 export function resolveCurrencySymbol(col, data, opts) {
   const symbols = opts.currencySymbols ?? {};
   const fromCode = (code) =>
@@ -255,19 +265,17 @@ export function formatData(data, columns, opts = {}) {
       if (["date", "time", "datetime"].includes(column.type)) {
         if (rawValue == null || rawValue === "") return [key, rawValue];
         const date = new TZDate(rawValue, "UTC");
+        // Sama dengan PDF server (`d F Y H:i`).
+        const pattern = {
+          date: "dd MMMM yyyy",
+          time: "HH:mm",
+          datetime: "dd MMMM yyyy HH:mm",
+        }[column.type];
         return [
           key,
           Number.isNaN(date.getTime())
             ? rawValue
-            : format(
-                date,
-                column.type === "date"
-                  ? "PPP"
-                  : column.type === "time"
-                    ? "pp"
-                    : "PPPpp",
-                { locale: getLocaleDate(opts.lang) },
-              ),
+            : format(date, pattern, { locale: getLocaleDate(opts.lang) }),
         ];
       }
       if (column.type === "boolean") {
@@ -301,7 +309,9 @@ export function formatData(data, columns, opts = {}) {
           const formatted = formatNumber(value, {
             groupSeparator,
             decimalSeparator,
-            decimalScale: column.decimalScale ?? 0,
+            decimalScale:
+              column.decimalScale ??
+              naturalScale(value, column.type === "currency"),
             prefix: symbol ? `${symbol} ` : "",
           });
           return [key, formatted === "" ? rawValue : formatted];

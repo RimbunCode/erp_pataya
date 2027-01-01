@@ -670,8 +670,10 @@ return [
     'group' => 'Reports',
 
     'export' => [
-        'generated_at' => 'Generated at',
-        'filter'       => 'Filter',
+        'table_filter'         => 'Table Filter',
+        'table_filter_applied' => 'applied',
+        'generated_at'         => 'Generated at',
+        'filter'               => 'Filter',
     ],
 
     'columns' => [

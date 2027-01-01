@@ -35,6 +35,8 @@ class AssetMovementService implements SubmitableService {
                     'from_custodian_id', 'to_custodian_id',
                 ]));
             }
+            $movement->assertSingleSourceBranch();
+            $movement->syncBranchFromAssets();
             DB::commit();
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -61,6 +63,8 @@ class AssetMovementService implements SubmitableService {
                     ]));
                 }
             }
+            $model->assertSingleSourceBranch();
+            $model->syncBranchFromAssets();
             DB::commit();
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -105,6 +109,8 @@ class AssetMovementService implements SubmitableService {
         return DB::transaction(function () use ($model) {
             $model->lockDraft();
             Asset::assertNoneCanceled($model->items->pluck('asset_id'));
+            // Sebelum `validateItems`: di sana aset cabang lain tidak terlihat dan pesannya menjadi "harus aktif".
+            $model->assertSingleSourceBranch();
             $this->validateItems($model);
             $model->update(['code' => FormatingSeries::generate(AssetMovement::class, $model)]);
 
@@ -213,6 +219,7 @@ class AssetMovementService implements SubmitableService {
             'customer_id'        => $deliveryNote->customer_id,
             'customer_branch_id' => $deliveryNote->customer_branch_id,
         ]);
+        $movement->syncBranchFromAssets();
 
         // Requirement FR2 (spec document-connection-coverage): jalur ini tidak lewat
         // submit() dan tidak memancarkan DocumentSubmitted, jadi induk DeliveryNote

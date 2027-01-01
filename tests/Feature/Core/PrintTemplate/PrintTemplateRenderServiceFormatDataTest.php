@@ -109,6 +109,20 @@ class PrintTemplateRenderServiceFormatDataTest extends TestCase {
         $this->assertSame('1.234,5', $result['quantity']);
     }
 
+    public function test_keeps_the_value_decimals_when_the_column_sets_none(): void {
+        $result = $this->formatData(
+            ['quantity' => '2.500000', 'price' => '10000.33', 'total' => 1000],
+            ['SalesOrder' => [
+                'quantity' => ['type' => 'number'],
+                'price'    => ['type' => 'currency'],
+                'total'    => ['type' => 'currency'],
+            ]],
+            ['model' => 'SalesOrder', 'defaultCurrencyCode' => 'IDR', 'currencySymbols' => ['IDR' => 'Rp']],
+        );
+
+        $this->assertSame(['quantity' => '2,5', 'price' => 'Rp 10.000,33', 'total' => 'Rp 1.000'], $result);
+    }
+
     public function test_applies_absolute_number_when_requested(): void {
         $result = $this->formatData(
             ['amount' => -500],

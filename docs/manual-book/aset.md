@@ -194,6 +194,12 @@ persetujuan, data Asset yang sebenarnya belum berubah.
 > kamu buat sebelumnya untuk aset yang sama, supaya tidak sengaja membuat
 > dua dokumen perpindahan yang bertabrakan.
 
+> 💡 Semua aset dalam satu dokumen perpindahan harus berasal dari cabang yang
+> sama; buat dokumen terpisah per cabang asal.
+>
+> 💡 Faktur pembelian tidak bisa dibatalkan selama ada aset sudah diajukan
+> yang nilainya berasal dari faktur itu. Batalkan asetnya lebih dulu.
+
 ## Servis Aset: Maintenance Terjadwal & Perbaikan (Asset Service)
 
 Ada dua jalur untuk mencatat pekerjaan servis pada aset — **Asset
@@ -279,8 +285,10 @@ kamu tidak perlu membuat Asset Service berikutnya secara manual.
 
 Aset yang kategorinya ditandai **Boleh Disewakan** bisa disewakan atau
 dijual putus ke pelanggan, lewat alur penjualan yang sama seperti barang
-biasa — Sales Order → Delivery Note → Sales Invoice (lihat panduan
-**Penjualan** untuk alur lengkapnya). Bedanya, saat membuat Delivery Note,
+biasa — Sales Order → Delivery Note → Sales Invoice. Aset yang masih draf,
+menunggu persetujuan, ditolak, dihapuskan, rusak, atau sedang diservis
+tidak bisa disewakan atau dijual. Lihat panduan **Penjualan** untuk alur
+lengkapnya. Bedanya, saat membuat Delivery Note,
 kamu perlu memilih unit Asset spesifik mana yang benar-benar dikirim.
 
 1. Buat Sales Order seperti biasa, pilih barang yang merupakan aset
@@ -352,8 +360,15 @@ metode penghitungan:
 - **Saldo Menurun Ganda** dan **Written Down Value** — nilai berkurang
   lebih besar di periode-periode awal, makin kecil seiring waktu (mirip
   nilai kendaraan yang turun cepat di tahun-tahun pertama).
-- **Manual** — kamu isi sendiri jumlah penyusutan tiap periode, sistem
-  tidak menghitung otomatis.
+- **Manual** — kamu isi sendiri **Nominal per Periode**; jadwal memakai
+  angka itu sampai nilai yang bisa disusutkan habis.
+
+Untuk Written Down Value, isi **Tarif Penyusutan per Tahun (%)**, misalnya `24`.
+Bila penyusutan dibukukan tiap bulan, tiap bulan berkurang 2% dari nilai
+buku; bila tiap 3 bulan, 6%. Untuk aset lama yang sudah
+pernah disusutkan di luar sistem (tipe Existing Asset), isi akumulasi
+penyusutan awal dan jumlah periode yang sudah dibukukan; jadwal hanya
+dibuat untuk sisanya.
 
 Begitu aset disetujui, sistem langsung membuat jadwal penyusutan lengkap
 untuk seluruh periode ke depan. Tiap kali jatuh tempo, sistem otomatis

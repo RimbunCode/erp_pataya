@@ -958,3 +958,38 @@ describe("Form (Asset/Assets)", () => {
     });
   });
 });
+
+describe("isian penyusutan per metode (AST-28, GAPC-A3)", () => {
+  it.each([
+    ["written_down_value", "rate_of_depreciation"],
+    ["manual", "manual_depreciation_amount"],
+  ])("metode %s menampilkan %s dan saldo awal", (method, field) => {
+    renderForm({
+      initialData: {
+        calculate_depreciation: true,
+        depreciation_method: method,
+      },
+    });
+
+    expect(screen.getByTestId(`forminput-${field}`)).toBeInTheDocument();
+    expect(
+      screen.getByTestId("forminput-opening_accumulated_depreciation"),
+    ).toBeInTheDocument();
+  });
+
+  it("garis lurus tidak menampilkan tarif maupun nominal", () => {
+    renderForm({
+      initialData: {
+        calculate_depreciation: true,
+        depreciation_method: "straight_line",
+      },
+    });
+
+    expect(
+      screen.queryByTestId("forminput-rate_of_depreciation"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("forminput-manual_depreciation_amount"),
+    ).not.toBeInTheDocument();
+  });
+});

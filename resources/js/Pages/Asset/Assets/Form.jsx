@@ -486,6 +486,71 @@ export default function Form() {
               </FormInput>
             </>
           )}
+          {data?.calculate_depreciation &&
+            data?.depreciation_method === "written_down_value" && (
+              <FormInput
+                name="rate_of_depreciation"
+                label={t("asset.asset.columns.rate_of_depreciation")}
+              >
+                <NumberInput
+                  value={data?.rate_of_depreciation}
+                  decimalScale={2}
+                  onValueChange={(val) => setData("rate_of_depreciation", val)}
+                  className="text-left"
+                />
+              </FormInput>
+            )}
+          {data?.calculate_depreciation &&
+            data?.depreciation_method === "manual" && (
+              <FormInput
+                name="manual_depreciation_amount"
+                label={t("asset.asset.columns.manual_depreciation_amount")}
+              >
+                <NumberInput
+                  value={data?.manual_depreciation_amount}
+                  decimalScale={2}
+                  onValueChange={(val) =>
+                    setData("manual_depreciation_amount", val)
+                  }
+                  className="text-left"
+                />
+              </FormInput>
+            )}
+          {data?.calculate_depreciation &&
+            (data?.asset_type ?? "existing_asset") === "existing_asset" && (
+              <>
+                <FormInput
+                  name="opening_accumulated_depreciation"
+                  label={t(
+                    "asset.asset.columns.opening_accumulated_depreciation",
+                  )}
+                >
+                  <NumberInput
+                    value={data?.opening_accumulated_depreciation}
+                    decimalScale={2}
+                    onValueChange={(val) =>
+                      setData("opening_accumulated_depreciation", val)
+                    }
+                    className="text-left"
+                  />
+                </FormInput>
+                <FormInput
+                  name="opening_number_of_booked_depreciations"
+                  label={t(
+                    "asset.asset.columns.opening_number_of_booked_depreciations",
+                  )}
+                >
+                  <NumberInput
+                    value={data?.opening_number_of_booked_depreciations}
+                    decimalScale={0}
+                    onValueChange={(val) =>
+                      setData("opening_number_of_booked_depreciations", val)
+                    }
+                    className="text-left"
+                  />
+                </FormInput>
+              </>
+            )}
           <DepreciationScheduleTable />
         </div>
       </FormPageContent>

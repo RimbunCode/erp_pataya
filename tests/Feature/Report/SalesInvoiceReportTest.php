@@ -4,6 +4,7 @@ namespace Tests\Feature\Report;
 
 use App\Enums\FormStatus;
 use App\Models\Core\Branch;
+use App\Models\Core\Currency;
 use App\Models\Core\FormatingSeries;
 use App\Models\Finances\Account;
 use App\Models\Finances\SalesInvoice;
@@ -94,6 +95,22 @@ class SalesInvoiceReportTest extends TestCase {
             'created_at'           => now(),
             'updated_at'           => now(),
         ]);
+    }
+
+    #[Test]
+    public function nilai_valas_memakai_kurs_dan_nota_kredit_mengurangi_total(): void {
+        Currency::query()->withoutGlobalScopes()->updateOrCreate(['code' => 'USD'], ['name' => 'USD', 'symbol' => '$', 'minor_unit' => 2]);
+        $usd = $this->reportSalesInvoice(20, 0);
+        DB::table('sales_invoices')->where('id', $usd->id)->update(['exchange_rate' => 16000, 'currency_code' => 'USD']);
+        $original = $this->reportSalesInvoice(500000, 0);
+        $credit   = $this->reportSalesInvoice(100000, 0);
+        DB::table('sales_invoices')->where('id', $credit->id)->update(['return_against_id' => $original->id]);
+
+        $totals = DB::table('report_sales_invoices')->pluck('total_amount', 'id')->map(fn ($value) => (float) $value);
+
+        $this->assertSame(320000.0, $totals[$usd->id]);
+        $this->assertSame(-100000.0, $totals[$credit->id]);
+        $this->assertSame(720000.0, (float) DB::table('report_sales_invoices')->sum('total_amount'));
     }
 
     #[Test]

@@ -270,13 +270,16 @@ class ChartService {
             return [];
         }
 
-        $cacheKey = 'chart_timeseries:' . $chart->id . ':' . $chart->updated_at?->timestamp
-            . ':' . md5(json_encode([$filters, $config])) . ':' . $viewerScope;
+        // Rentang dari permintaan, kalau tidak ada dari pengaturan grafik; ikut kunci cache karena bergeser tiap hari.
+        [$startDate, $endDate] = isset($config['dateRange']['from'], $config['dateRange']['to'])
+            ? [$config['dateRange']['from'], $config['dateRange']['to']]
+            : $this->timespanRange($chart);
 
-        return Cache::remember($cacheKey, $this->cacheDuration, function () use ($chart, $modelClass, $filters, $config, $creatorId) {
-            $startDate = $config['dateRange']['from'] ?? null;
-            $endDate   = $config['dateRange']['to'] ?? null;
-            $interval  = match ($chart->time_interval) {
+        $cacheKey = 'chart_timeseries:' . $chart->id . ':' . $chart->updated_at?->timestamp
+            . ':' . md5(json_encode([$filters, $config, $startDate, $endDate])) . ':' . $viewerScope;
+
+        return Cache::remember($cacheKey, $this->cacheDuration, function () use ($chart, $modelClass, $filters, $config, $creatorId, $startDate, $endDate) {
+            $interval = match ($chart->time_interval) {
                 'daily', 'day'         => 'day',
                 'weekly', 'week'       => 'week',
                 'monthly', 'month'     => 'month',
@@ -371,6 +374,27 @@ class ChartService {
 
             return $data->all();
         });
+    }
+
+    /**
+     * Rentang menurut `timespan` grafik, berakhir hari ini (zona perusahaan).
+     *
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function timespanRange(Chart $chart): array {
+        if ($chart->timespan === 'custom') {
+            return $chart->from_date && $chart->to_date
+                ? [Carbon::parse($chart->from_date)->toDateString(), Carbon::parse($chart->to_date)->toDateString()]
+                : [null, null];
+        }
+        $months = ['last_month' => 1, 'last_quarter' => 3, 'last_year' => 12][$chart->timespan] ?? null;
+        if ($months === null && $chart->timespan !== 'last_week') {
+            return [null, null];
+        }
+        $today = app(FiscalPeriodService::class)->businessDay(now());
+        $start = $months === null ? Carbon::parse($today)->subWeek() : Carbon::parse($today)->subMonthsNoOverflow($months);
+
+        return [$start->toDateString(), $today];
     }
 
     private function buildPeriodKeys(?string $startDate, ?string $endDate, string $interval): array {

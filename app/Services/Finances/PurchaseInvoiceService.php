@@ -1763,6 +1763,7 @@ class PurchaseInvoiceService implements SubmitableService {
             }
 
             SourceDocumentGuard::assertNoActiveReturn('purchase_invoices', $purchaseInvoice->getKey());
+            app(AssetPurchaseReturn::class)->cancelForInvoice($purchaseInvoice);
             app(PaymentAllocationService::class)->reverseReturnCredits($purchaseInvoice);
             app(PaymentAllocationService::class)->assertDocumentNotAllocated($purchaseInvoice);
             // `restoreInvoiceBilling` menulis baris ini sesudah stok, jadi dikunci dulu.

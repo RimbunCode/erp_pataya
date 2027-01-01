@@ -43,14 +43,14 @@ class ReportExporterRowsTest extends TestCase {
         $this->assertStringStartsWith('%PDF', $pdf);
     }
 
-    /**
-     * Perilaku exporter saat ini yang harus ditangani Task 4/5: teks bertitik yang tampak seperti angka (nomor akun
-     * "1251.1") diformat sebagai angka.
-     */
-    public function test_dotted_account_numbers_are_currently_formatted_as_numbers(): void {
+    /** Teks bertitik yang tampak seperti angka (nomor akun "1251.1") tetap teks. */
+    public function test_dotted_account_numbers_stay_text(): void {
         $rows = collect([(object) ['number' => '1251.1', 'name' => 'WIP Service', 'amount' => null]]);
 
-        $this->assertStringContainsString('1251.10', app(ReportExporter::class)->csv($this->definition(), [], [], $rows));
+        $csv = app(ReportExporter::class)->csv($this->definition(), [], [], $rows);
+
+        $this->assertStringContainsString('1251.1,', $csv);
+        $this->assertStringNotContainsString('1251.10', $csv);
     }
 
     /** Teks pengguna yang diawali karakter rumus dinetralkan di CSV; angka negatif asli tetap angka. */

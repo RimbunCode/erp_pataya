@@ -2,6 +2,7 @@ import React, { forwardRef, useEffect, useMemo, useState } from "react";
 
 import Handlebars from "handlebars";
 import { getCurrencyConfig } from "@/Components/NumberInput/getCurrencyConfig";
+import { CURRENCY_SYMBOLS } from "@/lib/currencySymbols";
 import { initHandlebar } from "@/lib/initHandlebar";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
@@ -55,7 +56,9 @@ export default forwardRef(function PrintPreview({ template }, ref) {
       if (ignore) return;
       const map = {};
       for (const [code, symbol] of entries) {
-        if (symbol) map[code] = symbol;
+        // Pengguna tanpa akses lookup Currency: pakai simbol umum supaya sama dengan PDF.
+        const resolved = symbol ?? CURRENCY_SYMBOLS[code];
+        if (resolved) map[code] = resolved;
       }
       setCurrencySymbols(map);
     });

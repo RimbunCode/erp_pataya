@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class AssetMovement extends Model {
     use DataTable, HasFactory, HasUlids, SoftDeletes, Submitable;
@@ -75,5 +77,29 @@ class AssetMovement extends Model {
 
     public function branch(): BelongsTo {
         return $this->belongsTo(Branch::class);
+    }
+
+    /** Cabang perpindahan = cabang asetnya saat dicatat (cabang asal). */
+    public function syncBranchFromAssets(): void {
+        $branches = $this->assetBranches();
+        if (\count($branches) === 1) {
+            $this->update(['branch_id' => $branches[0]]);
+        }
+    }
+
+    /**
+     * Satu dokumen satu cabang asal; aset tanpa cabang tidak dihitung.
+     *
+     * @throws ValidationException
+     */
+    public function assertSingleSourceBranch(): void {
+        if (\count($this->assetBranches()) > 1) {
+            throw ValidationException::withMessages(['items' => __('asset/movement.mixed_source_branches')]);
+        }
+    }
+
+    /** @return list<string> */
+    private function assetBranches(): array {
+        return DB::table('assets')->whereIn('id', $this->items()->pluck('asset_id'))->whereNotNull('branch_id')->distinct()->pluck('branch_id')->all();
     }
 }

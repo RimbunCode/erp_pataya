@@ -252,6 +252,10 @@ class JournalVoucherFlowTest extends TestCase {
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['date']);
 
+        // Tahun lima digit tidak boleh diam-diam menjadi tahun 2000.
+        $this->http()->postJson(route('journalVouchers.store'), $this->payload(['date' => '12026-10-10 09:00:00']))
+            ->assertJsonValidationErrors(['date' => __('validation.not_regex', ['attribute' => __('validation.attributes.date')])]);
+
         // Periode terbuka diterima.
         $this->http()->postJson(route('journalVouchers.store'), $this->payload(['date' => '2026-10-10 09:00:00']))->assertRedirect();
         $this->assertSame(1, JournalVoucher::query()->count());

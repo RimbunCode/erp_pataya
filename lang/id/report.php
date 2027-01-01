@@ -670,8 +670,10 @@ return [
     'group' => 'Laporan',
 
     'export' => [
-        'generated_at' => 'Dibuat pada',
-        'filter'       => 'Filter',
+        'table_filter'         => 'Filter Tabel',
+        'table_filter_applied' => 'diterapkan',
+        'generated_at'         => 'Dibuat pada',
+        'filter'               => 'Filter',
     ],
 
     'columns' => [

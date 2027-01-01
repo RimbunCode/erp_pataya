@@ -22,6 +22,7 @@ use Database\Seeders\QuotationSectionTemplateSeeder;
 use Database\Seeders\StandardPrintTemplateSeeder;
 use Database\Seeders\UnitSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Narolalabs\ErrorLens\Models\ErrorLogConfig;
 use Tests\TestCase;
@@ -267,6 +268,15 @@ class ReferenceSeedersNonOverwriteTest extends TestCase {
         $this->seed(PreferenceSeeder::class);
         $this->assertSame($count, Branch::withoutGlobalScopes()->withTrashed()->count());
         $this->assertSame(1, Branch::withoutGlobalScopes()->withTrashed()->where('is_main_branch', true)->count());
+    }
+
+    public function test_preference_seeder_turns_the_tax_engine_on_only_for_a_new_install(): void {
+        $this->seed(PreferenceSeeder::class);
+        $this->assertTrue((bool) DB::table('finance_settings')->value('tax_engine_calc_enabled'));
+
+        DB::table('finance_settings')->update(['tax_engine_calc_enabled' => false]);
+        $this->seed(PreferenceSeeder::class);
+        $this->assertFalse((bool) DB::table('finance_settings')->value('tax_engine_calc_enabled'));
     }
 
     public function test_quotation_print_template_seeder_renames_the_legacy_template_only_once(): void {

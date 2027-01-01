@@ -70,7 +70,8 @@ class JournalVoucherRequest extends BaseFormRequest {
         }
 
         // Tanggal yang tidak ada di kalender (31-02) jangan digeser Carbon ke bulan berikutnya: biarkan aturan `date` menolaknya (V-26).
-        if (date_parse($date)['warning_count'] > 0) {
+        // Tahun lima digit juga: dinormalkan, ia menjadi tahun 2000.
+        if (date_parse($date)['warning_count'] > 0 || preg_match(InputBounds::LONG_YEAR, $date) === 1) {
             return;
         }
 

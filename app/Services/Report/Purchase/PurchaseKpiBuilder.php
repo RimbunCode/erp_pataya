@@ -18,6 +18,8 @@ final class PurchaseKpiBuilder {
             ->selectRaw(
                 'COUNT(*) AS row_count,'
                 . ' COALESCE(SUM(total_quantity), 0) AS total_quantity,'
+                . ' COALESCE(SUM(mixed_units), 0) AS mixed_rows,'
+                . ' COUNT(DISTINCT base_unit_id) AS unit_count,'
                 . ' COALESCE(SUM(purchase_value), 0) AS purchase_value,'
                 . ' COALESCE(SUM(tax_value), 0) AS tax_value',
             )
@@ -26,9 +28,10 @@ final class PurchaseKpiBuilder {
         return new ReportKpi(
             values: [
                 'total_transaction' => (int) $row->row_count,
-                'total_quantity'    => (float) $row->total_quantity,
-                'purchase_value'    => (float) $row->purchase_value,
-                'tax_value'         => (float) $row->tax_value,
+                // Total kuantitas hanya bermakna bila semuanya bersatuan dasar sama (keputusan 31 Desember 2026).
+                ...($row->mixed_rows > 0 || $row->unit_count > 1 ? [] : ['total_quantity' => (float) $row->total_quantity]),
+                'purchase_value' => (float) $row->purchase_value,
+                'tax_value'      => (float) $row->tax_value,
             ],
             rowCount: (int) $row->row_count,
         );

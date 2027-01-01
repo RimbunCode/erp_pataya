@@ -49,7 +49,7 @@ class AssetCategoryAccountGuardTest extends TestCase {
 
     public function test_value_adjustment_submit_and_approve_are_rejected_without_accounts(): void {
         Event::fake([AssetValueAdjustmentApproved::class]);
-        $asset      = Asset::factory()->create(['gross_purchase_amount' => 5000]);
+        $asset      = Asset::factory()->create(['gross_purchase_amount' => 5000, 'status' => [FormStatus::ACTIVE]]);
         $adjustment = AssetValueAdjustment::factory()->create([
             'asset_id'            => $asset->id,
             'current_asset_value' => 5000,

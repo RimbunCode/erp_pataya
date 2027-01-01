@@ -75,7 +75,8 @@ final class ReportExporter {
      * @param  list<string>  $notes  banner dan hasil pemeriksaan konsistensi laporan
      */
     public function pdf(ReportDefinition $definition, array $filterSummary, array $kpi, Collection $rows, array $notes = []): string {
-        $instants = $this->instantColumns($definition);
+        $instants = $this->columnsOfType($definition, 'datetime');
+        $numbers  = $this->columnsOfType($definition, 'numeric', 'number', 'currency');
         $html     = view('reports.export', [
             'title'       => $definition->title,
             'generatedAt' => $this->companyNow()->format('d-m-Y H:i'),
@@ -83,7 +84,7 @@ final class ReportExporter {
             'notes'       => $notes,
             'kpi'         => collect($kpi)->map(fn ($value) => $value instanceof ExportValue ? $value->forExport(false) : $this->number((float) $value))->all(),
             'columns'     => array_values($definition->columns),
-            'rows'        => $rows->map(fn ($row) => $this->cells($definition, $row, csv: false, instants: $instants))->all(),
+            'rows'        => $rows->map(fn ($row) => $this->cells($definition, $row, csv: false, instants: $instants, numbers: $numbers))->all(),
         ])->render();
 
         $options = new Options;
@@ -128,27 +129,29 @@ final class ReportExporter {
         fputcsv($out, []);
 
         fputcsv($out, array_values($definition->columns));
-        $instants = $this->instantColumns($definition);
+        $instants = $this->columnsOfType($definition, 'datetime');
+        $numbers  = $this->columnsOfType($definition, 'numeric', 'number', 'currency');
         foreach ($rows as $row) {
-            fputcsv($out, $this->cells($definition, $row, csv: true, instants: $instants));
+            fputcsv($out, $this->cells($definition, $row, csv: true, instants: $instants, numbers: $numbers));
         }
     }
 
     /**
-     * Kolom bertipe `datetime` pada model baris. Baris view tidak ber-cast, sehingga nilainya tiba sebagai string.
+     * Kolom model baris menurut tipe. Baris view tidak ber-cast, jadi nilai instan dan desimal bisa tiba sebagai string.
      *
      * @return list<string>
      */
-    private function instantColumns(ReportDefinition $definition): array {
-        return collect($definition->rowModel::getColumns(1))->where('type', 'datetime')->pluck('name')->values()->all();
+    private function columnsOfType(ReportDefinition $definition, string ...$types): array {
+        return collect($definition->rowModel::getColumns(1))->whereIn('type', $types)->pluck('name')->values()->all();
     }
 
     /**
      * @param  object  $row
      * @param  list<string>  $instants
+     * @param  list<string>  $numbers
      * @return list<string>
      */
-    private function cells(ReportDefinition $definition, $row, bool $csv, array $instants): array {
+    private function cells(ReportDefinition $definition, $row, bool $csv, array $instants, array $numbers): array {
         $cells = [];
         foreach (array_keys($definition->columns) as $field) {
             $value = $row->{$field};
@@ -161,7 +164,7 @@ final class ReportExporter {
             if (\is_string($value) && \in_array($field, $instants, true) && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $value) === 1) {
                 $value = CarbonImmutable::parse($value, (string) config('app.timezone'))->setTimezone($this->companyTimezone())->format('Y-m-d H:i:s');
             }
-            $cells[] = $this->cell($value, $csv);
+            $cells[] = $this->cell($value, $csv, \in_array($field, $numbers, true));
         }
 
         return $cells;
@@ -175,7 +178,7 @@ final class ReportExporter {
         return CarbonImmutable::now($this->companyTimezone());
     }
 
-    private function cell(mixed $value, bool $csv): string {
+    private function cell(mixed $value, bool $csv, bool $numberColumn): string {
         if ($value instanceof ExportValue) {
             return $value->forExport($csv);
         }
@@ -188,7 +191,8 @@ final class ReportExporter {
         if (is_int($value)) {
             return (string) $value;
         }
-        if (is_float($value) || (is_string($value) && is_numeric($value) && str_contains($value, '.'))) {
+        // String bertitik hanya angka bila kolomnya angka: kode barang `001.125` tetap teks.
+        if (is_float($value) || ($numberColumn && is_string($value) && is_numeric($value) && str_contains($value, '.'))) {
             return $csv ? number_format((float) $value, 2, '.', '') : $this->number((float) $value);
         }
 
