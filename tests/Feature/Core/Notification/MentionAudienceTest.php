@@ -3,6 +3,7 @@
 namespace Tests\Feature\Core\Notification;
 
 use App\Models\Asset\AssetService;
+use App\Models\Core\Todo;
 use App\Models\Helpdesk\Ticket;
 use App\Models\Inventory\Warehouse;
 use App\Models\User\User;
@@ -389,6 +390,18 @@ class MentionAudienceTest extends TestCase {
 
         $this->assertNotEmpty($rows);
         $this->assertSame([], array_diff(array_keys($rows[0]), ['id', 'name']));
+    }
+
+    /** Model lain yang mengabaikan izin tidak ikut terbuka: hanya tiket. */
+    public function test_users_index_stays_closed_for_other_models_without_permission(): void {
+        Todo::initPermissions();
+
+        $this->asSession([])
+            ->get(route('users.index', ['document_model' => Todo::class]), [
+                'Accept'           => 'application/json',
+                'X-Requested-With' => 'XMLHttpRequest',
+            ])
+            ->assertForbidden();
     }
 
     public function test_users_index_only_creator_forbidden_for_others_document(): void {

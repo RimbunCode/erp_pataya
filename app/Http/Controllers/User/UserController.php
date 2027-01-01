@@ -10,6 +10,7 @@ use App\Http\Requests\User\SignatureUploadRequest;
 use App\Http\Requests\User\UserRequest;
 use App\Models\Core\Branch;
 use App\Models\Core\File;
+use App\Models\Helpdesk\Ticket;
 use App\Models\User\Role;
 use App\Models\User\User;
 use App\Notifications\UserInvitedNotification;
@@ -126,8 +127,8 @@ class UserController extends Controller {
         // Pemanggil harus bisa membaca modul dokumen itu. Tanpa cek ini, endpoint membocorkan
         // siapa saja yang bisa membaca dokumen (IDOR).
         $checker = PermissionChecker::forUser($request);
-        // Model yang mengabaikan izin (tiket) terbuka untuk semua pengguna, sama dengan `MentionAudienceResolver::readableBy()`.
-        $open = method_exists($modelClass, 'ignoresPermission') && $modelClass::ignoresPermission();
+        // Hanya tiket yang terbuka untuk semua pengguna (spec `helpdesk-tiket`).
+        $open = $modelClass === Ticket::class;
         if (! $open && ! $checker->can($modelClass, Permission::Select)) {
             abort(403);
         }

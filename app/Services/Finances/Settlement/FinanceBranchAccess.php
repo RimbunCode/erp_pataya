@@ -310,6 +310,16 @@ final class FinanceBranchAccess {
     }
 
     /**
+     * Dokumen sebagai sumber dokumen turunan: pengguna cabang utama boleh dari cabang mana pun tanpa berpindah cabang
+     * (Aturan Cabang butir 3), pengguna lain hanya dari cabang aktifnya.
+     *
+     * @param  class-string<Model>  $class
+     */
+    public function canUseAsSource(string $class, mixed $id): bool {
+        return $this->isUnrestricted() || $this->canAccessDocument($class, $id);
+    }
+
+    /**
      * Jalur HTTP untuk satu dokumen: lolos bila cabangnya boleh diakses. Bila tidak, jawabannya 404 seragam (sama dengan
      * dokumen yang tidak ada). Pengecualian (keputusan pemilik produk 8 Desember 2026): pengguna yang memiliki cabang
      * dokumen tetapi belum punya cabang terpilih atau bawaan yang sah mendapat pesan yang bisa ditindaklanjuti, karena

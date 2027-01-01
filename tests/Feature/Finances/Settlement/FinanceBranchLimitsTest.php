@@ -287,12 +287,16 @@ class FinanceBranchLimitsTest extends TestCase {
     }
 
     /**
-     * Pengguna cabang utama yang memilih cabang biasa (A) dibatasi ke cabang itu (U-10-4): global scope cabang sesi tidak
-     * menyaringnya, jadi yang menolak adalah penjaga di `create()`, dengan 404 tegas.
+     * Pengguna cabang utama boleh membuat dokumen turunan dari cabang mana pun, apa pun cabang aktifnya (keputusan pemilik
+     * produk 11 dan 21 Desember 2026, Aturan Cabang butir 3; diubah 1 Januari 2027 dari 404).
      */
-    public function test_return_form_of_an_invoice_in_another_branch_is_not_found_for_a_main_user_on_a_regular_branch(): void {
-        $this->http($this->user, $this->branchA->id)->get(route('salesInvoices.create', "salesInvoice/{$this->salesB->id}"))->assertNotFound();
-        $this->http($this->user, $this->branchA->id)->get(route('purchaseInvoices.create', "purchaseInvoice/{$this->purchaseB->id}"))->assertNotFound();
+    public function test_a_main_user_on_a_regular_branch_may_use_an_invoice_of_another_branch_as_source(): void {
+        $schedule = PaymentSchedule::query()->where('payment_scheduleable_id', $this->salesB->id)->firstOrFail();
+
+        $this->http($this->user, $this->branchA->id)->get(route('salesInvoices.create', "salesInvoice/{$this->salesB->id}"))->assertOk();
+        $this->http($this->user, $this->branchA->id)->get(route('purchaseInvoices.create', "purchaseInvoice/{$this->purchaseB->id}"))->assertOk();
+        $this->http($this->user, $this->branchA->id)->get(route('paymentEntries.create', "salesInvoice/{$this->salesB->id}"))->assertOk();
+        $this->http($this->user, $this->branchA->id)->get(route('paymentEntries.create', "paymentSchedule/{$schedule->id}"))->assertOk();
     }
 
     /**

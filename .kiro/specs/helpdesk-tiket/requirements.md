@@ -142,7 +142,7 @@ Fitur **Ticket Helpdesk** adalah modul baru (`Helpdesk`) yang memungkinkan pengg
 3. Tiket mengabaikan izin peran untuk melihat dan membuat: semua pengguna yang login boleh membuka dan membuat tiket.
 4. THE aksi mengubah (Update Ticket, Mark Done, `PUT /tickets/{id}`), menghapus, dan melepas lampiran, tag, atau penerima tugas SHALL hanya boleh dilakukan pembuat tiket, penerima tugas (langsung atau lewat peran), dan admin. Admin = pemegang izin `write` atas Ticket (bawaan: System Manager). Pengguna lain mendapat 403 (`Ticket::canBeChangedBy`).
 5. THE show page SHALL menyembunyikan tombol "Mark Done" dan "Update Ticket" bagi pengguna yang tidak boleh mengubah (`canChange`).
-6. Menambah komentar, tag, lampiran, dan penerima tugas tetap terbuka bagi pembaca tiket, sama dengan dokumen lain. Mention di komentarnya juga terbuka, dengan nama pengguna saja (1 Januari 2027, QA Y2-6).
+6. Menambah komentar, tag, lampiran, dan penerima tugas tetap terbuka bagi pembaca tiket, sama dengan dokumen lain. Mention di komentarnya juga terbuka, dengan nama pengguna saja (1 Januari 2027, QA Y2-6); dokumen lain tetap menuntut izin `select`.
 
 ---
 

@@ -980,7 +980,8 @@ abstract class Controller {
     public function destroy(mixed $id) {
         $data = $this->model::findOrFail($id);
         $this->validateDestroyPassword();
-        DB::transaction(fn () => $this->destroyRecord($data));
+        // Dikunci seperti `destroyMany()`: data baru tidak bisa merujuk record ini di antara pemeriksaan dan penghapusan.
+        DB::transaction(fn () => $this->destroyRecord($this->model::lockForUpdate()->findOrFail($data->getKey())));
 
         return redirect()->route($this->indexRouteName());
     }

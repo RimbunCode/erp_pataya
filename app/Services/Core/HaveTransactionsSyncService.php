@@ -142,10 +142,10 @@ class HaveTransactionsSyncService {
      * punya kolom `have_transactions`.
      */
     public function isForeignKeyReferenced(string $table, string $key): bool {
-        $this->foreignKeyColumns ??= collect($this->resolveScannableChildTables())
+        $this->foreignKeyColumns ??= $this->rememberMetadata('foreign_key_columns', fn () => collect($this->resolveScannableChildTables())
             ->flatMap(fn (string $child) => collect($this->getForeignKeys($child))
                 ->map(fn (array $foreign) => [$this->normalizeTableName((string) $foreign['foreign_table']), $child, $foreign['columns'][0]]))
-            ->all();
+            ->all());
 
         foreach ($this->foreignKeyColumns as [$parent, $child, $column]) {
             if ($parent === $table && DB::table($child)->where($column, $key)->exists()) {

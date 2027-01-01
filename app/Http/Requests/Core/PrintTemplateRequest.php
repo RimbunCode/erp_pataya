@@ -53,7 +53,7 @@ class PrintTemplateRequest extends BaseFormRequest {
                 if (! is_string($value) || ! is_subclass_of($value, Model::class)) {
                     $fail('validation.exists')->translate();
                 }
-            }],
+            }, Rule::exists('permissions', 'model')->whereNull('deleted_at')],
             'permission.*'         => ['nullable'],
             'is_default'           => ['nullable', 'boolean'],
             'default_language'     => ['nullable', 'string', 'max:255'],

@@ -68,7 +68,7 @@ class PurchaseInvoiceController extends Controller {
                         // memegang `select` saja, keputusan 10 Desember 2026; termasuk aturan "hanya milik sendiri"). Id yang tidak ada,
                         // cabang lain, dan izin kurang dijawab sama: 404.
                         abort_unless($po !== null
-                            && app(FinanceBranchAccess::class)->canAccessDocument(PurchaseOrder::class, $po->id)
+                            && app(FinanceBranchAccess::class)->canUseAsSource(PurchaseOrder::class, $po->id)
                             && FinancePermission::allows(PurchaseOrder::class, 'select', $po), 404);
                         // Pesanan "Selesai" tidak ditawarkan sebagai sumber.
                         if (! \in_array(FormStatus::COMPLETED, (array) $po->status, true)) {
@@ -111,7 +111,7 @@ class PurchaseInvoiceController extends Controller {
                     case 'purchaseInvoice':
                         $purchaseInvoice = PurchaseInvoice::find($split[1]);
                         // Retur atas faktur cabang lain atau yang tidak boleh dibaca tidak menyalin isinya (P3); dijawab 404 sama seperti faktur yang tidak ada.
-                        abort_unless($purchaseInvoice !== null && (app(FinanceBranchAccess::class)->canAccessDocument(PurchaseInvoice::class, $purchaseInvoice->id) && FinancePermission::allows(PurchaseInvoice::class, 'read', $purchaseInvoice)), 404);
+                        abort_unless($purchaseInvoice !== null && (app(FinanceBranchAccess::class)->canUseAsSource(PurchaseInvoice::class, $purchaseInvoice->id) && FinancePermission::allows(PurchaseInvoice::class, 'read', $purchaseInvoice)), 404);
                         if ($purchaseInvoice) {
                             $purchaseInvoiceTarget = PurchaseInvoice::where('return_against_id', $purchaseInvoice->id)
                                 ->whereRaw('json_overlaps(`status`, ?)', [json_encode(['draft'])])
