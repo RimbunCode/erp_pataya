@@ -91,6 +91,11 @@ class PrintTemplateGuardTest extends TestCase {
             'escape format tanggal PHP'  => ['<img src="{{formatDate "2027-01-01" "\h\t\t\p://\l\u\a\r.\t\e\s\t/\x"}}">', '', null],
             'backslash di akhir literal' => ['{{#if "a\\\\"}}<script>a()</script>{{! "}}{{/if}}', '', null],
             'port lain di host sendiri'  => ['<img src="http://localhost:6379/">', '', null],
+            'skema menyambung with'      => ['{{#with "://luar.test/x"}}<img src="http{{this}}">{{/with}}', '', null],
+            'garis miring di with'       => ['{{#with "/luar.test/x"}}<img src="/{{this}}">{{/with}}', '', null],
+            'skema aktif di with'        => ['{{#with "script:a()"}}<a href="java{{this}}">x</a>{{/with}}', '', null],
+            'kutip atribut di with'      => ['{{#with \'x" onerror="a()\'}}<img src="/x.png" alt="{{{this}}}">{{/with}}', '', null],
+            'port skema lain'            => ['<img src="http://localhost:443/x">', '', null],
             'alamat dari dua tag'        => ['<img src="{{label "http"}}{{formatDate "2027-01-01" "\'://luar.test/x\'"}}">', '', null],
             'skema dari dua tag'         => ['<a href="{{label "java"}}{{formatDate "2027-01-01" "\'script:a()//\'"}}">x</a>', '', null],
             'srcset kandidat kedua'      => ['<img srcset="/a.png 1x, //luar.test/b.png 2x">', '', null],
@@ -135,7 +140,7 @@ class PrintTemplateGuardTest extends TestCase {
         $html = '<th>{{label "items.qty"}}</th><td>{{formatDate doc.date "DD/MM/YYYY"}}</td>'
             . '{{{approvalSignature role="creator" showName=true}}}'
             . '<div {{#if (eq doc.kind "<")}}hidden{{/if}}><img src="{{lookup company "logo"}}"></div>'
-            . '<img srcset="/a.png 1x, /b.png 2x"><svg><rect fill="url(#a)" title="a (http://x)"></rect></svg>';
+            . '<img srcset="/a.png 1x, /b.png 2x"><img srcset="data:image/jpeg;base64,//8AAA= 1x, /b.png 2x"><svg><rect fill="url(#a)" title="a (http://x)"></rect></svg>';
 
         $this->assertSame([], (new PrintTemplateGuard('localhost'))->violations($html));
     }

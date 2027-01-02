@@ -154,6 +154,35 @@ class PdfExportServiceTest extends TestCase {
         $this->assertSame($own, $sanitize->invoke($service, $own, 'erp.example.com'));
     }
 
+    /** Penjaga saat simpan tidak melihat alamat yang datang dari data dokumen, jadi semua elemen disaring di sini. */
+    public function test_remote_urls_are_removed_from_every_element(): void {
+        config(['app.url' => 'https://erp.example.com']);
+        $sanitize = new \ReflectionMethod(PdfExportService::class, 'sanitizeRemoteUrls');
+        $clean    = fn (string $html): string => $sanitize->invoke(new PdfExportService, "<body>{$html}</body>");
+
+        $unsafe = [
+            '<table background="http://internal.test/a"><tr><td background="//internal.test/a">x</td></tr></table>',
+            '<input type="image" src="http://internal.test/a">',
+            '<svg><filter><feImage xlink:href="http://internal.test/a"/></filter></svg>',
+            '<svg><rect fill="url(http://internal.test/a)" mask="url(//internal.test/a)"/></svg>',
+            '<iframe src="data:text/html,%3Cimg src=http://internal.test/a%3E"></iframe>',
+            '<iframe src="data:image/svg+xml,%3Cimage href=http://internal.test/a%3E"></iframe>',
+            '<link rel="stylesheet" href="data:text/css,@import url(http://internal.test/a)">',
+            '<base href="http://internal.test/">',
+            '<div srcset="http://internal.test/a 1x"></div>',
+            '<img src="http://erp.example.com:443/internal.test">',
+        ];
+        foreach ($unsafe as $html) {
+            $this->assertStringNotContainsString('internal.test', $clean($html), $html);
+        }
+        $this->assertStringNotContainsStringIgnoringCase('refresh', $clean('<meta http-equiv="Refresh" content="0;url=http://internal.test/">'));
+
+        $kept = $clean('<p title="http://x.test" style="color:red">a</p><svg><rect fill="url(#g)"></rect></svg><img src="https://erp.example.com:443/a.png">');
+        foreach (['title="http://x.test"', 'style="color:red"', 'fill="url(#g)"', 'src="https://erp.example.com:443/a.png"'] as $part) {
+            $this->assertStringContainsString($part, $kept);
+        }
+    }
+
     public function test_column_widths_and_non_latin_text_are_adapted_for_dompdf(): void {
         $adapt = new \ReflectionMethod(PdfExportService::class, 'forDompdf');
         $adapt->setAccessible(true);

@@ -7,6 +7,11 @@ namespace App\Services\Core\PrintTemplate;
  * (`PrintTemplateGuard`) dan filter saat PDF dibuat (`PdfExportService`) supaya keduanya menilai hal yang sama.
  */
 final class ResourceAddress {
+    /** Atribut yang nilainya CSS (`style` dan atribut gaya SVG). */
+    public const array CSS_ATTRIBUTES = [
+        'style', 'fill', 'stroke', 'filter', 'mask', 'clip-path', 'cursor', 'marker', 'marker-start', 'marker-mid', 'marker-end',
+    ];
+
     private const string LOADER = 'url\(|@import|image-set\(';
 
     /** Isi `data:` tidak dinilai (base64 bisa memuat `//`), tetapi tidak boleh menutupi pemuat sesudahnya. */
@@ -69,7 +74,16 @@ final class ResourceAddress {
         $host  = \is_array($parts) ? ($parts['host'] ?? '') : '';
         $port  = $parts['port'] ?? null;
 
-        return $host === '' ? null : $host . ($port === null || \in_array($port, [80, 443], true) ? '' : ":{$port}");
+        $default = strtolower($parts['scheme'] ?? '') === 'https' ? 443 : 80;
+
+        return $host === '' ? null : $host . ($port === null || $port === $default ? '' : ":{$port}");
+    }
+
+    /** Alamat yang menjalankan atau memuat isi lain. Browser mengabaikan spasi dan karakter kontrol di nama skema. */
+    public static function isActive(string $url): bool {
+        $compact = (string) preg_replace('/[\x00-\x20]+/', '', $url);
+
+        return preg_match('/^(javascript|vbscript|file):|^data:(text|application)/i', $compact) === 1;
     }
 
     public static function isExternal(string $url, ?string $appHost): bool {
@@ -82,7 +96,8 @@ final class ResourceAddress {
         if (preg_match('#^(?:https?:/*|//+)([^/?\#]*)#i', $compact, $match) !== 1) {
             return false;
         }
-        $host = (string) preg_replace('/^.*@|:(?:80|443)?$/', '', $match[1]);
+        $default = stripos($compact, 'https:') === 0 ? 443 : 80;
+        $host    = (string) preg_replace("/^.*@|:(?:{$default})?$/", '', $match[1]);
 
         return $appHost === null || $host === '' || strcasecmp($host, $appHost) !== 0;
     }

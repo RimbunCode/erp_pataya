@@ -22,11 +22,6 @@ class PrintTemplateGuard {
 
     private const array LINK_ATTRIBUTES = ['href', 'xlink:href', 'action', 'formaction'];
 
-    /** Atribut SVG yang nilainya CSS. */
-    private const array CSS_ATTRIBUTES = [
-        'style', 'fill', 'stroke', 'filter', 'mask', 'clip-path', 'cursor', 'marker', 'marker-start', 'marker-mid', 'marker-end',
-    ];
-
     /** Batas string literal dalam satu tag; lebih dari ini ditolak. */
     private const int MAX_LITERALS = 20;
 
@@ -143,7 +138,8 @@ class PrintTemplateGuard {
                 // Nilai blok (`{{#with "//host"}}`) dipakai di tempat lain di dalamnya, jadi alamatnya dinilai di sini.
                 foreach ($block ? $strings : [] as $string) {
                     $address = $this->bare($string);
-                    if ($this->isActiveUrl($address) || $this->isExternalUrl($address)) {
+                    // Potongan alamat atau kutip (`{{#with "://host"}}`) baru berbahaya sesudah tersambung di tempat lain.
+                    if (preg_match('~["\']|:|//|^/~', $string) === 1 || $this->isActiveUrl($address) || $this->isExternalUrl($address)) {
                         $this->found['{{'] = true;
                     }
                 }
@@ -268,7 +264,7 @@ class PrintTemplateGuard {
         if (! \is_string($value)) {
             return;
         }
-        if (\in_array($name, self::CSS_ATTRIBUTES, true)) {
+        if (\in_array($name, ResourceAddress::CSS_ATTRIBUTES, true)) {
             $this->checkCss($value);
 
             return;
@@ -285,7 +281,9 @@ class PrintTemplateGuard {
         }
         $urls = $this->urlSegments($value);
         if ($name === 'srcset') {
-            $urls = preg_split('/[\s,]+/', implode(' ', $urls)) ?: [];
+            // Alamat `data:` gambar berakhir di spasi; koma dan `//` di dalamnya bukan kandidat lain.
+            $list = preg_replace('~(?<![^\s,])data:image/\S*~i', '', implode(' ', $urls));
+            $urls = preg_split('/[\s,]+/', (string) $list) ?: [];
         }
         foreach ($urls as $url) {
             if ($this->isActiveUrl($url) || ($isResource && $this->isExternalUrl($url))) {
@@ -375,10 +373,7 @@ class PrintTemplateGuard {
     }
 
     private function isActiveUrl(string $url): bool {
-        // Browser mengabaikan spasi dan karakter kontrol di dalam nama skema.
-        $compact = (string) preg_replace('/[\x00-\x20]+/', '', $url);
-
-        return preg_match('/^(javascript|vbscript|file):|^data:(text|application)/i', $compact) === 1;
+        return ResourceAddress::isActive($url);
     }
 
     private function isExternalUrl(string $url): bool {

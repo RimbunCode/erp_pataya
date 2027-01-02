@@ -54,15 +54,13 @@ class PdfExportService {
     }
 
     /**
-     * Tags whose URL-bearing attributes can trigger a resource fetch.
+     * Elements that load another document or change how addresses resolve. Nothing printable needs them, and a `data:`
+     * document inside them would fetch its own resources out of reach of this filter.
      */
-    protected const URL_ATTRIBUTE_TAGS = [
-        'img', 'iframe', 'script', 'link', 'a', 'object', 'embed',
-        'source', 'video', 'audio', 'image', 'use',
-    ];
+    protected const EMBEDDING_ELEMENTS = ['iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'base'];
 
     /**
-     * Attributes that may carry a fetchable URL, across the tags above.
+     * Attributes that may carry a fetchable URL, on any element.
      */
     protected const URL_ATTRIBUTES = [
         'src', 'href', 'data', 'poster', 'formaction', 'background', 'xlink:href',
@@ -80,10 +78,10 @@ class PdfExportService {
      * origin (where letter head logos / uploaded files are served from) are
      * allowed through.
      *
-     * Covers both DOM attributes (src/href/data/poster/... across the tags
-     * most likely to trigger a fetch) and CSS `url(...)`/`@import` inside
-     * `<style>` elements and inline `style="..."` attributes — a plain
-     * attribute whitelist alone misses those.
+     * Covers DOM attributes (src/href/data/poster/...) on every element and
+     * CSS `url(...)`/`@import` inside `<style>` elements, inline `style="..."`
+     * and SVG style attributes. This is the last check before the engine
+     * runs, so it must not rely on what the save-time guard already refused.
      */
     protected function sanitizeRemoteUrls(string $html, ?OwnImageInliner $inliner = null): string {
         if (trim($html) === '') {
@@ -106,23 +104,9 @@ class PdfExportService {
             }
         }
 
-        foreach (self::URL_ATTRIBUTE_TAGS as $tag) {
+        foreach (self::EMBEDDING_ELEMENTS as $tag) {
             foreach (iterator_to_array($dom->getElementsByTagName($tag)) as $node) {
-                foreach (self::URL_ATTRIBUTES as $attribute) {
-                    if (! $node->hasAttribute($attribute)) {
-                        continue;
-                    }
-
-                    if ($this->isAllowedResourceUrl($node->getAttribute($attribute), $appHost)) {
-                        continue;
-                    }
-
-                    $node->removeAttribute($attribute);
-                }
-
-                if ($node->hasAttribute('srcset')) {
-                    $node->removeAttribute('srcset');
-                }
+                $node->parentNode?->removeChild($node);
             }
         }
 
@@ -130,13 +114,15 @@ class PdfExportService {
             $node->textContent = $this->sanitizeCssUrls($node->textContent, $appHost);
         }
 
-        $xpath = new \DOMXPath($dom);
-        foreach (iterator_to_array($xpath->query('//*[@style]')) as $node) {
-            if (! $node instanceof \DOMElement) {
-                continue;
+        foreach (iterator_to_array((new \DOMXPath($dom))->query('//@*')) as $attribute) {
+            $node = $attribute->ownerElement;
+            $name = strtolower($attribute->nodeName);
+            if (\in_array($name, ResourceAddress::CSS_ATTRIBUTES, true)) {
+                $node->setAttribute($attribute->nodeName, $this->sanitizeCssUrls($attribute->value, $appHost));
+            } elseif ($name === 'srcset' || $name === 'http-equiv' && strtolower(trim($attribute->value)) === 'refresh'
+                || \in_array($name, self::URL_ATTRIBUTES, true) && ! $this->isAllowedResourceUrl($attribute->value, $appHost)) {
+                $node->removeAttributeNode($attribute);
             }
-
-            $node->setAttribute('style', $this->sanitizeCssUrls($node->getAttribute('style'), $appHost));
         }
 
         return $dom->saveHTML() ?: $html;
@@ -203,13 +189,13 @@ class PdfExportService {
             return true;
         }
 
-        if (str_starts_with(strtolower($url), 'data:')) {
-            return true;
+        // Dokumen di dalam `data:` bisa memuat alamat lain; yang lain (gambar) boleh.
+        if (ResourceAddress::isActive($url)) {
+            return false;
         }
 
         // Relative URLs (no scheme/host) resolve against this app's own origin.
-        return preg_match('/^(?:javascript|vbscript):/i', (string) preg_replace('/[\x00-\x20]+/', '', $url)) !== 1
-            && ! ResourceAddress::isExternal($url, $appHost);
+        return str_starts_with(strtolower($url), 'data:') || ! ResourceAddress::isExternal($url, $appHost);
     }
 
     /**
