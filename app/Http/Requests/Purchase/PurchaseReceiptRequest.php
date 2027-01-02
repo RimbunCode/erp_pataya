@@ -121,6 +121,7 @@ class PurchaseReceiptRequest extends BaseFormRequest {
                 return;
             }
 
+            ReturnAgainstItemRules::validate($validator, (array) $this->input('items', []), null, 'purchase_receipt_items', 'purchase_receipt_id');
             $this->validateSourceOrder($validator);
             $this->validateRowUnits($validator);
             $this->validateOffPoRows($validator);

@@ -244,7 +244,9 @@ class PurchaseReceiptService implements SubmitableService {
             'status' => $returnAgainst ? FormStatus::RETURNED : FormStatus::RECEIVED,
         ]);
 
-        $purchaseOrder = $purchaseReceipt->purchaseOrder;
+        // Dibaca ulang dengan kunci: PO bisa ditandai Selesai selagi penerimaan atau retur ini menunggu kuncinya.
+        $purchaseOrder = $purchaseReceipt->purchaseOrder()->lockForUpdate()->first();
+        $purchaseReceipt->setRelation('purchaseOrder', $purchaseOrder);
 
         $items = $purchaseReceipt->items()
             ->with([

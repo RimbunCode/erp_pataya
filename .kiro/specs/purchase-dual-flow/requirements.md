@@ -296,8 +296,8 @@ Disetujui pemilik produk, alasan: pola ERP lazim.
 
 ## Perbaikan temuan review (2 Januari 2027)
 
-- Tandai Selesai melepas sisa `incomings` PO dan Buka Kembali memegangnya lagi sebesar sisa belum diterima (pola Closed ERPNext, sama dengan SAL-25). Retur dan pembatalan penerimaan lama atas PO Selesai tidak menambah `incomings`.
-- Retur Purchase Receipt terikat pada Purchase Order, pemasok, dan baris PO penerimaan asal (diperiksa saat simpan dan setujui). Baris PO dan gudang yang tidak dikirim diambil dari baris asal; isian substitusi dari klien diabaikan. Barang aset tetap berkuantitas bulat, kecuali retur atas baris lama berkuantitas pecahan.
+- Tandai Selesai melepas sisa `incomings` PO dan Buka Kembali memegangnya lagi sebesar sisa belum diterima (pola Closed ERPNext, sama dengan SAL-25). Retur dan pembatalan penerimaan lama atas PO Selesai tidak menambah `incomings`. Tidak ada migrasi untuk PO yang Selesai sebelum aturan ini, karena belum ada data production; angkanya lurus lewat Buka Kembali lalu Tandai Selesai.
+- Retur Purchase Receipt terikat pada Purchase Order, pemasok, dan baris PO penerimaan asal (diperiksa saat simpan dan setujui). Baris PO dan gudang yang tidak dikirim diambil dari baris asal; isian substitusi dari klien diabaikan. Barang aset tetap berkuantitas bulat, kecuali retur atas baris lama berkuantitas pecahan. Penerimaan biasa yang mengirim baris asal retur ditolak.
 - Baris PO pada retur Purchase Invoice diambil dari baris faktur asal bila tidak dikirim, juga baris penerimaannya; baris PO yang berbeda ditolak saat ajukan dan setujui.
 - Gudang tujuan yang kosong pada baris PO di Purchase Receipt diambil dari baris PO.
 - Status terima dan tagih PO dinilai per baris (FR8).

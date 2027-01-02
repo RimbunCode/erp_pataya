@@ -511,6 +511,29 @@ class SalesOrderService implements SubmitableService {
     }
 
     /**
+     * Sisa kirim yang dipegang lagi oleh Buka Kembali memuat barang yang sudah diretur. Jumlahnya dicatat di baris retur,
+     * supaya pembatalan retur melepasnya juga bila retur itu disetujui selagi pesanan Selesai (tercatat nol).
+     */
+    private function recordReturnedReservations(SalesOrder $salesOrder): void {
+        $orderLines = $salesOrder->items()->whereNull('asset_id')->get()->keyBy('id');
+        $left       = $orderLines->map(fn (SalesOrderItem $row): float => max(0.0, (float) $row->quantity - (float) $row->delivered_quantity));
+        $returns    = DeliveryNoteItem::with('deliveryNote')
+            ->where('referenceable_type', SalesOrderItem::class)
+            ->whereIn('referenceable_id', $orderLines->modelKeys())
+            ->whereNotNull('return_against_item_id')
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (DeliveryNoteItem $line): bool => EffectiveLines::inEffect($line->deliveryNote));
+        foreach ($returns as $line) {
+            $orderLine = $orderLines->get($line->referenceable_id);
+            $stock     = Stock::where('item_variant_id', $line->item_id)->where('warehouse_id', $orderLine->source_warehouse_id ?: $line->source_warehouse_id)->first();
+            $held      = min($left[$orderLine->id], $line->quantityInSourceUnit($orderLine));
+            $left[$orderLine->id] -= $held;
+            $line->update(['reservation_released' => $stock ? $held * (float) ($orderLine->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1) : 0.0]);
+        }
+    }
+
+    /**
      * Jumlah tiap termin pembayaran mengikuti total dokumen (`amount x invoice_portion / 100`), sama dengan
      * `fillPaymentScheduleRelations()`; dipanggil saat total berubah di luar simpan form (sinkronisasi dari invoice).
      */
@@ -812,6 +835,7 @@ class SalesOrderService implements SubmitableService {
             ]);
             $this->updateSalesOrderStatus($salesOrder);
             $this->resetReservations($salesOrder, true);
+            $this->recordReturnedReservations($salesOrder);
 
             ModelConnection::create([
                 'model_type'     => SalesOrder::class,

@@ -246,7 +246,7 @@ class DeliveryNoteService implements SubmitableService {
             }
             // Baris sewa: retur juga menaikkan `delivered_quantity`, jadi yang dihitung adalah unit yang sedang di luar.
             $used = $this->isRentalLine($group->first())
-                ? $this->rentedOutQuantity($source, (string) $group->first()->delivery_note_id)
+                ? $this->rentedOutQuantity($source, (string) $group->first()->delivery_note_id) + $this->concurrentlyDelivered($source)
                 : (float) $source->delivered_quantity;
             if (! $calculator->exceeds($requested, (float) $source->quantity, $used, $tolerance)) {
                 continue;
@@ -285,6 +285,8 @@ class DeliveryNoteService implements SubmitableService {
 
             throw SourceDocumentGuard::completedOrderError();
         }
+        // Dibaca dari baris yang terkunci: pesanan bisa ditandai Selesai selagi retur menunggu kuncinya.
+        $orderClosed = $problem !== null || SourceDocumentGuard::hasCompletedOrder($orderTable, [$deliveryNote->referenceable_id], lock: true);
         $deliveryNote->update([
             'status' => $returnAgainst ? FormStatus::RETURNED : FormStatus::DELIVERED,
         ]);
@@ -489,8 +491,7 @@ class DeliveryNoteService implements SubmitableService {
                 // Baris bebas tidak punya reservasi; pesanan batal atau Selesai tidak mencadangkan lagi. Nol tetap dicatat:
                 // pembatalan retur membaca nilai kosong sebagai dokumen lama.
                 if (! $isFree) {
-                    $closed = array_intersect(array_column((array) $toReference->status, 'value'), [FormStatus::CANCELED->value, FormStatus::COMPLETED->value]);
-                    $item->update(['reservation_released' => $closed ? 0.0 : $this->restoreReturnedReservation($toReference, $item, $stock, $stocks, (float) $quantity)]);
+                    $item->update(['reservation_released' => $orderClosed ? 0.0 : $this->restoreReturnedReservation($toReference, $item, $stock, $stocks, (float) $quantity)]);
                 }
                 $stock->refresh();
                 StockLedgerEntry::create([
@@ -716,6 +717,15 @@ class DeliveryNoteService implements SubmitableService {
             ->where('referenceable_id', $soItem->id)
             ->when($exceptNoteId !== null, fn ($query) => $query->where('delivery_note_id', '!=', $exceptNoteId)), 'deliveryNote')
             ->sum(fn (DeliveryNoteItem $row) => $row->quantityInSourceUnit($soItem));
+    }
+
+    /**
+     * Pengiriman atau retur yang selesai selagi transaksi ini menunggu kunci baris pesanan: `rentedOutQuantity()` membaca
+     * keadaan awal transaksi, sedangkan `$lockedLine` memuat nilai terkini. Retur ikut terhitung sebagai terkirim (menolak,
+     * bukan meloloskan); pengguna cukup mengulang.
+     */
+    private function concurrentlyDelivered(SalesOrderItem $lockedLine): float {
+        return max(0.0, (float) $lockedLine->delivered_quantity - (float) SalesOrderItem::whereKey($lockedLine->id)->value('delivered_quantity'));
     }
 
     /**

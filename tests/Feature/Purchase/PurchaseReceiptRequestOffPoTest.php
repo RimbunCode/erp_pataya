@@ -430,5 +430,9 @@ class PurchaseReceiptRequestOffPoTest extends TestCase {
 
         DB::table('items')->where('id', $this->poVariant->item_id)->update(['is_fixed_asset' => true]);
         $this->assertErrorOn($this->validate([[...$row, 'quantity' => 0.5]], $return), 'items.0.quantity');
+
+        // Baris asal hanya untuk retur; penerimaan biasa tidak boleh memakainya untuk melewati aturan kuantitas bulat.
+        $originalRow->update(['quantity' => 2.5]);
+        $this->assertErrorOn($this->validate([[...$row, 'quantity' => 0.5]]), 'items.0.return_against_item_id');
     }
 }

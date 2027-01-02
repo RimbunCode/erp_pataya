@@ -257,7 +257,7 @@ Berlaku juga untuk Purchase Invoice. Data lama tidak dimigrasikan.
 
 ## Perbaikan temuan review (2 Januari 2027)
 
-- Retur Delivery Note boleh masuk gudang lain; reservasi pesanan dipulihkan di gudang baris pesanan (sejalan W10A-2), paling banyak sebesar sisa pesanan yang belum dicadangkan. Jumlahnya dicatat di baris retur (termasuk nol) dan pembatalan retur melepas persis itu. Retur lama tanpa catatan dilepas dari gudang retur, tempat reservasinya dulu dipulihkan.
+- Retur Delivery Note boleh masuk gudang lain; reservasi pesanan dipulihkan di gudang baris pesanan (sejalan W10A-2), paling banyak sebesar sisa pesanan yang belum dicadangkan. Jumlahnya dicatat di baris retur (termasuk nol) dan pembatalan retur melepas persis itu. Buka Kembali memegang lagi seluruh sisa kirim, termasuk barang yang sudah diretur, jadi catatan di baris retur disetel ulang sebesar bagian yang dipegang itu; pembatalan retur sesudahnya kembali menyisakan jumlah yang belum dikirim. Retur lama tanpa catatan dilepas dari gudang retur, tempat reservasinya dulu dipulihkan.
 - Baris jasa Asset Service tidak bisa diretur: ditolak saat simpan dan setujui, dan tidak diisikan saat retur dibuat dari Delivery Note asal. Pilihan "Return Against" di form masih memuat barisnya; pengguna menghapusnya sebelum simpan.
 - Status tagih SO dinilai per baris, sama dengan status kirim (SAL-1): kelebihan tagih satu baris tidak menutup kekurangan baris lain (FR8).
 - Baris retur Sales Invoice mewarisi tautan baris Sales Order dari baris faktur asal bila tidak dikirim; tautan yang berbeda ditolak, juga saat ajukan dan setujui.

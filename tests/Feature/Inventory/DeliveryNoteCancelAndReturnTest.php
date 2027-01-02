@@ -30,6 +30,7 @@ use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\DeliveryNoteService;
 use App\Services\Sales\InternalOrderService;
+use App\Services\Sales\SalesOrderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -331,6 +332,36 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
 
         $this->service->cancel($return);
 
+        $this->assertEqualsWithDelta(6.0, (float) $this->stockOf($fixture)->reserved_quantity, 0.0001);
+    }
+
+    /** Retur disetujui selagi pesanan Selesai, lalu Buka Kembali memegang sisa 10: batal retur harus melepas 4 yang diretur. */
+    #[Test]
+    public function cancelling_a_return_after_the_order_was_reopened_leaves_the_undelivered_remainder(): void {
+        $order   = SalesOrder::create(['code' => 'SO-' . Str::random(5), 'date' => now()]);
+        $fixture = $this->stocked([['rate' => 10, 'quantity' => 10]], $order->code);
+        $source  = SalesOrderItem::create([
+            'sales_order_id'      => $order->id, 'item_id' => $fixture['variant']->id, 'item_unit_id' => $fixture['itemUnit']->id,
+            'source_warehouse_id' => $fixture['warehouse']->id, 'quantity' => 10, 'price' => 0,
+        ]);
+        $note = $this->note($order);
+        $line = $this->line($note, $fixture, 4, $source);
+        $note = $this->approve($note);
+
+        // Keadaan sesudah Tandai Selesai: status Selesai dan reservasi dilepas.
+        DB::table('sales_orders')->where('id', $order->id)->update(['status' => json_encode([FormStatus::COMPLETED->value])]);
+        $this->stockOf($fixture)->updateDetails('decrement', 'reservations', $order->code, 6);
+        $return = $this->note($order, $note);
+        $this->line($return, $fixture, 4, $source->fresh(), $line->fresh());
+        $return = $this->approve($return);
+        $this->assertEqualsWithDelta(0.0, (float) $this->stockOf($fixture)->reserved_quantity, 0.0001);
+
+        app(SalesOrderService::class)->reopen($order->fresh());
+        $this->assertEqualsWithDelta(10.0, (float) $this->stockOf($fixture)->reserved_quantity, 0.0001);
+
+        $this->service->cancel($return);
+
+        $this->assertEqualsWithDelta(4.0, (float) $source->fresh()->delivered_quantity, 0.0001);
         $this->assertEqualsWithDelta(6.0, (float) $this->stockOf($fixture)->reserved_quantity, 0.0001);
     }
 
