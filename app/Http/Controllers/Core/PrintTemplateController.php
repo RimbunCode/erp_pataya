@@ -62,8 +62,9 @@ class PrintTemplateController extends Controller {
 
     public function store(PrintTemplateRequest $request) {
         if (! $this->isInertiaRequest($request)) {
+            // Izin lebih dulu, supaya jawaban tidak membedakan id yang ada dan yang tidak.
+            $this->authorizeContentSave($request, $request->input('id'));
             $printTemplate = PrintTemplate::findOrFail($request->input('id'));
-            $this->authorizeContentSave($request, $printTemplate);
 
             // Extract relations from the template data and HTML
             $templateData = $request->data;
@@ -112,12 +113,12 @@ class PrintTemplateController extends Controller {
      * shortcut: tabel templat tidak punya kolom pembuat, jadi "buatan sendiri" dikenali per sesi; tambah `created_by_id`
      * bila pemegang `create` saja harus bisa menyunting lagi sesudah keluar.
      */
-    private function authorizeContentSave(Request $request, PrintTemplate $printTemplate): void {
+    private function authorizeContentSave(Request $request, mixed $templateId): void {
         $permissions = PermissionChecker::forUser($request);
         $mayWrite    = $permissions->canAction(PrintTemplate::class, 'write')
             && ! $permissions->isOnlyCreator(PrintTemplate::class, DocumentPermission::Write);
         $mayFillOwn = $permissions->canAction(PrintTemplate::class, 'create')
-            && \in_array($printTemplate->id, (array) $request->session()->get(self::CREATED_SESSION_KEY, []), true);
+            && \in_array($templateId, (array) $request->session()->get(self::CREATED_SESSION_KEY, []), true);
 
         abort_unless($mayWrite || $mayFillOwn, 403);
     }

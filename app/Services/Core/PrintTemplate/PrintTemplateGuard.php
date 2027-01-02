@@ -98,8 +98,9 @@ class PrintTemplateGuard {
 
     /**
      * Komentar hilang, tag nilai dan tag blok diganti penanda. Dengan `$literals`, string literal di dalam tag ikut
-     * ditulis seperti saat dicetak helper (`all`: semua argumen, `first`: argumen pertama saja), supaya alamat, atribut,
-     * dan CSS yang datang dari literal diperiksa dengan aturan yang sama. Elemen HTML di literal pada keluaran tanpa
+     * ditulis seperti saat dicetak helper (`all`: semua argumen bersambung, `first`: argumen pertama saja, `each`: tiap
+     * argumen sendiri tanpa kutip, seperti format tanggal mencetak teks berkutip), supaya alamat, atribut, dan CSS yang
+     * datang dari literal diperiksa dengan aturan yang sama. Elemen HTML di literal pada keluaran tanpa
      * escape langsung ditolak: markup harus tertulis di templat.
      */
     private function marked(string $source, ?string $literals = null): string {
@@ -120,7 +121,11 @@ class PrintTemplateGuard {
                 if ($literals === null || $strings === []) {
                     return $block ? self::BLOCK_MARK : self::VALUE_MARK;
                 }
-                $text = $literals === 'first' ? $strings[0] : implode('', $strings);
+                $text = match ($literals) {
+                    'first' => $strings[0],
+                    'each'  => str_replace(['"', "'"], '', implode("\f", $strings)),
+                    default => implode('', $strings),
+                };
 
                 return $block ? self::BLOCK_MARK . $text : $text;
             },
@@ -151,7 +156,7 @@ class PrintTemplateGuard {
      */
     private function rendered(string $source): array {
         $variants = [];
-        foreach ([null, 'all', 'first'] as $literals) {
+        foreach ([null, 'all', 'first', 'each'] as $literals) {
             $marked   = $this->marked($source, $literals);
             $variants = [...$variants, str_replace(self::BLOCK_MARK, '', $marked), str_replace(self::BLOCK_MARK, "\f", $marked)];
         }
@@ -254,12 +259,15 @@ class PrintTemplateGuard {
 
             return;
         }
-        $plain = ResourceAddress::unescape((string) preg_replace('#/\*.*?\*/#s', '', $css));
-        if (stripos($plain, '</style') !== false) {
-            $this->found['</style>'] = true;
-        }
-        if (preg_match('/expression\(|-moz-binding|behavior:/i', $plain) === 1) {
-            $this->found['expression'] = true;
+        // Dengan dan tanpa komentar: `</style` menutup elemen juga di dalam komentar, dan `/*` di dalam string bukan komentar.
+        foreach ([$css, (string) preg_replace('#/\*.*?\*/#s', '', $css)] as $variant) {
+            $plain = ResourceAddress::unescape($variant);
+            if (stripos($plain, '</style') !== false) {
+                $this->found['</style>'] = true;
+            }
+            if (preg_match('/expression\(|-moz-binding|behavior:/i', $plain) === 1) {
+                $this->found['expression'] = true;
+            }
         }
         foreach ($addresses as $address) {
             if ($this->isActiveUrl($address) || $this->isExternalUrl($address)) {

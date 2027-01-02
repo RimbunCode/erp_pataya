@@ -65,8 +65,12 @@ final class ResourceAddress {
 
     public static function isExternal(string $url, ?string $appHost): bool {
         $compact = str_replace('\\', '/', (string) preg_replace('/[\x00-\x20]+/', '', $url));
+        // Hanya http dan https yang bisa menuju aplikasi sendiri; `file://localhost/...` membaca berkas mesin.
+        if (preg_match('#^(?!https?:)(?:(?:ftp|wss?|file):|[a-z][a-z0-9+.\-]*://)#i', $compact) === 1) {
+            return true;
+        }
         // `http:/host` dan `http:host` tetap menuju host itu bila halaman asalnya berskema lain.
-        if (preg_match('#^(?:(?:https?|ftp|wss?|file):/*|(?:[a-z][a-z0-9+.\-]*:)?//+)([^/?\#]*)#i', $compact, $match) !== 1) {
+        if (preg_match('#^(?:https?:/*|//+)([^/?\#]*)#i', $compact, $match) !== 1) {
             return false;
         }
         $host = (string) preg_replace('/^.*@|:\d{0,5}$/', '', $match[1]);
