@@ -11,6 +11,7 @@ use App\Models\Asset\AssetLocation;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\Maintenance\AssetMaintenance;
 use App\Models\Asset\Maintenance\AssetMaintenanceTask;
+use App\Models\Asset\Maintenance\AssetMaintenanceTeam;
 use App\Models\Core\Branch;
 use App\Models\Core\Log;
 use App\Models\User\User;
@@ -112,10 +113,9 @@ class AssetMaintenanceBranchTest extends TestCase {
         $this->assertSoftDeleted($task);
     }
 
-    public function test_only_creator_cannot_change_a_task_of_another_users_maintenance(): void {
+    public function test_only_creator_cannot_change_any_maintenance_task(): void {
         $maintenance = $this->maintenanceIn($this->own);
-        DB::table('asset_maintenances')->where('id', $maintenance->id)->update(['created_by_id' => User::factory()->create()->id]);
-        $task = AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $maintenance->id]);
+        $task        = AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $maintenance->id]);
 
         $this->send('PUT', route('assetMaintenances.tasks.update', $task), onlyCreator: true)->assertForbidden();
         $this->send('DELETE', route('assetMaintenances.tasks.destroy', $task), onlyCreator: true)->assertForbidden();
@@ -177,5 +177,31 @@ class AssetMaintenanceBranchTest extends TestCase {
 
         $target->update(['branch_id' => $this->foreign->id]);
         $this->assertSame($this->foreign->id, $branchOf());
+    }
+
+    /** Keputusan pemilik produk 2 Januari 2027: tim mengikuti cabang aktif; tim tanpa cabang berlaku untuk semua cabang. */
+    public function test_teams_follow_the_active_branch(): void {
+        $team   = fn (?Branch $branch): AssetMaintenanceTeam => AssetMaintenanceTeam::factory()->create(['branch_id' => $branch?->id]);
+        $own    = $team($this->own);
+        $shared = $team(null);
+        $near   = $team($this->reachable);
+        $far    = $team($this->foreign);
+        $grant  = [AssetMaintenanceTeam::class => [0 => [['model' => AssetMaintenanceTeam::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]]];
+        $as     = fn () => $this->actingAs($this->user)->withSession(['currentBranch' => $this->own->id, 'permissions' => $grant]);
+
+        $listed = $as()->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->postJson(route('model.selectData'), ['model' => AssetMaintenanceTeam::class])->assertOk()->json('data.data');
+        $this->assertEqualsCanonicalizing([$own->id, $shared->id], array_column($listed, 'id'));
+        $as()->getJson(route('assetMaintenanceTeams.show', $far))->assertNotFound();
+
+        // Jadwal yang sudah memakai tim cabang lain tetap menampilkan nama timnya.
+        $maintenance = $this->maintenanceIn($this->own);
+        $maintenance->update(['maintenance_team_id' => $far->id]);
+        $this->assertSame($far->id, $maintenance->fresh()->maintenanceTeam->id);
+
+        $save = fn (AssetMaintenanceTeam $target) => $this->send('PUT', route('assetMaintenances.update', $maintenance), ['asset' => ['id' => $maintenance->asset_id], 'maintenance_team' => ['id' => $target->id]]);
+        $save($far)->assertRedirect();
+        $save($near)->assertRedirect();
+        $save($shared)->assertRedirect();
+        $save($far)->assertUnprocessable()->assertJsonValidationErrors('maintenance_team_id');
     }
 }

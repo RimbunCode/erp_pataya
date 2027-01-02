@@ -117,8 +117,8 @@ class AssetMaintenanceController extends Controller {
         if ($id !== null) {
             BranchAccess::confirmLoggedDocumentBranch($request, $user, AssetMaintenance::class, (string) $id);
             BranchAccess::assertDocumentsAccessible($user, AssetMaintenance::class, [$id]);
-            // "Hanya milik sendiri" dinilai lewat maintenance induknya.
-            abort_if($this->onlyCreator && DB::table('asset_maintenances')->where('id', $id)->value('created_by_id') != $user->id, 403);
+            // Jadwal perawatan tidak menyimpan pembuatnya, jadi izin "hanya milik sendiri" tidak mencakup jadwal mana pun.
+            abort_if($this->onlyCreator, 403);
         }
     }
 

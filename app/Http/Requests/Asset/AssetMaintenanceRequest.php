@@ -5,7 +5,10 @@ namespace App\Http\Requests\Asset;
 use App\Http\Requests\Inventory\InputBounds;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\NotInactiveUser;
+use App\Rules\UsableCompanyBranch;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\DB;
 
 class AssetMaintenanceRequest extends FormRequest {
     /**
@@ -40,7 +43,7 @@ class AssetMaintenanceRequest extends FormRequest {
         return [
             'asset_id'                     => ['required', 'string', new ExistsExcludingTrashed('assets')],
             'maintenance_team'             => ['nullable', 'array', 'required_array_keys:id'],
-            'maintenance_team_id'          => ['nullable', 'string', new ExistsExcludingTrashed('asset_maintenance_teams')],
+            'maintenance_team_id'          => ['nullable', 'string', new ExistsExcludingTrashed('asset_maintenance_teams'), $this->usableTeam(...)],
             'tasks'                        => ['nullable', 'array'],
             'tasks.*.id'                   => ['nullable', 'string'],
             'tasks.*.task_name'            => ['required_with:tasks', 'string', 'max:255'],
@@ -52,5 +55,13 @@ class AssetMaintenanceRequest extends FormRequest {
             'tasks.*.certificate_required' => ['nullable', 'boolean'],
             'tasks.*.description'          => ['nullable', 'string', 'max:16000'],
         ];
+    }
+
+    /** Tim harus tanpa cabang atau di cabang yang boleh dipakai pengguna; tim yang sudah tersimpan tetap diterima. */
+    private function usableTeam(string $attribute, mixed $value, Closure $fail): void {
+        $branchId = DB::table('asset_maintenance_teams')->where('id', $value)->value('branch_id');
+        if ($branchId !== null && $value !== $this->route('assetMaintenance')?->maintenance_team_id) {
+            (new UsableCompanyBranch)->validate($attribute, $branchId, $fail);
+        }
     }
 }

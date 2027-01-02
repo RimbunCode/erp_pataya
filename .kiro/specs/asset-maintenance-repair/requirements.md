@@ -156,3 +156,9 @@ Keputusan 29 Desember 2026 (disetujui pemilik produk):
 ## Perbaikan 1 Januari 2027 (QA sev 2/1)
 
 - Cabang tim harus cabang perusahaan yang boleh dipakai pengguna. Kuantitas suku cadang minimum 0,0001. `capitalize_repair_cost`, `certificate_required`, atau `consumedItems` bernilai null diperlakukan sama dengan tidak dikirim (W5A-18, W5A-21, W5A-11).
+
+## Keputusan pemilik produk 2 Januari 2027
+
+- Tim maintenance SHALL mengikuti cabang aktif: daftar, pilihan pada form, pencarian, dan rincian memakai Aturan Cabang (`CLAUDE.md`) dengan `asset_maintenance_teams.branch_id`. Tim tanpa cabang berlaku untuk semua cabang. Alasan: kolom cabang tim sebelumnya hanya keterangan, sehingga tim cabang lain ikut bisa dipilih.
+- Jadwal perawatan hanya menerima tim tanpa cabang atau tim di cabang yang boleh dipakai pengguna (422 bila bukan); tim yang sudah tersimpan pada jadwal tetap diterima, dan namanya tetap tampil.
+- Izin "hanya milik sendiri" tidak mencakup tugas jadwal perawatan, karena jadwal tidak menyimpan pembuatnya: aksi atas tugas dijawab 403.

@@ -31,6 +31,19 @@ class AssetMaintenanceTeam extends Model {
         });
     }
 
+    /**
+     * Daftar, pilihan, dan rincian tim mengikuti cabang aktif (keputusan pemilik produk 2 Januari 2027). Tanpa global scope
+     * `HasBranch`, supaya jadwal perawatan tetap menampilkan nama timnya.
+     */
+    public static function getBranchColumn(): string {
+        return 'branch_id';
+    }
+
+    /** Tim tanpa cabang berlaku untuk semua cabang. */
+    public static function branchFilterIncludesUnassigned(): bool {
+        return true;
+    }
+
     public static function templateLink() {
         return ':team_name';
     }

@@ -225,7 +225,9 @@ Cocok untuk perawatan berkala, misalnya ganti oli tiap bulan atau servis
 AC tiap 3 bulan.
 
 1. Buka menu **Assets → Tim Perawatan → Tim Baru** untuk mendaftarkan
-   tim teknisi kalau belum ada (nama tim dan anggotanya).
+   tim teknisi kalau belum ada (nama tim dan anggotanya). Isi cabangnya
+   bila tim hanya melayani satu cabang; tim tanpa cabang bisa dipakai
+   semua cabang.
 2. Buka menu **Assets → Perawatan Aset**, pilih aset yang mau
    dijadwalkan servisnya.
 3. Di halaman detail, tambahkan jadwal (task) baru: nama pekerjaan, jenis
