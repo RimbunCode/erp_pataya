@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Helpdesk;
 
+use App\Exceptions\Core\BusinessRuleException;
 use App\Models\Core\File as FileModel;
 use App\Models\Core\Fileable;
 use App\Models\Core\FormatingSeries;
@@ -558,6 +559,43 @@ class TicketTest extends TestCase {
         $response = TicketResponse::where('ticket_id', $ticket->id)->firstOrFail();
         $this->assertSame($role->id, $response->assign_to_id);
         $this->assertSame('role', $response->assign_to_type);
+    }
+
+    public function test_a_ticket_that_becomes_done_is_complete_and_cannot_change_again(): void {
+        $this->actingAs($this->user);
+        $service = new TicketService;
+        $ticket  = Ticket::factory()->create(['status' => 'in_progress', 'progress' => 20, 'end_date' => null]);
+
+        $service->update($ticket, ['status' => 'done', 'progress' => 20, 'end_date' => null]);
+
+        $done = $ticket->fresh();
+        $this->assertSame(100, (int) $done->progress);
+        $this->assertNotNull($done->end_date);
+        $history = TicketResponse::where('ticket_id', $ticket->id)->count();
+
+        // Salinan basi dari kiriman bersamaan pun ditolak: status dibaca dari baris terkunci.
+        $stale = Ticket::find($ticket->id)->forceFill(['status' => 'in_progress'])->syncOriginal();
+        $this->expectException(BusinessRuleException::class);
+        try {
+            $service->markDone($stale);
+        } finally {
+            $this->assertSame($history, TicketResponse::where('ticket_id', $ticket->id)->count());
+        }
+    }
+
+    public function test_responses_of_the_same_second_are_ordered_by_id(): void {
+        $this->actingAs($this->user);
+        $ticket = Ticket::factory()->create();
+        $ids    = ['01j000000000000000000000a1', '01j000000000000000000000a2'];
+        foreach ($ids as $id) {
+            TicketResponse::forceCreate([
+                'id'         => $id, 'ticket_id' => $ticket->id, 'user_id' => $this->user->id, 'type' => $ticket->type,
+                'priority'   => $ticket->priority, 'subject' => $ticket->subject, 'status' => 'in_progress', 'progress' => 10,
+                'created_at' => '2027-01-02 10:00:00',
+            ]);
+        }
+
+        $this->assertSame(array_reverse($ids), $ticket->responses()->pluck('id')->all());
     }
 
     public function test_assigned_users_fans_out_role_to_its_members(): void {

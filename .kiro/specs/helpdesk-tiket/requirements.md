@@ -180,3 +180,8 @@ Disetujui pemilik produk. Berlaku untuk tiket dan balasan tiket (Requirement 7).
 
 - Tiket berstatus Done ditolak diubah di server, penerima tugas harus sesuai jenisnya, dan tenggat tidak boleh sebelum tanggal mulai (AST-19, AST-22, AST-26).
 - Tautan di tiket, balasan, dan komentar juga menyimpan `target` dan `rel`, selalu dijadikan `_blank` dan `noopener noreferrer`.
+
+## Perbaikan temuan review (2 Januari 2027)
+
+- Tiket yang menjadi Done lewat jalur mana pun berprogres 100 dan punya tanggal selesai. Status Done diperiksa di bawah kunci baris tiket, termasuk pada "Mark Done": tiket yang sudah Done ditolak.
+- Riwayat dengan waktu yang sama diurutkan menurut id.
