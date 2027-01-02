@@ -1319,6 +1319,7 @@ export default memo(
                         disabled={disabled}
                         readOnly={readOnly}
                         onKeyDown={onInputKeyDown}
+                        data-pending-edit={open && isDirty ? "" : undefined}
                         onClick={(e) => {
                           e.preventDefault();
                           if (!(option && search) && !open) {

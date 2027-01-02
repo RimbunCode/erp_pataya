@@ -1,3 +1,4 @@
+import commitPendingEdit from "@/lib/commitPendingEdit";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -1011,7 +1012,7 @@ export default memo(
           const form = formRef.current;
 
           if (form) {
-            form.requestSubmit();
+            commitPendingEdit(() => form.requestSubmit());
           }
         }
       },

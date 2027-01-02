@@ -1,3 +1,4 @@
+import commitPendingEdit from "@/lib/commitPendingEdit";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -901,6 +902,18 @@ const FormPage = memo(
       tabsEl?.style.setProperty("--tabs-top", nextShow ? "3.5rem" : "0px");
     }, []);
 
+    // Lewat ref: ketikan yang baru diselesaikan mengubah `isDirty` sesudah tombol ditekan.
+    const saveRef = useRef();
+    useEffect(() => {
+      saveRef.current = () => {
+        if (submitable && !isCreate && !isDirty) {
+          if (inArray(defaultData?.status, "draft"))
+            setShowAlertBeforeSubmit(true);
+          return;
+        }
+        formRef.current?.requestSubmit();
+      };
+    }, [isCreate, isDirty, submitable, defaultData?.status]);
     // Di `window`: Ctrl/Cmd+S juga berlaku saat fokus di luar <form>. Dialog menangani tombolnya sendiri.
     useEffect(() => {
       const onKeyDown = (e) => {
@@ -914,16 +927,11 @@ const FormPage = memo(
           ),
         ).some((el) => !el.closest("[data-radix-popper-content-wrapper]"));
         if (hasModal) return;
-        if (submitable && !isCreate && !isDirty) {
-          if (inArray(defaultData?.status, "draft"))
-            setShowAlertBeforeSubmit(true);
-          return;
-        }
-        formRef.current?.requestSubmit();
+        commitPendingEdit(() => saveRef.current());
       };
       window.addEventListener("keydown", onKeyDown);
       return () => window.removeEventListener("keydown", onKeyDown);
-    }, [isCreate, isDirty, submitable, defaultData?.status]);
+    }, []);
     const setData = useCallback(
       (...args) => {
         if (disabled) return;
@@ -2029,11 +2037,13 @@ const FormPageDialog = memo(
           const form = formRef.current;
 
           if (form) {
-            if (typeof form.requestSubmit === "function") {
-              form.requestSubmit();
-            } else {
-              form.dispatchEvent(new Event("submit", { cancelable: true }));
-            }
+            commitPendingEdit(() => {
+              if (typeof form.requestSubmit === "function") {
+                form.requestSubmit();
+              } else {
+                form.dispatchEvent(new Event("submit", { cancelable: true }));
+              }
+            });
           }
         }
       },
