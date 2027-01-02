@@ -61,6 +61,17 @@ class PrintTemplateGuardTest extends TestCase {
             'import url berkutip'       => ['', '@import url("//luar.test/a.css");', null],
             'url tidak ditutup'         => ['', '.a{background:url("//luar.test/a', null],
             'kurung di image-set'       => ['', '.a{background:image-set("//luar.test/a)b" 1x)}', null],
+            'escape pada tanda baca'    => ['', '.a{background:url(http\:\/\/luar.test/a)}', null],
+            'escape di dalam kutip'     => ['', '@import "http\:\/\/luar.test/a.css";', null],
+            'escape baris baru'         => ['', ".a{background:url(\"ht\\\ntp://luar.test/a\")}", null],
+            'escape tab di skema'       => ['', '.a{background:url(ht\9 tp://luar.test/a)}', null],
+            'escape kutip menutupi'     => ['', '.a{background:url(\"a)}.b{background:url(http://luar.test/a)}', null],
+            'komentar di dalam string'  => ['', '.a{content:"/*"}.b{background:url(http://luar.test/a)}.c{content:"*/"}', null],
+            'satu garis miring'         => ['', '.a{background:url(http:/luar.test/a)}', null],
+            'satu garis miring di src'  => ['<img src="http:/luar.test/a">', '', null],
+            'image-set tidak ditutup'   => ['', '.a{background:image-set("http://luar.test/a" 1x', null],
+            'kutip di dalam cabang'     => ['', '.a{background:url({{#if a}}"x{{else}}"//luar.test/a{{/if}}")}', null],
+            'data menutupi url'         => ['', '.a{content:"a"data:}.b{background:url(http://luar.test/a)}', null],
             'tag dicetak harfiah'       => ['\{{!--<script>a()</script>--}}', '', null],
             'blok mentah'               => ['{{{{doc}}}}{{!--<script>a()</script>--}}{{{{/doc}}}}', '', null],
             'tag tidak ditutup'         => ['<img src="x" {{#if a>', '', null],
@@ -102,6 +113,15 @@ class PrintTemplateGuardTest extends TestCase {
             . '<div {{#if (eq doc.kind "<")}}hidden{{/if}}><img src="{{lookup company "logo"}}"></div>';
 
         $this->assertSame([], (new PrintTemplateGuard('localhost'))->violations($html));
+    }
+
+    public function test_keeps_own_addresses_and_data_in_css(): void {
+        $css = '.a{background:url("data:image/svg+xml,<svg xmlns=\'http://www.w3.org/2000/svg\'/>")}'
+            . '.b{background:url(data:image/png;base64,AA//BB==)}'
+            . '.c{background:url(/files/{{id}}/view)}.d{background:url("http://localhost/x.png")}'
+            . '.e::before{content:"\201C a / b"}';
+
+        $this->assertSame([], (new PrintTemplateGuard('localhost'))->violations('', $css));
     }
 
     public function test_seeded_templates_pass(): void {

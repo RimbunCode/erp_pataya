@@ -7,6 +7,8 @@ use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LanguageMiddleware;
 use App\Models\Core\PrintTemplate;
+use App\Models\Sales\SalesOrder;
+use App\Models\User\Permission;
 use App\Models\User\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -265,6 +267,23 @@ class PrintTemplateStoreRelationsTest extends TestCase {
             ->assertForbidden();
 
         $this->assertNull($printTemplate->fresh()->html);
+    }
+
+    public function test_creator_may_fill_the_template_made_from_a_document_page(): void {
+        $user        = User::factory()->create();
+        $permissions = $this->makePermissions();
+        unset($permissions[PrintTemplate::class][0][0]['permissions']['write']);
+        Permission::create(['name' => 'SalesOrder', 'model' => SalesOrder::class, 'module' => 'Sales', 'permissions' => []]);
+
+        $this->actingAs($user)->withSession(['permissions' => $permissions])
+            ->post(route('salesOrders.createPrintTemplate'))->assertRedirect();
+        $printTemplate = PrintTemplate::where('model', SalesOrder::class)->firstOrFail();
+
+        $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
+            ->postJson(route('printTemplates.store'), ['id' => $printTemplate->id, 'data' => [], 'pagesHtml' => [['html' => '<div>x</div>', 'css' => '']]])
+            ->assertSuccessful();
+
+        $this->assertStringContainsString('x', (string) $printTemplate->fresh()->html);
     }
 
     private function editorSave(User $user, string $templateId, array $payload) {

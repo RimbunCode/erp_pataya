@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\FormStatus;
 use App\Events\Core\AuditableModelSaved;
+use App\Http\Controllers\Core\PrintTemplateController;
 use App\Http\Requests\Core\AssigneeRequest;
 use App\Http\Requests\Core\CommentRequest;
 use App\Http\Requests\Core\EmailTemplateSendRequest;
@@ -851,6 +852,7 @@ abstract class Controller {
             'name'       => "{$model->name}-" . Utils::generateRandom(5),
             'name_model' => $model->name,
         ]);
+        request()->session()->push(PrintTemplateController::CREATED_SESSION_KEY, $printTemplate->id);
 
         return redirect()->route('printTemplates.show', $printTemplate);
     }

@@ -175,7 +175,7 @@ class PdfExportService {
         );
 
         // `image-set()` juga menerima alamat berupa string tanpa `url()`.
-        return (string) preg_replace_callback(
+        $css = (string) preg_replace_callback(
             '/(?:-webkit-)?image-set\((?:"[^"]*"|\'[^\']*\'|[^()"\']|\((?:"[^"]*"|\'[^\']*\'|[^()"\'])*\))*\)/i',
             static function (array $match) use ($allowed): string {
                 preg_match_all('/([\'"])(.*?)\1/s', $match[0], $strings);
@@ -184,6 +184,11 @@ class PdfExportService {
             },
             $css,
         );
+
+        // Alamat yang masih tersisa ditulis dengan cara yang tidak dikenali di atas; seluruh blok CSS dibuang.
+        $left = ResourceAddress::inCss($css);
+
+        return $left === null || array_filter($left, static fn (string $url): bool => ! $allowed($url)) !== [] ? '' : $css;
     }
 
     /**
@@ -203,12 +208,8 @@ class PdfExportService {
         }
 
         // Relative URLs (no scheme/host) resolve against this app's own origin.
-        $host = parse_url($url, PHP_URL_HOST);
-        if ($host === null) {
-            return ! str_starts_with(strtolower(ltrim($url)), 'javascript:');
-        }
-
-        return $appHost !== null && strcasecmp($host, $appHost) === 0;
+        return preg_match('/^(?:javascript|vbscript):/i', (string) preg_replace('/[\x00-\x20]+/', '', $url)) !== 1
+            && ! ResourceAddress::isExternal($url, $appHost);
     }
 
     /**

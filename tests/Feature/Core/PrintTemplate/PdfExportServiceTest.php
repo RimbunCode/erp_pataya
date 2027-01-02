@@ -135,6 +135,25 @@ class PdfExportServiceTest extends TestCase {
         $this->assertStringContainsString('\201C', $result);
     }
 
+    public function test_css_with_an_address_hidden_by_escapes_is_dropped(): void {
+        $sanitize = new \ReflectionMethod(PdfExportService::class, 'sanitizeCssUrls');
+        $service  = new PdfExportService;
+        $hidden   = [
+            '.a{background:url(http\:\/\/internal.test/a)}',
+            '@import "http\:\/\/internal.test/a.css";',
+            ".a{background:url(\"ht\\\ntp://internal.test/a\")}",
+            '.a{background:url(http:/internal.test/a)}',
+            '.a{background:image-set("http://internal.test/a" 1x',
+            '.a{background:url(file:///internal.test)}',
+        ];
+        foreach ($hidden as $css) {
+            $this->assertStringNotContainsString('internal.test', $sanitize->invoke($service, $css, 'erp.example.com'), $css);
+        }
+
+        $own = '.a{background:url("https://erp.example.com/a.png");color:red}';
+        $this->assertSame($own, $sanitize->invoke($service, $own, 'erp.example.com'));
+    }
+
     public function test_column_widths_and_non_latin_text_are_adapted_for_dompdf(): void {
         $adapt = new \ReflectionMethod(PdfExportService::class, 'forDompdf');
         $adapt->setAccessible(true);

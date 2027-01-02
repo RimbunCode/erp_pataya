@@ -58,16 +58,6 @@ class PrintTemplateGuard {
         ~\[(?:\\\]|[^\]])*+\](*SKIP)(*FAIL)|"((?:\\"|[^"])*+)"|'((?:\\'|[^'])*+)'~s
         REGEX;
 
-    /** `image-set()` dengan string yang boleh memuat kurung. */
-    private const string IMAGE_SET = <<<'REGEX'
-        ~image-set\((?:"[^"]*"|'[^']*'|[^()"']|\((?:"[^"]*"|'[^']*'|[^()"'])*\))*\)~i
-        REGEX;
-
-    /** Alamat `url()` dan `@import`: berkutip ganda, berkutip tunggal, atau tanpa kutip. */
-    private const string CSS_URL = <<<'REGEX'
-        ~(?:url\(|@import(?!\s*url\())\s*(?:"([^"]*)"?|'([^']*)'?|([^'") \t\r\n;]*))~i
-        REGEX;
-
     /** Kunci data proyek editor yang tidak pernah dirender. */
     private const array UNRENDERED_KEYS = ['assets'];
 
@@ -257,36 +247,22 @@ class PrintTemplateGuard {
     }
 
     private function checkRenderedCss(string $css): void {
-        $uncommented = preg_replace('#/\*.*?\*/#s', '', str_replace(self::VALUE_MARK, '', $css));
-        // Escape CSS (`\75rl(`) dibuka dulu supaya nama fungsi terbaca.
-        $plain = preg_replace_callback(
-            '/\\\\([0-9a-f]{1,6})\s?/i',
-            static fn (array $match) => mb_chr((int) hexdec($match[1]), 'UTF-8') ?: '',
-            (string) $uncommented,
-        );
-        if ($uncommented === null || $plain === null) {
+        $css       = str_replace(self::VALUE_MARK, '', $css);
+        $addresses = ResourceAddress::inCss($css);
+        if ($addresses === null) {
             $this->found['css'] = true;
 
             return;
         }
+        $plain = ResourceAddress::unescape((string) preg_replace('#/\*.*?\*/#s', '', $css));
         if (stripos($plain, '</style') !== false) {
             $this->found['</style>'] = true;
         }
-        if (preg_match('/expression\s*\(|-moz-binding|behavior\s*:/i', $plain) === 1) {
+        if (preg_match('/expression\(|-moz-binding|behavior:/i', $plain) === 1) {
             $this->found['expression'] = true;
         }
-        preg_match_all(self::CSS_URL, $plain, $matches, \PREG_SET_ORDER);
-        $urls = array_map(static fn (array $match): string => implode('', \array_slice($match, 1)), $matches);
-        // `image-set()` juga menerima alamat berupa string tanpa `url()`.
-        if (preg_match_all(self::IMAGE_SET, $plain, $sets) === false) {
-            $this->found['css'] = true;
-        }
-        foreach ($sets[0] as $set) {
-            preg_match_all('/([\'"])(.*?)\1/s', $set, $strings);
-            $urls = [...$urls, ...$strings[2]];
-        }
-        foreach (array_merge([], ...array_map(fn (string $url): array => explode("\f", $url), $urls)) as $url) {
-            if ($this->isActiveUrl($url) || $this->isExternalUrl($url)) {
+        foreach ($addresses as $address) {
+            if ($this->isActiveUrl($address) || $this->isExternalUrl($address)) {
                 $this->found['url()'] = true;
             }
         }
@@ -346,12 +322,6 @@ class PrintTemplateGuard {
     }
 
     private function isExternalUrl(string $url): bool {
-        $compact = str_replace('\\', '/', (string) preg_replace('/[\x00-\x20]+/', '', $url));
-        if (preg_match('#^(?:[a-z][a-z0-9+.\-]*:)?//([^/?\#]*)#i', $compact, $match) !== 1) {
-            return false;
-        }
-        $host = (string) preg_replace('/^.*@|:\d*$/', '', $match[1]);
-
-        return $this->appHost === null || strcasecmp($host, $this->appHost) !== 0;
+        return ResourceAddress::isExternal($url, $this->appHost);
     }
 }

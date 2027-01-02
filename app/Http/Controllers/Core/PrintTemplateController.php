@@ -19,7 +19,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class PrintTemplateController extends Controller {
-    private const string CREATED_SESSION_KEY = 'createdPrintTemplates';
+    public const string CREATED_SESSION_KEY = 'createdPrintTemplates';
 
     public function __construct(
         Request $request,

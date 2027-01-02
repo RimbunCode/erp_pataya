@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Services\Core\PrintTemplate;
+
+/**
+ * Alamat sumber daya seperti dibaca browser dan mesin PDF. Dipakai bersama oleh penjaga saat simpan
+ * (`PrintTemplateGuard`) dan filter saat PDF dibuat (`PdfExportService`) supaya keduanya menilai hal yang sama.
+ */
+final class ResourceAddress {
+    private const string LOADER = 'url\(|@import|image-set\(';
+
+    /** Isi `data:` tidak dinilai (base64 bisa memuat `//`), tetapi tidak boleh menutupi pemuat sesudahnya. */
+    private const string DATA = '~(["\'])data:(?:(?!\1|' . self::LOADER . ')[^\f])*+|data:(?:(?!' . self::LOADER . ')[^"\')\f])*+~i';
+
+    /** Alamat berskema, atau `//host` di awal alamat (sesudah kutip, kurung, atau pemisah `\f`). */
+    private const string ADDRESS = <<<'REGEX'
+        ~(?:(?:^|(?<=["'(\f]))//+(?=[^/?\#"')\f;,])
+        |(?<![a-z0-9+.\-])(?:(?:https?|ftp|wss?|file):/*+|(?:javascript|vbscript):|[a-z][a-z0-9+.\-]*+://+)
+        )[^/?\#"')\f;,]*~ix
+        REGEX;
+
+    /**
+     * Alamat yang bisa dimuat dari CSS, sesudah escape dibuka. Alamat relatif dan isi `data:` yang aman tidak disebut.
+     * `\f` adalah pemisah cabang templat: tiap potongannya dinilai sebagai alamat sendiri.
+     *
+     * @return list<string>|null null bila CSS tidak bisa dibaca
+     */
+    public static function inCss(string $css): ?array {
+        $uncommented = preg_replace('#/\*.*?\*/#s', '', $css);
+        if ($uncommented === null) {
+            return null;
+        }
+        $addresses = [];
+        // Dengan dan tanpa komentar: `/*` di dalam string bukan komentar bagi browser.
+        foreach (array_unique([$css, $uncommented]) as $variant) {
+            $plain = self::unescape($variant);
+            foreach (array_unique([$plain, str_replace("\f", '', $plain)]) as $text) {
+                preg_match_all('~(?<=["\'(\f])data:(?:text|application)~i', $text, $active);
+                $text = preg_replace(self::DATA, '', $text);
+                if ($text === null || preg_match_all(self::ADDRESS, $text, $found) === false) {
+                    return null;
+                }
+                $addresses = [...$addresses, ...$active[0], ...$found[0]];
+            }
+        }
+
+        return array_values(array_unique($addresses));
+    }
+
+    /** Semua escape CSS dibuka untuk dinilai, bukan untuk ditulis: hasilnya tanpa spasi dan dengan `\` menjadi `/`. */
+    public static function unescape(string $css): string {
+        $plain = (string) preg_replace_callback(
+            '/\\\\(?:([0-9a-f]{1,6})(?:\r\n|[ \t\r\n])?|(\r\n|.))/is',
+            static function (array $match): string {
+                $char = ($match[2] ?? '') !== '' ? $match[2] : (mb_chr((int) hexdec($match[1]), 'UTF-8') ?: '');
+
+                // Spasi dan karakter kontrol diabaikan di alamat; kutip dan kurung ber-escape bukan batas string.
+                return preg_replace(['/[\x00-\x20]/', '/["\'()]/'], ['', '_'], $char);
+            },
+            $css,
+        );
+
+        return str_replace('\\', '/', (string) preg_replace('/[\x00-\x0B\x0D-\x20]+/', '', $plain));
+    }
+
+    public static function isExternal(string $url, ?string $appHost): bool {
+        $compact = str_replace('\\', '/', (string) preg_replace('/[\x00-\x20]+/', '', $url));
+        // `http:/host` dan `http:host` tetap menuju host itu bila halaman asalnya berskema lain.
+        if (preg_match('#^(?:(?:https?|ftp|wss?|file):/*|(?:[a-z][a-z0-9+.\-]*:)?//+)([^/?\#]*)#i', $compact, $match) !== 1) {
+            return false;
+        }
+        $host = (string) preg_replace('/^.*@|:\d{0,5}$/', '', $match[1]);
+
+        return $appHost === null || $host === '' || strcasecmp($host, $appHost) !== 0;
+    }
+}
