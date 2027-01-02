@@ -9,7 +9,7 @@ vi.mock("laravel-react-i18n", () => ({
 
 import Select from "@/Components/Select";
 import { TooltipProvider } from "@/Components/ui/tooltip";
-import commitPendingEdit from "./commitPendingEdit";
+import commitPendingEdit, { FLUSH_PENDING_EDIT } from "./commitPendingEdit";
 
 const options = [
   { value: "a", label: "Alpha" },
@@ -55,5 +55,14 @@ describe("commitPendingEdit", () => {
     const callback = vi.fn();
     commitPendingEdit(callback);
     expect(callback).toHaveBeenCalledTimes(1);
+  });
+
+  it("kiriman tabel yang tertunda sampai sebelum form dikirim", () => {
+    const calls = [];
+    const flush = () => calls.push("tabel");
+    window.addEventListener(FLUSH_PENDING_EDIT, flush);
+    commitPendingEdit(() => calls.push("simpan"));
+    window.removeEventListener(FLUSH_PENDING_EDIT, flush);
+    expect(calls).toEqual(["tabel", "simpan"]);
   });
 });
