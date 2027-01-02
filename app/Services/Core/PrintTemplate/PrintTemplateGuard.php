@@ -56,6 +56,12 @@ class PrintTemplateGuard {
 
     private const string BLOCK_MARK = "\u{E001}";
 
+    /** Pengganti tag yang membawa string literal, hanya pada varian `marks`. */
+    private const string LITERAL_MARK = "\u{E002}";
+
+    /** Awal alamat yang dirangkai dari dua tag berliteral (`{{label "http"}}{{trans "://host"}}`). */
+    private const string SPLICED_ADDRESS = '~^[a-z:/\s\x{E000}\x{E001}]*\x{E002}[a-z:/\s\x{E000}\x{E001}]*\x{E002}~iu';
+
     /** Nama tag yang dirangkai Handlebars. */
     private const string SPLICED_TAG = '#</?\x{E000}|</?[a-z][a-z0-9:\-]*(?:\x{E000}|\x{E001})*\x{E000}(?:\x{E000}|\x{E001})*[a-z0-9]#iu';
 
@@ -112,7 +118,7 @@ class PrintTemplateGuard {
      * Komentar hilang, tag nilai dan tag blok diganti penanda. Dengan `$literals`, string literal di dalam tag ikut
      * ditulis seperti saat dicetak helper (`all`: semua argumen bersambung, `first`: argumen pertama saja, `each`: tiap
      * argumen sendiri tanpa kutip dan backslash, seperti format tanggal mencetak teks berkutip, angka: argumen ke sekian saja, juga
-     * begitu), supaya alamat, atribut, dan CSS yang datang dari literal diperiksa dengan aturan yang sama. Elemen HTML di literal pada keluaran tanpa
+     * begitu, `marks`: penanda saja), supaya alamat, atribut, dan CSS yang datang dari literal diperiksa dengan aturan yang sama. Elemen HTML di literal pada keluaran tanpa
      * escape langsung ditolak: markup harus tertulis di templat.
      */
     private function marked(string $source, string|int|null $literals = null): string {
@@ -145,6 +151,7 @@ class PrintTemplateGuard {
                     return $block ? self::BLOCK_MARK : self::VALUE_MARK;
                 }
                 $text = match (true) {
+                    $literals === 'marks' => $block ? '' : self::LITERAL_MARK,
                     \is_int($literals)    => $this->bare($strings[$literals] ?? ''),
                     $literals === 'first' => $strings[0],
                     $literals === 'each'  => $this->bare(implode("\f", $strings)),
@@ -194,7 +201,7 @@ class PrintTemplateGuard {
             $this->found['{{'] = true;
         }
         $positions = $count === 0 ? [] : range(0, min($count, self::MAX_LITERALS) - 1);
-        foreach ([null, 'all', 'first', 'each', ...$positions] as $literals) {
+        foreach ([null, 'marks', 'all', 'first', 'each', ...$positions] as $literals) {
             $marked   = $this->marked($source, $literals);
             $variants = [...$variants, str_replace(self::BLOCK_MARK, '', $marked), str_replace(self::BLOCK_MARK, "\f", $marked)];
         }
@@ -272,6 +279,9 @@ class PrintTemplateGuard {
             || ($isLink && \in_array($tag, self::HREF_RESOURCE_ELEMENTS, true));
         if (! $isResource && ! $isLink) {
             return;
+        }
+        if (preg_grep(self::SPLICED_ADDRESS, $this->rendered($value)) !== []) {
+            $this->found[$name] = true;
         }
         $urls = $this->urlSegments($value);
         if ($name === 'srcset') {

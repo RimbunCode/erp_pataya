@@ -91,6 +91,8 @@ class PrintTemplateGuardTest extends TestCase {
             'escape format tanggal PHP'  => ['<img src="{{formatDate "2027-01-01" "\h\t\t\p://\l\u\a\r.\t\e\s\t/\x"}}">', '', null],
             'backslash di akhir literal' => ['{{#if "a\\\\"}}<script>a()</script>{{! "}}{{/if}}', '', null],
             'port lain di host sendiri'  => ['<img src="http://localhost:6379/">', '', null],
+            'alamat dari dua tag'        => ['<img src="{{label "http"}}{{formatDate "2027-01-01" "\'://luar.test/x\'"}}">', '', null],
+            'skema dari dua tag'         => ['<a href="{{label "java"}}{{formatDate "2027-01-01" "\'script:a()//\'"}}">x</a>', '', null],
             'srcset kandidat kedua'      => ['<img srcset="/a.png 1x, //luar.test/b.png 2x">', '', null],
             'atribut gaya SVG'           => ['<svg><rect fill="url(//luar.test/a.svg#b)"></rect></svg>', '', null],
             'behavior'                   => ['', '.a{color:red;behavior:url(/x.htc)}', null],
