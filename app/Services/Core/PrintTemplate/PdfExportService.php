@@ -55,9 +55,13 @@ class PdfExportService {
 
     /**
      * Elements that load another document or change how addresses resolve. Nothing printable needs them, and a `data:`
-     * document inside them would fetch its own resources out of reach of this filter.
+     * document inside them would fetch its own resources out of reach of this filter. SVG animations can rewrite an
+     * address after it was checked.
      */
-    protected const EMBEDDING_ELEMENTS = ['iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'base'];
+    protected const EMBEDDING_ELEMENTS = ['iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'base', 'set', 'animate'];
+
+    /** Embedding elements without content: an older parser may nest what follows them, so their children are kept. */
+    protected const EMPTY_ELEMENTS = ['embed', 'base', 'set', 'animate'];
 
     /**
      * Attributes that may carry a fetchable URL, on any element.
@@ -106,6 +110,9 @@ class PdfExportService {
 
         foreach (self::EMBEDDING_ELEMENTS as $tag) {
             foreach (iterator_to_array($dom->getElementsByTagName($tag)) as $node) {
+                while (\in_array($tag, self::EMPTY_ELEMENTS, true) && $node->firstChild !== null) {
+                    $node->parentNode?->insertBefore($node->firstChild, $node);
+                }
                 $node->parentNode?->removeChild($node);
             }
         }
@@ -119,7 +126,7 @@ class PdfExportService {
             $name = strtolower($attribute->nodeName);
             if (\in_array($name, ResourceAddress::CSS_ATTRIBUTES, true)) {
                 $node->setAttribute($attribute->nodeName, $this->sanitizeCssUrls($attribute->value, $appHost));
-            } elseif ($name === 'srcset' || $name === 'http-equiv' && strtolower(trim($attribute->value)) === 'refresh'
+            } elseif ($name === 'srcset' || $name === 'href' && $node->nodeName === 'link' && stripos(ltrim($attribute->value), 'data:') === 0 || $name === 'http-equiv' && strtolower(trim($attribute->value)) === 'refresh'
                 || \in_array($name, self::URL_ATTRIBUTES, true) && ! $this->isAllowedResourceUrl($attribute->value, $appHost)) {
                 $node->removeAttributeNode($attribute);
             }

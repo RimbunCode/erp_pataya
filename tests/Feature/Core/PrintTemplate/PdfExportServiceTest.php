@@ -168,6 +168,10 @@ class PdfExportServiceTest extends TestCase {
             '<iframe src="data:text/html,%3Cimg src=http://internal.test/a%3E"></iframe>',
             '<iframe src="data:image/svg+xml,%3Cimage href=http://internal.test/a%3E"></iframe>',
             '<link rel="stylesheet" href="data:text/css,@import url(http://internal.test/a)">',
+            '<link rel="stylesheet" href="data:image/png,@import url(http://internal.test/a)">',
+            '<style>@import url("data:image/png,@import url(http://internal.test/a)");</style>',
+            '<svg><image><set attributeName="xlink:href" to="http://internal.test/a"/></image></svg>',
+            '<svg><rect><animate attributeName="fill" values="url(http://internal.test/a)"/></rect></svg>',
             '<base href="http://internal.test/">',
             '<div srcset="http://internal.test/a 1x"></div>',
             '<img src="http://erp.example.com:443/internal.test">',
@@ -176,6 +180,10 @@ class PdfExportServiceTest extends TestCase {
             $this->assertStringNotContainsString('internal.test', $clean($html), $html);
         }
         $this->assertStringNotContainsStringIgnoringCase('refresh', $clean('<meta http-equiv="Refresh" content="0;url=http://internal.test/">'));
+
+        $this->assertStringContainsString('isi', $clean('<embed src="/x"><p>isi</p>'));
+        $font = '<style>@font-face{font-family:x;src:url(data:application/font-woff;base64,AA)}</style>';
+        $this->assertStringContainsString('data:application/font-woff;base64,AA', $clean($font));
 
         $kept = $clean('<p title="http://x.test" style="color:red">a</p><svg><rect fill="url(#g)"></rect></svg><img src="https://erp.example.com:443/a.png">');
         foreach (['title="http://x.test"', 'style="color:red"', 'fill="url(#g)"', 'src="https://erp.example.com:443/a.png"'] as $part) {

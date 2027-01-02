@@ -95,6 +95,16 @@ class PrintTemplateGuardTest extends TestCase {
             'garis miring di with'       => ['{{#with "/luar.test/x"}}<img src="/{{this}}">{{/with}}', '', null],
             'skema aktif di with'        => ['{{#with "script:a()"}}<a href="java{{this}}">x</a>{{/with}}', '', null],
             'kutip atribut di with'      => ['{{#with \'x" onerror="a()\'}}<img src="/x.png" alt="{{{this}}}">{{/with}}', '', null],
+            'teks sesudah nilai with'    => ['{{#with "http"}}<img src="{{this}}://luar.test/x">{{/with}}', '', null],
+            'skema sesudah nilai with'   => ['{{#with "java"}}<a href="{{this}}script:a()">x</a>{{/with}}', '', null],
+            'entitas di nilai with'      => ['{{#with "&#47;&#47;luar.test/x"}}<img src="{{{this}}}">{{/with}}', '', null],
+            'entitas skema di with'      => ['{{#with "script&#58;a()"}}<a href="java{{{this}}}">x</a>{{/with}}', '', null],
+            'garis miring terbalik with' => ['{{#with "\\\\luar.test\x"}}<img src="{{this}}">{{/with}}', '', null],
+            'dua tag di srcset'          => ['<img srcset="/a.png 1x, {{label "http"}}{{formatDate "2027-01-01" "\'://luar.test/b\'"}} 2x">', '', null],
+            'nilai with di CSS'          => ['{{#with "://luar.test/x"}}<svg><rect fill="url(http{{this}})"></rect></svg>{{/with}}', '', null],
+            'nilai with di data editor'  => ['', '', ['pages' => ['{{#with "://luar.test/x"}}', ['type' => 'image', 'attributes' => ['src' => 'http{{this}}']]]]],
+            'stylesheet di data'         => ['', '@import url("data:,%40import%20%75rl(http%3A//luar.test/a)");', null],
+            'stylesheet di data gambar'  => ['', '@import "data:image/png,@import url(http://luar.test/a)";', null],
             'port skema lain'            => ['<img src="http://localhost:443/x">', '', null],
             'alamat dari dua tag'        => ['<img src="{{label "http"}}{{formatDate "2027-01-01" "\'://luar.test/x\'"}}">', '', null],
             'skema dari dua tag'         => ['<a href="{{label "java"}}{{formatDate "2027-01-01" "\'script:a()//\'"}}">x</a>', '', null],
@@ -145,11 +155,23 @@ class PrintTemplateGuardTest extends TestCase {
         $this->assertSame([], (new PrintTemplateGuard('localhost'))->violations($html));
     }
 
+    /** Potongan yang tidak pernah membentuk alamat luar tetap boleh. */
+    public function test_keeps_addresses_built_from_several_tags(): void {
+        $html = '<img src="{{#if doc.logo}}{{lookup doc "logo"}}{{else}}{{companyDetail "logo"}}{{/if}}">'
+            . '<img src="/files/{{lookup doc "file_id"}}/{{lookup doc "size"}}"><a href="/salesOrders/{{lookup doc "id"}}/{{label "x"}}">a</a>'
+            . '<a href="tel:{{companyDetail "phone_code"}}{{companyDetail "phone"}}">b</a>'
+            . '{{#with (formatDate doc.date "HH:mm")}}<td>{{this}}</td>{{/with}}'
+            . '{{#each (infoColumns type="a" key="b" from="c" to="d")}}<img src="http://localhost/{{x}}/{{y}}/{{z}}/{{w}}/{{v}}">{{/each}}';
+
+        $this->assertSame([], (new PrintTemplateGuard('localhost'))->violations($html));
+    }
+
     public function test_keeps_own_addresses_and_data_in_css(): void {
         $css = '.a{background:url("data:image/svg+xml,<svg xmlns=\'http://www.w3.org/2000/svg\'/>")}'
             . '.b{background:url(data:image/png;base64,AA//BB==)}'
             . '.c{background:url(/files/{{id}}/view)}.d{background:url("http://localhost/x.png")}'
-            . '.e::before{content:"\201C a / b"}.f{scroll-behavior:smooth;overscroll-behavior:none}';
+            . '.e::before{content:"\201C a / b"}.f{scroll-behavior:smooth;overscroll-behavior:none}'
+            . '@font-face{font-family:x;src:url(data:application/font-woff;base64,AA)}@font-face{font-family:y;src:url(data:font/woff2;base64,AA)}';
 
         $this->assertSame([], (new PrintTemplateGuard('localhost'))->violations('', $css));
     }
