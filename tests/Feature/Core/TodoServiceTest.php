@@ -35,7 +35,7 @@ class TodoServiceTest extends TestCase {
         FormatingSeries::create(['model' => Todo::class, 'name' => 'ToDo', 'format' => 'TODO/@[yy]-@[mm]/@[iiii]', 'logs' => ['imy' => []]]);
         $this->actingAs(User::factory()->create());
         $dirty = '<p>Halo <strong>tim</strong></p><svg><title>x</title></svg><p data-x="1">dua</p>';
-        $data  = ['type' => 'todo', 'priority' => 'low', 'status' => 'open', 'description' => $dirty];
+        $data  = ['type' => 'task', 'priority' => 'low', 'status' => 'open', 'description' => $dirty];
 
         $todo = app(TodoService::class)->create($data);
         $this->assertSame('<p>Halo <strong>tim</strong></p><p>dua</p>', $todo->refresh()->description);
