@@ -43,9 +43,9 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
         DB::transaction(function () use ($event) {
             // Kunci aset lebih dulu (sebelum pembacaan biasa apa pun) agar bergantian dengan `SalesInvoiceService::cancel`
             // yang mengunci aset yang sama: status invoice yang dibaca guard sesudahnya sudah mencakup pembatalan yang commit.
-            if ($event->line->asset_id !== null) {
-                Asset::withoutGlobalScope('branch')->whereKey($event->line->asset_id)->lockForUpdate()->first(['id']);
-            }
+            $asset = $event->line->asset_id === null
+                ? null
+                : Asset::withoutGlobalScope('branch')->whereKey($event->line->asset_id)->lockForUpdate()->first();
 
             $line = $event->line->fresh();
             if ($this->settleFinished($event->line, $line)) {
@@ -76,7 +76,6 @@ class PostAssetDisposalGainLoss implements ShouldQueue {
                 return;
             }
 
-            $asset       = $line->asset;
             $releaseOnly = false;
             if ($isReturn) {
                 $originStatus = GlPostingStatus::query()->where('referenceable_type', $origin::class)->where('referenceable_id', $origin->id)->value('status');

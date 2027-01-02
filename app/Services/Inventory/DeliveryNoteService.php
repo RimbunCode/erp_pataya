@@ -819,7 +819,7 @@ class DeliveryNoteService implements SubmitableService {
 
     /** Cek ulang di bawah lock: Asset bebas harus masih `active` saat approve (bisa berubah sejak validasi). */
     private function assertFreeAssetStillActive(string $assetId): void {
-        $active = Asset::where('id', $assetId)->whereJsonContains('status', FormStatus::ACTIVE->value)->lockForUpdate()->exists();
+        $active = Asset::withoutGlobalScope('branch')->where('id', $assetId)->whereJsonContains('status', FormStatus::ACTIVE->value)->lockForUpdate()->exists();
         if (! $active) {
             throw new LogicException(__('sales/offSource.asset_not_active'));
         }
@@ -847,8 +847,9 @@ class DeliveryNoteService implements SubmitableService {
             throw new LogicException(__('inventory/deliveryNote.sold_asset_cannot_be_returned'));
         }
 
-        // Hanya alur sewa (SO rental / retur) yang mewajibkan rentable; SO penjualan menjual Asset.
-        if (($isRentSo || $returnAgainst) && ! $item->asset?->is_rentable) {
+        // Hanya alur sewa (SO rental / retur) yang mewajibkan rentable; SO penjualan menjual Asset. Tanpa scope cabang: aset
+        // bisa pindah cabang sesudah dipesan atau selama disewa.
+        if (($isRentSo || $returnAgainst) && ! Asset::withoutGlobalScope('branch')->whereKey($item->asset_id)->value('is_rentable')) {
             throw new LogicException(__('asset/asset.asset_not_rentable'));
         }
 
@@ -909,17 +910,13 @@ class DeliveryNoteService implements SubmitableService {
                 && (bool) ($line->referenceable->salesOrder?->is_rent ?? false));
 
         foreach ($lines as $line) {
-            $asset = Asset::query()->whereKey($line->asset_id)->lockForUpdate()->first();
+            $asset = Asset::withoutGlobalScope('branch')->whereKey($line->asset_id)->lockForUpdate()->firstOrFail();
             $line->update(['processed_at' => null]);
-
-            if (! $asset) {
-                continue;
-            }
 
             // Unit yang sudah dipulihkan retur faktur tidak dikurangi dua kali.
             $asset->reduceSoldQuantity((float) $line->quantity - (float) $line->returned_quantity);
 
-            $movement = AssetMovement::query()
+            $movement = AssetMovement::withoutGlobalScope('branch')
                 ->where('reference_type', DeliveryNote::class)
                 ->where('reference_id', $deliveryNote->id)
                 ->where('purpose', AssetMovementPurpose::SELL->value)

@@ -9,13 +9,16 @@ use App\Listeners\Asset\Rental\MarkAssetSoldFromDelivery;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetDepreciationSchedule;
 use App\Models\Asset\AssetMovement;
+use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\GlPostingStatus;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\DeliveryNoteItem;
 use App\Models\User\User;
+use App\Services\Core\BranchScopeCache;
 use App\Services\Inventory\DeliveryNoteService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -117,6 +120,31 @@ class DeliveryNoteCancelRestoresAssetTest extends TestCase {
         $this->assertSame([FormStatus::CANCELED], $this->sellMovement($line)->status);
         $this->assertNull($line->fresh()->processed_at);
         $this->assertSame([FormStatus::CANCELED], $line->deliveryNote->fresh()->status);
+    }
+
+    /** Aset dipindah ke cabang lain sesudah terjual: pembatalan di cabang dokumen tetap memulihkannya. */
+    #[Test]
+    public function cancel_restores_an_asset_that_moved_to_another_branch(): void {
+        $own   = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
+        $other = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
+        $user  = User::factory()->create();
+        $user->branches()->attach($own->id);
+        $asset = $this->makeAsset();
+        $line  = $this->makeLine($asset, 1);
+        DB::table('delivery_notes')->where('id', $line->delivery_note_id)->update(['branch_id' => $own->id]);
+        DB::table('assets')->where('id', $asset->id)->update(['branch_id' => $other->id]);
+        $this->deliver($line);
+        BranchScopeCache::forget();
+        $this->withSession(['currentBranch' => $own->id]);
+        Auth::login($user);
+        $this->assertNull(Asset::find($asset->id));
+
+        $this->cancel($line);
+
+        $row = DB::table('assets')->where('id', $asset->id)->first();
+        $this->assertEqualsWithDelta(0.0, (float) $row->sold_quantity, 0.0001);
+        $this->assertSame([FormStatus::ACTIVE->value], json_decode($row->status, true));
+        $this->assertSame([FormStatus::CANCELED->value], json_decode(DB::table('asset_movements')->where('reference_id', $line->delivery_note_id)->value('status'), true));
     }
 
     #[Test]
