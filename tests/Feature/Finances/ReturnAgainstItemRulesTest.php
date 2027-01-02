@@ -127,4 +127,17 @@ class ReturnAgainstItemRulesTest extends TestCase {
         $this->expectException(ValidationException::class);
         ReturnAgainstItemRules::assertRemainingOnApprove('zz_return_items', 'row-a', 7);
     }
+
+    #[Test]
+    public function a_return_row_inherits_the_source_link_it_does_not_send(): void {
+        $rows = ReturnAgainstItemRules::inheritLinks([
+            ['return_against_item_id' => 'row-a'],
+            ['return_against_item_id' => 'row-a', 'source' => ['id' => 'item-9']],
+            ['return_against_item_id' => 'row-b'],
+        ], 'inv-1', 'zz_return_items', 'invoice_id', ['source.id' => 'item_id']);
+
+        $this->assertSame('item-1', $rows[0]['source']['id']);
+        $this->assertSame('item-9', $rows[1]['source']['id'], 'Nilai terkirim tidak ditimpa.');
+        $this->assertArrayNotHasKey('source', $rows[2], 'Baris milik faktur lain tidak diwarisi.');
+    }
 }

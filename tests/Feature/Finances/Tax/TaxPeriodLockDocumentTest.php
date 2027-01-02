@@ -191,6 +191,8 @@ class TaxPeriodLockDocumentTest extends TestCase {
             'id'                => (string) str()->ulid(), 'sequence' => 0, 'approval_scheme_id' => $schemeId, 'approver_type' => 'role',
             'approverable_type' => Role::class, 'approverable_id' => $role->id, 'is_advanced' => false, 'created_at' => now(), 'updated_at' => now(),
         ]);
+        // Pengaju bukan approver, supaya langkahnya tidak disetujui otomatis.
+        $this->actingAs(User::findOrFail($invoice->created_by_id));
         $instance = ApprovalInstance::makeInstance($invoice);
         $step     = ApprovalInstanceStep::where('approval_instance_id', $instance->id)->firstOrFail();
         $level    = DB::transactionLevel();

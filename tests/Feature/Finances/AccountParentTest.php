@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Finances;
 
+use App\Http\Requests\Finances\PaymentMethodRequest;
 use App\Models\Finances\Account;
 use App\Models\Finances\PaymentMethod;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Validator;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\BuildsFinanceFixtures;
 use Tests\TestCase;
@@ -151,5 +153,25 @@ class AccountParentTest extends TestCase {
         $this->http()->put(route('accounts.update', $account), ['id' => $account->id, ...$this->payload('1120', $this->fixedAssetGroup), 'is_disabled' => true])
             ->assertSessionHasErrors('is_disabled');
         $this->assertFalse($account->fresh()->is_disabled);
+    }
+
+    #[Test]
+    public function a_balance_sheet_root_account_keeps_its_cash_flow_category_when_updated(): void {
+        $payload = $this->payload('1000', $this->assetRoot);
+        unset($payload['parent_account']);
+
+        $this->http()->put(route('accounts.update', $this->assetRoot), [...$payload, 'account_type' => null, 'is_group' => true, 'cash_flow_category' => 'operating'])
+            ->assertSessionHasNoErrors();
+    }
+
+    #[Test]
+    public function a_disabled_account_cannot_become_a_payment_method_default(): void {
+        $account = Account::create([
+            'account_name' => 'Kas Mati', 'account_number' => '1130', 'parent_id' => $this->fixedAssetGroup->id,
+            'root_type'    => 'asset', 'report_type' => 'balance_sheet', 'is_disabled' => true,
+        ]);
+        $rules = PaymentMethodRequest::create('/', 'POST')->rules();
+
+        $this->assertTrue(Validator::make(['name' => 'Tunai', 'default_account' => ['id' => $account->id]], $rules)->errors()->has('default_account.id'));
     }
 }

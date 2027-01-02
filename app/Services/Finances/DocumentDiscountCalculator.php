@@ -256,8 +256,12 @@ class DocumentDiscountCalculator {
             ? $discountAmount
             : $basis * $discountRate / 100;
 
+        // Total yang tampil (dan yang dipakai `syncDiscount()` menghitung nominal) sudah dibulatkan 2 desimal, jadi
+        // nominal sampai total itu tetap sah; kelebihan pembulatannya dipotong di bawah.
+        $shownBasis = round($sumBasic + ($discountOn === self::BASIS_GRAND_TOTAL ? array_sum(self::roundWithResidual($preTax)) : 0), 2);
+
         // Basis 0 juga tidak boleh diberi diskon (dpp-discount-and-tax-compliance R1.8).
-        if ($discountValue > $basis + 1e-9) {
+        if ($discountValue > max($basis, $shownBasis) + 1e-9) {
             throw ValidationException::withMessages([
                 'discount_amount' => __('core/errors.discount_over_basis', ['basis' => __($discountOn === self::BASIS_NET_TOTAL ? 'core/errors.discount_net_total' : 'core/errors.discount_grand_total')]),
             ]);

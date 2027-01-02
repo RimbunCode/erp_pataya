@@ -218,6 +218,23 @@ class SendEmailWithPdfJobTest extends TestCase {
         );
     }
 
+    public function test_only_document_files_and_own_drafts_may_be_attached(): void {
+        $document = $this->createDocument();
+        $sender   = (string) Str::ulid();
+        $file     = function (bool $draft, string $creator): string {
+            $id = (string) Str::ulid();
+            Schema::withoutForeignKeyConstraints(fn () => DB::table('files')->insert(['id' => $id, 'name' => 'f', 'mime_type' => 'text/plain', 'is_draft' => $draft, 'created_by_id' => $creator]));
+
+            return $id;
+        };
+        $ownDraft = $file(true, $sender);
+        $attached = $file(false, (string) Str::ulid());
+        DB::table('fileables')->insert(['file_id' => $attached, 'fileable_id' => $document->id, 'fileable_type' => SendEmailPdfJobTestDocument::class]);
+        $ids = [$ownDraft, $attached, $file(true, (string) Str::ulid()), $file(false, $sender)];
+
+        $this->assertSame([$ownDraft, $attached], SendEmailWithPdfJob::allowedFileIds(SendEmailPdfJobTestDocument::class, $document->id, $ids, $sender));
+    }
+
     public function test_sends_without_touching_pdf_infrastructure_when_include_pdf_is_false(): void {
         $document = $this->createDocument();
 

@@ -42,7 +42,7 @@ Selain bug ini, audit menemukan gap struktural pada data model pajak dan pihak (
 5. WHEN discount adalah persentase, THE system SHALL menghasilkan `Total` akhir yang sama baik basis "Total Bersih" maupun "Total Keseluruhan" dipilih (properti linearitas) — keduanya hanya boleh berbeda pada nilai `Jumlah Diskon Tambahan` yang ditampilkan.
 6. WHEN discount 100% diterapkan pada basis "Total Bersih", THE system SHALL menghasilkan `Jumlah Dasar` = 0 dan `Jumlah Pajak` = 0, tanpa division-by-zero atau nilai negatif.
 7. THE system SHALL membulatkan tiap baris ke satuan minor mata uang, lalu mendorong sisa selisih pembulatan ke baris dengan nilai terbesar, sehingga invarian pada AC 3 dan AC 4 tetap terpenuhi setelah pembulatan. Pengecualian (31 Desember 2026, temuan CRM-1/PUR-26): tanpa diskon (`discount_on` kosong atau nominal diskon 0), nilai dasar tiap baris dikembalikan apa adanya, supaya pembulatan tidak tercatat sebagai diskon; pajak tetap dibulatkan.
-8. THE system SHALL menolak diskon yang melebihi basis (basic_amount atau grand total, sesuai basis dipilih) — tidak boleh menghasilkan basis atau pajak negatif.
+8. THE system SHALL menolak diskon yang melebihi basis (basic_amount atau grand total, sesuai basis dipilih) — tidak boleh menghasilkan basis atau pajak negatif. Diskon yang sama dengan total yang tampil di dokumen (hasil pembulatan per baris) tetap diterima dan dipotong paling banyak sebesar basis (2 Januari 2027, perbaikan temuan review).
 
 ### Requirement 2: Reaktivitas kalkulasi di form PO dan SO
 

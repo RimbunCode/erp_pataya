@@ -8,17 +8,11 @@ use App\Http\Requests\Finances\Rules\AdditionalDiscountRules;
 use App\Http\Requests\Finances\Rules\ExchangeRateInputRules;
 use App\Http\Requests\Finances\Rules\PaymentSchedulesRules;
 use App\Http\Requests\Inventory\InputBounds;
+use App\Http\Requests\Purchase\Rules\SourceLineRules;
 use App\Http\Requests\Rules\RowUnitRules;
-use App\Models\Asset\AssetServiceConsumedItem;
-use App\Models\Purchase\PurchaseRequest;
-use App\Models\Purchase\PurchaseRequestItem;
-use App\Models\Sales\InternalOrderItem;
-use App\Models\Sales\SalesOrderItem;
-use App\Models\Service\WorkOrderItem;
 use App\Rules\ActiveItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\UsableWarehouse;
-use App\Services\Core\BranchAccess;
 use App\Services\Finances\Tax\ItemTaxSelection;
 use DateTimeInterface;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -50,53 +44,12 @@ class PurchaseOrderRequest extends BaseFormRequest {
                 return;
             }
 
-            $this->validateSourceLines($validator);
+            SourceLineRules::validate($validator, (array) $this->input('items', []), SourceLineRules::ORDER_SOURCES, $this->user());
             PaymentSchedulesRules::validateDueDates($validator, $this->input('date'), $this->input('payment_schedules'));
             $this->validateRowTaxCombinations($validator, (array) $this->input('items', []));
             InputBounds::assertWholeFixedAssets($validator, (array) $this->input('items', []));
             RowUnitRules::validate($validator, RowUnitRules::rows($this->input('items')));
         });
-    }
-
-    /** Jenis dokumen yang boleh menjadi sumber baris PO (prefill PR, Work Order, servis aset, dan Item Request). */
-    private const SOURCE_LINES = [
-        PurchaseRequestItem::class,
-        WorkOrderItem::class,
-        AssetServiceConsumedItem::class,
-        SalesOrderItem::class,
-        InternalOrderItem::class,
-    ];
-
-    /**
-     * Baris sumber harus ada dan barangnya sama; Purchase Request sumber harus di cabang yang boleh dipakai pengguna.
-     */
-    private function validateSourceLines(Validator $validator): void {
-        foreach ((array) $this->input('items', []) as $index => $row) {
-            $type = $row['referenceable_type'] ?? null;
-            $id   = $row['referenceable_id'] ?? null;
-            if (blank($type) && blank($id)) {
-                continue;
-            }
-
-            $source = \in_array($type, self::SOURCE_LINES, true) && \is_string($id) ? $type::query()->find($id) : null;
-            if ($source === null) {
-                $validator->errors()->add("items.{$index}.referenceable_id", __('purchase/purchaseOrder.source_line_invalid'));
-
-                continue;
-            }
-
-            $item = $source->item()->withTrashed()->first();
-            if ($item !== null && strcasecmp((string) $item->getKey(), (string) data_get($row, 'item.id')) !== 0) {
-                $validator->errors()->add("items.{$index}.item.id", __('purchase/purchaseOrder.source_line_other_item'));
-            }
-
-            if ($source instanceof PurchaseRequestItem) {
-                $branchId = PurchaseRequest::withoutGlobalScopes()->whereKey($source->purchase_request_id)->value('branch_id');
-                if ($branchId !== null && ! BranchAccess::canSwitchTo($this->user(), (string) $branchId)) {
-                    $validator->errors()->add("items.{$index}.referenceable_id", __('purchase/purchaseOrder.source_line_invalid'));
-                }
-            }
-        }
     }
 
     /** Pesan bawaan memuat tanggal mentah ISO (GAPB-3). */

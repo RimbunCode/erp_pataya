@@ -10,6 +10,7 @@ use App\Models\User\Role;
 use App\Models\User\User;
 use App\Services\Core\CommandBranchScope;
 use App\Services\Core\Lookup\LookupGuard;
+use App\Services\Core\Mention\MentionAudienceResolver;
 use App\Traits\DataTable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -171,6 +172,9 @@ class ApprovalInstanceStep extends Model {
      * `role` di-expand jadi seluruh user pemilik role tersebut. Duplikat
      * (user match langsung DAN lewat role) di-dedupe lewat unique('id').
      *
+     * Dipakai untuk pemberitahuan saja (hak memutuskan ada di `canBeDecidedBy()`): akun nonaktif dan anggota peran di
+     * luar cabang dokumen tidak ikut.
+     *
      * @return Collection<int, User>
      */
     public function resolveCandidateUsers(): Collection {
@@ -188,6 +192,9 @@ class ApprovalInstanceStep extends Model {
         $directUsers = $userIds->isEmpty() ? collect() : User::whereIn('id', $userIds)->get();
         $roleUsers   = $roleIds->isEmpty() ? collect() : User::whereHas('activeRoles', fn ($q) => $q->whereIn('roles.id', $roleIds))->get();
 
-        return $directUsers->merge($roleUsers)->unique('id')->values();
+        $audience = app(MentionAudienceResolver::class);
+        $instance = $this->approvalInstance;
+
+        return $audience->notificationRecipients($directUsers, $roleUsers, $audience->documentOf($instance?->document_type, $instance?->document_id));
     }
 }

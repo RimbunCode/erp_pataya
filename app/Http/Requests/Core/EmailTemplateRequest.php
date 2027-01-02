@@ -4,7 +4,9 @@ namespace App\Http\Requests\Core;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Services\Core\PrintTemplate\OwnImageGuard;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
 
 class EmailTemplateRequest extends BaseFormRequest {
@@ -32,7 +34,11 @@ class EmailTemplateRequest extends BaseFormRequest {
             'name'             => ['required', 'string', 'min:3', 'max:255', Rule::unique('email_templates', 'name')->whereNull('deleted_at')->ignore($this->route('emailTemplate'))],
             'permission'       => ['required', 'array'],
             'permission.id'    => ['nullable', 'string', 'max:255'],
-            'permission.model' => ['required', 'string', 'max:255'],
+            'permission.model' => ['required', 'bail', 'string', 'max:255', static function (string $attribute, mixed $value, Closure $fail): void {
+                if (! is_subclass_of($value, Model::class)) {
+                    $fail('validation.exists')->translate();
+                }
+            }, Rule::exists('permissions', 'model')->whereNull('deleted_at')],
             'permission.name'  => ['nullable', 'string', 'max:255'],
             'permission.*'     => ['nullable'],
             'is_default'       => ['nullable', 'boolean'],

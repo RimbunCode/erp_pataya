@@ -81,7 +81,11 @@ class DepreciationScheduleGenerator {
 
                 continue;
             }
-            $unposted->push(new AssetDepreciationSchedule(Arr::except($this->row($asset, $lastDate, 0.0, 0.0), ['id'])));
+            // Manual: periode umur asli yang dibuat lagi memakai nominal per periode; periode tambahan tetap 0.
+            $initial = $asset->depreciation_method === 'manual' && $i < (int) $asset->total_number_of_depreciations - $booked
+                ? (float) $asset->manual_depreciation_amount
+                : 0.0;
+            $unposted->push(new AssetDepreciationSchedule(Arr::except($this->row($asset, $lastDate, $initial, 0.0), ['id'])));
         }
         $left = max(0, $target - $posted - $skipped);
 
@@ -101,7 +105,8 @@ class DepreciationScheduleGenerator {
 
         foreach ($unposted->values() as $index => $schedule) {
             $amount = match (true) {
-                $manual         => (float) $schedule->depreciation_amount,
+                // Nominal manual dibatasi sisa; baris tersimpan yang pernah terpotong kembali ke nominal per periode aset.
+                $manual         => min(round($rest, 2), max((float) $schedule->depreciation_amount, $schedule->exists ? (float) $asset->manual_depreciation_amount : 0.0)),
                 $fresh !== null => (float) ($fresh[$index]['depreciation_amount'] ?? 0),
                 $index >= $left => 0.0,
                 default         => min(round($rest, 2), match ($asset->depreciation_method) {

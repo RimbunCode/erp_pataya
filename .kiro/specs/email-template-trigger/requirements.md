@@ -73,6 +73,9 @@ Proyek prasyarat (render PDF server-side dan auto-attach saat approval) sudah se
 6. WHEN proses pengiriman (Requirement 5) benar-benar membuat PDF baru karena checkbox tersebut dicentang, THE system SHALL menyimpan PDF tersebut sebagai lampiran permanen pada dokumen (bukan sekadar lampiran sementara untuk pengiriman email ini saja), sehingga tersedia juga untuk kebutuhan lain di kemudian hari (unduhan manual, pengiriman email berikutnya).
 7. IF dokumen yang sedang dilihat TIDAK memiliki lampiran PDF tersimpan DAN Model dokumen tersebut TIDAK memiliki template cetak default, THEN THE system SHALL TIDAK menampilkan opsi lampiran PDF sama sekali (tidak ada dasar untuk merender).
 8. THE system SHALL menyertakan seluruh file yang dicentang sebagai lampiran email yang dikirim.
+9. THE berkas yang boleh dilampirkan SHALL hanya lampiran dokumen itu atau draft unggahan pengirim sendiri; daftar yang memuat berkas lain SHALL ditolak saat kiriman diterima (422), dan aturan yang sama dipakai saat job berjalan (2 Januari 2027, perbaikan temuan review).
+10. THE badan surel SHALL dibersihkan sebelum dikirim (juga kirim uji): format surel (tabel, warna, gambar) dipertahankan, sedangkan skrip, form, handler event, dan tautan berskema aktif dibuang (2 Januari 2027, perbaikan temuan review).
+11. THE pratinjau dialog SHALL menolak templat milik model lain (404) dan tidak menawarkan PDF dokumen kepada pengguna yang tidak boleh melihatnya; templat surel hanya boleh menunjuk model yang terdaftar di tabel izin (2 Januari 2027, perbaikan temuan review).
 
 ### Requirement 5: Pengiriman Email
 

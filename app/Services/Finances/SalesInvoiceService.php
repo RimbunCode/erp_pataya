@@ -610,7 +610,7 @@ class SalesInvoiceService implements SubmitableService {
                     // Asset bebas: cek ulang di bawah lock bahwa masih `active` (bisa berubah sejak validasi), atau sudah dikirim
                     // atas pesanan yang sama dan belum difaktur.
                     if (! $returnAgainst && ! $item->salesOrderItem
-                        && ! Asset::where('id', $item->asset_id)->whereJsonContains('status', FormStatus::ACTIVE->value)->lockForUpdate()->exists()
+                        && ! Asset::withoutGlobalScope('branch')->where('id', $item->asset_id)->whereJsonContains('status', FormStatus::ACTIVE->value)->lockForUpdate()->exists()
                         && (float) $items->where('asset_id', $item->asset_id)->whereNull('sales_order_item_id')->sum('quantity')
                             > OffSourceItemRules::deliveredUnbilledAssetQuantity($salesInvoice->sales_order_id, $item->asset_id, lock: true) + 0.000001) {
                         throw ValidationException::withMessages(['items' => __('sales/offSource.asset_not_billable')]);
@@ -859,14 +859,15 @@ class SalesInvoiceService implements SubmitableService {
      */
     private function assertAssetDepreciationNotAfter(iterable $items, CarbonInterface $bookingDate): void {
         foreach ($items as $item) {
-            if (! $item->asset_id || ! $item->asset) {
+            $asset = $item->asset_id ? Asset::withoutGlobalScope('branch')->find($item->asset_id) : null;
+            if (! $asset) {
                 continue;
             }
 
-            $latest = $item->asset->latestPostedDepreciationDateAfter($bookingDate);
+            $latest = $asset->latestPostedDepreciationDateAfter($bookingDate);
             if ($latest !== null) {
                 throw ValidationException::withMessages(['date' => __('finances/journal.errors.asset_depreciation_later', [
-                    'asset'             => $item->asset->asset_name ?? $item->asset->getKey(),
+                    'asset'             => $asset->asset_name ?? $asset->getKey(),
                     'depreciation_date' => $latest,
                     'date'              => app(FiscalPeriodService::class)->businessDay($bookingDate),
                 ])]);

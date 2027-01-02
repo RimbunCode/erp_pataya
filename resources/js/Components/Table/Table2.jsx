@@ -41,6 +41,7 @@ import { Checkbox } from "../ui/checkbox";
 import ColumnsFilter from "./ColumnsFilter";
 import GroupTree from "./Group/GroupTree";
 import { GroupHeaderRow, GroupNodeStatusRow } from "./Group/GroupHeaderRow";
+import { SafeHtml } from "./Group/GroupLabel";
 import { Dialog } from "../ui/dialog";
 import ColumnFilterRow from "./Search/ColumnFilterRow";
 import Header from "./Header";
@@ -323,12 +324,7 @@ export const Cell = memo(
         valueCell = convertTemplateLink(value);
         break;
       case "html":
-        return (
-          <span
-            className="[&_p]:inline [&_p]:m-0"
-            dangerouslySetInnerHTML={{ __html: value ?? "" }}
-          />
-        );
+        return <SafeHtml className="[&_p]:inline [&_p]:m-0" html={value} />;
       case "mixed":
       case "json":
         return;

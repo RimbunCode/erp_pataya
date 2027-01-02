@@ -23,6 +23,22 @@ class AssetMovementServiceTest extends TestCase {
     use RefreshDatabase;
 
     #[Test]
+    public function a_movement_recorded_from_a_delivery_note_cannot_be_canceled(): void {
+        foreach ([AssetMovementPurpose::RENT_OUT, AssetMovementPurpose::RETURN_FROM_RENT, AssetMovementPurpose::SELL] as $purpose) {
+            $movement = AssetMovement::factory()->create(['purpose' => $purpose, 'status' => [FormStatus::APPROVED]]);
+            $this->assertFalse($movement->canCancel);
+
+            try {
+                (new AssetMovementService)->cancel($movement);
+                $this->fail("Pembatalan {$purpose->value} harus ditolak.");
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('status', $e->errors());
+            }
+            $this->assertSame([FormStatus::APPROVED], $movement->fresh()->status);
+        }
+    }
+
+    #[Test]
     public function submit_rejects_when_source_location_mismatches_asset_current_location(): void {
         $actualLocation = AssetLocation::factory()->create();
         $wrongLocation  = AssetLocation::factory()->create();

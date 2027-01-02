@@ -87,6 +87,8 @@ class ApprovalInstanceController extends Controller {
 
     public function show(Request $request, ApprovalInstance $approvalInstance) {
         abort_unless(app(ApprovalAccessService::class)->canAccessInstance($request->user(), $approvalInstance), 403);
+        // Dokumen cabang lain yang boleh dijangkau: halaman konfirmasi pindah cabang, bukan 404 (Aturan Cabang butir 2).
+        BranchAccess::confirmLoggedDocumentBranch($request, $request->user(), $approvalInstance->document_type, $approvalInstance->document_id);
 
         $document = $approvalInstance->document;
         abort_if(! $document, 404);

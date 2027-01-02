@@ -131,7 +131,7 @@ class Ticket extends Model {
     }
 
     public function responses(): HasMany {
-        return $this->hasMany(TicketResponse::class)->orderByDesc('created_at');
+        return $this->hasMany(TicketResponse::class)->orderByDesc('created_at')->orderByDesc('id');
     }
 
     /** Pembuat, penerima tugas (langsung atau lewat peran), dan pemegang izin `write` atas tiket (spec helpdesk-tiket Req 8). */

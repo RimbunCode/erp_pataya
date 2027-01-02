@@ -70,6 +70,19 @@ class BranchAccessTest extends TestCase {
             ->put(route('branch.switch', $branchId));
     }
 
+    /** Sesi yang belum memuat cabang aktif tetap hanya mendapat dokumen cabang pengguna pada route data. */
+    public function test_data_routes_set_the_active_branch_on_a_fresh_session(): void {
+        BranchScopeCache::forget();
+
+        $this->withSession(['permissions' => [], 'permissions_version' => '0|0|0|0'])
+            ->withCookie('lang', 'en')->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->actingAs($this->user)
+            ->postJson(route('model'), ['model' => Warehouse::class])
+            ->assertOk()
+            ->assertSessionHas('currentBranch', $this->branch->id)
+            ->assertJsonFragment(['id' => $this->ownWarehouse->id])
+            ->assertJsonMissing(['id' => $this->otherWarehouse->id]);
+    }
+
     private function mainBranchUser(): User {
         $user = User::factory()->create();
         $user->branches()->attach($this->mainBranch->id);
@@ -281,7 +294,7 @@ class BranchAccessTest extends TestCase {
         $this->assertSame([], $listed(null));
     }
 
-    public function test_forged_session_branch_returns_nothing_from_the_generic_endpoint(): void {
+    public function test_forged_or_empty_session_branch_falls_back_to_the_users_own_branch_on_the_generic_endpoint(): void {
         $call = fn (?string $currentBranch) => $this->withSession([
             'currentBranch'       => $currentBranch,
             'permissions'         => [Warehouse::class => [0 => [['model' => Warehouse::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]]],
@@ -291,8 +304,9 @@ class BranchAccessTest extends TestCase {
         $this->assertSame([$this->ownWarehouse->id], \array_column($call($this->branch->id)->json('data.data'), 'id'));
         BranchScopeCache::forget();
         DataTableScope::forgetBranchMainStatusCache();
-        $this->assertSame([], $call($this->otherBranch->id)->json('data.data'));
-        $this->assertSame([], $call(null)->json('data.data'));
+        // Sama dengan halaman (SEC-9): cabang sesi yang bukan miliknya atau kosong diganti cabang pengguna sendiri.
+        $this->assertSame([$this->ownWarehouse->id], \array_column($call($this->otherBranch->id)->json('data.data'), 'id'));
+        $this->assertSame([$this->ownWarehouse->id], \array_column($call(null)->json('data.data'), 'id'));
     }
 
     // ---- Cabang bawaan dan sumber aturan cabang utama (lanjutan SEC-19) ------------------------

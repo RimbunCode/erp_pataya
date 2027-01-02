@@ -11,12 +11,16 @@ use App\Models\Asset\AssetLocation;
 use App\Models\Asset\AssetService;
 use App\Models\Asset\Maintenance\AssetMaintenance;
 use App\Models\Asset\Maintenance\AssetMaintenanceTask;
+use App\Models\Asset\Maintenance\AssetMaintenanceTeam;
 use App\Models\Core\Branch;
 use App\Models\Core\Log;
 use App\Models\User\User;
+use App\Services\Asset\Maintenance\AssetMaintenanceTeamService;
 use App\Services\Core\BranchScopeCache;
 use App\Services\Core\CommandBranchScope;
+use App\Services\Core\Connection\ConnectionAccess;
 use App\Services\Core\Lookup\LookupGuard;
+use App\Services\Core\PermissionChecker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -60,7 +64,7 @@ class AssetMaintenanceBranchTest extends TestCase {
         return AssetMaintenance::factory()->create(['asset_id' => $asset->id]);
     }
 
-    private function send(string $method, string $uri, array $data = [], ?User $user = null) {
+    private function send(string $method, string $uri, array $data = [], ?User $user = null, bool $onlyCreator = false) {
         $all = ['select' => true, 'read' => true, 'write' => true, 'create' => true, 'delete' => true];
 
         // Route menyimpan instance controller antar request dalam satu proses tes; di server dibangun baru tiap request.
@@ -69,7 +73,7 @@ class AssetMaintenanceBranchTest extends TestCase {
         }
 
         return $this->actingAs($user ?? $this->user)
-            ->withSession(['currentBranch' => $this->own->id, 'permissions' => [AssetMaintenance::class => [0 => [['model' => AssetMaintenance::class, 'level' => 0, 'only_creator' => false, 'permissions' => $all]]]]])
+            ->withSession(['currentBranch' => $this->own->id, 'permissions' => [AssetMaintenance::class => [0 => [['model' => AssetMaintenance::class, 'level' => 0, 'only_creator' => $onlyCreator, 'permissions' => $all]]]]])
             ->json($method, $uri, $data);
     }
 
@@ -112,6 +116,30 @@ class AssetMaintenanceBranchTest extends TestCase {
         $this->assertSoftDeleted($task);
     }
 
+    public function test_only_creator_cannot_change_any_maintenance_task(): void {
+        $maintenance = $this->maintenanceIn($this->own);
+        $task        = AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $maintenance->id]);
+
+        $this->send('PUT', route('assetMaintenances.tasks.update', $task), onlyCreator: true)->assertForbidden();
+        $this->send('DELETE', route('assetMaintenances.tasks.destroy', $task), onlyCreator: true)->assertForbidden();
+
+        $this->assertNotSoftDeleted($task);
+    }
+
+    public function test_an_activity_of_another_branch_service_is_404(): void {
+        $service = AssetService::factory()->create(['asset_id' => Asset::factory()->create()->id]);
+        DB::table('asset_services')->where('id', $service->id)->update(['branch_id' => $this->foreign->id]);
+        $activity = $service->activities()->create(['action_date' => now(), 'description' => 'asli', 'status' => FormStatus::IN_PROGRESS]);
+        $write    = [['model' => AssetService::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'write' => true]]];
+
+        $this->actingAs($this->user)
+            ->withSession(['currentBranch' => $this->own->id, 'permissions' => [AssetService::class => [0 => $write]]])
+            ->putJson(route('assetServices.activities.update', $activity), ['description' => 'ubah'])
+            ->assertNotFound();
+
+        $this->assertSame('asli', $activity->fresh()->description);
+    }
+
     public function test_listing_and_log_rules_hide_other_branches(): void {
         $mine   = $this->maintenanceIn($this->own);
         $other  = $this->maintenanceIn($this->reachable);
@@ -152,5 +180,75 @@ class AssetMaintenanceBranchTest extends TestCase {
 
         $target->update(['branch_id' => $this->foreign->id]);
         $this->assertSame($this->foreign->id, $branchOf());
+    }
+
+    /** Keputusan pemilik produk 2 Januari 2027: tim mengikuti cabang aktif; tim tanpa cabang berlaku untuk semua cabang. */
+    public function test_teams_follow_the_active_branch(): void {
+        $team   = fn (?Branch $branch): AssetMaintenanceTeam => AssetMaintenanceTeam::factory()->create(['branch_id' => $branch?->id]);
+        $own    = $team($this->own);
+        $shared = $team(null);
+        $near   = $team($this->reachable);
+        $far    = $team($this->foreign);
+        $grant  = [AssetMaintenanceTeam::class => [0 => [['model' => AssetMaintenanceTeam::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]]];
+        $as     = fn () => $this->actingAs($this->user)->withSession(['currentBranch' => $this->own->id, 'permissions' => $grant]);
+
+        $listed = $as()->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->postJson(route('model.selectData'), ['model' => AssetMaintenanceTeam::class])->assertOk()->json('data.data');
+        $this->assertEqualsCanonicalizing([$own->id, $shared->id], array_column($listed, 'id'));
+        // Dropdown form memakai endpoint `model`, juga saat mengambil satu tim.
+        $lookup = fn (array $data = []) => $as()->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->postJson(route('model'), ['model' => AssetMaintenanceTeam::class, ...$data])->assertOk()->getContent();
+        $this->assertStringContainsString($own->id, $lookup());
+        $this->assertStringContainsString($shared->id, $lookup());
+        foreach ([$near, $far] as $hidden) {
+            $this->assertStringNotContainsString($hidden->id, $lookup());
+            $this->assertStringNotContainsString($hidden->team_name, $lookup(['id' => $hidden->id]));
+        }
+        $as()->getJson(route('assetMaintenanceTeams.show', $far))->assertNotFound();
+
+        // Jadwal yang sudah memakai tim cabang lain tetap menampilkan nama timnya.
+        $maintenance = $this->maintenanceIn($this->own);
+        $maintenance->update(['maintenance_team_id' => $far->id]);
+        $this->assertSame($far->id, $maintenance->fresh()->maintenanceTeam->id);
+
+        $save = fn (AssetMaintenanceTeam $target) => $this->send('PUT', route('assetMaintenances.update', $maintenance), ['asset' => ['id' => $maintenance->asset_id], 'maintenance_team' => ['id' => $target->id]]);
+        $save($far)->assertRedirect();
+        $save($near)->assertRedirect();
+        $save($shared)->assertRedirect();
+        $save($far)->assertUnprocessable()->assertJsonValidationErrors('maintenance_team_id');
+
+        // Di endpoint lookup pun jadwal tetap membawa nama timnya, sedangkan tim itu sendiri tersaring.
+        LookupGuard::activate(request());
+        $this->assertNull(AssetMaintenanceTeam::find($far->id));
+        $maintenance->fresh()->update(['maintenance_team_id' => $far->id]);
+        $this->assertSame($far->id, $maintenance->fresh()->maintenanceTeam?->id);
+    }
+
+    /** Cabang dan manajer yang dikosongkan ikut tersimpan: tim kembali berlaku untuk semua cabang. */
+    public function test_a_team_can_be_released_from_its_branch(): void {
+        $team    = AssetMaintenanceTeam::factory()->create(['branch_id' => $this->own->id, 'manager_id' => $this->user->id]);
+        $service = app(AssetMaintenanceTeamService::class);
+
+        $service->update($team, ['team_name' => 'Tim']);
+        $this->assertSame([$this->own->id, $this->user->id], [$team->fresh()->branch_id, $team->fresh()->manager_id]);
+
+        $service->update($team, ['team_name' => 'Tim', 'branch' => null, 'manager' => null]);
+        $this->assertSame([null, null], [$team->fresh()->branch_id, $team->fresh()->manager_id]);
+    }
+
+    /** Sidebar Koneksi: tugas perawatan tidak punya izin sendiri, tautannya mengikuti jadwal induknya. */
+    public function test_connected_tasks_link_when_their_schedule_can_be_opened(): void {
+        $task = fn (Branch $branch): string => AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $this->maintenanceIn($branch)->id])->id;
+        $own  = $task($this->own);
+        $near = $task($this->reachable);
+        $far  = $task($this->foreign);
+        $open = function (array $grant) use ($own, $near, $far): array {
+            $this->actingAs($this->user);
+            $this->app->instance(PermissionChecker::class, new PermissionChecker($grant));
+
+            return app(ConnectionAccess::class)->openableIds(AssetMaintenanceTask::class, [$own, $near, $far]);
+        };
+
+        $read = [AssetMaintenance::class => [0 => [['model' => AssetMaintenance::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['read' => true]]]]];
+        $this->assertEqualsCanonicalizing([$own, $near], $open($read));
+        $this->assertSame([], $open([]));
     }
 }

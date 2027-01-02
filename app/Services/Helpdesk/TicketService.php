@@ -83,10 +83,7 @@ class TicketService {
         $data['created_by_id'] = Auth::id();
         $data                  = [...$data, ...$this->assigneeAttributes($data)];
         $data['start_date'] ??= now();
-
-        if (($data['status'] ?? null) === 'done' && ($data['progress'] ?? 0) < 100) {
-            $data['progress'] = 100;
-        }
+        $data = $this->completeWhenDone($data);
 
         $ticket = Ticket::create(Arr::except($data, ['content', 'content_json']));
 
@@ -110,13 +107,13 @@ class TicketService {
     }
 
     public function update(Ticket $ticket, array $data): Ticket {
-        $this->assertNotDone($ticket);
         $data = $this->normalizeComparableFields(
             Arr::except([...$data, ...$this->assigneeAttributes($data)], ['content', 'content_json']),
         );
 
         DB::transaction(function () use ($ticket, $data): void {
-            $ticket->fillForUpdate($data);
+            $this->lockOpenTicket($ticket);
+            $ticket->fillForUpdate($this->completeWhenDone($data, $ticket->end_date));
 
             // PUT ikut masuk riwayat, hanya bila isian yang tampil di riwayat berubah (keputusan 1 Januari 2027).
             if ($ticket->wasChanged(self::HISTORY_FIELDS)) {
@@ -143,29 +140,42 @@ class TicketService {
         }
     }
 
+    /**
+     * Baris tiket dikunci dan keadaannya disalin dari baris terkunci, supaya kiriman yang bersamaan tidak sama-sama
+     * lolos. Panggil di dalam transaksi.
+     */
+    private function lockOpenTicket(Ticket $ticket): void {
+        $locked = Ticket::query()->whereKey($ticket->getKey())->lockForUpdate()->firstOrFail();
+        $ticket->setRawAttributes($locked->getAttributes(), true)->unsetRelations();
+        $this->assertNotDone($ticket);
+    }
+
+    /**
+     * Tiket yang menjadi Done selalu berprogres 100 dan punya tanggal selesai.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function completeWhenDone(array $data, mixed $currentEndDate = null): array {
+        if (($data['status'] ?? null) !== 'done') {
+            return $data;
+        }
+
+        return [...$data, 'progress' => 100, 'end_date' => $data['end_date'] ?? $currentEndDate ?? now()];
+    }
+
     public function markDone(Ticket $ticket): Ticket {
-        $ticket->update([
-            'status'   => 'done',
-            'progress' => 100,
-            'end_date' => now(),
-        ]);
+        return DB::transaction(function () use ($ticket): Ticket {
+            $this->lockOpenTicket($ticket);
+            $ticket->update([
+                'status'   => 'done',
+                'progress' => 100,
+                'end_date' => now(),
+            ]);
+            $this->recordSnapshot($ticket);
 
-        TicketResponse::create([
-            'ticket_id'      => $ticket->id,
-            'user_id'        => Auth::id(),
-            'assign_to_id'   => $ticket->assign_to_id,
-            'assign_to_type' => $ticket->assign_to_type,
-            'type'           => $ticket->type,
-            'priority'       => $ticket->priority,
-            'subject'        => $ticket->subject,
-            'status'         => 'done',
-            'progress'       => 100,
-            'start_date'     => $ticket->start_date,
-            'due_date'       => $ticket->due_date,
-            'end_date'       => now(),
-        ]);
-
-        return $ticket;
+            return $ticket;
+        });
     }
 
     public function resolveFromDeploy(Ticket $ticket, string $version): bool {
@@ -202,12 +212,7 @@ class TicketService {
     }
 
     public function updateTicket(Ticket $ticket, array $data): ?TicketResponse {
-        $this->assertNotDone($ticket);
         $assignee = $this->assigneeAttributes($data);
-
-        if (($data['status'] ?? null) === 'done' && (int) ($data['progress'] ?? 0) < 100) {
-            $data['progress'] = 100;
-        }
 
         $attributes = $this->normalizeComparableFields([
             ...$assignee,
@@ -222,7 +227,8 @@ class TicketService {
         $hasContent = $this->hasVisibleContent($data['content'] ?? null);
 
         return DB::transaction(function () use ($ticket, $attributes, $data, $hasContent): ?TicketResponse {
-            $ticket->fillForUpdate($attributes);
+            $this->lockOpenTicket($ticket);
+            $ticket->fillForUpdate($this->completeWhenDone($attributes, $ticket->end_date));
 
             // Dialog "Update Ticket" tanpa perubahan nilai dan tanpa komentar tidak membuat riwayat (keputusan 1 Januari 2027).
             if (! $hasContent && ! $ticket->wasChanged(self::HISTORY_FIELDS)) {

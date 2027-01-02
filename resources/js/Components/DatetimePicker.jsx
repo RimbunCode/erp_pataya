@@ -1,4 +1,5 @@
 import { CalendarIcon, XIcon } from "lucide-react";
+import submitImplicitly from "@/lib/submitImplicitly";
 import { TZDate } from "react-day-picker";
 import {
   Popover,
@@ -43,19 +44,6 @@ const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
  */
 export function toDateOnlyString(date) {
   return format(date, "yyyy-MM-dd");
-}
-
-/**
- * Sama dengan pengiriman implisit browser: lewat tombol submit pertama (yang nonaktif memblokir), bila ada.
- * @param form
- */
-function submitImplicitly(form) {
-  const button = Array.from(form.elements).find((el) => el.type === "submit");
-  if (button) {
-    button.click();
-  } else {
-    form.requestSubmit();
-  }
 }
 
 /**
@@ -454,16 +442,11 @@ export default memo(
     const handleTimeChange = useCallback(
       (nextDate) => {
         if (!isValid(nextDate)) return;
-        setTimeDraft(nextDate);
-        if (!(date instanceof Date)) {
-          const clamped = clampDateValue(nextDate);
-          setDate(clamped);
-          setMonth(clamped);
-          onValueChange?.(new Date(clamped));
-          return;
-        }
-        setDate(nextDate);
-        onValueChange?.(new Date(nextDate));
+        const clamped = clampDateValue(nextDate);
+        setTimeDraft(clamped);
+        if (!(date instanceof Date)) setMonth(clamped);
+        setDate(clamped);
+        onValueChange?.(new Date(clamped));
       },
       [date, clampDateValue, onValueChange],
     );
@@ -761,13 +744,25 @@ export default memo(
     commitRef.current = commitInputValue;
     const searchRef = useRef(search);
     searchRef.current = search;
+    // Escape membatalkan ketikan: teks nilai lama tampil lagi dan tidak ada yang di-commit.
+    const cancelRef = useRef(false);
+    const cancelEdit = () => {
+      cancelRef.current = true;
+      // `date` baru disamakan dengan form saat popover dibuka; yang berlaku adalah `value`.
+      const current = value === undefined ? date : value;
+      setSearch(current ? getDateValue(current) : "");
+    };
     useEffect(() => {
       const wasOpen = prevOpenRef.current;
       prevOpenRef.current = open;
+      if (open) cancelRef.current = false;
       if (!wasOpen || open) return;
 
       const rawValue = searchRef.current;
-      const timeoutId = setTimeout(() => commitRef.current(rawValue), 0);
+      // Diperiksa di dalam timeout: Radix bisa menutup popover sebelum handler Escape di input jalan.
+      const timeoutId = setTimeout(() => {
+        if (!cancelRef.current) commitRef.current(rawValue);
+      }, 0);
 
       return () => clearTimeout(timeoutId);
     }, [open]);
@@ -801,6 +796,7 @@ export default memo(
       }
 
       if (e.key === "Escape") {
+        cancelEdit();
         setOpen(false);
         onKeyDown?.(e);
         return;
@@ -903,6 +899,7 @@ export default memo(
             <PopoverContent
               className="relative z-50 w-auto p-2"
               onOpenAutoFocus={(e) => e.preventDefault()}
+              onEscapeKeyDown={cancelEdit}
               align="start"
               side="bottom"
               forceMount

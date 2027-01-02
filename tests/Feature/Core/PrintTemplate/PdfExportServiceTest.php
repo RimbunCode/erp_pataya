@@ -114,6 +114,86 @@ class PdfExportServiceTest extends TestCase {
         $this->assertStringContainsString('color:red', $result);
     }
 
+    public function test_sanitizes_css_imports_escapes_and_image_sets(): void {
+        config(['app.url' => 'https://erp.example.com']);
+
+        $service  = new PdfExportService;
+        $sanitize = new \ReflectionMethod($service, 'sanitizeRemoteUrls');
+        $html     = '<html><head><style>'
+            . "@import 'http://internal.test/a.css';"
+            . '.a { background: \75rl(http://internal.test/b) }'
+            . '.b { background: image-set("http://internal.test/c" 1x) }'
+            . '.d { background: url("http://internal.test/d\'e") }'
+            . '@import"http://internal.test/f.css";'
+            . '.e { background: image-set("http://internal.test/g)h" 1x) }'
+            . '.c::before { content: "\201C" }'
+            . '</style></head><body></body></html>';
+
+        $result = $sanitize->invoke($service, $html);
+
+        $this->assertStringNotContainsString('internal.test', $result);
+        $this->assertStringContainsString('\201C', $result);
+    }
+
+    public function test_css_with_an_address_hidden_by_escapes_is_dropped(): void {
+        $sanitize = new \ReflectionMethod(PdfExportService::class, 'sanitizeCssUrls');
+        $service  = new PdfExportService;
+        $hidden   = [
+            '.a{background:url(http\:\/\/internal.test/a)}',
+            '@import "http\:\/\/internal.test/a.css";',
+            ".a{background:url(\"ht\\\ntp://internal.test/a\")}",
+            '.a{background:url(http:/internal.test/a)}',
+            '.a{background:image-set("http://internal.test/a" 1x',
+            '.a{background:url(file:///internal.test)}',
+        ];
+        foreach ($hidden as $css) {
+            $this->assertStringNotContainsString('internal.test', $sanitize->invoke($service, $css, 'erp.example.com'), $css);
+        }
+
+        $own = '.a{background:url("https://erp.example.com/a.png");color:red}';
+        $this->assertSame($own, $sanitize->invoke($service, $own, 'erp.example.com'));
+    }
+
+    /** Penjaga saat simpan tidak melihat alamat yang datang dari data dokumen, jadi semua elemen disaring di sini. */
+    public function test_remote_urls_are_removed_from_every_element(): void {
+        config(['app.url' => 'https://erp.example.com']);
+        $sanitize = new \ReflectionMethod(PdfExportService::class, 'sanitizeRemoteUrls');
+        $clean    = fn (string $html): string => $sanitize->invoke(new PdfExportService, "<body>{$html}</body>");
+
+        $unsafe = [
+            '<table background="http://internal.test/a"><tr><td background="//internal.test/a">x</td></tr></table>',
+            '<input type="image" src="http://internal.test/a">',
+            '<svg><filter><feImage xlink:href="http://internal.test/a"/></filter></svg>',
+            '<svg><rect fill="url(http://internal.test/a)" mask="url(//internal.test/a)"/></svg>',
+            '<iframe src="data:text/html,%3Cimg src=http://internal.test/a%3E"></iframe>',
+            '<iframe src="data:image/svg+xml,%3Cimage href=http://internal.test/a%3E"></iframe>',
+            '<link rel="stylesheet" href="data:text/css,@import url(http://internal.test/a)">',
+            '<link rel="stylesheet" href="data:image/png,@import url(http://internal.test/a)">',
+            '<link rel="stylesheet" href="&#12;data:image/png,@import url(http://internal.test/a)">',
+            '<svg><use xlink:href="data:image/svg+xml,%3Cimage href=http://internal.test/a%3E"></use></svg>',
+            '<style>@import url("data:image/png,@import url(http://internal.test/a)");</style>',
+            '<svg><image><set attributeName="xlink:href" to="http://internal.test/a"/></image></svg>',
+            '<svg><rect><animate attributeName="fill" values="url(http://internal.test/a)"/></rect></svg>',
+            '<base href="http://internal.test/">',
+            '<div srcset="http://internal.test/a 1x"></div>',
+            '<img src="http://erp.example.com:443/internal.test">',
+        ];
+        foreach ($unsafe as $html) {
+            $this->assertStringNotContainsString('internal.test', $clean($html), $html);
+        }
+        $this->assertStringNotContainsStringIgnoringCase('refresh', $clean('<meta http-equiv="Refresh" content="0;url=http://internal.test/">'));
+
+        $this->assertStringContainsString('isi', $clean('<embed src="/x"><p>isi</p>'));
+        $this->assertStringContainsString('src="data:;base64,AA"', $clean('<img src="data:;base64,AA">'));
+        $font = '<style>@font-face{font-family:x;src:url(data:application/font-woff;base64,AA)}</style>';
+        $this->assertStringContainsString('data:application/font-woff;base64,AA', $clean($font));
+
+        $kept = $clean('<p title="http://x.test" style="color:red">a</p><svg><rect fill="url(#g)"></rect></svg><img src="https://erp.example.com:443/a.png">');
+        foreach (['title="http://x.test"', 'style="color:red"', 'fill="url(#g)"', 'src="https://erp.example.com:443/a.png"'] as $part) {
+            $this->assertStringContainsString($part, $kept);
+        }
+    }
+
     public function test_column_widths_and_non_latin_text_are_adapted_for_dompdf(): void {
         $adapt = new \ReflectionMethod(PdfExportService::class, 'forDompdf');
         $adapt->setAccessible(true);

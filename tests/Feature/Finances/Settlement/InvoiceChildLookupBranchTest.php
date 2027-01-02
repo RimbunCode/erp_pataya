@@ -227,13 +227,12 @@ class InvoiceChildLookupBranchTest extends TestCase {
      * @param  class-string  $model
      */
     #[DataProvider('restrictedChildRoutes')]
-    public function test_invoice_child_rows_of_a_user_without_chosen_branch_are_empty_like_the_listing(string $model, string $property, string $route, string $path): void {
-        // Aturan listing gagal-tertutup (SEC-5): tanpa cabang terpilih pengguna berbatas tidak mendapat baris apa pun, baik
-        // milik cabangnya sendiri maupun cabang lain. Ini berbeda dari daftar status posting GL (bagian C), yang memakai
-        // cabang bawaan lewat `FinanceBranchAccess`; perbedaannya dicatat di decision log.
+    public function test_invoice_child_rows_of_a_user_without_chosen_branch_use_the_default_branch_like_the_listing(string $model, string $property, string $route, string $path): void {
+        // Sesi baru tanpa cabang aktif diisi cabang milik pengguna (SEC-9), sama dengan halaman daftarnya.
         $ids = array_column($this->http($this->limited, null, $this->everything())->postJson(route($route), ['model' => $model])->assertOk()->json($path), 'id');
 
-        $this->assertSame([], $ids);
+        $this->assertContains($this->{$property}['A'], $ids);
+        $this->assertNotContains($this->{$property}['B'], $ids);
     }
 
     /**

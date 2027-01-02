@@ -180,6 +180,16 @@ class AssetDepreciationRecalculationTest extends TestCase {
         $this->assertSame(array_fill(0, 12, 1000.0), $this->amounts($scrapped));
     }
 
+    public function test_manual_amounts_never_exceed_the_depreciable_rest_and_come_back(): void {
+        $asset = $this->asset(['depreciation_method' => 'manual', 'manual_depreciation_amount' => 1000]);
+
+        $this->recalculate($asset, ['gross_purchase_amount' => 2500]);
+        $this->assertSame([1000.0, 1000.0, 500.0], $this->amounts($asset));
+
+        $this->recalculate($asset, ['gross_purchase_amount' => 12000]);
+        $this->assertSame(1000.0, $this->amounts($asset)[2]);
+    }
+
     /** Jadwal aset yang belum disetujui dibuat saat disetujui; hitung ulang sebelum itu akan menggandakannya. */
     public function test_an_unapproved_asset_gets_no_rows_from_a_recalculation(): void {
         $asset = $this->asset();

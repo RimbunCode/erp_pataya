@@ -65,6 +65,29 @@ class PurchaseReceiptRequest extends BaseFormRequest {
         ];
     }
 
+    /**
+     * Baris retur mewarisi baris PO dan gudang baris penerimaan asalnya bila tidak dikirim. Substitusi dibaca dari baris
+     * asal (`reverseSubstitution`), jadi isiannya pada retur diabaikan.
+     */
+    protected function prepareForValidation(): void {
+        parent::prepareForValidation();
+        $items = $this->input('items');
+        if (! \is_array($items) || blank($this->input('return_against.id'))) {
+            return;
+        }
+
+        foreach ($items as $index => $row) {
+            if (\is_array($row)) {
+                unset($items[$index]['replaces_purchase_order_item_id'], $items[$index]['replaced_quantity']);
+            }
+        }
+
+        $this->merge(['items' => ReturnAgainstItemRules::inheritLinks($items, $this->input('return_against.id'), 'purchase_receipt_items', 'purchase_receipt_id', [
+            'purchase_order_item_id' => 'purchase_order_item_id',
+            'target_warehouse.id'    => 'target_warehouse_id',
+        ])]);
+    }
+
     public function withValidator(Validator $validator): void {
         $this->validateDerivedBranch($validator, 'forPurchaseReceipt');
         $validator->after(function (Validator $validator): void {
@@ -76,7 +99,7 @@ class PurchaseReceiptRequest extends BaseFormRequest {
             // substitusi/sisa PO Item hanya untuk receipt biasa. Yang berlaku untuk retur: baris menunjuk baris
             // receipt yang diretur (satuan sama) dan jumlahnya tidak melebihi sisa yang dapat diretur.
             if ($this->input('return_against.id')) {
-                $origin = DB::table('purchase_receipts')->where('id', (string) $this->input('return_against.id'))->whereNull('deleted_at')->first(['status', 'return_against_id']);
+                $origin = DB::table('purchase_receipts')->where('id', (string) $this->input('return_against.id'))->whereNull('deleted_at')->first(['status', 'return_against_id', 'purchase_order_id', 'supplier_id']);
                 $status = \is_string($origin?->status) ? (array) json_decode($origin->status, true) : [];
                 if ($origin === null || $origin->return_against_id !== null || ! \in_array(FormStatus::RECEIVED->value, $status, true) || \in_array(FormStatus::CANCELED->value, $status, true)) {
                     $validator->errors()->add('return_against.id', __('purchase/purchaseReceipt.validation.return_origin_not_returnable'));
@@ -84,11 +107,21 @@ class PurchaseReceiptRequest extends BaseFormRequest {
                     return;
                 }
 
-                ReturnAgainstItemRules::validate($validator, (array) $this->input('items', []), (string) $this->input('return_against.id'), 'purchase_receipt_items', 'purchase_receipt_id', '', ['unit.id' => 'item_unit_id']);
+                foreach (['purchase_order' => 'purchase_order_id', 'supplier' => 'supplier_id'] as $field => $column) {
+                    if ($origin->{$column} !== null && strcasecmp($origin->{$column}, (string) $this->input("{$field}.id")) !== 0) {
+                        $validator->errors()->add("{$field}.id", __('purchase/purchaseReceipt.validation.return_header_mismatch'));
+                    }
+                }
+                ReturnAgainstItemRules::validate($validator, (array) $this->input('items', []), (string) $this->input('return_against.id'), 'purchase_receipt_items', 'purchase_receipt_id', '', [
+                    'unit.id'                => 'item_unit_id',
+                    'purchase_order_item_id' => 'purchase_order_item_id',
+                ]);
+                $this->validateFixedAssetQuantities($validator);
 
                 return;
             }
 
+            ReturnAgainstItemRules::validate($validator, (array) $this->input('items', []), null, 'purchase_receipt_items', 'purchase_receipt_id');
             $this->validateSourceOrder($validator);
             $this->validateRowUnits($validator);
             $this->validateOffPoRows($validator);
@@ -135,11 +168,18 @@ class PurchaseReceiptRequest extends BaseFormRequest {
 
     /**
      * Barang aset wajib berkuantitas bilangan bulat (keputusan pemilik produk 24 Desember 2026). Kuantitas 0 tetap boleh:
-     * barang pada baris PO yang tidak datang. Barangnya dibaca dari baris PO bila ada, sama dengan saat disimpan.
+     * barang pada baris PO yang tidak datang. Barangnya dibaca dari baris PO bila ada, sama dengan saat disimpan. Retur atas
+     * baris lama berkuantitas pecahan tetap boleh, sama dengan retur faktur.
      */
     private function validateFixedAssetQuantities(Validator $validator): void {
         $rows    = array_filter((array) $this->input('items', []), static fn (mixed $row): bool => (float) data_get($row, 'quantity') !== 0.0);
-        $poItems = PurchaseOrderItem::query()->whereKey(collect($rows)->pluck('purchase_order_item_id')->filter()->all())->get(['id', 'item_id'])->keyBy('id');
+        $origins = DB::table('purchase_receipt_items')->whereIn('id', collect($rows)->pluck('return_against_item_id')->filter(fn ($id): bool => \is_string($id))->all())->pluck('quantity', 'id')->all();
+        $rows    = array_filter($rows, static function (mixed $row) use ($origins): bool {
+            $origin = $origins[(string) data_get($row, 'return_against_item_id')] ?? null;
+
+            return $origin === null || floor((float) $origin) === (float) $origin;
+        });
+        $poItems = PurchaseOrderItem::query()->whereKey(collect($rows)->pluck('purchase_order_item_id')->filter()->all())->get(['id', 'item_id'])->keyBy(fn (PurchaseOrderItem $line): string => strtolower($line->id));
 
         InputBounds::assertWholeFixedAssets($validator, array_map(static function (array $row) use ($poItems): array {
             $poItemId = strtolower((string) ($row['purchase_order_item_id'] ?? ''));
@@ -160,7 +200,7 @@ class PurchaseReceiptRequest extends BaseFormRequest {
 
         $replacedIds = collect($items)->pluck('replaces_purchase_order_item_id')->filter()->unique()->all();
         $replaced    = PurchaseOrderItem::with('item')->whereIn('id', $replacedIds)->get()->keyBy('id');
-        $variants    = ItemVariant::query()->whereKey(collect($items)->pluck('item.id')->filter()->unique()->all())->get()->keyBy('id');
+        $variants    = ItemVariant::query()->whereKey(collect($items)->pluck('item.id')->filter()->unique()->all())->get()->keyBy(fn (ItemVariant $variant): string => strtolower($variant->id));
         $poItemIds   = PurchaseOrderItem::where('purchase_order_id', $purchaseOrderId)->pluck('item_id')->all();
         // Toleransi kosong = tidak boleh lebih dari pesanan.
         $tolerance  = PurchaseSetting::current()->over_receipt_tolerance_percent ?? 0.0;

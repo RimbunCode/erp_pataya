@@ -2327,4 +2327,37 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
             $this->assertContains(FormStatus::CLOSED, $this->po->fresh()->status, $method);
         }
     }
+
+    #[Test]
+    public function mark_done_releases_the_incoming_hold_and_reopen_holds_the_rest_again(): void {
+        $receipt = $this->approveReceipt(4);
+        $this->approveInvoice(4);
+        $this->po->forceFill(['status' => [FormStatus::TO_RECEIVE, FormStatus::TO_BILL]])->saveQuietly();
+
+        app(PurchaseOrderService::class)->markDone($this->po->fresh());
+        $this->assertEqualsWithDelta(0.0, $this->incomings(), 0.0001);
+
+        app(PurchaseOrderService::class)->reopen($this->po->fresh());
+        $this->assertEqualsWithDelta(6.0, $this->incomings(), 0.0001);
+
+        // Pembatalan penerimaan lama saat PO Selesai tidak menambah pegangan.
+        app(PurchaseOrderService::class)->markDone($this->po->fresh());
+        DB::table('purchase_invoices')->update(['status' => json_encode([FormStatus::CANCELED->value]), 'canceled_at' => now()]);
+        $this->service->cancel($receipt->fresh());
+        $this->assertEqualsWithDelta(0.0, $this->incomings(), 0.0001);
+    }
+
+    #[Test]
+    public function over_receiving_one_order_line_does_not_hide_a_shortage_of_another(): void {
+        $this->po->forceFill(['status' => [FormStatus::TO_RECEIVE, FormStatus::TO_BILL]])->saveQuietly();
+        $this->poItem->update(['received_quantity' => 12]);
+        PurchaseOrderItem::create([
+            'purchase_order_id' => $this->po->id, 'item_id' => $this->variant->id, 'quantity' => 10, 'rate' => 1000,
+            'item_unit_id'      => $this->itemUnit->id, 'target_warehouse_id' => $this->warehouse->id, 'received_quantity' => 8,
+        ]);
+
+        app(PurchaseOrderService::class)->updatePurchaseOrderReceiveStatus($this->po->fresh());
+
+        $this->assertContains(FormStatus::PARTIALLY_RECEIVED, $this->po->fresh()->status);
+    }
 }

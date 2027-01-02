@@ -2,6 +2,9 @@
 
 namespace Tests\Feature\Report;
 
+use App\Models\Asset\Asset;
+use App\Models\Inventory\ItemVariant;
+use App\Models\Sales\SalesOrder;
 use Database\Factories\Asset\AssetServiceFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +26,8 @@ class ReportQaDecisionViewsTest extends TestCase {
         if (! Schema::hasColumn('units', 'is_example')) {
             Schema::table('units', fn ($t) => $t->boolean('is_example')->default(false));
         }
+        // Kolom pembuat dan status ditambahkan initPermissions(), bukan migrasi.
+        SalesOrder::initPermissions();
     }
 
     /** @return array<string, array{0: string, 1: string}> */
@@ -123,5 +128,45 @@ class ReportQaDecisionViewsTest extends TestCase {
     /** @return list<string> */
     private function codes(string $view): array {
         return DB::table($view)->orderBy('code')->pluck('code')->all();
+    }
+
+    #[Test]
+    public function status_kirim_laporan_penjualan_dinilai_per_baris_tanpa_jasa(): void {
+        $service = ItemVariant::factory()->create(['is_stock_item' => false])->id;
+        $done    = $this->reportSalesOrder([], [['quantity' => 5, 'delivered_quantity' => 5], ['item_id' => $service, 'quantity' => 1]]);
+        $short   = $this->reportSalesOrder([], [['quantity' => 10, 'delivered_quantity' => 12], ['quantity' => 10, 'delivered_quantity' => 8]]);
+        $none    = $this->reportSalesOrder([], [['item_id' => $service, 'quantity' => 1]]);
+
+        $status = DB::table('report_sales')->pluck('delivery_status', 'id');
+
+        $this->assertSame(['terkirim', 'sebagian', 'tanpa'], [$status[$done], $status[$short], $status[$none]]);
+    }
+
+    #[Test]
+    public function kuantitas_laporan_memakai_satuan_bawaan_barang_dan_memisahkan_aset(): void {
+        $variant = $this->reportItemVariant();
+        $box     = $this->reportItemUnit($variant);
+        DB::table('item_units')->where('id', $box)->update(['conversion_factor' => 12]);
+        DB::table('item_variants')->where('id', $variant)->update(['default_unit_id' => DB::table('item_units')->where('id', $box)->value('unit_id')]);
+        $boxed = $this->reportSalesOrder([], [['item_id' => $variant, 'quantity' => 2, 'conversion_factor' => 12]]);
+        $mixed = $this->reportSalesOrder([], [['item_id' => $variant, 'quantity' => 1, 'conversion_factor' => 12], ['quantity' => 1]]);
+        DB::table('sales_order_items')->where('sales_order_id', $mixed)->where('item_id', '!=', $variant)
+            ->update(['item_id' => null, 'asset_id' => Asset::factory()->create()->id]);
+
+        $rows = DB::table('report_sales')->get()->keyBy('id');
+
+        $this->assertEqualsWithDelta(2.0, (float) $rows[$boxed]->total_quantity, 0.0001);
+        $this->assertNull($rows[$mixed]->total_quantity);
+        $this->assertSame(1, (int) $rows[$mixed]->mixed_units);
+        $this->assertNull($rows[$mixed]->quantity_unit);
+        $this->assertSame(DB::table('item_units')->where('id', $box)->value('unit_id'), $rows[$boxed]->quantity_unit);
+
+        // Pesanan yang seluruhnya aset dan yang seluruhnya tanpa satuan tidak dianggap bersatuan sama.
+        $assets = $this->reportSalesOrder([], [['quantity' => 2]]);
+        DB::table('sales_order_items')->where('sales_order_id', $assets)->update(['item_id' => null, 'asset_id' => Asset::factory()->create()->id]);
+        $unitless = $this->reportSalesOrder([], [['quantity' => 3]]);
+        DB::table('sales_order_items')->where('sales_order_id', $unitless)->update(['item_id' => null]);
+        $units = DB::table('report_sales')->pluck('quantity_unit', 'id');
+        $this->assertSame(['asset', 'none'], [$units[$assets], $units[$unitless]]);
     }
 }

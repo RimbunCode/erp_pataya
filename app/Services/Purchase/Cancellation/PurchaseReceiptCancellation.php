@@ -419,9 +419,11 @@ final class PurchaseReceiptCancellation {
             ->keyBy(fn (Stock $stock): string => "{$stock->item_variant_id}-{$stock->warehouse_id}");
     }
 
-    /** Reservasi `incomings` dipulihkan hanya bila PO-nya masih berlaku: pembatalan PO sudah melepas reservasinya. */
+    /** Reservasi `incomings` dipulihkan hanya bila PO-nya masih berlaku: pembatalan dan Tandai Selesai sudah melepasnya. */
     private function poIsActive(?PurchaseOrder $purchaseOrder): bool {
-        return $purchaseOrder !== null && ! \in_array(FormStatus::CANCELED, (array) ($purchaseOrder->status ?? []), true);
+        $status = (array) ($purchaseOrder?->status ?? []);
+
+        return $purchaseOrder !== null && ! \in_array(FormStatus::CANCELED, $status, true) && ! \in_array(FormStatus::COMPLETED, $status, true);
     }
 
     /**

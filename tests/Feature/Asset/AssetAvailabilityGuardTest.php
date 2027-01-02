@@ -58,6 +58,19 @@ class AssetAvailabilityGuardTest extends TestCase {
         $asset->sell();
     }
 
+    public function test_an_asset_with_rented_units_cannot_be_scrapped(): void {
+        $asset = Asset::factory()->create(['allow_bulk_quantity' => true, 'asset_quantity' => 5, 'status' => [FormStatus::ACTIVE]]);
+        $asset->addRentedQuantity(2);
+
+        try {
+            $asset->scrap();
+            $this->fail('Scrap harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('asset', $e->errors());
+        }
+        $this->assertNotContains(FormStatus::SCRAPPED, $asset->fresh()->status);
+    }
+
     public function test_a_rented_asset_can_be_repaired_without_becoming_available(): void {
         $asset = Asset::factory()->create(['status' => [FormStatus::ACTIVE]]);
         $asset->addRentedQuantity(1);

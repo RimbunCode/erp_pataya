@@ -54,7 +54,7 @@ Di luar scope: verifikasi email (`MustVerifyEmail` sengaja nonaktif, diabaikan p
 
 #### Acceptance Criteria
 
-1. WHEN sebuah `ApprovalInstanceStep` di-approve melalui `ApprovalInstanceController::approve()` DAN seluruh step approval selesai (`ApprovalInstance.status` menjadi `APPROVED`), THE system SHALL mengirim notifikasi ke `createdBy` dokumen terkait (relasi `Submitable::createdBy()`). Persetujuan otomatis penuh saat pengajuan tidak mengirim notifikasi ini, karena penyetujunya pembuat sendiri (klarifikasi 31 Desember 2026).
+1. WHEN sebuah `ApprovalInstanceStep` di-approve melalui `ApprovalInstanceController::approve()` DAN seluruh step approval selesai (`ApprovalInstance.status` menjadi `APPROVED`), THE system SHALL mengirim notifikasi ke `createdBy` dokumen terkait (relasi `Submitable::createdBy()`). Pada persetujuan otomatis penuh saat pengajuan, notifikasi ini dikirim hanya bila pengajunya (sekaligus penyetujunya) bukan pembuat dokumen; pembuat yang mengajukan sendiri sudah mengetahuinya (diubah 2 Januari 2027, disetujui pemilik produk).
 2. WHEN sebuah `ApprovalInstanceStep` di-reject melalui `ApprovalInstanceController::reject()`, THE system SHALL mengirim notifikasi ke `createdBy` dokumen terkait, menyertakan `notes` penolakan jika diisi approver.
 3. WHEN sebuah `ApprovalInstance` baru dibuat dengan step pertama berstatus `PENDING` (`ApprovalInstance::makeInstance()`), THE system SHALL mengirim notifikasi ke seluruh approver kandidat step tersebut (user langsung atau seluruh user dari role yang ditunjuk) bahwa ada dokumen menunggu keputusan mereka.
 4. WHEN sebuah step approval menengah selesai (bukan step terakhir) dan approval berlanjut ke step berikutnya, THE system SHALL mengirim notifikasi ke approver kandidat step berikutnya (pola sama dengan 3.3, dipicu ulang tiap kali `current_sequence` maju).
@@ -130,3 +130,9 @@ Di luar scope: verifikasi email (`MustVerifyEmail` sengaja nonaktif, diabaikan p
 
 - Notifikasi in-app dikirim sesudah transaksi pemicunya commit, supaya daftar yang dimuat ulang klien sudah memuat barisnya.
 - Klik notifikasi membuka dokumen jenis apa pun lewat `url` dari server (W9B-3).
+
+## Penerima notifikasi dokumen (2 Januari 2027, perbaikan temuan review)
+
+- Notifikasi dan surel tentang sebuah dokumen (perubahan status, persetujuan, penugasan dan pengingat ToDo) tidak dikirim ke akun nonaktif.
+- Penerima yang masuk lewat peran hanya yang berafiliasi ke cabang dokumennya atau ke cabang utama. Pengguna yang ditunjuk langsung tetap menerima. Dokumen tanpa cabang tidak disaring.
+- Penyaringan ini hanya untuk pemberitahuan; hak memutuskan persetujuan tidak berubah.

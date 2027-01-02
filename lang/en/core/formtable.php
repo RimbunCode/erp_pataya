@@ -22,4 +22,5 @@ return [
     'next_row'                   => 'Next Row',
     'move_column'                => 'Move Column',
     'remove_column'              => 'Remove Column',
+    'duplicate_value'            => ':column is already used in another row.',
 ];

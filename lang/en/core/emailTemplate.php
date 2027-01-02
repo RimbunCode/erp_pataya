@@ -32,6 +32,7 @@ return [
         'noExampleData' => 'No example data available for this model yet.',
     ],
     'send' => [
+        'file_not_allowed'    => 'Some attachments are neither files of this document nor your own uploads.',
         'title'               => 'Send Email',
         'from'                => 'From',
         'fromNamePlaceholder' => 'Sender name',

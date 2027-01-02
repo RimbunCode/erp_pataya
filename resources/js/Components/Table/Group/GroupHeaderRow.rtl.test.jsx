@@ -222,14 +222,17 @@ describe("GroupHeaderRow — label type-aware (GroupLabel)", () => {
     ).toBeInTheDocument();
   });
 
-  it("html: render HTML sesuai Cell (dangerouslySetInnerHTML), bukan teks mentah", () => {
+  it("html: render HTML editor sesuai Cell, bukan teks mentah", () => {
     renderRow({
-      item: item({ key: "<b>Penting</b>", raw: "<b>Penting</b>" }),
+      item: item({
+        key: "<strong>Penting</strong>",
+        raw: "<strong>Penting</strong>",
+      }),
       level: { type: "html" },
     });
 
     const bold = screen.getByText("Penting");
-    expect(bold.tagName).toBe("B");
+    expect(bold.tagName).toBe("STRONG");
   });
 });
 

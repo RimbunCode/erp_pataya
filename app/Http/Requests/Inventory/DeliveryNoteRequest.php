@@ -9,6 +9,7 @@ use App\Http\Requests\Finances\Rules\ReturnAgainstItemRules;
 use App\Http\Requests\Rules\CustomerBranchRules;
 use App\Http\Requests\Rules\RowUnitRules;
 use App\Http\Requests\Sales\Rules\OffSourceItemRules;
+use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\ItemUnit;
@@ -18,10 +19,12 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Rules\ActiveItemVariant;
+use App\Rules\AssetInBranch;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\UsableWarehouse;
 use App\Services\Core\Setting\ToleranceCalculator;
 use App\Services\Core\SourceDocumentGuard;
+use App\Services\Inventory\DeliveryNoteService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Support\Facades\DB;
@@ -141,7 +144,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
             // Baris di luar SO/IO: izin khusus, Asset aktif dan belum ada di DN submitted lain;
             // baris sumber harus milik header.
             OffSourceItemRules::validatePermission($validator, $this, DeliveryNote::class, $freeRows);
-            OffSourceItemRules::validateFreeAssets($validator, $freeAsset, 'delivery_note_items', 'delivery_notes', 'delivery_note_id');
+            OffSourceItemRules::validateFreeAssets($validator, $freeAsset, 'delivery_note_items', 'delivery_notes', 'delivery_note_id', new AssetInBranch($this->route('deliveryNote')?->items()->pluck('asset_id')->all() ?? []));
             OffSourceItemRules::validateSourceBelongsToHeader($validator, $this->sourceOwnersOf($rows), $this->input('referenceable_id'), 'referenceable_id');
             if (! $isReturn) {
                 $this->validateRowUnits($validator, $rows);
@@ -213,8 +216,31 @@ class DeliveryNoteRequest extends BaseFormRequest {
             return;
         }
 
+        // Retur baris jasa Asset Service ditolak: pembatalannya juga tidak membalik baris itu. Sumbernya dibaca dari
+        // baris asal, karena isian baris retur tidak selalu membawanya.
+        $originIds      = collect($rows)->map(fn ($row) => data_get($row, 'return_against_item.id'))->filter(fn ($id) => \is_string($id))->all();
+        $origins        = DB::table('delivery_note_items')->whereIn('id', $originIds)->get(['id', 'referenceable_type', 'referenceable_id']);
+        $serviceOrigins = [];
+        foreach ([SalesOrderItem::class, InternalOrderItem::class] as $class) {
+            $ofClass = $origins->where('referenceable_type', $class);
+            if ($ofClass->isEmpty()) {
+                continue;
+            }
+            $services = array_change_key_case($class::query()->whereKey($ofClass->pluck('referenceable_id')->all())->where('referenceable_type', AssetService::class)->pluck('id', 'id')->all());
+            foreach ($ofClass as $origin) {
+                if (isset($services[strtolower((string) $origin->referenceable_id)])) {
+                    $serviceOrigins[strtolower((string) $origin->id)] = true;
+                }
+            }
+        }
+
         $itemRows = [];
         foreach ($rows as $index => $row) {
+            if (isset($serviceOrigins[strtolower((string) data_get($row, 'return_against_item.id'))])) {
+                $validator->errors()->add("items.{$index}.return_against_item", __('inventory/deliveryNote.service_line_cannot_be_returned'));
+
+                continue;
+            }
             $isAsset = filled($assetIds[$index] ?? null) || (blank($row['referenceable_id'] ?? null) && blank($row['item']['id'] ?? null));
             if ($isAsset && ! isset($rentRows[$index])) {
                 continue;
@@ -269,14 +295,18 @@ class DeliveryNoteRequest extends BaseFormRequest {
                 }
                 // Dibandingkan dalam satuan baris pesanan.
                 $requested = (float) $sourceRows->sum(fn (array $row): float => (float) ($row['quantity'] ?? 0) * ($factors[$row['unit']['id'] ?? ''] ?? 1.0) / (float) ($source->conversion_factor ?: 1));
-                if (! $calculator->exceeds($requested, (float) $source->quantity, (float) $source->delivered_quantity, $tolerance)) {
+                $index     = $sourceRows->keys()->first();
+                // Baris sewa: yang dihitung unit yang sedang di luar (lihat `DeliveryNoteService::overDeliveryErrors()`).
+                $used = isset($rentRows[$index]) && filled($source->asset_id)
+                    ? app(DeliveryNoteService::class)->rentedOutQuantity($source, $this->route('deliveryNote')?->id)
+                    : (float) $source->delivered_quantity;
+                if (! $calculator->exceeds($requested, (float) $source->quantity, $used, $tolerance)) {
                     continue;
                 }
 
-                $index = $sourceRows->keys()->first();
                 $validator->errors()->add("items.{$index}.quantity", __('inventory/deliveryNote.over_delivery_tolerance_exceeded', [
-                    'remaining' => max(0, (float) $source->quantity - (float) $source->delivered_quantity),
-                    'limit'     => $calculator->allowed((float) $source->quantity, (float) $source->delivered_quantity, $tolerance),
+                    'remaining' => max(0, (float) $source->quantity - $used),
+                    'limit'     => $calculator->allowed((float) $source->quantity, $used, $tolerance),
                 ]));
             }
         }

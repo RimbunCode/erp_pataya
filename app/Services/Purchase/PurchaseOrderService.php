@@ -32,6 +32,7 @@ use App\Services\Core\DerivedQuantity;
 use App\Services\Core\EffectiveLines;
 use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\SourceDocumentGuard;
+use App\Services\Finances\LineProgress;
 use App\Services\Finances\PaymentTermAmounts;
 use App\Services\Finances\Settlement\FinancePermission;
 use App\Services\Finances\Tax\InvoiceItemTaxLines;
@@ -360,6 +361,7 @@ class PurchaseOrderService implements SubmitableService {
         /** @var Collection<string, Stock> $stocks */
         $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
             ->whereIn('warehouse_id', $items->pluck('target_warehouse_id'))
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy(fn ($stock) => "{$stock->item_variant_id}-{$stock->warehouse_id}");
@@ -536,6 +538,7 @@ class PurchaseOrderService implements SubmitableService {
             ->get();
         $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
             ->whereIn('warehouse_id', $items->pluck('target_warehouse_id'))
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy(fn ($stock) => "{$stock->item_variant_id}-{$stock->warehouse_id}");
@@ -597,28 +600,13 @@ class PurchaseOrderService implements SubmitableService {
 
     public function updatePurchaseOrderBillStatus(PurchaseOrder $purchaseOrder, $returnAgainst): void {
         // Header dibaca ulang berkunci, lebih dulu dari baris: status dari instance lama bisa menimpa tulisan transaksi lain.
-        $purchaseOrder = PurchaseOrder::where('id', $purchaseOrder->id)->lockForUpdate()->firstOrFail();
-        $unbilledItems = $purchaseOrder->items()->select(['id', 'unbilled_quantity', 'quantity', 'billed_quantity'])->lockForUpdate()->get();
-        $totalQty      = $unbilledItems->sum('quantity');
-        $totalBilled   = $unbilledItems->sum('billed_quantity');
-        // Hasil konversi satuan tidak persis sama dengan kuantitas pesanan.
-        if (abs($totalBilled - $totalQty) < 0.0001) {
-            $totalBilled = $totalQty;
-        }
-
-        if ($totalBilled < 0.0001) {
-            $newStatus      = FormStatus::TO_BILL;
-            $removeStatuses = [FormStatus::BILLED, FormStatus::PARTIALLY_BILLED, FormStatus::OVER_BILLED];
-        } elseif ($totalBilled > $totalQty) {
-            $newStatus      = FormStatus::OVER_BILLED;
-            $removeStatuses = [FormStatus::TO_BILL, FormStatus::PARTIALLY_BILLED, FormStatus::BILLED];
-        } elseif ($totalBilled < $totalQty) {
-            $newStatus      = FormStatus::PARTIALLY_BILLED;
-            $removeStatuses = [FormStatus::TO_BILL, FormStatus::BILLED, FormStatus::OVER_BILLED];
-        } else {
-            $newStatus      = FormStatus::BILLED;
-            $removeStatuses = [FormStatus::TO_BILL, FormStatus::PARTIALLY_BILLED, FormStatus::OVER_BILLED];
-        }
+        $purchaseOrder  = PurchaseOrder::where('id', $purchaseOrder->id)->lockForUpdate()->firstOrFail();
+        $unbilledItems  = $purchaseOrder->items()->select(['id', 'unbilled_quantity', 'quantity', 'billed_quantity'])->lockForUpdate()->get();
+        $newStatus      = LineProgress::status($unbilledItems, 'billed_quantity', FormStatus::TO_BILL, FormStatus::PARTIALLY_BILLED, FormStatus::BILLED, FormStatus::OVER_BILLED);
+        $removeStatuses = array_values(array_filter(
+            [FormStatus::TO_BILL, FormStatus::PARTIALLY_BILLED, FormStatus::BILLED, FormStatus::OVER_BILLED],
+            fn (FormStatus $status): bool => $status !== $newStatus,
+        ));
 
         $purchaseOrder->update([
             'status' => Utils::replaceStatus($purchaseOrder->status, $removeStatuses, $newStatus),
@@ -627,28 +615,13 @@ class PurchaseOrderService implements SubmitableService {
 
     public function updatePurchaseOrderReceiveStatus(PurchaseOrder $purchaseOrder): void {
         // Header dibaca ulang berkunci, lebih dulu dari baris: status dari instance lama bisa menimpa tulisan transaksi lain.
-        $purchaseOrder = PurchaseOrder::where('id', $purchaseOrder->id)->lockForUpdate()->firstOrFail();
-        $items         = $purchaseOrder->items()->select('quantity', 'received_quantity')->lockForUpdate()->get();
-        $totalQty      = $items->sum('quantity');
-        $totalReceived = $items->sum('received_quantity');
-        // Hasil konversi satuan (mis. 12 x 1/12) tidak persis sama dengan kuantitas pesanan.
-        if (abs($totalReceived - $totalQty) < 0.0001) {
-            $totalReceived = $totalQty;
-        }
-
-        if ($totalReceived < 0.0001) {
-            $newStatus      = FormStatus::TO_RECEIVE;
-            $removeStatuses = [FormStatus::RECEIVED, FormStatus::PARTIALLY_RECEIVED, FormStatus::OVER_RECEIVED];
-        } elseif ($totalReceived > $totalQty) {
-            $newStatus      = FormStatus::OVER_RECEIVED;
-            $removeStatuses = [FormStatus::TO_RECEIVE, FormStatus::PARTIALLY_RECEIVED, FormStatus::RECEIVED];
-        } elseif ($totalReceived < $totalQty) {
-            $newStatus      = FormStatus::PARTIALLY_RECEIVED;
-            $removeStatuses = [FormStatus::TO_RECEIVE, FormStatus::RECEIVED, FormStatus::OVER_RECEIVED];
-        } else {
-            $newStatus      = FormStatus::RECEIVED;
-            $removeStatuses = [FormStatus::TO_RECEIVE, FormStatus::PARTIALLY_RECEIVED, FormStatus::OVER_RECEIVED];
-        }
+        $purchaseOrder  = PurchaseOrder::where('id', $purchaseOrder->id)->lockForUpdate()->firstOrFail();
+        $items          = $purchaseOrder->items()->select('quantity', 'received_quantity')->lockForUpdate()->get();
+        $newStatus      = LineProgress::status($items, 'received_quantity', FormStatus::TO_RECEIVE, FormStatus::PARTIALLY_RECEIVED, FormStatus::RECEIVED, FormStatus::OVER_RECEIVED);
+        $removeStatuses = array_values(array_filter(
+            [FormStatus::TO_RECEIVE, FormStatus::PARTIALLY_RECEIVED, FormStatus::RECEIVED, FormStatus::OVER_RECEIVED],
+            fn (FormStatus $status): bool => $status !== $newStatus,
+        ));
 
         $purchaseOrder->update([
             'status' => Utils::replaceStatus($purchaseOrder->status, $removeStatuses, $newStatus),
@@ -905,6 +878,8 @@ class PurchaseOrderService implements SubmitableService {
             $syncLog = $this->syncItems($purchaseOrder);
             // Sinkron menulis status lewat instance lain; tanpa muat ulang, status lama yang ditulis balik.
             $purchaseOrder->refresh();
+            // Sesudah sinkron: gudang baris (dan `incomings`-nya) bisa baru saja pindah.
+            $this->resetIncomings($purchaseOrder, false);
 
             $purchaseOrder->update([
                 'status' => Utils::replaceStatus(
@@ -947,6 +922,7 @@ class PurchaseOrderService implements SubmitableService {
                 'status' => Utils::replaceStatus($purchaseOrder->status, FormStatus::COMPLETED, [FormStatus::TO_RECEIVE, FormStatus::TO_BILL]),
             ]);
             $this->updatePurchaseOrderStatus($purchaseOrder);
+            $this->resetIncomings($purchaseOrder, true);
 
             ModelConnection::create([
                 'model_type'     => PurchaseOrder::class,
@@ -956,6 +932,30 @@ class PurchaseOrderService implements SubmitableService {
                 'data'           => ['type' => 'reopen', 'timestamp' => now()->toISOString()],
             ]);
         });
+    }
+
+    /**
+     * `incomings` pesanan disetel ke sisa terima tiap barang dan gudang (`$hold`), atau dilepas seluruhnya. Tandai
+     * Selesai melepasnya (pola Closed ERPNext) dan Buka Kembali memegangnya lagi, sama dengan reservasi Sales Order.
+     */
+    private function resetIncomings(PurchaseOrder $purchaseOrder, bool $hold): void {
+        $items  = $purchaseOrder->items()->with(['item' => fn ($query) => $query->withTrashed()])->get();
+        $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id')->filter()->unique()->values())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($stocks as $stock) {
+            $remaining = ! $hold ? 0.0 : $items
+                ->where('item_id', $stock->item_variant_id)
+                ->where('target_warehouse_id', $stock->warehouse_id)
+                ->filter(fn (PurchaseOrderItem $row): bool => (bool) $row->item?->is_stock_item)
+                ->sum(fn (PurchaseOrderItem $row): float => max(0.0, (float) $row->quantity - (float) $row->received_quantity) * (float) ($row->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1));
+            $delta = round($remaining - (float) (((array) ($stock->details['incomings'] ?? []))[$purchaseOrder->code] ?? 0), 6);
+            if ($delta != 0.0) {
+                $stock->updateDetails($delta > 0 ? 'increment' : 'decrement', 'incomings', $purchaseOrder->code, abs($delta));
+            }
+        }
     }
 
     /**

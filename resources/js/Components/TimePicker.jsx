@@ -11,6 +11,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/Components/ui/popover";
+import submitImplicitly from "@/lib/submitImplicitly";
 import { cn } from "@/lib/utils";
 
 // "9:05", "0905", "09.05" -> "09:05"; "" tetap ""; selain itu null (tidak sah).
@@ -89,7 +90,14 @@ export default function TimePicker({
         }}
         onBlur={commit}
         onKeyDown={(event) => {
-          if (event.key === "Enter") commit();
+          // Tidak ada ketikan baru: Enter mengirim form seperti biasa.
+          if (event.key !== "Enter" || draft === current) return;
+          event.preventDefault();
+          const readable = parseTime(draft) !== null;
+          commit();
+          // Ditunda satu tick agar nilai baru sudah masuk state form; ketikan yang tidak terbaca tidak dikirim.
+          const { form } = event.currentTarget;
+          if (form && readable) setTimeout(() => submitImplicitly(form));
         }}
       />
       <Popover open={open} onOpenChange={setOpen} modal={modal}>

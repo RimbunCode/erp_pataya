@@ -209,4 +209,18 @@ class DocumentDiscountCalculatorTest extends TestCase {
             $this->assertEqualsWithDelta(27750.915, $result[0]['amount'], 0.0001);
         }
     }
+
+    /** Total yang tampil dibulatkan 2 desimal, jadi diskon sebesar total itu tetap diterima dan menjadi nol. */
+    public function test_a_discount_equal_to_the_rounded_total_is_accepted(): void {
+        $cases = [
+            [DocumentDiscountCalculator::BASIS_GRAND_TOTAL, ['basic_amount' => 33.33, 'tax_rate' => 12, 'dpp_factor' => 11 / 12], 37.00],
+            [DocumentDiscountCalculator::BASIS_NET_TOTAL, ['basic_amount' => 50.0055, 'tax_rate' => 0], 50.01],
+        ];
+
+        foreach ($cases as [$basis, $line, $discount]) {
+            $result = DocumentDiscountCalculator::allocate([$line], $basis, 0, $discount, 'discount_amount');
+
+            $this->assertEqualsWithDelta(0, $this->sumTotal($result), 0.001, $basis);
+        }
+    }
 }

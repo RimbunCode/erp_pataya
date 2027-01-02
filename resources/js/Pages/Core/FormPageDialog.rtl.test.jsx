@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, useState } from "react";
 
@@ -62,7 +62,7 @@ vi.mock("@inertiajs/react", () => ({
   router: { visit: vi.fn() },
 }));
 
-import { FormPageDialog, FormPageContent } from "./FormPage";
+import { FormPageDialog, FormPageContent, useFormPage } from "./FormPage";
 
 function basePageProps(overrides = {}) {
   return {
@@ -265,5 +265,85 @@ describe("FormPageDialog", () => {
     );
 
     await waitFor(() => expect(screen.getByLabelText("pertama")).toHaveFocus());
+  });
+
+  function Field() {
+    const { data, setData } = useFormPage();
+    return (
+      <input
+        aria-label="nama"
+        value={data?.name ?? ""}
+        onChange={(e) => setData("name", e.target.value)}
+      />
+    );
+  }
+
+  const dialog = (onOpenChange) => (
+    <FormPageDialog
+      name="purchaseOrder"
+      title="Buat PO"
+      open={true}
+      onOpenChange={onOpenChange}
+      defaultValue={{ name: "" }}
+    >
+      <FormPageContent value="detail" title="Detail">
+        <Field />
+      </FormPageContent>
+    </FormPageDialog>
+  );
+
+  it("render ulang induk dengan objek defaultValue baru tidak menghapus isian", async () => {
+    const user = userEvent.setup({ delay: null });
+    const { rerender } = render(dialog(() => {}));
+
+    await user.type(screen.getByLabelText("nama"), "Pemasok A");
+    rerender(dialog(() => {}));
+
+    expect(screen.getByLabelText("nama")).toHaveValue("Pemasok A");
+  });
+
+  it("galat HTTP menyembunyikan dialog sebentar tanpa menghapus isian atau memberi tahu induk", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onOpenChange = vi.fn();
+    render(dialog(onOpenChange));
+
+    await user.type(screen.getByLabelText("nama"), "Pemasok A");
+    act(() => {
+      document.dispatchEvent(new CustomEvent("inertia:httpException"));
+    });
+    expect(screen.queryByLabelText("nama")).not.toBeInTheDocument();
+
+    expect(await screen.findByLabelText("nama")).toHaveValue("Pemasok A");
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("isian dengan default dari useFormPage tidak ditimpa sesudah galat HTTP", async () => {
+    const user = userEvent.setup({ delay: null });
+    function Defaulted() {
+      const { data, setData } = useFormPage({ name: "x" });
+      return (
+        <input
+          aria-label="nama"
+          value={data?.name ?? ""}
+          onChange={(e) => setData("name", e.target.value)}
+        />
+      );
+    }
+    render(
+      <FormPageDialog name="purchaseOrder" title="Buat PO" open={true}>
+        <FormPageContent value="detail" title="Detail">
+          <Defaulted />
+        </FormPageContent>
+      </FormPageDialog>,
+    );
+
+    await waitFor(() => expect(screen.getByLabelText("nama")).toHaveValue("x"));
+    await user.clear(screen.getByLabelText("nama"));
+    await user.type(screen.getByLabelText("nama"), "Pemasok A");
+    act(() => {
+      document.dispatchEvent(new CustomEvent("inertia:httpException"));
+    });
+
+    expect(await screen.findByLabelText("nama")).toHaveValue("Pemasok A");
   });
 });

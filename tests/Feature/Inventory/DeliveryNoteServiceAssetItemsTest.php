@@ -25,6 +25,7 @@ use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Models\User\Permission;
 use App\Models\User\User;
+use App\Services\Core\BranchScopeCache;
 use App\Services\Inventory\DeliveryNoteService;
 use Database\Factories\Inventory\WarehouseFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -505,6 +506,37 @@ class DeliveryNoteServiceAssetItemsTest extends TestCase {
 
         $this->assertEqualsWithDelta(1.0, (float) $asset->fresh()->rental_quantity, 0.0001);
         $this->assertEqualsWithDelta(1.0, (float) $a->items()->first()->returned_quantity, 0.0001);
+    }
+
+    /** Aset pindah cabang sesudah dipesan: pengiriman dan retur sewa tetap bisa disetujui pengguna cabang dokumennya. */
+    #[Test]
+    public function a_rental_can_be_delivered_and_returned_after_the_asset_moved_to_another_branch(): void {
+        Event::fake([DeliveryNoteGeneralLedgerPostingRequested::class, DocumentDeliveryStatusRecalculationRequested::class]);
+        [$asset, $soItem, $item] = $this->rentedAssetSource();
+        $own                     = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
+        $limited                 = User::factory()->create();
+        $limited->branches()->attach($own->id);
+        DB::table('sales_orders')->where('id', $this->salesOrder->id)->update(['branch_id' => $own->id]);
+        DB::table('assets')->where('id', $asset->id)->update(['branch_id' => $this->branch->id]);
+        $service = app(DeliveryNoteService::class);
+        $approve = function (array $rows, ?DeliveryNote $origin = null) use ($service, $own, $limited): DeliveryNote {
+            Auth::login($this->user);
+            $note = $service->create($this->payload(['items' => $rows, ...($origin ? ['return_against' => ['id' => $origin->id]] : [])]));
+            DB::table('delivery_notes')->where('id', $note->id)->update(['branch_id' => $own->id]);
+            BranchScopeCache::forget();
+            session(['currentBranch' => $own->id]);
+            Auth::login($limited);
+            $service->onApproved($note->fresh());
+
+            return $note;
+        };
+        $rented = fn (): float => (float) DB::table('assets')->where('id', $asset->id)->value('rental_quantity');
+
+        $delivery = $approve([$this->row($soItem, $item)]);
+        $this->assertEqualsWithDelta(1.0, $rented(), 0.0001);
+
+        $approve([$this->returnRow($delivery, $soItem, $item)], $delivery);
+        $this->assertEqualsWithDelta(0.0, $rented(), 0.0001);
     }
 
     #[Test]

@@ -119,6 +119,16 @@ describe("PrintPreview", () => {
     ).toBe("allow-same-origin allow-modals");
   });
 
+  it("hanya memuat sumber daya dari aplikasi sendiri", async () => {
+    const { ref } = await renderPrintPreview();
+    const policy = ref.current.contentDocument.head.querySelector(
+      'meta[http-equiv="Content-Security-Policy"]',
+    );
+    expect(policy.content).toMatch(
+      `default-src ${window.location.origin} data: blob:;`,
+    );
+  });
+
   it("memanggil setLocale sesuai template.default_language", async () => {
     await renderPrintPreview({ ...baseTemplate, default_language: "id" });
     expect(setLocaleMock).toHaveBeenCalledWith("id");

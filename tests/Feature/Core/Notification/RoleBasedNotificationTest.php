@@ -131,6 +131,23 @@ class RoleBasedNotificationTest extends TestCase {
         Notification::assertNotSentTo($otherUser, DocumentSubmittedNotification::class);
     }
 
+    public function test_inactive_role_member_is_not_notified(): void {
+        Notification::fake();
+
+        $role     = $this->makeRole('Warehouse');
+        $active   = $this->makeUser('WarehouseActive');
+        $inactive = $this->makeUser('WarehouseInactive');
+        $this->assignRole($active, $role);
+        $this->assignRole($inactive, $role);
+        DB::table('users')->where('id', $inactive->id)->update(['status' => FormStatus::INACTIVE->value]);
+
+        $doc = RoleBasedTestDocument::create(['id' => (string) Str::ulid(), 'created_by_id' => $this->makeUser('Creator')->id, 'code' => 'RB-004', 'status' => FormStatus::DRAFT]);
+        $doc->update(['status' => FormStatus::SUBMITTED]);
+
+        Notification::assertSentTo($active, DocumentSubmittedNotification::class);
+        Notification::assertNotSentTo($inactive, DocumentSubmittedNotification::class);
+    }
+
     public function test_unconfigured_model_sends_no_notification(): void {
         Notification::fake();
 

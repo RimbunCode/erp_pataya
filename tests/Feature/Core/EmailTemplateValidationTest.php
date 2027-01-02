@@ -4,6 +4,8 @@ namespace Tests\Feature\Core;
 
 use App\Http\Requests\Core\EmailTemplateRequest;
 use App\Models\Core\EmailTemplate;
+use App\Models\Sales\SalesOrder;
+use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
@@ -18,6 +20,15 @@ class EmailTemplateValidationTest extends TestCase {
         // Global scope HasExampleData butuh kolom is_example (ditambah via initPermissions di prod).
         if (Schema::hasTable('email_templates') && ! Schema::hasColumn('email_templates', 'is_example')) {
             Schema::table('email_templates', fn ($t) => $t->boolean('is_example')->default(false));
+        }
+        SalesOrder::initPermissions();
+    }
+
+    public function test_permission_model_must_be_a_registered_document(): void {
+        foreach ([\stdClass::class, User::class . 'X'] as $model) {
+            $validator = Validator::make([...$this->baseData(), 'permission' => ['model' => $model]], (new EmailTemplateRequest)->rules());
+
+            $this->assertArrayHasKey('permission.model', $validator->errors()->toArray());
         }
     }
 

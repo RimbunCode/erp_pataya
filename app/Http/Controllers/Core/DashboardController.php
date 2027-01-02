@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Core\Dashboard;
 use App\Models\Core\Log;
 use App\Models\Model;
+use App\Models\Scopes\DataTableScope;
 use App\Services\Core\ColumnVisibility;
 use App\Services\Core\CommandBranchScope;
 use App\Services\Core\FilterEvaluator;
@@ -153,6 +154,8 @@ class DashboardController extends Controller {
         }
 
         $query = $modelClass::query();
+        // Sama dengan daftar: cabang aktif, juga bagi pengguna cabang utama.
+        DataTableScope::applyBranchFilter($query);
         // Log tidak punya kolom cabang; batas cabangnya dihitung dari dokumen yang dicatat, sama dengan `/logs`.
         if (is_a($modelClass, Log::class, true)) {
             app(CommandBranchScope::class)->constrainMorphed($query, 'loggable_type', 'loggable_id');

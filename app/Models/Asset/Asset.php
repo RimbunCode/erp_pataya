@@ -303,10 +303,11 @@ class Asset extends Model {
 
     /**
      * Cabang LOKASI aset (dipakai akun kategori). Untuk Aturan Cabang pakai kolom `branch_id`: sama dengan cabang lokasi,
-     * tetapi aset tanpa lokasi memakai cabang dokumen pembeliannya.
+     * tetapi aset tanpa lokasi memakai cabang dokumen pembeliannya. Tanpa scope cabang: akunnya tidak bergantung pada
+     * cabang aktif pengguna.
      */
     public function branch(): ?Branch {
-        return $this->assetLocation?->branch;
+        return $this->asset_location_id === null ? null : $this->assetLocation()->withoutGlobalScope('branch')->first()?->branch;
     }
 
     protected function totalAssetCost(): Attribute {
@@ -474,6 +475,10 @@ class Asset extends Model {
     // ─── Status operasional — di luar Submitable ───────────────────────────
 
     public function scrap(): void {
+        // Unit yang masih di penyewa tidak ikut dihapusbukukan; terima kembali dulu.
+        if ((float) $this->rental_quantity > 0) {
+            throw ValidationException::withMessages(['asset' => __('asset/asset.cannot_scrap_rented', ['code' => $this->code])]);
+        }
         $this->assertStatusTransition(
             allowedFrom: [FormStatus::ACTIVE, FormStatus::ISSUED, FormStatus::OUT_OF_ORDER],
             to: FormStatus::SCRAPPED,

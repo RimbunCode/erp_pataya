@@ -31,7 +31,8 @@ class EmailTemplate extends Model {
         return new Attribute(
             get: function () {
                 $model = $this->model;
-                if ($model == null || ! class_exists($model)) {
+                // Bukan model (data lama): jangan membuat instance kelas itu.
+                if ($model == null || ! is_subclass_of($model, \Illuminate\Database\Eloquent\Model::class)) {
                     return '';
                 }
                 $modelInstance = new $model;

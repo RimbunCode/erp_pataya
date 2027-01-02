@@ -1,3 +1,4 @@
+import { staleTabMessage } from "@/lib/branchHeader";
 import {
   Popover,
   PopoverContent,
@@ -84,7 +85,9 @@ function Notifications() {
           router.visit(url);
         }
       })
-      .catch(() => gooeyToast.error(t("core.errors.fetch_failed")));
+      .catch((error) =>
+        gooeyToast.error(staleTabMessage(error, t("core.errors.fetch_failed"))),
+      );
   };
 
   const handleMarkAllAsRead = () => {
@@ -99,7 +102,9 @@ function Notifications() {
         );
         setUnreadCount(0);
       })
-      .catch(() => gooeyToast.error(t("core.errors.fetch_failed")));
+      .catch((error) =>
+        gooeyToast.error(staleTabMessage(error, t("core.errors.fetch_failed"))),
+      );
   };
 
   return (

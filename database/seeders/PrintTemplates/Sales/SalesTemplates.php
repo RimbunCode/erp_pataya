@@ -148,9 +148,23 @@ final class SalesTemplates {
       </tr>
       {{/each}}
       <tr class="so-summary">
-        <td colspan="7" class="so-summary-label">Potongan</td>
-        <td class="so-num">{{formatCurrency doc.discount_amount doc.currency_code}}</td>
+        <td colspan="7" class="so-summary-label">Subtotal</td>
+        <td class="so-num">{{formatCurrency doc.printed_subtotal_amount doc.currency_code}}</td>
       </tr>
+      <tr class="so-summary">
+        <td colspan="7" class="so-summary-label">Potongan</td>
+        <td class="so-num">{{formatCurrency doc.printed_discount_amount doc.currency_code}}</td>
+      </tr>
+      <tr class="so-summary">
+        <td colspan="7" class="so-summary-label">Pajak</td>
+        <td class="so-num">{{formatCurrency doc.printed_tax_amount doc.currency_code}}</td>
+      </tr>
+      {{#if doc.withholding_amount}}
+      <tr class="so-summary">
+        <td colspan="7" class="so-summary-label">Pajak Dipotong (Info)</td>
+        <td class="so-num">{{formatCurrency doc.withholding_amount doc.currency_code}}</td>
+      </tr>
+      {{/if}}
       <tr class="so-summary so-grand-total">
         <td colspan="7" class="so-summary-label">Grand Total</td>
         <td class="so-num">{{formatCurrency doc.amount doc.currency_code}}</td>

@@ -223,7 +223,7 @@ describe("Select", () => {
       expect(onValueChange).toHaveBeenCalledWith("b");
     });
 
-    it("popover baru dibuka (opsi pertama ter-highlight default, belum ngetik apa²/tidak dirty), lalu Tab -> label ditulis, fokus PINDAH keluar -> blur otomatis pilih", async () => {
+    it("daftar baru dibuka, belum mengetik dan belum menekan panah: Tab lewat tanpa memilih apa pun", async () => {
       const user = userEvent.setup({ delay: null });
       const onValueChange = vi.fn();
       render(
@@ -238,8 +238,8 @@ describe("Select", () => {
       await user.tab();
 
       expect(input).not.toHaveFocus();
-      expect(onValueChange).toHaveBeenCalledWith("a");
-      expect(input).toHaveValue("Alpha");
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(input).toHaveValue("");
     });
 
     it("daftar option kosong (hasil search gak ketemu) -> Tab TIDAK menulis/memilih opsi apapun", async () => {
@@ -264,7 +264,82 @@ describe("Select", () => {
     });
   });
 
+  describe("pilihan lama tidak hilang tanpa tindakan pengguna", () => {
+    const setup = async (props) => {
+      const user = userEvent.setup({ delay: null });
+      const onValueChange = vi.fn();
+      render(
+        <Select
+          options={options}
+          value="b"
+          onValueChange={onValueChange}
+          {...props}
+        />,
+      );
+      const input = screen.getByRole("textbox");
+      await user.click(input);
+      return { user, onValueChange, input };
+    };
+
+    it("ketikan yang tidak cocok dibuang saat ditinggalkan", async () => {
+      const { user, onValueChange, input } = await setup();
+      await user.type(input, "zzz");
+      await user.click(document.body);
+
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(input).toHaveValue("Beta");
+    });
+
+    it("mengosongkan teks mengosongkan nilai", async () => {
+      const { user, onValueChange, input } = await setup();
+      await user.clear(input);
+      await user.click(document.body);
+
+      expect(onValueChange).toHaveBeenLastCalledWith(undefined);
+    });
+
+    it("pada isian wajib, teks kosong kembali ke pilihan lama", async () => {
+      const { user, onValueChange, input } = await setup({ required: true });
+      await user.clear(input);
+      await user.click(document.body);
+
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(input).toHaveValue("Beta");
+    });
+
+    it("Shift+Tab sesudah mengetik tidak menulis opsi", async () => {
+      const { user, onValueChange, input } = await setup({ value: null });
+      await user.type(input, "Al");
+      await user.tab({ shift: true });
+
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(input).toHaveValue("");
+    });
+  });
+
   describe("mode remote (pencarian di server)", () => {
+    it("Escape membatalkan ketikan yang sama persis dengan opsi lain", async () => {
+      const user = userEvent.setup({ delay: null });
+      const onValueChange = vi.fn();
+      render(
+        <Select
+          remote
+          options={options}
+          value="b"
+          onValueChange={onValueChange}
+        />,
+      );
+
+      const input = screen.getByRole("combobox");
+      await user.click(input);
+      await user.clear(input);
+      await user.type(input, options[0].label);
+      await user.keyboard("{Escape}");
+
+      expect(input).toHaveValue("Beta");
+      expect(onValueChange).not.toHaveBeenCalled();
+    });
+
     it("tidak menyaring opsi di klien dan memberi peran combobox", async () => {
       const user = userEvent.setup({ delay: null });
       render(

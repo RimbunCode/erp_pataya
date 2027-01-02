@@ -22,6 +22,7 @@ use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Rules\AccessibleFinanceDocument;
 use App\Rules\ActiveItemVariant;
+use App\Rules\AssetInBranch;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\Setting\CurrencyMatcher;
 use App\Services\Core\Setting\RateChangeComparator;
@@ -113,7 +114,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
     public function withValidator(Validator $validator): void {
         $this->validateDerivedBranch($validator, 'forSalesInvoice');
         $validator->after(function (Validator $validator): void {
-            RowUnitRules::validate($validator, RowUnitRules::rows($this->input('items')));
+            $this->validateRowUnits($validator);
             if ($validator->errors()->isNotEmpty() || filled($this->input('return_against.id'))) {
                 return;
             }
@@ -180,7 +181,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
                     $freeAsset = array_diff_key($freeAsset, array_flip($indexes));
                 }
             }
-            OffSourceItemRules::validateFreeAssets($validator, $freeAsset, 'sales_invoice_items', 'sales_invoices', 'sales_invoice_id');
+            OffSourceItemRules::validateFreeAssets($validator, $freeAsset, 'sales_invoice_items', 'sales_invoices', 'sales_invoice_id', new AssetInBranch($this->route('salesInvoice')?->items()->pluck('asset_id')->all() ?? []));
             OffSourceItemRules::validateSourceBelongsToHeader($validator, $this->sourceOrderOf($rows), $this->input('sales_order.id'), 'sales_order_item.id');
 
             $this->validateRowTaxRequired($validator, DefaultsDocumentType::SalesInvoice, $rows, $this->itemIdsOfRows($this->rowsWithSourceIdentity($rows)), multiTax: true);
@@ -191,6 +192,22 @@ class SalesInvoiceRequest extends BaseFormRequest {
                 $this->validateBillingTolerance($validator, $rows);
             }
         });
+    }
+
+    /** Barang baris SO diambil dari baris SO-nya, sama dengan `SalesInvoiceService::fillItemRelations`. */
+    private function validateRowUnits(Validator $validator): void {
+        $rows      = (array) $this->input('items', []);
+        $lineIds   = collect($rows)->pluck('sales_order_item.id')->filter(fn ($id): bool => \is_string($id))->all();
+        $lineItems = array_change_key_case(SalesOrderItem::query()->whereKey($lineIds)->pluck('item_id', 'id')->all());
+        $pairs     = RowUnitRules::rows($rows);
+        foreach ($rows as $index => $row) {
+            $lineId = data_get($row, 'sales_order_item.id');
+            if (\is_string($lineId)) {
+                $pairs[$index][0] = $lineItems[strtolower($lineId)] ?? $pairs[$index][0];
+            }
+        }
+
+        RowUnitRules::validate($validator, $pairs);
     }
 
     /**
@@ -244,7 +261,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
             }
         }
 
-        $this->merge(['items' => $items]);
+        $this->merge(['items' => ReturnAgainstItemRules::inheritLinks($items, $this->input('return_against.id'), 'sales_invoice_items', 'sales_invoice_id', ['sales_order_item.id' => 'sales_order_item_id'])]);
     }
 
     /**

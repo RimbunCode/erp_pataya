@@ -1,3 +1,4 @@
+import commitPendingEdit, { FLUSH_PENDING_EDIT } from "@/lib/commitPendingEdit";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -81,6 +82,7 @@ import useDidMountEffect from "@/Hooks/useDidMountEffect";
 import useDynamicRefs from "@/Hooks/useDynamicRefs";
 import { useIsMobile } from "@/Hooks/use-mobile";
 import { useLaravelReactI18n } from "laravel-react-i18n";
+import { gooeyToast as toast } from "@/lib/gooeyToast";
 import {
   DIFF_ADDED,
   DIFF_HIGHLIGHT,
@@ -105,6 +107,24 @@ const Wrapper = memo(({ children, isDialog }) => {
 Wrapper.displayName = "Wrapper";
 
 const getRowFieldCount = (row) => Object.keys(row ?? {}).length;
+
+const isEmptyValue = (value) => value == null || value === "";
+
+// Apakah `value` sudah dipakai kolom `colName` di baris lain. Nilai kosong tidak pernah dianggap ganda.
+const isDuplicateValue = (rows, index, colName, value) => {
+  if (isEmptyValue(value)) return false;
+  return rows.some((row, idx) => {
+    const other = row[colName];
+    if (idx === index || isEmptyValue(other)) return false;
+    if (other == value || isEqual(other, value)) return true;
+    return (
+      typeof other === "object" &&
+      typeof value === "object" &&
+      other.id != null &&
+      other.id == value.id
+    );
+  });
+};
 
 /**
  * Gabungkan baris `before` dan `after` untuk render mode diff FormTable.
@@ -879,6 +899,12 @@ export default memo(
     // transition yang sama dengan pembaruan induk, jadi keduanya selalu tampil bersamaan).
     const sentVersionRef = useRef(0);
     const [seenVersion, setSeenVersion] = useState(0);
+    // Kiriman terakhir, untuk dikirim ulang bila transition-nya belum selesai dirender saat form akan disimpan.
+    const sentUpdateRef = useRef(null);
+    const seenVersionRef = useRef(0);
+    useEffect(() => {
+      seenVersionRef.current = seenVersion;
+    }, [seenVersion]);
     // `value` terakhir yang sudah diproses; yang tertahan versi di atas diproses begitu kiriman sampai.
     const parentValueRef = useRef(value);
     useEffect(() => {
@@ -899,6 +925,7 @@ export default memo(
           return;
         }
         pendingParentUpdateRef.current = null;
+        sentUpdateRef.current = pendingUpdate;
         const version = sentVersionRef.current;
         const send = () => {
           onValueChange(pendingUpdate.data, pendingUpdate.key);
@@ -939,6 +966,20 @@ export default memo(
         }
         flushParentUpdate();
       };
+    }, [flushParentUpdate]);
+
+    useEffect(() => {
+      const flushNow = () => {
+        if (pendingAnimationFrameRef.current != null) {
+          cancelAnimationFrame(pendingAnimationFrameRef.current);
+        }
+        if (seenVersionRef.current !== sentVersionRef.current) {
+          pendingParentUpdateRef.current ??= sentUpdateRef.current;
+        }
+        flushParentUpdate(true);
+      };
+      window.addEventListener(FLUSH_PENDING_EDIT, flushNow);
+      return () => window.removeEventListener(FLUSH_PENDING_EDIT, flushNow);
     }, [flushParentUpdate]);
 
     const idChanges = useRef(new Set(value.map((x) => getItemKey(x))));
@@ -992,7 +1033,7 @@ export default memo(
           const form = formRef.current;
 
           if (form) {
-            form.requestSubmit();
+            commitPendingEdit(() => form.requestSubmit());
           }
         }
       },
@@ -1115,6 +1156,16 @@ export default memo(
       },
       [setCurrentData, keyItem],
     );
+    // Kolom `unique` di `payload` yang nilainya sudah dipakai baris lain.
+    const findDuplicateColumns = useCallback(
+      (rows, index, payload) =>
+        Object.keys(payload).filter(
+          (name) =>
+            columns.find((c) => c.name === name)?.unique &&
+            isDuplicateValue(rows, index, name, payload[name]),
+        ),
+      [columns],
+    );
     // Memperbarui data di index tertentu
     const updateData = useCallback(
       (index, key, newValue) => {
@@ -1141,21 +1192,6 @@ export default memo(
             });
             newData[idx] = applyMapItem(newData[idx], newData, idx);
           };
-          const isDuplicateValue = (colName, value) => {
-            const isDuplicate = newData.some((row, idx) => {
-              if (idx == index) return false;
-              if (row[colName] == value || isEqual(row[colName], value))
-                return true;
-              if (
-                typeof row[colName] === "object" &&
-                typeof value === "object" &&
-                row[colName]?.id == value?.id
-              )
-                return true;
-              return false;
-            });
-            return isDuplicate;
-          };
           // Jika payload null → reset row kecuali id pendek
           if (
             payload == null ||
@@ -1171,18 +1207,31 @@ export default memo(
             resetRow(index);
             return newData;
           }
-          // Cek kolom unique
-          const keysToCheck =
-            typeof key === "object" ? Object.keys(payload) : [key];
-          for (const colName of keysToCheck) {
-            if (
-              typeof colName === "string" &&
-              columns.find((c) => c.name === colName)?.unique
-            ) {
-              if (isDuplicateValue(colName, payload[colName])) {
-                resetRow(index);
+          // Cek kolom unique: nilai ganda ditolak, isian baris yang lain tetap.
+          let changes = payload;
+          const duplicates = findDuplicateColumns(prevData, index, changes);
+          if (duplicates.length > 0) {
+            const revert = Object.fromEntries(
+              duplicates.map((name) => [name, newData[index][name] ?? null]),
+            );
+            // Payload satu baris utuh (simpan dari dialog): hanya kolom ganda yang dikembalikan.
+            if (keyItem in changes) {
+              changes = { ...changes, ...revert };
+            } else {
+              // Payload lain ditolak seluruhnya, karena kolom ikutannya berasal dari nilai yang ditolak. Isian yang
+              // belum terisi tidak boleh terus menampilkan pilihan yang ditolak.
+              if (isLastRow) {
+                // Baris kosong diganti yang baru: kolom `null` akan membuatnya dianggap terisi dan wajib divalidasi.
+                newData[index] = withItemKey({ ...(defaultValueRow ?? {}) });
                 return newData;
               }
+              if (
+                duplicates.every((name) => newData[index][name] !== undefined)
+              ) {
+                return prevData;
+              }
+              newData[index] = { ...newData[index], ...revert };
+              return newData;
             }
           }
 
@@ -1190,8 +1239,10 @@ export default memo(
           if (isLastRow && !effectiveReadOnly) {
             if (
               isDuplicateValue(
+                newData,
+                index,
                 keyItem,
-                payload[keyItem] ?? newData[index][keyItem],
+                changes[keyItem] ?? newData[index][keyItem],
               )
             ) {
               return prevData;
@@ -1211,7 +1262,7 @@ export default memo(
             ...(defaultValueRow ?? {}),
             ...newData[index],
             [keyItem]: newData[index]?.[keyItem] ?? generateRandom(5),
-            ...payload,
+            ...changes,
           };
           newData[index] = applyMapItem(newData[index], newData, index);
 
@@ -1222,6 +1273,26 @@ export default memo(
 
           return newData;
         };
+
+        // Di luar updater: updater bisa dijalankan dua kali.
+        const payload =
+          typeof key === "string" || typeof key === "number"
+            ? { [key]: newValue }
+            : (key ?? {});
+        for (const name of findDuplicateColumns(
+          dataRef.current,
+          index,
+          payload,
+        )) {
+          const column = columns.find((c) => c.name === name);
+          toast.warning(
+            t("core.formtable.duplicate_value", {
+              column: column.titleTrans
+                ? t(column.titleTrans)
+                : (column.title ?? name),
+            }),
+          );
+        }
 
         _setData((prevData) => {
           const result = update(prevData);
@@ -1243,13 +1314,17 @@ export default memo(
         fixedRows,
         updateParent,
         withItemKey,
+        findDuplicateColumns,
+        t,
       ],
     );
     const insertRow = useCallback(
       (index) => {
         const update = (prev) => {
           const newData = [...prev];
-          newData.splice(index, 0, withItemKey({}));
+          const row = withItemKey({ ...(defaultValueRow ?? {}) });
+          newData.splice(index, 0, row);
+          newData[index] = applyMapItem(row, newData, index);
           setCurrentIndex(index);
           if (submitable) setCurrentData(newData[index]);
           return newData;
@@ -1261,6 +1336,8 @@ export default memo(
       },
       [
         _setData,
+        applyMapItem,
+        defaultValueRow,
         keyItem,
         setCurrentData,
         setCurrentIndex,
@@ -1685,7 +1762,7 @@ export default memo(
                                     variant="secondary"
                                     size="sm"
                                     className="size-8"
-                                    onClick={() => insertRow(currentIndex - 1)}
+                                    onClick={() => insertRow(currentIndex)}
                                     aria-label={t(
                                       "core.formtable.insert_above",
                                     )}
@@ -1711,7 +1788,7 @@ export default memo(
                                 variant="secondary"
                                 size="sm"
                                 className="h-8"
-                                onClick={() => insertRow(currentIndex - 1)}
+                                onClick={() => insertRow(currentIndex)}
                                 aria-label={t("core.formtable.insert_above")}
                               >
                                 {t("core.formtable.insert_above")}
@@ -1846,6 +1923,12 @@ export default memo(
               </MyDialogHeader>
               {form ? (
                 <FormChildren
+                  // Baris berkolom `unique` bisa diganti baris baru (pilihan ganda ditolak); isian dialog ikut dipasang ulang.
+                  key={
+                    columns.some((col) => col.unique)
+                      ? currentRow?.[keyItem]
+                      : undefined
+                  }
                   className={""}
                   showHeader={false}
                   errors={{}}

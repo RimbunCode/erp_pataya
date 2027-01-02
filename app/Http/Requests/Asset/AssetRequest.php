@@ -272,9 +272,10 @@ class AssetRequest extends FormRequest {
         // `visibleFor` pada kolom rate/amount PurchaseInvoiceItem untuk user
         // tanpa akses Purchase, justru target utama fitur ini).
 
-        if ($receiptItem && $invoiceItem) {
+        // Baris faktur yang menagih langsung baris penerimaan itu sudah pasangannya, dengan atau tanpa baris pesanan.
+        if ($receiptItem && $invoiceItem && $invoiceItem->purchase_receipt_item_id !== $receiptItem->id) {
             $receiptPoItemId = $receiptItem->purchase_order_item_id ?? $receiptItem->replaces_purchase_order_item_id;
-            $invoicePoItemId = $invoiceItem->purchase_order_item_id;
+            $invoicePoItemId = app(AssetPurchaseValuation::class)->orderItemId($invoiceItem);
             if (! $receiptPoItemId || ! $invoicePoItemId || $receiptPoItemId !== $invoicePoItemId) {
                 $validator->errors()->add('purchase_invoice_item_id', __('asset/asset.purchase_receipt_invoice_mismatch'));
             }

@@ -183,7 +183,7 @@ class ApprovalInstanceStepSoftDeleteTest extends TestCase {
         $role = Role::create(['name' => 'Role ' . Str::ulid()]);
         $user = User::factory()->create();
         $user->roles()->attach($role->id);
-        $step = $this->makeStep($this->makeApprovalInstanceId(), [
+        $step = $this->makeStep($this->makeApprovalInstanceId(['document_type' => Role::class, 'document_id' => $role->id]), [
             'approver_type'     => 'role',
             'approverable_type' => Role::class,
             'approverable_id'   => $role->id,

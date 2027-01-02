@@ -338,14 +338,15 @@ class ItemServices {
                 return;
             } else {
                 $variant->update([
-                    'format_variant'  => $item->format_variant,
-                    'code'            => static::getSku($item, $prefix),
-                    'item_code'       => $item->code,
-                    'item_name'       => $item->name,
-                    'category_id'     => $item->category_id,
-                    'default_unit_id' => $item->default_unit_id,
-                    'is_stock_item'   => $item->is_stock_item,
-                    'type'            => $item->type,
+                    'format_variant'    => $item->format_variant,
+                    'code'              => static::getSku($item, $prefix),
+                    'item_code'         => $item->code,
+                    'item_name'         => $item->name,
+                    'category_id'       => $item->category_id,
+                    'default_unit_id'   => $item->default_unit_id,
+                    'is_stock_item'     => $item->is_stock_item,
+                    'type'              => $item->type,
+                    'conversion_factor' => $item->conversion_factor,
                 ]);
             }
             foreach ($prefix as $attribute) {

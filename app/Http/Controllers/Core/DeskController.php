@@ -126,6 +126,11 @@ class DeskController extends Controller {
         ]);
     }
 
+    /** Desk System tidak pernah bisa dihapus, apa pun izinnya (berlaku juga pada hapus massal). */
+    protected function beforeDestroy(Model $data): void {
+        abort_if($data->type === DeskType::System, 403);
+    }
+
     /**
      * Reorder + toggle sembunyikan Desk pada grid /desks (mode edit) — SELALU
      * per-preferensi user yang sedang login (desk_user_preferences), TIDAK

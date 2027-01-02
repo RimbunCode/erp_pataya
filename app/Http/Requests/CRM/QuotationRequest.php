@@ -37,13 +37,17 @@ class QuotationRequest extends BaseFormRequest {
             $sanitizer = QuotationSectionContent::sanitizer();
 
             foreach ($sections as $index => $section) {
+                // Elemen bukan array ditolak aturan `sections.*`.
+                if (! \is_array($section)) {
+                    continue;
+                }
                 // `style` profil ini sudah disaring `InlineStyleFilter`.
                 OwnImageGuard::assert("sections.{$index}.content", $section['content'] ?? null, $section['content_json'] ?? null, checkStyle: false);
 
                 if (\is_array($section['content_json'] ?? null)) {
                     $sections[$index]['content_json'] = $sanitizer->sanitizeEditorJson($section['content_json']);
                 }
-                if (\is_array($section) && isset($section['content']) && \is_string($section['content'])) {
+                if (isset($section['content']) && \is_string($section['content'])) {
                     $sections[$index]['content'] = QuotationSectionContent::clean(
                         $section['content'],
                         $sanitizer,
@@ -98,6 +102,7 @@ class QuotationRequest extends BaseFormRequest {
             'items.*.taxes.*.id'      => ['required', 'bail', 'string', new ExistsExcludingTrashed('taxes')],
             'items.*.taxes.*.*'       => ['nullable'],
             'sections'                => ['nullable', 'array'],
+            'sections.*'              => ['array'],
             'sections.*.id'           => ['nullable', 'string'],
             'sections.*.title'        => ['required', 'string', 'max:255'],
             'sections.*.content'      => ['required', 'string'],

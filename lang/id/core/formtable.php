@@ -22,4 +22,5 @@ return [
     'next_row'                   => 'Baris Berikutnya',
     'move_column'                => 'Pindahkan Kolom',
     'remove_column'              => 'Hapus Kolom',
+    'duplicate_value'            => ':column sudah dipakai baris lain.',
 ];

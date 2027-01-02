@@ -517,7 +517,19 @@ class DataTableScope implements Scope {
 
             // null entries → eager-load apa adanya (numeric); closure no-op merusak morphTo.
             $query = $query->with(DataTableColumnSelector::withArray($with));
+            // Draft milik orang lain dan `only_creator` berlaku untuk daftar maupun ambil satu baris lewat `id`.
+            if ($isSubmitable) {
+                $query->where(function (Builder $query) use ($request) {
+                    $query->whereNotNull('submitted_at');
+                    $query->orWhere('created_by_id', $request->user()->id);
+                });
+                if ($request->onlyCreator) {
+                    $query->where('created_by_id', $request->user()->id);
+                }
+            }
             if ($request->has('id')) {
+                // Hanya satu id: daftar id mengembalikan koleksi yang tidak lewat penyaring kolom.
+                abort_if(\is_array($request->input('id')), 422, 'Invalid id');
                 $data = $query->find($request->id);
                 if ($data instanceof Model) {
                     DataTableColumnSelector::applyAppends($data, $dataTableColumns, $safeColumns);
@@ -540,15 +552,6 @@ class DataTableScope implements Scope {
                 // me-resolve value tanpa fetch async (hilangkan kedip/lag).
                 $dataTableColumns = (new FilterColumnResolver($dataTableColumns))
                     ->expandColumnsForTree($appliedFilter->filter ?? []);
-            }
-            if ($isSubmitable) {
-                $query->where(function (Builder $query) use ($request) {
-                    $query->whereNotNull('submitted_at');
-                    $query->orWhere('created_by_id', $request->user()->id);
-                });
-                if ($request->onlyCreator) {
-                    $query->where('created_by_id', $request->user()->id);
-                }
             }
             // Pohon grup (spec datatable2-group-tree, Requirement 4-8): level-0 =
             // daftar nilai grup + count (+ agregat) TANPA memuat baris; isi tiap

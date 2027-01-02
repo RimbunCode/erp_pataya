@@ -80,6 +80,18 @@ class ItemServicesVariantResaveTest extends TestCase {
         $this->assertSame($healthy, $this->snapshot($item));
     }
 
+    #[Test]
+    public function simpan_ulang_meneruskan_faktor_konversi_ke_varian_lama(): void {
+        [$item, $format, $attributes] = $this->makeItemWithTwoAttributes();
+        $service                      = new ItemServices;
+        $service->updateVariants($item, $format, $attributes);
+        DB::table('items')->where('id', $item->id)->update(['conversion_factor' => 12]);
+
+        $service->updateVariants($item->fresh(), $format, $attributes);
+
+        $this->assertSame([12.0], ItemVariant::where('item_id', $item->id)->pluck('conversion_factor')->map(fn ($factor) => (float) $factor)->unique()->values()->all());
+    }
+
     /** Keputusan 1 Januari 2027 (INV-18): nilai dilepas, varian terpakai dinonaktifkan, yang belum terpakai dihapus. */
     #[Test]
     public function nilai_yang_dilepas_menonaktifkan_atau_menghapus_variannya(): void {

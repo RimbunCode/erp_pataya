@@ -9,6 +9,7 @@ class UpdateStockReservation {
     public function handle(StockReservationChanged $event): void {
         $stocks = Stock::whereIn('item_variant_id', collect($event->items)->pluck('itemVariantId'))
             ->whereIn('warehouse_id', collect($event->items)->pluck('warehouseId'))
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy(fn ($s) => "{$s->item_variant_id}-{$s->warehouse_id}");

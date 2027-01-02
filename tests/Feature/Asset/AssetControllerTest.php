@@ -500,6 +500,34 @@ class AssetControllerTest extends TestCase {
             ->assertJsonValidationErrors(['purchase_receipt_item_id']);
     }
 
+    public function test_an_invoice_row_billing_the_receipt_row_without_a_purchase_order_is_accepted(): void {
+        $user             = User::factory()->create();
+        [$item, $variant] = $this->makeFixedAssetItem();
+        $receiptItem      = $this->makeReceiptItem($variant);
+        $invoiceItem      = $this->makeInvoiceItem($variant);
+        $invoiceItem->forceFill(['purchase_receipt_item_id' => $receiptItem->id])->saveQuietly();
+        $asset = Asset::factory()->create([
+            'item_id'                  => $item->id,
+            'purchase_receipt_item_id' => $receiptItem->id,
+            'purchase_invoice_item_id' => $invoiceItem->id,
+            'net_purchase_amount'      => 1000,
+            'gross_purchase_amount'    => 1000,
+        ]);
+
+        $this->actingAs($user)
+            ->withSession($this->permissions())
+            ->putJson(route('assets.update', $asset), [
+                'asset_name'               => 'Tanpa PO',
+                'asset_category'           => ['id' => $asset->asset_category_id],
+                'asset_location'           => ['id' => $asset->asset_location_id],
+                'item_id'                  => $item->id,
+                'purchase_receipt_item_id' => $receiptItem->id,
+                'purchase_invoice_item_id' => $invoiceItem->id,
+                'asset_quantity'           => 1,
+            ])
+            ->assertRedirect();
+    }
+
     public function test_a_revision_may_keep_the_purchase_link_only_while_its_origin_is_dead(): void {
         $user             = User::factory()->create();
         [$item, $variant] = $this->makeFixedAssetItem();

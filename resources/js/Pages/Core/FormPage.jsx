@@ -1,3 +1,4 @@
+import commitPendingEdit from "@/lib/commitPendingEdit";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -609,12 +610,16 @@ const useFormPage = (
     if (Object.keys(memoizedDefaultValue ?? {}).length === 0) return;
     if (appliedDefaultsRef.current === serializedDefaultValue) return;
 
+    // Isian yang dipasang ulang sesudah dialog disembunyikan sebentar: default hanya mengisi yang belum ada.
+    const keepTyped =
+      appliedDefaultsRef.current === null && form.resumedRef?.current;
     appliedDefaultsRef.current = serializedDefaultValue;
     form.setDefaults?.(memoizedDefaultValue);
-    form.setData?.((prev) => ({
-      ...(prev ?? {}),
-      ...memoizedDefaultValue,
-    }));
+    form.setData?.((prev) =>
+      keepTyped
+        ? { ...memoizedDefaultValue, ...(prev ?? {}) }
+        : { ...(prev ?? {}), ...memoizedDefaultValue },
+    );
   }, [
     form,
     memoizedDefaultValue,
@@ -897,6 +902,18 @@ const FormPage = memo(
       tabsEl?.style.setProperty("--tabs-top", nextShow ? "3.5rem" : "0px");
     }, []);
 
+    // Lewat ref: ketikan yang baru diselesaikan mengubah `isDirty` sesudah tombol ditekan.
+    const saveRef = useRef();
+    useEffect(() => {
+      saveRef.current = () => {
+        if (submitable && !isCreate && !isDirty) {
+          if (inArray(defaultData?.status, "draft"))
+            setShowAlertBeforeSubmit(true);
+          return;
+        }
+        formRef.current?.requestSubmit();
+      };
+    }, [isCreate, isDirty, submitable, defaultData?.status]);
     // Di `window`: Ctrl/Cmd+S juga berlaku saat fokus di luar <form>. Dialog menangani tombolnya sendiri.
     useEffect(() => {
       const onKeyDown = (e) => {
@@ -910,16 +927,11 @@ const FormPage = memo(
           ),
         ).some((el) => !el.closest("[data-radix-popper-content-wrapper]"));
         if (hasModal) return;
-        if (submitable && !isCreate && !isDirty) {
-          if (inArray(defaultData?.status, "draft"))
-            setShowAlertBeforeSubmit(true);
-          return;
-        }
-        formRef.current?.requestSubmit();
+        commitPendingEdit(() => saveRef.current());
       };
       window.addEventListener("keydown", onKeyDown);
       return () => window.removeEventListener("keydown", onKeyDown);
-    }, [isCreate, isDirty, submitable, defaultData?.status]);
+    }, []);
     const setData = useCallback(
       (...args) => {
         if (disabled) return;
@@ -1792,12 +1804,24 @@ const SidebarChildren = memo(
                           {connection.items?.map((item) => {
                             return (
                               <div key={item.id} className="ml-6">
-                                <Link
-                                  href={route(item.route, item.reference_id)}
-                                  className="text-blue-800 dark:text-blue-200 hover:underline"
-                                >
-                                  {item.reference_display}
-                                </Link>
+                                {item.can_open ? (
+                                  <Link
+                                    href={route(item.route, item.reference_id)}
+                                    className="text-blue-800 dark:text-blue-200 hover:underline"
+                                  >
+                                    {item.reference_display}
+                                  </Link>
+                                ) : (
+                                  <span
+                                    title={t("core.form.connection_no_access")}
+                                    className="text-muted-foreground"
+                                  >
+                                    {item.reference_display}
+                                    <span className="sr-only">
+                                      {` (${t("core.form.connection_no_access")})`}
+                                    </span>
+                                  </span>
+                                )}
                               </div>
                             );
                           })}
@@ -1938,18 +1962,26 @@ const FormPageDialog = memo(
       [isControlled, onOpenChange],
     );
 
-    // Tutup dialog saat Inertia terima non-JSON response (Whoops/HTML) agar
-    // Radix focus trap tidak memblokir Whoops page, lalu buka kembali setelah
-    // satu tick sehingga Whoops tampil di belakang dialog.
+    // Sembunyikan dialog saat Inertia terima non-JSON response (Whoops/HTML) agar
+    // Radix focus trap tidak memblokir Whoops page, lalu tampilkan kembali setelah
+    // satu tick sehingga Whoops tampil di belakang dialog. `open` tidak diubah, jadi
+    // isian tidak dimuat ulang dan induk tidak diberi tahu.
+    const [suspended, setSuspended] = useState(false);
+    const resumedRef = useRef(false);
     useEffect(() => {
       if (!open) return;
+      let timer;
       const handler = () => {
-        handleOpenChange(false);
-        setTimeout(() => handleOpenChange(true), 100);
+        resumedRef.current = true;
+        setSuspended(true);
+        timer = setTimeout(() => setSuspended(false), 100);
       };
       document.addEventListener("inertia:httpException", handler);
-      return () =>
+      return () => {
+        clearTimeout(timer);
+        setSuspended(false);
         document.removeEventListener("inertia:httpException", handler);
+      };
     }, [open]);
     const { loadDraft, ...form } = useDraftForm(name, defaultValue ?? {}, {
       // onContinueDraft: () => {
@@ -1972,17 +2004,20 @@ const FormPageDialog = memo(
     } = form;
     const disabled = disabledProps ?? processing;
 
+    // Dibandingkan isinya: induk yang mengirim objek literal tidak menimpa isian tiap kali render ulang.
+    const defaultKey = JSON.stringify(defaultValue ?? {});
     useEffect(() => {
       setDefaults(defaultValue ?? {});
-      _setData(defaultValue ?? {});
-    }, [defaultValue]);
+      if (!(open && isDirty)) _setData(defaultValue ?? {});
+    }, [defaultKey]);
     useEffect(() => {
-      if (ignoreDraft) return;
       if (!open) return;
-      else {
-        loadDraft();
-      }
-      reset();
+      resumedRef.current = false;
+      if (!ignoreDraft) loadDraft();
+      // Dialog yang baru dibuka memakai `defaultValue` terbaru, dan hanya itu (`reset()` di sini masih memegang
+      // acuan render sebelumnya).
+      _setData(defaultValue ?? {});
+      setDefaults();
     }, [open, ignoreDraft]);
     // Setiap dialog dibuka, sidebar default terbuka.
     useEffect(() => {
@@ -2014,11 +2049,13 @@ const FormPageDialog = memo(
           const form = formRef.current;
 
           if (form) {
-            if (typeof form.requestSubmit === "function") {
-              form.requestSubmit();
-            } else {
-              form.dispatchEvent(new Event("submit", { cancelable: true }));
-            }
+            commitPendingEdit(() => {
+              if (typeof form.requestSubmit === "function") {
+                form.requestSubmit();
+              } else {
+                form.dispatchEvent(new Event("submit", { cancelable: true }));
+              }
+            });
           }
         }
       },
@@ -2111,7 +2148,7 @@ const FormPageDialog = memo(
       submit(methodToUse, route(pluralized, routeParams), routerOption);
     };
     return (
-      <AlertDialog open={open}>
+      <AlertDialog open={open && !suspended}>
         <AlertDialogContent
           onEscapeKeyDown={(e) => {
             e.preventDefault();
@@ -2206,7 +2243,7 @@ const FormPageDialog = memo(
                     fieldNameTrans={fieldNameTrans}
                     data={data}
                     setData={setData}
-                    form={form}
+                    form={{ ...form, resumedRef }}
                   >
                     {children}
                   </FormChildren>

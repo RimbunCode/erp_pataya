@@ -275,3 +275,32 @@ describe("FilterTemplate Form — field Group by (GroupLevelsEditor)", () => {
     expect(document.querySelector('[data-field="group"]')).toBeNull();
   });
 });
+
+describe("FilterTemplate Form — Jadikan Default", () => {
+  it("menandai is_default sebagai acuan form, bukan perubahan yang belum disimpan", async () => {
+    const user = userEvent.setup({ delay: null });
+    const setDefaults = vi.fn();
+    axiosGetMock.mockResolvedValue({ data: { columns: COLUMNS } });
+    await act(async () => {
+      render(
+        <FormPageTestContext.Provider
+          value={{
+            data: { id: 1, model: "App\\Models\\Sales\\SalesOrder" },
+            setData: () => {},
+            form: { setDefaults },
+          }}
+        >
+          <Form />
+        </FormPageTestContext.Provider>,
+      );
+    });
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "core.filterTemplate.form.setDefault",
+      }),
+    );
+
+    expect(setDefaults).toHaveBeenCalledWith("is_default", true);
+  });
+});

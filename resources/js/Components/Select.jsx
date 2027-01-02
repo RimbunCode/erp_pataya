@@ -173,34 +173,31 @@ const Select = memo(
 
     useEffect(() => {
       if (open) return;
-
-      if (remote && isDirty) {
-        // Seperti mode biasa, teks yang sama persis dengan label opsi (mis. hasil Tab-autocomplete) dipilih; teks lain
-        // dibuang dan pilihan sebelumnya tidak berubah.
-        const exact = oriOptions.find(
-          (x) => x.label.toLowerCase() === search.toLowerCase(),
-        );
-        if (exact && exact.value !== option?.value) {
-          setOption(exact);
-          return;
-        }
-        setIsDirty(false);
+      if (!isDirty) {
+        // Sesudah dipilih, induk bisa menolak nilai baru: teks harus tetap sama dengan pilihan yang dikirim.
         setSearch(option?.label ?? "");
         return;
       }
 
-      if (search && isDirty) {
-        const findOption = oriOptions.find(
-          (x) => x.label.toLowerCase() == search.toLowerCase(),
-        );
-        // if (findOption) {
-        setOption(findOption);
-        // return;
-        // }
-        if (!findOption) {
-          setSearch("");
-        }
+      // Teks yang sama persis dengan label opsi (mis. hasil Tab-autocomplete) dipilih. Bila sama dengan label pilihan
+      // sekarang, tidak ada yang berubah, walau opsi lain bernama sama.
+      const typed = search.toLowerCase();
+      const exact =
+        option && String(option.label).toLowerCase() === typed
+          ? undefined
+          : oriOptions.find((x) => String(x.label).toLowerCase() === typed);
+      if (exact && exact.value !== option?.value) {
+        setOption(exact);
+        return;
       }
+      // Mengosongkan teks berarti mengosongkan nilai, kecuali isian wajib atau mode remote.
+      if (!search && !remote && !required && option) {
+        setOption(null);
+        return;
+      }
+      // Selain itu ketikan dibuang dan pilihan sebelumnya tampil lagi.
+      setIsDirty(false);
+      setSearch(option?.label ?? "");
     }, [open, isDirty]);
     // useEffect(() => {
     //   if (search) {
@@ -214,8 +211,9 @@ const Select = memo(
     //   }
     // }, [_options]);
     useEffect(() => {
-      // Mode remote: daftar berganti identitas tiap hasil pencarian datang; teks yang sedang diketik tidak ditimpa.
-      if (remote && isDirty) return;
+      // Daftar opsi bisa berganti identitas kapan saja (hasil pencarian, induk me-render ulang); teks yang sedang
+      // diketik tidak ditimpa.
+      if (isDirty) return;
 
       if (option) {
         setSearch(option.label);
@@ -234,8 +232,11 @@ const Select = memo(
             ? (emptyText ?? t("core.form.not_found"))
             : "";
 
+    // Panah ditekan saat daftar sudah terbuka: pengguna memang memindah sorotan.
+    const navigatedRef = useRef(false);
     useEffect(() => {
       onOpenChange?.(open);
+      if (!open) navigatedRef.current = false;
       // Sorotan mulai dari pilihan sekarang, jadi panah atau Tab tidak melompat ke opsi pertama.
       if (open && !remote && !isDirty && option) {
         setHighlightedValue(itemValue(option.value));
@@ -262,14 +263,11 @@ const Select = memo(
     }, [remote, open, highlightedValue, options]);
 
     const onInputKeyDown = (e) => {
-      // Escape membatalkan ketikan dan menutup daftar; saat sudah tertutup tidak membukanya lagi. Pada mode remote
-      // isian yang kotor dikembalikan oleh efek penutupan.
+      // Escape membatalkan ketikan dan menutup daftar; saat sudah tertutup tidak membukanya lagi.
       if (e.key == "Escape") {
         if (open) {
-          if (!remote) {
-            setIsDirty(false);
-            setSearch(option?.label ?? "");
-          }
+          setIsDirty(false);
+          setSearch(option?.label ?? "");
           setOpen(false);
         }
         return;
@@ -290,13 +288,11 @@ const Select = memo(
       // Panah hanya membuka daftar dan memindah sorotan; menandainya sebagai ketikan membuat daftar tersaring
       // menurut label yang sedang terpilih.
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        if (!open) setOpen(true);
+        if (open) navigatedRef.current = true;
+        else setOpen(true);
         return;
       }
-      // if (option) {
-      //   setOption(null);
-      // }
-      setIsDirty(true);
+      // Ketikan ditandai di `onChange`, bukan di sini: tombol navigasi tidak mengubah teks.
       if (!open) {
         setOpen(true);
       }
@@ -339,12 +335,15 @@ const Select = memo(
                 // nentuin fokus terkunci di input atau boleh pindah keluar --
                 // kalau pindah keluar, itu trigger blur asli yg otomatis
                 // commit teks yg baru ditulis.
-                // Daftar tertutup: Tab hanya memindah fokus, tidak menulis opsi yang tersorot.
-                if (e.key !== "Tab" || !open) return;
+                // Daftar tertutup, Shift+Tab, atau Tab yang sekadar lewat (tanpa ketikan dan tanpa panah) hanya memindah
+                // fokus, tidak menulis opsi yang tersorot.
+                if (e.key !== "Tab" || e.shiftKey || !open) return;
+                if (!isDirty && !navigatedRef.current) return;
                 const opt = options.find(
                   (x) => itemValue(x.value) === highlightedValue,
                 );
-                if (!opt) return;
+                // Teks sudah sama: Tab keluar dari isian, tidak terkunci.
+                if (!opt || String(opt.label) === search) return;
                 if (isDirty) e.preventDefault();
                 setSearch(opt.label);
                 setIsDirty(true);
@@ -379,6 +378,7 @@ const Select = memo(
                         disabled={disabled}
                         readOnly={readOnly}
                         onKeyDown={onInputKeyDown}
+                        data-pending-edit={open && isDirty ? "" : undefined}
                         onClick={(e) => {
                           e.preventDefault();
                           if ((!search && !open) || (!open && option)) {
@@ -390,6 +390,9 @@ const Select = memo(
                         onChange={(e) => {
                           const newSearch = e.target.value;
                           setSearch(newSearch);
+                          setIsDirty(true);
+                          setOpen(true);
+                          navigatedRef.current = false;
                           onSearchChange?.(newSearch);
                         }}
                         onBlur={() => {

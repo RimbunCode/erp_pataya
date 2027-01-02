@@ -72,7 +72,8 @@ class WorkOrderController extends Controller {
             match ($level) {
                 'start'    => $this->service->start($workOrder),
                 'complate' => $this->service->complate($workOrder),
-                default    => $this->service->update($workOrder, $request->validated()),
+                null       => $this->service->update($workOrder, $request->validated()),
+                default    => abort(404),
             };
         });
 

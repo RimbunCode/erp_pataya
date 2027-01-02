@@ -49,8 +49,9 @@ class AssetServiceActivityRequest extends FormRequest {
             // AC8: relasi activities() sudah default orderBy action_date
             // ASC, id ASC (AssetService::activities()) -- oldest('id')
             // konsisten (ascending), aman TANPA reorder().
-            $firstActionDate = $assetService->activities()->oldest('id')->value('action_date');
-            if ($firstActionDate && $newActionDate?->lt($firstActionDate)) {
+            $first = $assetService->activities()->oldest('id')->first();
+            // Mengoreksi waktu aktivitas pertama itu sendiri tidak dibatasi waktunya yang lama.
+            if ($first && $this->route('activity')?->id !== $first->id && $newActionDate?->lt($first->action_date)) {
                 $validator->errors()->add(
                     'action_date',
                     __('asset/service.action_date_before_first'),

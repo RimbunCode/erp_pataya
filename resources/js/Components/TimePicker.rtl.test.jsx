@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("laravel-react-i18n", () => ({
@@ -85,5 +85,34 @@ describe("TimePicker", () => {
     await user.click(screen.getAllByRole("button", { name: "14" })[0]);
 
     expect(onChange).toHaveBeenLastCalledWith("14:30");
+  });
+});
+
+describe("TimePicker: Enter di dalam form", () => {
+  it("mengirim form sesudah nilai baru masuk state", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onSubmit = vi.fn();
+    function InForm() {
+      const [value, setValue] = useState("08:00");
+      return (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSubmit(value);
+          }}
+        >
+          <TimePicker aria-label="Jam" value={value} onValueChange={setValue} />
+          <button type="submit">Simpan</button>
+        </form>
+      );
+    }
+    render(<InForm />);
+    const input = screen.getByLabelText("Jam");
+
+    await user.clear(input);
+    await user.type(input, "9:05{Enter}");
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("09:05"));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 });

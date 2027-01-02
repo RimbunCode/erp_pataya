@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Core\ApprovalInstance;
+use App\Notifications\Concerns\FormatsNotificationText;
 use App\Services\Core\Notification\NotificationText;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\BroadcastMessage;
@@ -16,7 +17,7 @@ use Illuminate\Notifications\Notification;
  * async (mail) delivery itself.
  */
 class ApprovalDecidedNotification extends Notification {
-    use Queueable;
+    use FormatsNotificationText, Queueable;
 
     public function __construct(
         public ApprovalInstance $approval,
@@ -49,8 +50,8 @@ class ApprovalDecidedNotification extends Notification {
 
         return (new MailMessage)
             ->subject(__("notification.approval.{$this->decision}.title"))
-            ->line(__("notification.approval.{$this->decision}.message", ['document' => $label]))
-            ->when($this->notes, fn (MailMessage $mail) => $mail->line($this->notes));
+            ->line(__("notification.approval.{$this->decision}.message", ['document' => $this->escapeMarkdown((string) $label)]))
+            ->when($this->notes, fn (MailMessage $mail) => $mail->line($this->escapeMarkdown($this->notes)));
     }
 
     public function toBroadcast(object $notifiable): BroadcastMessage {

@@ -15,15 +15,16 @@ use App\Models\Model;
 use App\Models\User\Permission;
 use App\Services\Asset\MovedAssetNames;
 use App\Services\Core\BufferedAttachmentService;
+use App\Services\Core\Connection\ConnectionAccess;
 use App\Services\Core\Connection\RelationPanelService;
 use App\Services\Core\DataTable\Group\GroupLevels;
 use App\Services\Finances\Posting\AccountPanel\PanelSourceRegistry;
 use App\Services\Finances\Posting\AccountPanel\PostedAccountPanel;
-use App\Services\Finances\Settlement\FinanceBranchAccess;
 use App\Services\Finances\Tax\TaxBreakdownPanel;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Session;
@@ -809,11 +810,8 @@ trait DataTable {
                                 ? __($model->connectionTitleKey)
                                 : Str::title(Str::replace('_', ' ', Str::snake(value: $model->getNameClass())));
                             $connections = $connections->unique('reference_id');
-                            // Dokumen finance cabang lain tidak ikut tampil di sidebar (P3).
-                            $visible = app(FinanceBranchAccess::class)->accessibleIds($reference_type, $connections->pluck('reference_id')->map(fn ($id): string => (string) $id)->all());
-                            if ($visible !== null) {
-                                $connections = $connections->filter(fn ($connection): bool => \in_array((string) $connection['reference_id'], $visible, true))->values();
-                            }
+                            // Semua dokumen terhubung disebut; yang tidak bisa dibuka hanya membawa namanya.
+                            $openable = array_flip(app(ConnectionAccess::class)->openableIds($reference_type, $connections->pluck('reference_id')->all()));
 
                             return [
                                 'reference_type' => $reference_type,
@@ -821,17 +819,20 @@ trait DataTable {
                                 'count'          => count($connections),
                                 'route'          => Str::plural($model->getNameClass()) . '.index',
                                 'query'          => [],
-                                'items'          => $connections->map(function ($connection) {
+                                'items'          => $connections->values()->map(function ($connection) use ($openable) {
+                                    if (! isset($openable[$connection['reference_id']])) {
+                                        return [...Arr::only($connection, ['id', 'reference_type', 'reference_id', 'reference_display']), 'can_open' => false];
+                                    }
                                     $model = new $connection['reference_type'];
 
                                     return [
                                         ...((array) $connection),
-                                        'route' => Str::plural($model->getNameClass()) . '.show',
+                                        'can_open' => true,
+                                        'route'    => Str::plural($model->getNameClass()) . '.show',
                                     ];
                                 }),
                             ];
                         })
-                        ->filter(fn (array $group): bool => $group['count'] > 0)
                         ->values();
 
                     return $data;

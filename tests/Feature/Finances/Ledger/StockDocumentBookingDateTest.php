@@ -128,13 +128,13 @@ class StockDocumentBookingDateTest extends TestCase {
         return DeliveryNote::withoutEvents(fn () => DeliveryNote::findOrFail($id));
     }
 
-    private function stockEntry(string $date): StockEntry {
+    private function stockEntry(string $date, FormStatus $status = FormStatus::SUBMITTED): StockEntry {
         $fixture = $this->makeInventoryFixture('SE-' . Str::random(4));
         $entry   = StockEntry::create([
             'code'                  => 'SE-BK-' . Str::random(4),
             'date'                  => $date,
             'type'                  => 'item_receipt',
-            'status'                => [FormStatus::SUBMITTED],
+            'status'                => [$status],
             'branch_id'             => $this->branch->id,
             'difference_account_id' => $this->difference->id,
         ]);
@@ -482,12 +482,13 @@ class StockDocumentBookingDateTest extends TestCase {
         $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_SOFT_CLOSED])->save();
         $role = Role::create(['name' => 'kepala-gudang-' . Str::random(4)]);
         $this->user->roles()->attach($role->id);
+        $this->actingAs($this->user);
 
         // Pemohon cocok dengan langkah terakhir (sebagai pengguna, lalu sebagai peran): auto-approve oleh pemohon.
         foreach ([['type' => 'user', 'id' => $this->user->id], ['type' => 'role', 'id' => $role->id]] as $approver) {
             ApprovalScheme::query()->delete();
             $this->approvalScheme(StockEntry::class, true, [['type' => 'user', 'id' => User::factory()->create()->id], $approver]);
-            $entry  = $this->stockEntry($date);
+            $entry  = $this->stockEntry($date, FormStatus::DRAFT);
             $before = DB::table('stock_entries')->where('id', $entry->id)->value('code');
 
             try {
@@ -506,6 +507,7 @@ class StockDocumentBookingDateTest extends TestCase {
         $this->switchPeriodEnforcement();
         $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_SOFT_CLOSED])->save();
         $this->approvalScheme(StockEntry::class, true, [['type' => 'user', 'id' => $this->user->id], ['type' => 'user', 'id' => User::factory()->create()->id]]);
+        $this->actingAs($this->user);
 
         $this->periods->assertDocumentDateCanBeSubmitted($this->periods->bookingDate($date), $this->user, $this->stockEntry($date));
         $this->addToAssertionCount(1);
@@ -516,7 +518,7 @@ class StockDocumentBookingDateTest extends TestCase {
         $this->switchPeriodEnforcement();
         $this->periodOf($date)->forceFill(['status' => FiscalPeriod::STATUS_SOFT_CLOSED])->save();
         $this->approvalScheme(StockEntry::class, true);
-        $entry = $this->stockEntry($date);
+        $entry = $this->stockEntry($date, FormStatus::DRAFT);
 
         app(StockEntryService::class)->submit($entry);
         $this->assertContains(FormStatus::NEED_APPROVAL, $entry->fresh()->status);

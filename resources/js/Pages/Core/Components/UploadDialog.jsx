@@ -1,3 +1,4 @@
+import { staleTabMessage } from "@/lib/branchHeader";
 import {
   DialogContent,
   DialogDescription,
@@ -154,7 +155,9 @@ function UploadDialog({
               error?.response?.status === 413
                 ? t("core.form.upload_dialog.too_large_request")
                 : Object.values(errors ?? {})[0]?.[0];
-            toast.error(reason ?? t("core.form.upload_failed"));
+            toast.error(
+              reason ?? staleTabMessage(error, t("core.form.upload_failed")),
+            );
             dropRejected(files, errors);
             setProgress(false);
             setUploading(false);

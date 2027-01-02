@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\User;
 
+use App\Enums\FormStatus;
 use App\Models\Core\Branch;
+use App\Models\User\Role;
 use App\Models\User\User;
 use App\Notifications\AnonymousEmailNotifiable;
 use App\Notifications\EmailChangedNotification;
@@ -75,6 +77,24 @@ class UserEmailChangeTest extends TestCase {
         $this->assertDatabaseMissing('password_reset_tokens', ['email' => 'lama@example.com']);
         Notification::assertSentTo($fresh, VerifyEmail::class);
         Notification::assertSentTo(new AnonymousEmailNotifiable('lama@example.com'), EmailChangedNotification::class);
+    }
+
+    public function test_protected_account_email_needs_role_management(): void {
+        $manager = Role::create(['name' => Role::SYSTEM_MANAGER]);
+        $this->target->roles()->attach($manager->id);
+
+        $this->updateEmail($this->admin, $this->target, 'baru@example.com')->assertSessionHasErrors('email');
+        $this->assertSame('lama@example.com', $this->target->fresh()->email);
+
+        $this->admin->roles()->attach($manager->id);
+        $this->updateEmail($this->admin, $this->target, 'baru@example.com')->assertSessionHasNoErrors();
+    }
+
+    public function test_invited_account_with_access_is_protected_too(): void {
+        $this->target->forceFill(['status' => FormStatus::INVITED, 'password' => null])->save();
+
+        $this->updateEmail($this->admin, $this->target, 'baru@example.com')->assertSessionHasErrors('email');
+        $this->assertSame('lama@example.com', $this->target->fresh()->email);
     }
 
     public function test_case_only_change_does_nothing(): void {

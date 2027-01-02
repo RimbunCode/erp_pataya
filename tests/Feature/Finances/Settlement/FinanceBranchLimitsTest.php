@@ -408,6 +408,9 @@ class FinanceBranchLimitsTest extends TestCase {
             $scheme->steps()->create(['sequence' => $sequence, 'approver_type' => 'user', 'approverable_type' => User::class, 'approverable_id' => $approver->id]);
         }
 
+        // Tanpa pengaju login (sisa request sebelumnya), supaya langkah awal tidak disetujui otomatis.
+        Auth::forgetUser();
+
         return ApprovalInstance::makeInstance($document);
     }
 
@@ -430,7 +433,9 @@ class FinanceBranchLimitsTest extends TestCase {
         $this->assertSame($before, $stepsNow());
         $this->assertNull($step->fresh()->acted_by_id);
 
+        Auth::forgetUser();
         $own = ApprovalInstance::makeInstance($mine);
+        $this->assertSame('pending', $own->steps()->where('sequence', 0)->firstOrFail()->status->value);
         $this->http($this->limited, $this->branchA->id)->postJson(route('approvalInstances.decision', $own->steps()->where('sequence', 0)->firstOrFail()->id), ['decision' => 'approve'])->assertSessionHasNoErrors();
         $this->assertSame('approved', $own->steps()->where('sequence', 0)->firstOrFail()->status->value);
     }
@@ -582,9 +587,9 @@ class FinanceBranchLimitsTest extends TestCase {
     // ---- Sidebar dokumen terhubung ---------------------------------------------------------------------------------
 
     /**
-     * @return list<string> id dokumen terhubung yang tampil di sidebar rincian `$document`
+     * @return array<string, array<string, mixed>> dokumen terhubung di sidebar rincian `$document`, menurut id dokumennya
      */
-    private function sidebarConnectionIds(User $user, ?string $session, SalesInvoice $document): array {
+    private function sidebarConnections(User $user, ?string $session, SalesInvoice $document): array {
         $response = $this->http($user, $session)->get(route('salesInvoices.show', $document->id), [
             'X-Inertia'                   => 'true',
             'X-Inertia-Version'           => (string) app(HandleInertiaRequests::class)->version(request()),
@@ -592,19 +597,21 @@ class FinanceBranchLimitsTest extends TestCase {
             'X-Inertia-Partial-Data'      => 'connections',
         ])->assertOk();
 
-        return collect($response->json('props.connections'))->flatMap(fn (array $group): array => array_column($group['items'], 'reference_id'))->values()->all();
+        return collect($response->json('props.connections'))->flatMap(fn (array $group): array => $group['items'])->keyBy('reference_id')->all();
     }
 
-    public function test_the_connections_sidebar_hides_documents_of_other_branches(): void {
+    /** Keputusan pemilik produk 2 Januari 2027: semua dokumen terhubung disebut; yang tidak boleh dibuka tanpa tautan. */
+    public function test_the_connections_sidebar_names_documents_the_user_cannot_open(): void {
         ModelConnection::createConnection(['model' => $this->salesA, 'reference' => $this->salesB]);
         ModelConnection::createConnection(['model' => $this->salesA, 'reference' => $this->purchaseA]);
 
-        $limited = $this->sidebarConnectionIds($this->limited, $this->branchA->id, $this->salesA);
-        $this->assertContains($this->purchaseA->id, $limited);
-        $this->assertNotContains($this->salesB->id, $limited);
+        $limited = $this->sidebarConnections($this->limited, $this->branchA->id, $this->salesA);
+        $this->assertTrue($limited[$this->purchaseA->id]['can_open']);
+        $this->assertFalse($limited[$this->salesB->id]['can_open']);
+        $this->assertEqualsCanonicalizing(['id', 'reference_type', 'reference_id', 'reference_display', 'can_open'], array_keys($limited[$this->salesB->id]));
 
-        $main = $this->sidebarConnectionIds($this->user, $this->branch->id, $this->salesA);
-        $this->assertContains($this->salesB->id, $main);
-        $this->assertContains($this->purchaseA->id, $main);
+        $main = $this->sidebarConnections($this->user, $this->branch->id, $this->salesA);
+        $this->assertTrue($main[$this->salesB->id]['can_open']);
+        $this->assertTrue($main[$this->purchaseA->id]['can_open']);
     }
 }

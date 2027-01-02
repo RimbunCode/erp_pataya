@@ -128,6 +128,34 @@ class AssetDocumentCancelRouteTest extends TestCase {
         $this->assertSame($expected, (float) $asset->fresh()->gross_purchase_amount);
     }
 
+    public function test_cancel_route_keeps_an_applied_value_adjustment_once_the_asset_is_disposed(): void {
+        $asset      = Asset::factory()->create(['gross_purchase_amount' => 6000, 'status' => [FormStatus::SCRAPPED]]);
+        $adjustment = AssetValueAdjustment::factory()->create([
+            'asset_id' => $asset->id, 'current_asset_value' => 5000, 'new_asset_value' => 6000, 'status' => [FormStatus::SUBMITTED], 'branch_id' => $this->branch->id,
+        ]);
+        GlPostingStatus::create(['referenceable_type' => AssetValueAdjustment::class, 'referenceable_id' => $adjustment->id, 'status' => 'posted']);
+
+        $this->send('PUT', route('assetValueAdjustments.cancel', $adjustment), AssetValueAdjustment::class)->assertStatus(422);
+
+        $this->assertSame([FormStatus::SUBMITTED], $adjustment->fresh()->status);
+        $this->assertSame(6000.0, (float) $asset->fresh()->gross_purchase_amount);
+    }
+
+    public function test_cancel_route_keeps_a_value_increase_that_the_book_value_still_needs(): void {
+        $asset = Asset::factory()->create([
+            'gross_purchase_amount'            => 6000, 'additional_asset_cost' => 0, 'opening_accumulated_depreciation' => 0,
+            'expected_value_after_useful_life' => 5500, 'status' => [FormStatus::ACTIVE],
+        ]);
+        $adjustment = AssetValueAdjustment::factory()->create([
+            'asset_id' => $asset->id, 'current_asset_value' => 5000, 'new_asset_value' => 6000, 'status' => [FormStatus::SUBMITTED], 'branch_id' => $this->branch->id,
+        ]);
+        GlPostingStatus::create(['referenceable_type' => AssetValueAdjustment::class, 'referenceable_id' => $adjustment->id, 'status' => 'posted']);
+
+        $this->send('PUT', route('assetValueAdjustments.cancel', $adjustment), AssetValueAdjustment::class)->assertStatus(422);
+
+        $this->assertSame(6000.0, (float) $asset->fresh()->gross_purchase_amount);
+    }
+
     public function test_asset_stays_in_maintenance_until_its_last_open_service_is_canceled(): void {
         $asset   = Asset::factory()->create(['status' => [FormStatus::ACTIVE]]);
         $service = new AssetServiceService;

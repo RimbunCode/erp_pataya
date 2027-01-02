@@ -131,7 +131,7 @@ Penandatangan final adalah `acted_by_id` pada **step berstatus `APPROVED` dengan
 - Dasar "tertinggi" adalah **urutan step**, bukan atribut jabatan pada Role. Tabel `roles` tidak memiliki kolom hierarki, dan spec ini **tidak** menambahkannya. Asumsi yang dipakai: scheme approval disusun dari jabatan rendah ke tinggi, yang merupakan cara scheme dipakai selama ini.
 - Penentuan memakai **step yang approved**, bukan `sequence` terbesar dari seluruh step. Keduanya berbeda ketika ada step berstatus `SKIPPED` atau `WAITING`, dan hanya step yang benar-benar diselesaikan yang layak menjadi penandatangan.
 - Pada step advanced (banyak kandidat, mode race), `acted_by_id` sudah berisi satu orang yang menang race; kandidat lain berstatus `SKIPPED`. Tidak diperlukan aturan tambahan untuk memilih di antara mereka.
-- Bila step terakhir menjadi approved lewat **auto-approve** (requester adalah approver-nya sendiri, lihat `ApprovalInstance::applyAutoApprove()`), `acted_by_id` berisi requester dan TTD **requester** yang tercetak. Ini perilaku yang diinginkan: dialah otoritas tertinggi yang terlibat, meskipun tidak menekan tombol approve secara terpisah.
+- Bila step terakhir menjadi approved lewat **auto-approve** (requester, yaitu pengguna yang mengajukan, adalah approver-nya sendiri; lihat `ApprovalInstance::applyAutoApprove()`), `acted_by_id` berisi requester dan TTD **requester** yang tercetak. Ini perilaku yang diinginkan: dialah otoritas tertinggi yang terlibat, meskipun tidak menekan tombol approve secara terpisah.
 - Dokumen tanpa `ApprovalInstance` sama sekali (tidak ada scheme aktif) menghasilkan slot kosong.
 
 **Yang sengaja tidak dilakukan:** menampilkan jejak seluruh penandatangan bertingkat. Bila kebutuhan itu muncul, penambahannya berupa helper terpisah, bukan pengubahan perilaku helper ini.
@@ -225,3 +225,8 @@ Hal berikut **tidak** termasuk fitur ini:
 - Stempel perusahaan.
 - Verifikasi bahwa gambar yang diunggah benar-benar tanda tangan milik user tersebut.
 - Audit trail khusus TTD di luar audit yang sudah dicatat `owen-it/laravel-auditing` pada perubahan model.
+
+## Cabang (2 Januari 2027, perbaikan temuan review)
+
+- Tanda tangan pengguna lain hanya terbuka lewat instance persetujuan yang dokumennya ada di cabang yang boleh dipakai pemirsa (pengguna cabang utama tidak dibatasi).
+- Tautan `/approvals/{id}` ke dokumen cabang lain yang boleh dipakai menampilkan halaman konfirmasi pindah cabang (Aturan Cabang butir 2), bukan 404.

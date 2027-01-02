@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Notifications\Concerns\FormatsNotificationText;
 use App\Services\Core\Notification\NotificationText;
 use Illuminate\Bus\Queueable;
 use Illuminate\Database\Eloquent\Model;
@@ -17,7 +18,7 @@ use Illuminate\Notifications\Notification;
  * hardcoded here.
  */
 class DocumentSubmittedNotification extends Notification {
-    use Queueable;
+    use FormatsNotificationText, Queueable;
 
     public function __construct(
         public Model $document,
@@ -52,8 +53,8 @@ class DocumentSubmittedNotification extends Notification {
         return (new MailMessage)
             ->subject(__('notification.document_submitted.title'))
             ->line(__('notification.document_submitted.message', [
-                'document' => $label,
-                'creator'  => $creator,
+                'document' => $this->escapeMarkdown((string) $label),
+                'creator'  => $this->escapeMarkdown((string) $creator),
             ]));
     }
 

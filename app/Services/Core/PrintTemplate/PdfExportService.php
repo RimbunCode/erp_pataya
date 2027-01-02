@@ -54,15 +54,20 @@ class PdfExportService {
     }
 
     /**
-     * Tags whose URL-bearing attributes can trigger a resource fetch.
+     * Elements that load another document or change how addresses resolve. Nothing printable needs them, and a `data:`
+     * document inside them would fetch its own resources out of reach of this filter. SVG animations can rewrite an
+     * address after it was checked.
      */
-    protected const URL_ATTRIBUTE_TAGS = [
-        'img', 'iframe', 'script', 'link', 'a', 'object', 'embed',
-        'source', 'video', 'audio', 'image', 'use',
-    ];
+    protected const EMBEDDING_ELEMENTS = ['iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'base', 'set', 'animate'];
+
+    /** Embedding elements without content: an older parser may nest what follows them, so their children are kept. */
+    protected const EMPTY_ELEMENTS = ['embed', 'base', 'set', 'animate'];
+
+    /** Elements that read a `data:` address as a stylesheet or document, whatever its type says. */
+    protected const DOCUMENT_REFERENCES = ['link', 'use'];
 
     /**
-     * Attributes that may carry a fetchable URL, across the tags above.
+     * Attributes that may carry a fetchable URL, on any element.
      */
     protected const URL_ATTRIBUTES = [
         'src', 'href', 'data', 'poster', 'formaction', 'background', 'xlink:href',
@@ -80,17 +85,17 @@ class PdfExportService {
      * origin (where letter head logos / uploaded files are served from) are
      * allowed through.
      *
-     * Covers both DOM attributes (src/href/data/poster/... across the tags
-     * most likely to trigger a fetch) and CSS `url(...)`/`@import` inside
-     * `<style>` elements and inline `style="..."` attributes — a plain
-     * attribute whitelist alone misses those.
+     * Covers DOM attributes (src/href/data/poster/...) on every element and
+     * CSS `url(...)`/`@import` inside `<style>` elements, inline `style="..."`
+     * and SVG style attributes. This is the last check before the engine
+     * runs, so it must not rely on what the save-time guard already refused.
      */
     protected function sanitizeRemoteUrls(string $html, ?OwnImageInliner $inliner = null): string {
         if (trim($html) === '') {
             return $html;
         }
 
-        $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+        $appHost = ResourceAddress::appHost();
 
         $dom = new \DOMDocument('1.0', 'UTF-8');
         libxml_use_internal_errors(true);
@@ -106,23 +111,12 @@ class PdfExportService {
             }
         }
 
-        foreach (self::URL_ATTRIBUTE_TAGS as $tag) {
+        foreach (self::EMBEDDING_ELEMENTS as $tag) {
             foreach (iterator_to_array($dom->getElementsByTagName($tag)) as $node) {
-                foreach (self::URL_ATTRIBUTES as $attribute) {
-                    if (! $node->hasAttribute($attribute)) {
-                        continue;
-                    }
-
-                    if ($this->isAllowedResourceUrl($node->getAttribute($attribute), $appHost)) {
-                        continue;
-                    }
-
-                    $node->removeAttribute($attribute);
+                while (\in_array($tag, self::EMPTY_ELEMENTS, true) && $node->firstChild !== null) {
+                    $node->parentNode?->insertBefore($node->firstChild, $node);
                 }
-
-                if ($node->hasAttribute('srcset')) {
-                    $node->removeAttribute('srcset');
-                }
+                $node->parentNode?->removeChild($node);
             }
         }
 
@@ -130,35 +124,67 @@ class PdfExportService {
             $node->textContent = $this->sanitizeCssUrls($node->textContent, $appHost);
         }
 
-        $xpath = new \DOMXPath($dom);
-        foreach (iterator_to_array($xpath->query('//*[@style]')) as $node) {
-            if (! $node instanceof \DOMElement) {
-                continue;
+        foreach (iterator_to_array((new \DOMXPath($dom))->query('//@*')) as $attribute) {
+            $node = $attribute->ownerElement;
+            $name = strtolower($attribute->nodeName);
+            if (\in_array($name, ResourceAddress::CSS_ATTRIBUTES, true)) {
+                $node->setAttribute($attribute->nodeName, $this->sanitizeCssUrls($attribute->value, $appHost));
+            } elseif ($name === 'srcset' || \in_array($node->nodeName, self::DOCUMENT_REFERENCES, true) && ResourceAddress::isData($attribute->value) || $name === 'http-equiv' && strtolower(trim($attribute->value)) === 'refresh'
+                || \in_array($name, self::URL_ATTRIBUTES, true) && ! $this->isAllowedResourceUrl($attribute->value, $appHost)) {
+                $node->removeAttributeNode($attribute);
             }
-
-            $node->setAttribute('style', $this->sanitizeCssUrls($node->getAttribute('style'), $appHost));
         }
 
         return $dom->saveHTML() ?: $html;
     }
 
     /**
-     * Strip disallowed `url(...)` references (and `@import` targets) from a
-     * block of CSS, e.g. from a `<style>` element or an inline `style=`
-     * attribute. Anything not resolving to `data:` or the app's own origin
-     * is dropped rather than rewritten, since the surrounding declaration is
-     * not needed for layout to still render sensibly.
+     * Strip disallowed resource references (`url()`, `@import`, `image-set()`) from a block of CSS, e.g. from a
+     * `<style>` element or an inline `style=` attribute. Anything not resolving to `data:` or the app's own origin is
+     * dropped rather than rewritten, since the surrounding declaration is not needed for layout to still render.
+     * Comments are removed and escapes that can spell a function name or an address are decoded first.
      */
     protected function sanitizeCssUrls(string $css, ?string $appHost): string {
-        return preg_replace_callback(
-            '/url\(\s*[\'"]?([^\'")]+)[\'"]?\s*\)/i',
-            function (array $matches) use ($appHost) {
-                return $this->isAllowedResourceUrl(trim($matches[1]), $appHost)
-                    ? $matches[0]
-                    : 'url()';
+        $css = (string) preg_replace('#/\*.*?\*/#s', ' ', $css);
+        // Hanya huruf, angka, dan tanda pembentuk fungsi/alamat; escape lain (mis. `\201C` pada `content`) dibiarkan.
+        $css = (string) preg_replace_callback(
+            '/\\\\(?:([0-9a-f]{1,6})[ \t\r\n]?|([g-z]))/i',
+            static function (array $match): string {
+                $char = ($match[2] ?? '') !== '' ? $match[2] : (mb_chr((int) hexdec($match[1]), 'UTF-8') ?: '');
+
+                return preg_match('#^[a-z0-9@():./\-]$#i', $char) === 1 ? $char : $match[0];
             },
             $css,
-        ) ?? $css;
+        );
+        $allowed = fn (string $url): bool => $this->isAllowedResourceUrl(str_replace('\\', '/', trim($url)), $appHost);
+
+        // Kutip dan kurung tutup boleh tidak ada: mesin CSS tetap memuat alamatnya di akhir blok.
+        $css = (string) preg_replace_callback(
+            '/url\(\s*(?:"([^"]*)"?|\'([^\']*)\'?|([^\'")]*))\s*\)?/i',
+            static fn (array $match): string => $allowed(implode('', \array_slice($match, 1))) ? $match[0] : 'url()',
+            $css,
+        );
+        $css = (string) preg_replace_callback(
+            '/@import\s*(?:"([^"]*)"?|\'([^\']*)\'?)[^;]*;?/i',
+            static fn (array $match): string => $allowed(implode('', \array_slice($match, 1))) ? $match[0] : '',
+            $css,
+        );
+
+        // `image-set()` juga menerima alamat berupa string tanpa `url()`.
+        $css = (string) preg_replace_callback(
+            '/(?:-webkit-)?image-set\((?:"[^"]*"|\'[^\']*\'|[^()"\']|\((?:"[^"]*"|\'[^\']*\'|[^()"\'])*\))*\)/i',
+            static function (array $match) use ($allowed): string {
+                preg_match_all('/([\'"])(.*?)\1/s', $match[0], $strings);
+
+                return array_filter($strings[2], static fn (string $url): bool => ! $allowed($url)) === [] ? $match[0] : 'none';
+            },
+            $css,
+        );
+
+        // Alamat yang masih tersisa ditulis dengan cara yang tidak dikenali di atas; seluruh blok CSS dibuang.
+        $left = ResourceAddress::inCss($css);
+
+        return $left === null || array_filter($left, static fn (string $url): bool => ! $allowed($url)) !== [] ? '' : $css;
     }
 
     /**
@@ -173,17 +199,13 @@ class PdfExportService {
             return true;
         }
 
-        if (str_starts_with(strtolower($url), 'data:')) {
-            return true;
+        // Dokumen di dalam `data:` bisa memuat alamat lain; yang lain (gambar) boleh.
+        if (ResourceAddress::isActive($url)) {
+            return false;
         }
 
         // Relative URLs (no scheme/host) resolve against this app's own origin.
-        $host = parse_url($url, PHP_URL_HOST);
-        if ($host === null) {
-            return ! str_starts_with(strtolower(ltrim($url)), 'javascript:');
-        }
-
-        return $appHost !== null && strcasecmp($host, $appHost) === 0;
+        return str_starts_with(strtolower($url), 'data:') || ! ResourceAddress::isExternal($url, $appHost);
     }
 
     /**

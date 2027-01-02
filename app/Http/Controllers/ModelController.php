@@ -1430,18 +1430,22 @@ class ModelController extends Controller {
 
         $paginated = $result['data'];
         $groupMeta = $result['groupMeta'] ?? null;
-        if ($relationPaths !== [] && $groupMeta === null && $paginated instanceof LengthAwarePaginator) {
+        if ($relationPaths !== [] && $groupMeta === null && ($paginated instanceof LengthAwarePaginator || $paginated instanceof Model)) {
             // Macro hanya memuat kolom relasi yang tampil di tabel; relasi yang diminta dimuat ulang di sini, lalu
             // kolomnya disaring `filterRow`. Master yang sudah dihapus (barang, satuan) tetap ikut seperti di macro,
             // tetapi baris anak yang dihapus tidak.
-            $paginated->getCollection()->load(\array_fill_keys($relationPaths, function ($relation): void {
+            ($paginated instanceof Model ? $paginated : $paginated->getCollection())->load(\array_fill_keys($relationPaths, function ($relation): void {
                 if ($relation instanceof BelongsTo && ! $relation instanceof MorphTo
                     && \in_array(SoftDeletes::class, class_uses_recursive($relation->getRelated()), true)) {
                     $relation->withTrashed();
                 }
             }));
         }
-        if (\is_object($paginated) && \method_exists($paginated, 'through')) {
+        if ($paginated instanceof Model) {
+            // Ambil satu baris lewat `id`: kolomnya disaring sama dengan jalur daftar. Diperiksa lebih dulu karena
+            // Eloquent Model juga punya method `through` (relasi), bukan pemetaan baris.
+            $paginated = $filterRow($paginated);
+        } elseif (\is_object($paginated) && \method_exists($paginated, 'through')) {
             $paginated->through($groupMeta !== null
                 ? fn (array $descriptor) => $this->filterGroupDescriptor($descriptor, $labelFilter)
                 : $filterRow);

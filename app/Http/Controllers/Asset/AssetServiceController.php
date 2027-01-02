@@ -11,7 +11,9 @@ use App\Models\Asset\AssetServiceActivity;
 use App\Models\Core\File;
 use App\Models\Core\Fileable;
 use App\Models\Inventory\Stock;
+use App\Models\User\User;
 use App\Services\Asset\AssetServiceService;
+use App\Services\Core\BranchAccess;
 use App\Services\Core\BufferedAttachmentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +26,27 @@ class AssetServiceController extends Controller {
         parent::__construct($request, AssetService::class);
         $this->assetServiceService = app(AssetServiceService::class);
         $this->service             = $this->assetServiceService;
+        $this->guardActivityParent($request);
+    }
+
+    /**
+     * Route `{activity}` tidak membawa parameter `assetService`, jadi penjaga umum melewatkannya: aturan cabang dan
+     * "hanya milik sendiri" diterapkan lewat servis induknya, sebelum binding dan validasi.
+     */
+    private function guardActivityParent(Request $request): void {
+        $activity = $request->route()?->parameter('activity');
+        $user     = $request->user();
+        if ($activity === null || ! $user instanceof User) {
+            return;
+        }
+
+        $id = DB::table('asset_service_activities')
+            ->where('id', $activity instanceof AssetServiceActivity ? $activity->id : (string) $activity)
+            ->value('asset_service_id');
+        if ($id !== null) {
+            BranchAccess::assertDocumentsAccessible($user, AssetService::class, [$id]);
+            abort_if($this->onlyCreator && DB::table('asset_services')->where('id', $id)->value('created_by_id') != $user->id, 403);
+        }
     }
 
     public function index(Request $request) {

@@ -124,10 +124,23 @@ class StockEntryService implements SubmitableService {
 
         return Stock::whereIn('item_variant_id', $sourceItemIds)
             ->whereIn('warehouse_id', $sourceWarehouseIds)
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy(fn ($stock) => $this->getStockKey($stock->item_variant_id, $stock->warehouse_id))
             ->all();
+    }
+
+    /**
+     * Bagian biaya tambahan satu baris: menurut nilai dasar; bila seluruh nilai dasar 0, menurut kuantitas. Jurnal
+     * selalu memposting biayanya ke akun persediaan, jadi nilai stok harus ikut menerimanya.
+     */
+    private function additionalCostShare(float $basicAmount, float $totalBasicAmount, float $quantity, float $totalQuantity, float $totalCost): float {
+        if ($totalBasicAmount != 0) {
+            return ($basicAmount / $totalBasicAmount) * $totalCost;
+        }
+
+        return $totalQuantity > 0 ? ($quantity / $totalQuantity) * $totalCost : 0.0;
     }
 
     public function create(array $data): Model {
@@ -148,11 +161,10 @@ class StockEntryService implements SubmitableService {
 
         $totalAdditionalCost  = \array_sum(array_column($data['additional_costs'] ?? [], 'amount'));
         $totalBasicAmountItem = \array_sum(array_column($data['items'], 'basic_amount'));
+        $totalQuantity        = \array_sum(array_column($data['items'], 'qty_needed_in_default_unit'));
 
         foreach ($data['items'] as &$item) {
-            $additionalCost = $totalBasicAmountItem != 0
-                ? ($item['basic_amount'] / $totalBasicAmountItem) * $totalAdditionalCost
-                : 0;
+            $additionalCost = $this->additionalCostShare((float) $item['basic_amount'], (float) $totalBasicAmountItem, (float) $item['qty_needed_in_default_unit'], (float) $totalQuantity, (float) $totalAdditionalCost);
 
             $valuation_rate = $item['qty_needed_in_default_unit'] <= 0 ? 0 : ($additionalCost + $item['basic_amount']) / ($item['qty_needed_in_default_unit']);
 
@@ -205,6 +217,7 @@ class StockEntryService implements SubmitableService {
 
         $totalAdditionalCost  = \array_sum(array_column($data['additional_costs'] ?? [], 'amount'));
         $totalBasicAmountItem = \array_sum(array_column($data['items'], 'basic_amount'));
+        $totalQuantity        = \array_sum(array_column($data['items'], 'qty_needed_in_default_unit'));
 
         $stockEntry->items()
             ->whereNotIn('id', array_column($data['items'], 'id'))
@@ -219,9 +232,7 @@ class StockEntryService implements SubmitableService {
             ->get()
             ->keyBy('id');
         foreach ($data['items'] as &$item) {
-            $additionalCost = $totalBasicAmountItem != 0
-                ? ($item['basic_amount'] / $totalBasicAmountItem) * $totalAdditionalCost
-                : 0;
+            $additionalCost = $this->additionalCostShare((float) $item['basic_amount'], (float) $totalBasicAmountItem, (float) $item['qty_needed_in_default_unit'], (float) $totalQuantity, (float) $totalAdditionalCost);
 
             $valuation_rate = $item['qty_needed_in_default_unit'] <= 0 ? 0 : ($additionalCost + $item['basic_amount']) / ($item['qty_needed_in_default_unit']);
 
@@ -239,26 +250,22 @@ class StockEntryService implements SubmitableService {
         return $stockEntry;
     }
 
+    /** Kunci cadangan dokumen di `stocks.details.reservations`: id, karena kode berubah saat diajukan. */
+    private function reservationKey(Model $stockEntry): string {
+        return "SE:{$stockEntry->getKey()}";
+    }
+
     private function rolllbackItems(StockEntry $stockEntry) {
-        $items = $stockEntry->items()
-            ->get();
+        $items  = $stockEntry->items()->get();
         $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
             ->whereIn('warehouse_id', $items->pluck('source_warehouse_id'))
+            ->orderBy('id')
             ->lockForUpdate()
-            ->get()
-            ->keyBy(fn ($stock) => $this->getStockKey($stock->item_variant_id, $stock->warehouse_id));
+            ->get();
 
-        foreach ($items as $item) {
-            $stockKey = $this->getStockKey($item->item_id, $item->source_warehouse_id);
-            $stock    = $stocks->get($stockKey);
-            if (! $stock) {
-                continue;
-            }
-
-            $quantity = $item->quantity * $item->conversion_factor / $stock->conversion_factor;
-            $stock->update([
-                'reserved_quantity' => $stock->reserved_quantity - $quantity,
-            ]);
+        // Cadangan dihitung ulang dari `details`, jadi cadangan lama tanpa kunci ikut lepas tanpa pernah minus.
+        foreach ($stocks as $stock) {
+            $stock->updateDetails('remove', 'reservations', $this->reservationKey($stockEntry));
         }
     }
 
@@ -285,14 +292,6 @@ class StockEntryService implements SubmitableService {
     }
 
     public function submit(Model $stockEntry): mixed {
-        $this->assertDistinctWarehouses($stockEntry);
-        $this->assertStockRows($stockEntry);
-
-        // Pra-pemeriksaan periode juga di awal submit, supaya dokumen yang akan menunggu persetujuan langsung ditolak.
-        // Task 11.1, review 12 Desember 2026.
-        $periods = app(FiscalPeriodService::class);
-        $periods->assertDocumentDateCanBeSubmitted($periods->bookingDate($stockEntry->date ?? now()), Auth::user(), $stockEntry);
-
         UsableWarehouse::usableBranchIds();
 
         // Submit dan persetujuan otomatis satu transaksi: persetujuan yang gagal tidak meninggalkan draft bernomor resmi
@@ -300,11 +299,23 @@ class StockEntryService implements SubmitableService {
         $level = DB::transactionLevel();
         DB::beginTransaction();
         try {
-            // Stock Entry tidak lewat penjaga status `Controller`: gudang diperiksa ulang di sini, di bawah kunci dokumen.
-            // `toBase`: tanpa eager load, supaya tidak ada pembacaan biasa sebelum dokumen sumber terkunci.
-            StockEntry::withoutGlobalScopes()->whereKey($stockEntry->getKey())->toBase()->lockForUpdate()->first();
+            // Status dibaca di bawah kunci dokumen. `toBase`: tanpa eager load, supaya tidak ada pembacaan biasa sebelum
+            // dokumen sumber terkunci.
+            $locked = StockEntry::withoutGlobalScopes()->whereKey($stockEntry->getKey())->toBase()->lockForUpdate()->first();
+            if ($locked === null || ! \in_array(FormStatus::DRAFT->value, (array) json_decode((string) $locked->status, true), true)) {
+                throw ValidationException::withMessages(['status' => __('core/errors.submit_not_draft')]);
+            }
+            $stockEntry->setRawAttributes((array) $locked, true)->unsetRelations();
             UsableWarehouse::assertDocument($stockEntry, locked: true);
             $this->assertWorkOrderNotVoided($stockEntry);
+
+            // Pemeriksaan dengan pembacaan biasa: sesudah dokumen sumber terkunci.
+            $this->assertDistinctWarehouses($stockEntry);
+            $this->assertStockRows($stockEntry);
+            // Pra-pemeriksaan periode juga di awal submit, supaya dokumen yang akan menunggu persetujuan langsung ditolak.
+            // Task 11.1, review 12 Desember 2026.
+            $periods = app(FiscalPeriodService::class);
+            $periods->assertDocumentDateCanBeSubmitted($periods->bookingDate($stockEntry->date ?? now()), Auth::user(), $stockEntry);
 
             $stockEntry->update([
                 'code' => FormatingSeries::generate(StockEntry::class, $stockEntry),
@@ -319,6 +330,7 @@ class StockEntryService implements SubmitableService {
                 $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
                     ->whereIn('warehouse_id', $items->pluck('source_warehouse_id'))
                     ->with(['unit'])
+                    ->orderBy('id')
                     ->lockForUpdate()
                     ->get()
                     ->keyBy(fn ($stock) => $this->getStockKey($stock->item_variant_id, $stock->warehouse_id));
@@ -354,9 +366,7 @@ class StockEntryService implements SubmitableService {
                         continue;
                     }
                     $requestedByStock[$stockKey] = ($requestedByStock[$stockKey] ?? 0) + $quantity;
-                    $stock->update([
-                        'reserved_quantity' => $stock->reserved_quantity + $quantity,
-                    ]);
+                    $stock->updateDetails('increment', 'reservations', $this->reservationKey($stockEntry), $quantity);
                 }
                 if (\count($errorItems) > 0) {
                     throw ValidationException::withMessages([
@@ -429,6 +439,7 @@ class StockEntryService implements SubmitableService {
         $warehouseIds = $items->pluck('source_warehouse_id')->merge($items->pluck('target_warehouse_id'))->filter()->unique();
         $stocks       = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
             ->whereIn('warehouse_id', $warehouseIds)
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy(fn ($stock) => $this->getStockKey($stock->item_variant_id, $stock->warehouse_id));
@@ -470,15 +481,13 @@ class StockEntryService implements SubmitableService {
             }
             app(StockReturnApplications::class)->record($stockEntry, $item->id, null, $stockSource->id, $qtyNeeded, 0, 0, $picked);
 
-            // Cadangan yang dipasang submit() (satuan stok, rumus sama) dilepas saat stok keluar benar-benar dikurangi;
-            // tanpa ini `reserved_quantity` bocor dan sisa stok tidak bisa dipakai (temuan 47, 19 Desember 2026).
-            $reservedByEntry = $item->quantity * $item->conversion_factor / $stockSource->conversion_factor;
-
-            $stockSource->update([
-                'quantity'          => $stockSource->quantity - $qtyNeeded,
-                'reserved_quantity' => max(0, $stockSource->reserved_quantity - $reservedByEntry),
-                'stock_queue'       => $remainingQueue,
+            $stockSource->fill([
+                'quantity'    => $stockSource->quantity - $qtyNeeded,
+                'stock_queue' => $remainingQueue,
             ]);
+            // Cadangan yang dipasang submit() dilepas saat stok keluar benar-benar dikurangi (temuan 47, 19 Desember
+            // 2026); `updateDetails` sekaligus menyimpan isian di atas.
+            $stockSource->updateDetails('remove', 'reservations', $this->reservationKey($stockEntry));
 
             $stockSource->refresh();
             StockLedgerEntry::create([
@@ -503,6 +512,7 @@ class StockEntryService implements SubmitableService {
         }
 
         $totalBasicAmount   = $items->sum('basic_amount');
+        $totalQuantity      = $items->sum(fn (StockEntryItem $item): float => $item->quantity * ($item->conversion_factor / $item->item->defaultUom->conversion_factor));
         $totalIncomingValue = 0.0;
 
         foreach ($items as $item) {
@@ -510,10 +520,8 @@ class StockEntryService implements SubmitableService {
             $defaultConvertionFactor = $defaultUom->conversion_factor;
             $qtyNeeded               = $item->quantity * ($item->conversion_factor / $defaultConvertionFactor);
             $basicAmount             = $movesOut ? $pickedValues[$item->id] : $item->basic_amount;
-            $additionalCost          = $totalBasicAmount != 0
-                ? ($basicAmount / $totalBasicAmount) * $totalAdditionalCost
-                : 0;
-            $valuationRate = ($additionalCost + $basicAmount) / $qtyNeeded;
+            $additionalCost          = $this->additionalCostShare((float) $basicAmount, (float) $totalBasicAmount, (float) $qtyNeeded, (float) $totalQuantity, (float) $totalAdditionalCost);
+            $valuationRate           = ($additionalCost + $basicAmount) / $qtyNeeded;
             $item->update(['additional_cost' => $additionalCost, 'valuation_rate' => $valuationRate]);
             if (! $movesIn) {
                 continue;

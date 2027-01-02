@@ -6,15 +6,20 @@ use App\Http\Requests\Sales\SalesOrderRequest;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetCategory;
 use App\Models\Asset\AssetService;
+use App\Models\Core\Branch;
 use App\Models\Core\DefaultRules\DefaultTaxRule;
 use App\Models\Inventory\Item;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\Unit;
 use App\Models\Sales\SalesSetting;
+use App\Models\User\User;
+use App\Rules\AssetInBranch;
+use App\Services\Core\BranchScopeCache;
 use Database\Factories\Finances\TaxFactory;
 use Database\Factories\Inventory\WarehouseFactory;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Support\Str;
@@ -279,5 +284,28 @@ class SalesOrderRequestAssetItemsTest extends TestCase {
 
         $this->assertTrue($validator->fails());
         $this->assertSame(['items.0.referenceable.id'], array_keys($validator->errors()->toArray()));
+    }
+
+    /** Aset cabang lain tidak bisa dipesan; yang sudah tersimpan di pesanan tetap diterima sesudah asetnya pindah. */
+    #[Test]
+    public function an_asset_from_another_branch_is_rejected_unless_already_on_the_order(): void {
+        $own   = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
+        $other = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
+        $user  = User::factory()->create();
+        $user->branches()->attach($own->id);
+        BranchScopeCache::forget();
+        $this->withSession(['currentBranch' => $own->id]);
+        Auth::login($user);
+        $message = __('sales/offSource.asset_not_in_active_branch');
+        $errors  = function (Branch $branch): array {
+            DB::table('assets')->where('id', $this->asset->id)->update(['branch_id' => $branch->id]);
+
+            return $this->validate(['items' => [$this->assetRow()]])->errors()->get('items.0.asset.id');
+        };
+
+        $this->assertSame([], $errors($own));
+        $this->assertSame([$message], $errors($other));
+        $this->assertFalse((new AssetInBranch)->allows($this->asset->id));
+        $this->assertTrue((new AssetInBranch([$this->asset->id]))->allows($this->asset->id));
     }
 }

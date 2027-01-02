@@ -6,12 +6,15 @@ use App\Models\Core\Branch;
 use App\Models\Model;
 use App\Models\Sales\Customer;
 use App\Models\User\User;
+use App\Traits\ScopesLookupToParentBranch;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AssetMovementItem extends Model {
-    use HasFactory, HasUlids;
+    use HasFactory, HasUlids, ScopesLookupToParentBranch;
+
+    public static $parentRelation = 'assetMovement';
 
     // `applied_state` hanya ditulis server (persetujuan dan pembatalan) dan tidak ikut tersalin saat amend.
     protected $guarded = ['id', 'applied_state'];

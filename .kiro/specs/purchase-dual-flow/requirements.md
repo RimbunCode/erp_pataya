@@ -140,15 +140,17 @@ Tambah status untuk PurchaseOrder:
 
 | Status | Kondisi |
 |--------|---------|
-| `TO_RECEIVE` | received_qty == 0 (existing) |
-| `PARTIALLY_RECEIVED` | 0 < received_qty < quantity |
-| `RECEIVED` | received_qty >= quantity & delta==0 |
-| `OVER_RECEIVED` | received_qty > quantity |
-| `TO_BILL` | billed_qty == 0 (existing) |
-| `PARTIALLY_BILLED` | 0 < billed_qty < quantity |
-| `BILLED` | billed_qty >= quantity & delta==0 |
-| `OVER_BILLED` | billed_qty > quantity |
+| `TO_RECEIVE` | semua baris received_qty == 0 (existing) |
+| `PARTIALLY_RECEIVED` | ada yang diterima dan ada baris dengan received_qty < quantity |
+| `RECEIVED` | tiap baris received_qty == quantity (toleransi 0,0001) |
+| `OVER_RECEIVED` | tidak ada baris kurang dan ada baris received_qty > quantity |
+| `TO_BILL` | semua baris billed_qty == 0 (existing) |
+| `PARTIALLY_BILLED` | ada yang ditagih dan ada baris dengan billed_qty < quantity |
+| `BILLED` | tiap baris billed_qty == quantity (toleransi 0,0001) |
+| `OVER_BILLED` | tidak ada baris kurang dan ada baris billed_qty > quantity |
 | `COMPLETED` | via Mark Done, receipt==invoice, semua item match |
+
+Status terima dan tagih dinilai per baris, bukan dari jumlah lintas baris (2 Januari 2027, perbaikan temuan review).
 
 ## 3. Non-functional Requirements
 
@@ -277,7 +279,7 @@ Disetujui pemilik produk, alasan: pola ERP lazim.
 
 - W10A-2: `incomings` PO dipegang gudang baris PO. Penerimaan ke gudang lain melepasnya di gudang baris PO; retur dan pembatalannya memulihkan di gudang yang sama. `incoming_released` disimpan dalam satuan stok gudang itu. Data lama diperbaiki migrasi `2026_12_31_200001` (boleh dijalankan ulang): `incomings` PO terdampak disetel ke sisa barisnya per gudang.
 - W5B-4: baris PO pada Purchase Invoice harus milik PO faktur dan pemasok yang sama; diperiksa saat simpan, ajukan, dan setujui. Pemasok baris PO tetap diperiksa pada faktur tanpa PO di header.
-- W5B-5: sumber baris Purchase Order hanya baris Purchase Request, Work Order, suku cadang servis aset, Sales Order, atau Internal Order yang ada dan barangnya sama. Purchase Request sumber harus di cabang yang boleh dipakai pengguna (`BranchAccess::canSwitchTo`; pengguna cabang utama bebas) (mengikuti pola ERP lazim dan Aturan Cabang, 31 Desember 2026; alasan: Aturan Cabang yang sudah berlaku).
+- W5B-5: sumber baris Purchase Order hanya baris Purchase Request, Work Order, suku cadang servis aset, Sales Order, atau Internal Order yang ada dan barangnya sama; sumber baris Purchase Request sama, tanpa baris Purchase Request. Dokumen induk sumber, jenis apa pun, harus di cabang yang boleh dipakai pengguna (`BranchAccess::canSwitchTo`; pengguna cabang utama bebas), dijawab sama dengan baris yang tidak ada (mengikuti pola ERP lazim dan Aturan Cabang, 31 Desember 2026; diperluas 2 Januari 2027, perbaikan temuan review). Persetujuan Purchase Request dengan sumber yang tidak sah ditolak.
 - W5B-36: cakupan Item Request dicatat satu kali per baris Purchase Request/Order, saat simpan dan diulang saat ajukan, sehingga revisi hasil amend ikut terhitung. Dokumen draft, ditolak, atau batal tidak dihitung.
 - W5C-A15: PO yang bersumber dari suku cadang servis aset bisa disetujui.
 - GAPC-S5: menyimpan Purchase Request atau Purchase Order berisi suku cadang servis mengubah status servis `need_confirmation` menjadi `waiting_parts` (`asset-service-progress-workflow` Requirement 4.3).
@@ -291,3 +293,11 @@ Disetujui pemilik produk, alasan: pola ERP lazim.
 
 - SAL-U3: termin yang jatuh temponya sebelum tanggal Purchase Order ditolak saat simpan (termasuk draft massal dari Purchase Request) dan saat ajukan.
 - GAPB-11: saat tanggal Purchase Order atau Purchase Invoice diubah, semua jatuh tempo termin digeser sebesar selisih hari.
+
+## Perbaikan temuan review (2 Januari 2027)
+
+- Tandai Selesai melepas sisa `incomings` PO dan Buka Kembali memegangnya lagi sebesar sisa belum diterima (pola Closed ERPNext, sama dengan SAL-25). Retur dan pembatalan penerimaan lama atas PO Selesai tidak menambah `incomings`. Tidak ada migrasi untuk PO yang Selesai sebelum aturan ini, karena belum ada data production; angkanya lurus lewat Buka Kembali lalu Tandai Selesai.
+- Retur Purchase Receipt terikat pada Purchase Order, pemasok, dan baris PO penerimaan asal (diperiksa saat simpan dan setujui). Baris PO dan gudang yang tidak dikirim diambil dari baris asal; isian substitusi dari klien diabaikan. Barang aset tetap berkuantitas bulat, kecuali retur atas baris lama berkuantitas pecahan. Penerimaan biasa yang mengirim baris asal retur ditolak.
+- Baris PO pada retur Purchase Invoice diambil dari baris faktur asal bila tidak dikirim, juga baris penerimaannya; baris PO yang berbeda ditolak saat ajukan dan setujui.
+- Gudang tujuan yang kosong pada baris PO di Purchase Receipt diambil dari baris PO.
+- Status terima dan tagih PO dinilai per baris (FR8).

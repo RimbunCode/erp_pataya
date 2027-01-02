@@ -1,14 +1,15 @@
 <?php
 
 return [
-    'target_not_in_branch' => 'The target location must belong to a branch you can use.',
-    'title'                => 'Asset Movement',
-    'add'                  => 'New Movement',
-    'new'                  => 'New Movement',
-    'delete'               => 'Delete Movement',
-    'delete.description'   => 'Are you sure you want to delete this movement?',
-    'delete.confirm'       => 'Delete',
-    'cancel'               => 'Cancel',
+    'cancel_from_delivery_note' => 'Rent out, return from rent, and sale movements come from a Delivery Note and cannot be canceled here.',
+    'target_not_in_branch'      => 'The target location must belong to a branch you can use.',
+    'title'                     => 'Asset Movement',
+    'add'                       => 'New Movement',
+    'new'                       => 'New Movement',
+    'delete'                    => 'Delete Movement',
+    'delete.description'        => 'Are you sure you want to delete this movement?',
+    'delete.confirm'            => 'Delete',
+    'cancel'                    => 'Cancel',
 
     'asset_must_be_active'             => 'Asset :code must be Active to be included in a movement.',
     'transfer_requires_both_locations' => 'Transfer requires both source and target location.',

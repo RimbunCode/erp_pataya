@@ -71,8 +71,9 @@ mengunduh PDF secara manual setiap kali dokumen disetujui.
    di-commit ke database, bukan di dalam transaksi database yang sama.
 7. WHEN instance disetujui otomatis penuh saat pengajuan, THE sistem SHALL
    melampirkan PDF dengan jalur yang sama, sekali per instance, sesudah
-   transaksi pengajuan commit. Surel "disetujui" ke pembuat TIDAK dikirim
-   karena penyetujunya pembuat sendiri. Auto-approve sebagian belum
+   transaksi pengajuan commit. Notifikasi "disetujui" ke pembuat dikirim
+   hanya bila pengaju (penyetujunya) bukan pembuat dokumen (diubah 2 Januari
+   2027, disetujui pemilik produk; lihat `notification-center` 3.1). Auto-approve sebagian belum
    melampirkan PDF. (31 Desember 2026, klarifikasi butir 1.)
 
 ### Requirement 2: Auto-attach PDF saat unduh manual

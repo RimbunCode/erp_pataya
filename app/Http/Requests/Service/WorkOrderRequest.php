@@ -5,9 +5,11 @@ namespace App\Http\Requests\Service;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Inventory\InputBounds;
 use App\Http\Requests\Rules\CustomerBranchRules;
+use App\Http\Requests\Rules\RowUnitRules;
 use App\Rules\ActiveItemVariant;
 use App\Rules\ExistsExcludingTrashed;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Validation\Rule;
 
 class WorkOrderRequest extends BaseFormRequest {
@@ -24,9 +26,8 @@ class WorkOrderRequest extends BaseFormRequest {
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array {
-        // $customerValidation = $this->for_internal ?? false ? 'nullable' :
-        // dd($this->route()->parameters());
-        if (($this->route()->parameters()['level'] ?? 0) > 0) {
+        // `start` dan `complate` adalah aksi tanpa isian form.
+        if (\in_array($this->route('level'), ['start', 'complate'], true)) {
             return [];
         }
 
@@ -54,5 +55,9 @@ class WorkOrderRequest extends BaseFormRequest {
             'items.*.unit.*'      => ['nullable'],
             'external_note'       => ['nullable', 'string', 'max:16000'],
         ];
+    }
+
+    public function withValidator(Validator $validator): void {
+        $validator->after(fn (Validator $validator) => RowUnitRules::validate($validator, RowUnitRules::rows($this->input('items'))));
     }
 }

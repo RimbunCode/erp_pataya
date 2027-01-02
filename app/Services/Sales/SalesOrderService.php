@@ -31,6 +31,7 @@ use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Core\SourceQuantityGuard;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
+use App\Services\Finances\LineProgress;
 use App\Services\Finances\PaymentTermAmounts;
 use App\Services\Finances\Settlement\FinancePermission;
 use App\Services\Finances\Settlement\InvoiceRateOverride;
@@ -292,13 +293,14 @@ class SalesOrderService implements SubmitableService {
             event(new DocumentSubmitted($salesOrder, $salesOrder->referenceable));
         }
         $items = $salesOrder->items()
-            ->with(['item', 'asset', 'sourceWarehouse', 'unit'])
+            ->with(['item', 'asset' => fn ($query) => $query->withoutGlobalScope('branch'), 'sourceWarehouse', 'unit'])
             ->get();
 
         // Ambil semua stok yang dibutuhkan sekaligus untuk menghindari N+1
         $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
             ->whereIn('warehouse_id', $items->pluck('source_warehouse_id'))
             ->with(['unit'])
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy(fn ($stock) => "{$stock->item_variant_id}-{$stock->warehouse_id}");
@@ -417,20 +419,8 @@ class SalesOrderService implements SubmitableService {
         $salesOrder = SalesOrder::where('id', $salesOrder->id)->lockForUpdate()->firstOrFail();
         // Dibaca berkunci: snapshot bisa lebih lama daripada kunci header.
         $salesOrder->load(['items' => fn ($query) => $query->lockForUpdate(), 'items.taxLines', 'items.item' => fn ($query) => $query->withTrashed()]);
-        $totalQty      = $salesOrder->items->sum('quantity');
-        $totalBilled   = $salesOrder->items->sum('billed_quantity');
         $deliverStatus = $this->deliveryStatus($salesOrder);
-
-        $billStatus = FormStatus::TO_BILL;
-        if ($totalBilled > 0) {
-            if ($totalBilled > $totalQty) {
-                $billStatus = FormStatus::OVER_BILLED;
-            } elseif ($totalBilled < $totalQty) {
-                $billStatus = FormStatus::PARTIALLY_BILLED;
-            } else {
-                $billStatus = FormStatus::BILLED;
-            }
-        }
+        $billStatus    = LineProgress::status($salesOrder->items, 'billed_quantity', FormStatus::TO_BILL, FormStatus::PARTIALLY_BILLED, FormStatus::BILLED, FormStatus::OVER_BILLED);
 
         $status = Utils::replaceStatus($salesOrder->status, [
             FormStatus::TO_DELIVER,
@@ -518,6 +508,29 @@ class SalesOrderService implements SubmitableService {
             if ($delta != 0.0) {
                 $stock->updateDetails($delta > 0 ? 'increment' : 'decrement', 'reservations', $salesOrder->code, abs($delta));
             }
+        }
+    }
+
+    /**
+     * Sisa kirim yang dipegang lagi oleh Buka Kembali memuat barang yang sudah diretur. Jumlahnya dicatat di baris retur,
+     * supaya pembatalan retur melepasnya juga bila retur itu disetujui selagi pesanan Selesai (tercatat nol).
+     */
+    private function recordReturnedReservations(SalesOrder $salesOrder): void {
+        $orderLines = $salesOrder->items()->whereNull('asset_id')->get()->keyBy('id');
+        $left       = $orderLines->map(fn (SalesOrderItem $row): float => max(0.0, (float) $row->quantity - (float) $row->delivered_quantity));
+        $returns    = DeliveryNoteItem::with('deliveryNote')
+            ->where('referenceable_type', SalesOrderItem::class)
+            ->whereIn('referenceable_id', $orderLines->modelKeys())
+            ->whereNotNull('return_against_item_id')
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (DeliveryNoteItem $line): bool => EffectiveLines::inEffect($line->deliveryNote));
+        foreach ($returns as $line) {
+            $orderLine = $orderLines->get($line->referenceable_id);
+            $stock     = Stock::where('item_variant_id', $line->item_id)->where('warehouse_id', $orderLine->source_warehouse_id ?: $line->source_warehouse_id)->first();
+            // Tidak dibagi antar-retur: retur mana pun bisa dibatalkan lebih dulu, dan pelepasannya dibatasi sisa kirim pesanan.
+            $held = min($left[$orderLine->id], $line->quantityInSourceUnit($orderLine));
+            $line->update(['reservation_released' => $stock ? $held * (float) ($orderLine->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1) : 0.0]);
         }
     }
 
@@ -823,6 +836,7 @@ class SalesOrderService implements SubmitableService {
             ]);
             $this->updateSalesOrderStatus($salesOrder);
             $this->resetReservations($salesOrder, true);
+            $this->recordReturnedReservations($salesOrder);
 
             ModelConnection::create([
                 'model_type'     => SalesOrder::class,
@@ -840,6 +854,7 @@ class SalesOrderService implements SubmitableService {
             ->get();
         $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
             ->whereIn('warehouse_id', $items->pluck('source_warehouse_id'))
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy(fn ($stock) => "{$stock->item_variant_id}-{$stock->warehouse_id}");

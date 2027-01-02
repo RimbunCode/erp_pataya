@@ -411,9 +411,15 @@ HTML;
         <td class="totals-value">{{formatNumber doc.basic_amount 2}}</td>
       </tr>
       <tr>
-        <td class="totals-label">{{#each doc.items}}{{#if @first}}{{#if this.tax.name}}{{this.tax.name}}{{else}}PPN{{/if}}{{/if}}{{/each}}</td>
+        <td class="totals-label">Tax</td>
         <td class="totals-value">{{formatNumber doc.tax_amount 2}}</td>
       </tr>
+      {{#if doc.withholding_amount}}
+      <tr>
+        <td class="totals-label">Withholding Tax (Info)</td>
+        <td class="totals-value">{{formatNumber doc.withholding_amount 2}}</td>
+      </tr>
+      {{/if}}
       <tr class="grand-total">
         <td class="totals-label">Total</td>
         <td class="totals-value">{{formatNumber doc.amount 2}}</td>

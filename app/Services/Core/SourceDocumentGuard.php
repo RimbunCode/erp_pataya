@@ -89,7 +89,7 @@ final class SourceDocumentGuard {
      * (tidak pernah otomatis), dan pesanan itu menolak pengiriman, penerimaan, dan faktur baru; retur tetap boleh
      * (keputusan pemilik produk 30 Desember 2026).
      *
-     * @param  'sales_orders'|'purchase_orders'  $table
+     * @param  'sales_orders'|'purchase_orders'|'internal_orders'  $table
      * @param  iterable<?string>  $ids
      */
     public static function hasCompletedOrder(string $table, iterable $ids, bool $lock = false): bool {

@@ -7,6 +7,7 @@ use App\Http\Requests\Finances\SalesInvoiceRequest;
 use App\Http\Requests\Sales\Rules\OffSourceItemRules;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetCategory;
+use App\Models\Core\Branch;
 use App\Models\Core\DefaultRules\DefaultTaxRule;
 use App\Models\Finances\SalesInvoice;
 use App\Models\Finances\SalesInvoiceItem;
@@ -20,10 +21,12 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Models\User\User;
+use App\Services\Core\BranchScopeCache;
 use App\Services\Core\PermissionChecker;
 use Database\Factories\Finances\TaxFactory;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Support\Str;
@@ -525,5 +528,42 @@ class SalesInvoiceRequestAssetItemsTest extends TestCase {
         // Tanpa header SO pun baris SO-nya diperiksa.
         $this->assertTrue($this->validate([...$rows, 'customer' => ['id' => $other]])->errors()->has('customer.id'));
         $this->assertTrue($this->validate([...$rows, 'sales_order' => ['id' => $orderId], 'customer' => ['id' => $other]])->errors()->has('customer.id'));
+    }
+
+    #[Test]
+    public function a_sales_order_row_takes_only_a_unit_of_the_order_line_item(): void {
+        $otherUnitId = (string) Str::ulid();
+        DB::table('item_units')->insert([
+            'id'         => $otherUnitId,
+            'item_id'    => Item::factory()->create()->id,
+            'unit_id'    => DB::table('item_units')->where('id', $this->unitId)->value('unit_id'),
+            'order'      => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $validator = $this->validate(['items' => [$this->soRow($this->regularSoItem, 'r1', ['unit' => ['id' => $otherUnitId]])]]);
+
+        $this->assertArrayHasKey('items.0.unit.id', $validator->errors()->toArray());
+    }
+
+    /** Persetujuan tidak memeriksa cabang aset, jadi aset cabang lain harus ditolak saat simpan. */
+    #[Test]
+    public function a_free_asset_from_another_branch_is_rejected(): void {
+        $own   = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
+        $other = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
+        $user  = User::factory()->create();
+        $user->branches()->attach($own->id);
+        BranchScopeCache::forget();
+        $this->withSession(['currentBranch' => $own->id]);
+        Auth::login($user);
+        $errors = function (Branch $branch): array {
+            DB::table('assets')->where('id', $this->asset->id)->update(['branch_id' => $branch->id]);
+
+            return $this->validate(['items' => [$this->freeAssetRow($this->asset)]])->errors()->get('items.0.asset.id');
+        };
+
+        $this->assertSame([__('sales/offSource.asset_not_in_active_branch')], $errors($other));
+        $this->assertSame([], $errors($own));
     }
 }

@@ -10,6 +10,21 @@ export const PRINT_TEMPLATE_SCOPES = {
   template: ".pt-scope--template",
 };
 
+export const BOOTSTRAP_CSS_CDN =
+  "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css";
+
+/**
+ * Iframe pratinjau hanya memuat sumber daya dari aplikasi sendiri, sama dengan filter saat PDF dibuat: alamat luar yang
+ * baru terbentuk sesudah Handlebars dirender tidak ikut mengirim data dokumen. Panggil sebelum isi templat dipasang.
+ * @param {Document} doc
+ */
+export function restrictPreviewResources(doc) {
+  const meta = doc.createElement("meta");
+  meta.httpEquiv = "Content-Security-Policy";
+  meta.content = `default-src ${window.location.origin} data: blob:; style-src ${window.location.origin} 'unsafe-inline' ${BOOTSTRAP_CSS_CDN}`;
+  doc.head.prepend(meta);
+}
+
 export const PRINT_WRAPPER_OVERRIDES = `
 .gjs-static-html-wrapper {
   border: none !important;
@@ -174,10 +189,20 @@ export function buildPrintLayoutCss(template) {
   const unit = template?.unit ?? "cm";
   const fontFamily = getSafePrintFontFamily(template?.font_family);
   const margins = `${template?.margin_top ?? 0}${unit} ${template?.margin_right ?? 0}${unit} ${template?.margin_bottom ?? 0}${unit} ${template?.margin_left ?? 0}${unit}`;
+  // Teks bebas pengguna: karakter yang bisa menutup string CSS atau elemen <style> ditulis sebagai escape CSS.
+  // Kembaran PHP: `PrintTemplateSourceScoper::pageNumberCss`.
+  const pageNumberFormat = (template?.page_number_format ?? ":page / :total")
+    .replace(
+      // eslint-disable-next-line no-control-regex
+      /['"\\<>\x00-\x1F]/g,
+      (char) => `\\${char.charCodeAt(0).toString(16)} `,
+    )
+    .replaceAll(":page", "' counter(page) '")
+    .replaceAll(":total", "' counter(pages) '");
   const pageNumber =
     !template?.page_number || template.page_number === "hide"
       ? ""
-      : `@${template.page_number.replace("_", "-")} { content: '${(template.page_number_format ?? ":page / :total").replace(":page", "'counter(page)'").replace(":total", "'counter(pages)'")}'; font-size: 10pt; }`;
+      : `@${template.page_number.replace("_", "-")} { content: '${pageNumberFormat}'; font-size: 10pt; }`;
 
   return `${PRINT_WRAPPER_OVERRIDES}
 body { font-family: ${fontFamily}; margin: ${margins}; }

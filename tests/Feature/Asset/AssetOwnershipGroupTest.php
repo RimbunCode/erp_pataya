@@ -15,6 +15,7 @@ use App\Services\Core\DataTable\Group\GroupColumnGate;
 use App\Services\Core\Setting\SettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Support\InsertsReportData;
 use Tests\TestCase;
 
 /**
@@ -23,7 +24,7 @@ use Tests\TestCase;
  * berlabel Preference `company_name` dan tampil PERTAMA.
  */
 class AssetOwnershipGroupTest extends TestCase {
-    use RefreshDatabase;
+    use InsertsReportData, RefreshDatabase;
 
     private User $user;
 
@@ -35,6 +36,7 @@ class AssetOwnershipGroupTest extends TestCase {
         }
         app(SettingsService::class)->update(CoreSetting::class, ['timezone' => 'UTC']);
         $this->user = User::factory()->create();
+        $this->affiliateWithBranch($this->user);
     }
 
     /** @return array{0: Supplier, 1: Customer} */

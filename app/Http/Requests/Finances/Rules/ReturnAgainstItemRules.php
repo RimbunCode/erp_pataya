@@ -28,6 +28,41 @@ final class ReturnAgainstItemRules {
     /** Status invoice yang sudah di-approve dan boleh diretur. */
     private const array RETURNABLE_STATUSES = [FormStatus::UNPAID, FormStatus::PARTIALLY_PAID, FormStatus::PAID];
 
+    /** Kolom tautan baris faktur ke pesanan; tautan penerimaan dibalik dari baris asal (`reverseReceiptBilling`). */
+    private const array SOURCE_LINKS = ['sales_order_item_id', 'purchase_order_item_id'];
+
+    /**
+     * Baris retur mewarisi tautan baris asal yang tidak dikirim klien, supaya angka pesanan dan penerimaan asal tetap
+     * dibalik. Nilai yang terkirim dibiarkan; `validate()` yang menolak bila berbeda.
+     *
+     * @param  array<int|string,mixed>  $rows  payload `items`
+     * @param  array<string,string>  $links  path field baris payload => kolom baris asal
+     * @return array<int|string,mixed>
+     */
+    public static function inheritLinks(array $rows, mixed $returnAgainstId, string $itemsTable, string $documentKey, array $links): array {
+        $sourceIds = array_filter(array_map(static fn (mixed $row): mixed => data_get($row, 'return_against_item_id'), $rows), is_string(...));
+        if (! \is_string($returnAgainstId) || $sourceIds === []) {
+            return $rows;
+        }
+
+        $sources = DB::table($itemsTable)
+            ->where($documentKey, $returnAgainstId)
+            ->whereIn('id', array_unique($sourceIds))
+            ->whereNull('deleted_at')
+            ->get()
+            ->keyBy('id');
+        foreach ($sourceIds as $index => $sourceId) {
+            $source = $sources->get($sourceId);
+            foreach ($links as $path => $column) {
+                if (isset($source->{$column}) && blank(data_get($rows[$index], $path))) {
+                    data_set($rows[$index], $path, $source->{$column});
+                }
+            }
+        }
+
+        return $rows;
+    }
+
     /**
      * @param  array<int|string,mixed>  $rows  payload `items`
      * @param  string  $itemsTable  mis. `sales_invoice_items`
@@ -165,7 +200,17 @@ final class ReturnAgainstItemRules {
 
         foreach ($rows as $row) {
             $source = $sources->get($row->return_against_item_id);
-            if ($source === null || (float) $source->quantity <= 0) {
+            if ($source === null) {
+                continue;
+            }
+            // Draft lama tanpa tautan pesanan tidak membalik angka pesanannya; simpan ulang mengisinya.
+            foreach (self::SOURCE_LINKS as $link) {
+                $expected = $source->getAttributes()[$link] ?? null;
+                if ($expected !== null && strcasecmp((string) ($row->getAttributes()[$link] ?? ''), (string) $expected) !== 0) {
+                    throw ValidationException::withMessages(['items' => __('finances/returnAgainst.row_mismatch')]);
+                }
+            }
+            if ((float) $source->quantity <= 0) {
                 continue;
             }
             if ($taxesOf($row) !== $taxesOf($source)) {

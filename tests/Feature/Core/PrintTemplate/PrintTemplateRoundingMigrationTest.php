@@ -193,4 +193,30 @@ class PrintTemplateRoundingMigrationTest extends TestCase {
 
         return (string) $template->id;
     }
+
+    public function test_untouched_sales_order_and_quotation_templates_get_totals_that_add_up(): void {
+        $builder = app(PrintTemplateProjectBuilder::class);
+        $order   = '<table><tbody><tr class="so-summary">
+        <td colspan="7" class="so-summary-label">Potongan</td>
+        <td class="so-num">{{formatCurrency doc.discount_amount doc.currency_code}}</td>
+      </tr></tbody></table>';
+        $quote = '<table><tr>
+        <td class="totals-label">{{#each doc.items}}{{#if @first}}{{#if this.tax.name}}{{this.tax.name}}{{else}}PPN{{/if}}{{/if}}{{/each}}</td>
+        <td class="totals-value">{{formatNumber doc.tax_amount 2}}</td>
+      </tr></table>';
+        $orderId = $this->template('so-standar', SalesOrder::class, $order, $builder->build($order, ''));
+        $quoteId = $this->template('penawaran-sp', Quotation::class, $quote, $builder->build($quote, ''));
+
+        $migration = require database_path('migrations/2027_01_04_100002_fix_sales_order_and_quotation_stored_print_totals.php');
+        $migration->up();
+        $after = DB::table('print_templates')->pluck('html', 'id')->all();
+        $migration->up();
+        $this->assertSame($after, DB::table('print_templates')->pluck('html', 'id')->all());
+
+        foreach (['printed_subtotal_amount', 'printed_discount_amount', 'printed_tax_amount', 'withholding_amount'] as $field) {
+            $this->assertStringContainsString("{{formatCurrency doc.{$field} doc.currency_code}}", $after[$orderId]);
+        }
+        $this->assertStringContainsString('<td class="totals-label">Tax</td>', $after[$quoteId]);
+        $this->assertStringContainsString('{{formatNumber doc.withholding_amount 2}}', $after[$quoteId]);
+    }
 }

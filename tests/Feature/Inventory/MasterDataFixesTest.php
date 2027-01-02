@@ -8,15 +8,18 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LanguageMiddleware;
 use App\Http\Requests\Inventory\ItemRequest;
 use App\Http\Requests\Inventory\ItemVariantRequest;
+use App\Http\Requests\Inventory\WarehouseRequest;
 use App\Models\Inventory\Attribute;
 use App\Models\Inventory\Category;
 use App\Models\Inventory\Item;
 use App\Models\Inventory\ItemVariant;
 use App\Models\Inventory\Unit;
+use App\Models\Inventory\Warehouse;
 use App\Models\User\User;
 use Database\Factories\Inventory\ItemFactory;
 use Database\Factories\Inventory\ItemVariantFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -78,6 +81,19 @@ class MasterDataFixesTest extends TestCase {
 
         $this->put(route('itemVariants.update', $variant), ['barcodes' => []])->assertSessionHasNoErrors();
         $this->assertSame(0, $variant->barcodes()->count());
+    }
+
+    public function test_a_warehouse_keeps_its_inactive_person_in_charge_on_save(): void {
+        $user = User::factory()->create();
+        DB::table('users')->where('id', $user->id)->update(['status' => 'inactive']);
+        $request = WarehouseRequest::create('/warehouses/x', 'PUT');
+        $route   = (new Route('PUT', '/warehouses/{warehouse}', fn () => null))->bind($request);
+        $route->setParameter('warehouse', (new Warehouse)->forceFill(['user_id' => $user->id]));
+        $request->setRouteResolver(fn () => $route);
+
+        $validator = Validator::make(['pic' => ['id' => $user->id]], ['pic.id' => $request->rules()['pic.id']]);
+
+        $this->assertTrue($validator->passes());
     }
 
     public function test_the_flag_migration_recalculates_an_existing_item(): void {

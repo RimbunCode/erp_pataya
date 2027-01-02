@@ -43,6 +43,17 @@ class PdfSignatureRenderTest extends TestCase {
     }
 
     #[Test]
+    public function only_http_addresses_of_the_app_host_are_allowed(): void {
+        config(['app.url' => 'http://localhost']);
+
+        $this->assertTrue($this->isAllowed('http://localhost/files/1/view'));
+        $this->assertTrue($this->isAllowed('/files/1/view'));
+        foreach (['file://localhost/etc/passwd', 'file:///localhost/etc/passwd', 'file:/etc/passwd', 'ftp://localhost/x', 'ws://localhost/x', 'gopher://localhost/x'] as $url) {
+            $this->assertFalse($this->isAllowed($url), $url);
+        }
+    }
+
+    #[Test]
     public function signature_img_survives_sanitizer(): void {
         $html = '<div class="approval-signature">'
             . '<img src="data:image/png;base64,iVBORw0KGgo=" alt="ttd" style="max-height:80px;display:block;" />'

@@ -3,6 +3,7 @@
 namespace App\Services\Core;
 
 use App\Models\Core\NumberCard;
+use App\Models\Scopes\DataTableScope;
 use App\Services\Core\CustomChartSource\CustomChartSourceRegistry;
 use App\Services\Core\Lookup\LookupColumns;
 use App\Services\Core\WidgetSource\WidgetSourceAccess;
@@ -140,6 +141,8 @@ class NumberCardService {
             $columns = collect($modelClass::getColumns(1))->keyBy('name')->all();
             $build   = function (array $tree) use ($modelClass, $creatorId, $columns): Builder {
                 $query = $modelClass::query();
+                // Sama dengan daftar: cabang aktif, juga bagi pengguna cabang utama.
+                DataTableScope::applyBranchFilter($query);
                 WidgetSourceAccess::constrainToViewer($query, $creatorId);
                 (new FilterEvaluator($columns))->apply($query, $tree);
 

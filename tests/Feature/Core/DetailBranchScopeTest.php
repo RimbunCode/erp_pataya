@@ -10,6 +10,7 @@ use App\Models\Asset\AssetService;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
+use App\Models\Core\ModelConnection;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Purchase\PurchaseOrder;
 use App\Models\Purchase\PurchaseReceipt;
@@ -22,6 +23,7 @@ use App\Models\User\RolePermission;
 use App\Models\User\User;
 use App\Services\Core\BranchAccess;
 use App\Services\Core\BranchScopeCache;
+use App\Services\Core\PermissionChecker;
 use Database\Factories\Inventory\DeliveryNoteFactory;
 use Database\Factories\Purchase\PurchaseOrderFactory;
 use Database\Factories\Sales\SalesOrderFactory;
@@ -31,6 +33,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Inertia\Inertia;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\Support\InitsDependentTables;
@@ -177,6 +180,25 @@ class DetailBranchScopeTest extends TestCase {
         $this->assertNotNull(Customer::query()->find($customer->id));
     }
 
+    /** Sidebar "Koneksi" pada rincian data induk menyebut semua dokumen; hanya yang boleh dibuka yang bertautan. */
+    public function test_connections_on_master_data_link_only_documents_the_user_can_open(): void {
+        $customer = Customer::query()->create(['name' => 'Pelanggan Bersama', 'is_disabled' => false]);
+        $own      = $this->makeIn(SalesOrder::class, $this->branchA);
+        $other    = $this->makeIn(SalesOrder::class, $this->branchB);
+        foreach ([$own, $other] as $order) {
+            ModelConnection::create(['model_type' => Customer::class, 'model_id' => $customer->id, 'reference_type' => SalesOrder::class, 'reference_id' => $order->id]);
+        }
+        BranchScopeCache::forget();
+        $this->withSession(['currentBranch' => $this->branchA->id]);
+        Auth::login($this->limited);
+        $this->app->instance(PermissionChecker::class, new PermissionChecker($this->permissions));
+
+        $customer->showDetail();
+        $canOpen = Inertia::getShared('connections')()->flatMap(fn (array $group) => $group['items'])->pluck('can_open', 'reference_id')->all();
+
+        $this->assertSame([$own->id => true, $other->id => false], [$own->id => $canOpen[$own->id], $other->id => $canOpen[$other->id]]);
+    }
+
     public function test_actions_on_other_branch_document_answer_not_found_and_change_nothing(): void {
         $other = $this->makeIn(SalesOrder::class, $this->branchB);
 
@@ -288,6 +310,24 @@ class DetailBranchScopeTest extends TestCase {
             ->assertOk()
             ->assertJsonPath('component', 'Core/BranchConfirm')
             ->assertJsonPath('props.documentBranch.id', $this->branchC->id);
+        $this->assertSame($this->branchA->id, session('currentBranch'));
+    }
+
+    public function test_approval_link_to_another_reachable_branch_asks_to_switch(): void {
+        $order      = $this->makeIn(SalesOrder::class, $this->branchC);
+        $schemeId   = (string) Str::ulid();
+        $instanceId = (string) Str::ulid();
+        $stamps     = ['created_at' => now(), 'updated_at' => now()];
+        DB::table('approval_schemes')->insert([
+            'id'    => $schemeId, 'name' => 'Skema', 'permission_id' => DB::table('permissions')->where('model', SalesOrder::class)->value('id'), 'name_model' => 'SalesOrder',
+            'model' => SalesOrder::class, 'is_active' => 1, 'is_example' => 0, 'trigger_on' => 'submit', ...$stamps,
+        ]);
+        DB::table('approval_instances')->insert(['id' => $instanceId, 'approval_scheme_id' => $schemeId, 'document_type' => SalesOrder::class, 'document_id' => $order->id, 'status' => 'pending', ...$stamps]);
+        DB::table('approval_instance_steps')->insert(['id' => (string) Str::ulid(), 'sequence' => 0, 'approval_instance_id' => $instanceId, 'approver_type' => 'user', 'approverable_type' => User::class, 'approverable_id' => $this->limited->id, 'status' => 'pending', ...$stamps]);
+
+        $response = $this->httpAs()->get(route('approvalInstances.show', $instanceId))->assertStatus(409);
+
+        $this->assertStringContainsString('BranchConfirm', $response->getContent());
         $this->assertSame($this->branchA->id, session('currentBranch'));
     }
 

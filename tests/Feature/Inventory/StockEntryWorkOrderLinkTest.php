@@ -89,5 +89,9 @@ class StockEntryWorkOrderLinkTest extends TestCase {
             $this->assertArrayHasKey('status', $e->errors());
         }
         $this->assertSame(0, StockLedgerEntry::withoutGlobalScopes()->where('referenceable_id', $entry->id)->count());
+
+        // Dokumen final tidak bisa diubah.
+        DB::table('stock_entries')->where('id', $entry->id)->update(['status' => json_encode([FormStatus::COMPLETED->value])]);
+        $this->putJson(route('stockEntries.update', $entry->id), $payload)->assertStatus(422)->assertJsonValidationErrors('status');
     }
 }

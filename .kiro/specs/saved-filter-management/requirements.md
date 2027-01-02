@@ -100,3 +100,9 @@ Semua terjawab di `design.md`:
 - Nama filter tersimpan unik per pengguna dan model, dan isian urutan maksimum 255 karakter (STK-58, STK-57).
 - Filter sementara tidak dicatat di log aktivitas; daftar Filter Templates menampilkan nama modul; preview hanya memuat kolom tabel (GAPC-R2, W5D-29, GAPA-403).
 - Hapus filter tersimpan meminta konfirmasi lebih dulu (STK-59, 1 Januari 2027).
+
+## Filter pribadi dan filter bersama (2 Januari 2027, perbaikan temuan review)
+
+- Halaman Filter Templates hanya menampilkan, mengubah, dan menghapus filter bersama; id filter pribadi dijawab 404.
+- `PATCH`/`DELETE /saved-filters/{id}` menolak filter bersama (403), juga bagi pembuatnya. Tombol "Timpa" di kotak simpan filter tidak menawarkan filter bersama.
+- Pratinjau Filter Template tidak memuat draft milik pengguna lain dan mengabaikan urutan pada kolom yang tidak boleh dilihat.
