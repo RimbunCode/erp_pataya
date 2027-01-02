@@ -40,6 +40,37 @@ class AssetServiceServiceTest extends TestCase {
     }
 
     #[Test]
+    public function complete_accepts_a_legacy_completed_service_without_a_completed_activity(): void {
+        Event::fake([AssetServiceCompleted::class]);
+        $service = AssetService::factory()->create([
+            'type'            => AssetServiceType::REPAIR,
+            'asset_id'        => Asset::factory()->create(['status' => [FormStatus::ACTIVE]])->id,
+            'status'          => [FormStatus::COMPLETED],
+            'completion_date' => null,
+        ]);
+
+        (new AssetServiceService)->complete($service);
+
+        $this->assertNotNull($service->fresh()->completion_date);
+    }
+
+    #[Test]
+    public function update_keeps_the_id_of_an_existing_consumed_item(): void {
+        $variant = ItemVariant::factory()->create();
+        $unit    = Unit::create(['code' => 'PCS-ID', 'name' => 'Pieces', 'conversion_factor' => 1]);
+        $rowUnit = ItemUnit::create(['item_id' => $variant->item_id, 'unit_id' => $unit->id, 'conversion_factor' => 1, 'is_default' => true]);
+        $service = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => Asset::factory()->create()->id]);
+        $row     = $service->consumedItems()->create(['item_id' => $variant->id, 'item_unit_id' => $rowUnit->id, 'quantity' => 1]);
+
+        (new AssetServiceService)->update($service, ['consumedItems' => [
+            ['id' => $row->id, 'item' => ['id' => $variant->id], 'unit' => ['id' => $rowUnit->id], 'quantity' => 2],
+        ]]);
+
+        $this->assertSame([$row->id], $service->consumedItems()->pluck('id')->all());
+        $this->assertSame(2.0, (float) $row->fresh()->quantity);
+    }
+
+    #[Test]
     public function submit_rejects_repair_when_asset_status_terminal(): void {
         $asset   = Asset::factory()->create(['status' => [FormStatus::SCRAPPED]]);
         $service = AssetService::factory()->create([

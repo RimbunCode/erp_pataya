@@ -474,6 +474,10 @@ class Asset extends Model {
     // ─── Status operasional — di luar Submitable ───────────────────────────
 
     public function scrap(): void {
+        // Unit yang masih di penyewa tidak ikut dihapusbukukan; terima kembali dulu.
+        if ((float) $this->rental_quantity > 0) {
+            throw ValidationException::withMessages(['asset' => __('asset/asset.cannot_scrap_rented', ['code' => $this->code])]);
+        }
         $this->assertStatusTransition(
             allowedFrom: [FormStatus::ACTIVE, FormStatus::ISSUED, FormStatus::OUT_OF_ORDER],
             to: FormStatus::SCRAPPED,

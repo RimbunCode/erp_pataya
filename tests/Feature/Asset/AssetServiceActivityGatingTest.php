@@ -168,6 +168,76 @@ class AssetServiceActivityGatingTest extends TestCase {
         $this->assertDatabaseMissing('asset_service_activities', ['description' => 'backdate ekstrem']);
     }
 
+    public function test_the_first_activity_can_be_moved_earlier(): void {
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
+        $service = AssetService::factory()->create([
+            'type'     => AssetServiceType::REPAIR,
+            'asset_id' => Asset::factory()->create()->id,
+            'status'   => [FormStatus::IN_PROGRESS],
+        ]);
+        $activity = $service->activities()->create([
+            'action_date' => now(),
+            'description' => 'pertama',
+            'status'      => FormStatus::IN_PROGRESS,
+        ]);
+
+        $this->actingAs($user)
+            ->withSession($this->permissions())
+            ->put(route('assetServices.activities.update', $activity), [
+                'action_date' => now()->subMinutes(15)->toDateTimeString(),
+                'description' => 'dikoreksi',
+                'status'      => FormStatus::IN_PROGRESS->value,
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('dikoreksi', $activity->fresh()->description);
+    }
+
+    public function test_only_creator_cannot_change_an_activity_of_another_users_service(): void {
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
+        $service = AssetService::factory()->create([
+            'type'          => AssetServiceType::REPAIR,
+            'asset_id'      => Asset::factory()->create()->id,
+            'status'        => [FormStatus::IN_PROGRESS],
+            'created_by_id' => User::factory()->create()->id,
+        ]);
+        $activity    = $service->activities()->create(['action_date' => now(), 'description' => 'asli', 'status' => FormStatus::IN_PROGRESS]);
+        $permissions = $this->permissions();
+
+        $permissions['permissions'][AssetService::class][0][0]['only_creator'] = true;
+
+        $this->actingAs($user)
+            ->withSession($permissions)
+            ->put(route('assetServices.activities.update', $activity), [
+                'action_date' => now()->toDateTimeString(),
+                'description' => 'ubah',
+                'status'      => FormStatus::IN_PROGRESS->value,
+            ])
+            ->assertForbidden();
+
+        $this->assertSame('asli', $activity->fresh()->description);
+    }
+
+    public function test_a_consumed_item_unit_must_belong_to_its_item(): void {
+        $user = User::factory()->create();
+        $this->affiliateWithMainBranch($user);
+        $variant = ItemVariant::factory()->create();
+        $unit    = Unit::create(['code' => 'PCS-CI', 'name' => 'Pieces', 'conversion_factor' => 1]);
+        $foreign = ItemUnit::create(['item_id' => Item::factory()->create()->id, 'unit_id' => $unit->id, 'conversion_factor' => 100]);
+
+        $this->actingAs($user)
+            ->withSession($this->permissions())
+            ->post(route('assetServices.store'), [
+                'type'          => 'repair',
+                'asset'         => ['id' => Asset::factory()->create()->id],
+                'failure_date'  => now()->toDateString(),
+                'consumedItems' => [['item' => ['id' => $variant->id], 'unit' => ['id' => $foreign->id], 'quantity' => 1]],
+            ])
+            ->assertSessionHasErrors('consumedItems.0.unit.id');
+    }
+
     /**
      * Requirement 9 AC10: activity status=completed wajib action_date
      * SETELAH activity terbesar yang sudah ada.

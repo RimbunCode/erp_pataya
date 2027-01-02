@@ -101,8 +101,8 @@ class AssetMaintenanceController extends Controller {
     }
 
     /**
-     * Route `{task}` tidak membawa parameter `assetMaintenance`, jadi penjaga umum melewatkannya: aturan cabang
-     * diterapkan lewat maintenance induknya, sebelum binding dan validasi.
+     * Route `{task}` tidak membawa parameter `assetMaintenance`, jadi penjaga umum melewatkannya: aturan cabang dan
+     * "hanya milik sendiri" diterapkan lewat maintenance induknya, sebelum binding dan validasi.
      */
     private function guardTaskBranch(Request $request): void {
         $task = $request->route()?->parameter('task');
@@ -117,6 +117,8 @@ class AssetMaintenanceController extends Controller {
         if ($id !== null) {
             BranchAccess::confirmLoggedDocumentBranch($request, $user, AssetMaintenance::class, (string) $id);
             BranchAccess::assertDocumentsAccessible($user, AssetMaintenance::class, [$id]);
+            // "Hanya milik sendiri" dinilai lewat maintenance induknya.
+            abort_if($this->onlyCreator && DB::table('asset_maintenances')->where('id', $id)->value('created_by_id') != $user->id, 403);
         }
     }
 

@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'cannot_scrap_rented'    => 'Aset :code tidak bisa dibuang karena masih ada unit yang disewakan.',
     'location_not_in_branch' => 'Lokasi aset harus berada di cabang aktif Anda.',
     'title'                  => 'Aset',
     'add'                    => 'Aset Baru',

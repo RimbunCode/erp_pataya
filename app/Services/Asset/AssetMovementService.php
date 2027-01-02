@@ -132,6 +132,9 @@ class AssetMovementService implements SubmitableService {
             if (\in_array(FormStatus::CANCELED, $current->status ?? [], true)) {
                 return $model->refresh();
             }
+            if (! $current->canCancel()) {
+                throw ValidationException::withMessages(['status' => __('asset/movement.cancel_from_delivery_note')]);
+            }
 
             foreach ($current->items()->whereNotNull('applied_state')->orderBy('asset_id')->get() as $item) {
                 $asset = Asset::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($item->asset_id);

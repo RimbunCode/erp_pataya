@@ -161,3 +161,10 @@ Nomor mengikuti bagian 7 `docs/qa-e2e-browser-2026-12-24.md`. Pemilik produk men
 | 37a | Servis lama `COMPLETED` tanpa `completion_date` menampilkan tombol Complete, dan server menerima `complete()` untuknya. Disetujui pemilik produk. | Tanpa itu tidak ada cara menyelesaikannya di layar | pertanyaan sesudah no. 37 | Selesai 26 Desember 2026 |
 | 42a | "Tanpa suku cadang" berarti tanpa item stok; servis yang hanya berisi item non-stok juga punya Start Work. Disetujui pemilik produk. | Item non-stok tidak punya stok untuk ditunggu | pertanyaan sesudah no. 42 | Selesai 26 Desember 2026 |
 | 42 | Servis tanpa suku cadang tetap menampilkan tombol Start Work. | Servis itu tidak bisa dimulai dari layar | W11A-6 | Selesai 26 Desember 2026 |
+
+## Perbaikan temuan review (2 Januari 2027)
+
+- Route per aktivitas (`/assetServices/activities/{activity}`) dan per tugas perawatan memakai aturan cabang (404) serta `only_creator` (403) dokumen induknya.
+- Waktu aktivitas pertama boleh dikoreksi lebih awal; aktivitas lain tetap tidak boleh mendahului aktivitas pertama.
+- Servis lama `COMPLETED` tanpa aktivitas selesai memakai waktu sekarang sebagai `completion_date` saat diselesaikan (keputusan 37a).
+- Baris suku cadang mempertahankan id saat draft disimpan ulang, dan satuannya harus milik barang baris itu.

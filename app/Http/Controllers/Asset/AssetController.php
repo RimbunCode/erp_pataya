@@ -95,16 +95,20 @@ class AssetController extends Controller {
     public function update(AssetRequest $request, Asset $asset) {
         // Dijaga di sini, bukan di Service: sinkron faktur pembelian (`CreateAssetFromPurchase`) sah mengubah aset aktif.
         DB::transaction(function () use ($request, $asset) {
-            // Baris faktur dikunci sebelum asetnya, urutan yang sama dengan persetujuan retur faktur.
-            $invoiceLineIds = array_filter([$asset->purchase_invoice_item_id, $request->validated('purchase_invoice_item_id')]);
-            if ($invoiceLineIds !== []) {
-                PurchaseInvoiceItem::query()->whereKey($invoiceLineIds)->orderBy('id')->lockForUpdate()->get(['id']);
-            }
+            $this->lockInvoiceLines($asset, $request->validated('purchase_invoice_item_id'));
             $asset->lockDraft('core/errors.update_not_draft');
             $this->assetService->update($asset, $request->validated());
         });
 
         return back();
+    }
+
+    /** Baris faktur dikunci sebelum asetnya, urutan yang sama dengan persetujuan retur faktur. */
+    private function lockInvoiceLines(Asset $asset, ?string $newInvoiceLineId): void {
+        $invoiceLineIds = array_filter([$asset->purchase_invoice_item_id, $newInvoiceLineId]);
+        if ($invoiceLineIds !== []) {
+            PurchaseInvoiceItem::query()->whereKey($invoiceLineIds)->orderBy('id')->lockForUpdate()->get(['id']);
+        }
     }
 
     public function submit(Asset $asset) {
@@ -115,6 +119,8 @@ class AssetController extends Controller {
 
     public function action(Asset $asset, string $action) {
         return DB::transaction(function () use ($asset, $action) {
+            // Dikunci dan dibaca ulang sebelum diperiksa: aksi atau dokumen lain atas aset ini menunggu.
+            $asset = Asset::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($asset->getKey());
             match ($action) {
                 'scrap'            => $asset->scrap(),
                 'setInMaintenance' => $asset->setInMaintenance(),
@@ -132,6 +138,7 @@ class AssetController extends Controller {
         $validated = $request->validated();
 
         DB::transaction(function () use ($asset, $validated) {
+            $this->lockInvoiceLines($asset, $validated['purchase_invoice_item_id'] ?? null);
             $asset->lockDraft('asset/asset.cannot_complete_after_submit');
 
             if ($validated['mode'] === 'split') {

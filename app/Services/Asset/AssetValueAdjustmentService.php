@@ -16,6 +16,7 @@ use App\Services\Finances\Ledger\FiscalPeriodService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class AssetValueAdjustmentService implements SubmitableService {
     public function create(array $data): Model {
@@ -118,6 +119,7 @@ class AssetValueAdjustmentService implements SubmitableService {
 
             if ($current->glPostingStatus()->where('status', FormStatus::POSTED->value)->exists()) {
                 $asset = Asset::withoutGlobalScope('branch')->lockForUpdate()->findOrFail($current->asset_id);
+                $this->assertMayRevert($asset, (float) $current->difference_amount);
                 $asset->update(['gross_purchase_amount' => (float) $asset->gross_purchase_amount - (float) $current->difference_amount]);
                 app(DepreciationScheduleGenerator::class)->recalculate($asset);
             }
@@ -125,6 +127,23 @@ class AssetValueAdjustmentService implements SubmitableService {
 
             return $model;
         });
+    }
+
+    /**
+     * Nilai yang sudah diterapkan hanya ditarik lagi selagi asetnya masih utuh, dan nilai bukunya sesudah ditarik tidak
+     * di bawah nilai sisa.
+     *
+     * @throws ValidationException
+     */
+    private function assertMayRevert(Asset $asset, float $difference): void {
+        $disposed = [FormStatus::SCRAPPED->value, FormStatus::SOLD->value, FormStatus::PARTIALLY_SOLD->value];
+        if ($asset->isCanceled() || array_intersect(array_column((array) $asset->status, 'value'), $disposed) !== []
+            || (float) $asset->sold_quantity > 0 || $asset->postedDisposalQuantity() > 0) {
+            throw ValidationException::withMessages(['status' => __('asset/valueAdjustment.cancel_blocked_disposed', ['code' => $asset->code])]);
+        }
+        if ($difference > 0 && round($asset->bookValue() - $difference - (float) $asset->expected_value_after_useful_life, 2) < 0) {
+            throw ValidationException::withMessages(['status' => __('asset/valueAdjustment.cancel_blocked_below_salvage', ['code' => $asset->code])]);
+        }
     }
 
     public function amend(Model $model): mixed {

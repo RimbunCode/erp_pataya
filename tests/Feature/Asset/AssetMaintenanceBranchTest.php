@@ -60,7 +60,7 @@ class AssetMaintenanceBranchTest extends TestCase {
         return AssetMaintenance::factory()->create(['asset_id' => $asset->id]);
     }
 
-    private function send(string $method, string $uri, array $data = [], ?User $user = null) {
+    private function send(string $method, string $uri, array $data = [], ?User $user = null, bool $onlyCreator = false) {
         $all = ['select' => true, 'read' => true, 'write' => true, 'create' => true, 'delete' => true];
 
         // Route menyimpan instance controller antar request dalam satu proses tes; di server dibangun baru tiap request.
@@ -69,7 +69,7 @@ class AssetMaintenanceBranchTest extends TestCase {
         }
 
         return $this->actingAs($user ?? $this->user)
-            ->withSession(['currentBranch' => $this->own->id, 'permissions' => [AssetMaintenance::class => [0 => [['model' => AssetMaintenance::class, 'level' => 0, 'only_creator' => false, 'permissions' => $all]]]]])
+            ->withSession(['currentBranch' => $this->own->id, 'permissions' => [AssetMaintenance::class => [0 => [['model' => AssetMaintenance::class, 'level' => 0, 'only_creator' => $onlyCreator, 'permissions' => $all]]]]])
             ->json($method, $uri, $data);
     }
 
@@ -110,6 +110,31 @@ class AssetMaintenanceBranchTest extends TestCase {
         BranchScopeCache::forget();
         $this->send('DELETE', route('assetMaintenances.tasks.destroy', $task), [], $main)->assertRedirect();
         $this->assertSoftDeleted($task);
+    }
+
+    public function test_only_creator_cannot_change_a_task_of_another_users_maintenance(): void {
+        $maintenance = $this->maintenanceIn($this->own);
+        DB::table('asset_maintenances')->where('id', $maintenance->id)->update(['created_by_id' => User::factory()->create()->id]);
+        $task = AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $maintenance->id]);
+
+        $this->send('PUT', route('assetMaintenances.tasks.update', $task), onlyCreator: true)->assertForbidden();
+        $this->send('DELETE', route('assetMaintenances.tasks.destroy', $task), onlyCreator: true)->assertForbidden();
+
+        $this->assertNotSoftDeleted($task);
+    }
+
+    public function test_an_activity_of_another_branch_service_is_404(): void {
+        $service = AssetService::factory()->create(['asset_id' => Asset::factory()->create()->id]);
+        DB::table('asset_services')->where('id', $service->id)->update(['branch_id' => $this->foreign->id]);
+        $activity = $service->activities()->create(['action_date' => now(), 'description' => 'asli', 'status' => FormStatus::IN_PROGRESS]);
+        $write    = [['model' => AssetService::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'write' => true]]];
+
+        $this->actingAs($this->user)
+            ->withSession(['currentBranch' => $this->own->id, 'permissions' => [AssetService::class => [0 => $write]]])
+            ->putJson(route('assetServices.activities.update', $activity), ['description' => 'ubah'])
+            ->assertNotFound();
+
+        $this->assertSame('asli', $activity->fresh()->description);
     }
 
     public function test_listing_and_log_rules_hide_other_branches(): void {

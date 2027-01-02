@@ -108,3 +108,8 @@ Disetujui pemilik produk. Alasan: pola ERP lazim (dokumen basi tidak boleh diter
 ## Perbaikan 1 Januari 2027 (QA sev 2/1)
 
 - Cabang dokumen mengikuti aturan cabang perusahaan yang sama, dan isian lokasi atau pemegang tanpa id ditolak 422 (W5A-18, W5A-22).
+
+## Perbaikan temuan review (2 Januari 2027)
+
+- Perpindahan `rent_out`, `return_from_rent`, dan `sell` (dicatat otomatis dari Delivery Note) tidak bisa dibatalkan langsung; tombol Batal tidak tampil. Perubahannya hanya lewat alur Delivery Note.
+- Lookup generik baris perpindahan mengikuti cabang perpindahan induknya.

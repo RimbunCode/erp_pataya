@@ -142,7 +142,7 @@ class AssetPurchaseValuation {
             ->keyBy('id')->put($row->id, $row)->values();
         $allocation    = $this->allocate($rows, $invoiceItem, $row->id)[$row->id] ?? [];
         [$net, $gross] = $this->rowValue($row, $allocation);
-        $ratio         = min(1, $quantity / max(1, (int) $row->netQuantity()));
+        $ratio         = min(1, $quantity / max(1, app(AssetPurchaseReturn::class)->netUnits($row)));
 
         return [round($net * $ratio, 2), round($gross * $ratio, 2)];
     }
@@ -449,7 +449,7 @@ class AssetPurchaseValuation {
         }
 
         [$net, $gross]  = $this->rowValue($row, $allocation);
-        $received       = max(1, (int) $row->netQuantity());
+        $received       = max(1, app(AssetPurchaseReturn::class)->netUnits($row));
         $coversRow      = $pieces->sum('asset_quantity') >= $received;
         $remainingNet   = $net;
         $remainingGross = $gross;

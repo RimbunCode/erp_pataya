@@ -1,14 +1,15 @@
 <?php
 
 return [
-    'target_not_in_branch' => 'Lokasi tujuan harus berada di cabang yang boleh Anda pakai.',
-    'title'                => 'Perpindahan Aset',
-    'add'                  => 'Perpindahan Baru',
-    'new'                  => 'Perpindahan Baru',
-    'delete'               => 'Hapus Perpindahan',
-    'delete.description'   => 'Apakah Anda yakin ingin menghapus perpindahan ini?',
-    'delete.confirm'       => 'Hapus',
-    'cancel'               => 'Batal',
+    'cancel_from_delivery_note' => 'Perpindahan sewa, retur sewa, dan penjualan dicatat dari Delivery Note dan tidak bisa dibatalkan di sini.',
+    'target_not_in_branch'      => 'Lokasi tujuan harus berada di cabang yang boleh Anda pakai.',
+    'title'                     => 'Perpindahan Aset',
+    'add'                       => 'Perpindahan Baru',
+    'new'                       => 'Perpindahan Baru',
+    'delete'                    => 'Hapus Perpindahan',
+    'delete.description'        => 'Apakah Anda yakin ingin menghapus perpindahan ini?',
+    'delete.confirm'            => 'Hapus',
+    'cancel'                    => 'Batal',
 
     'asset_must_be_active'             => 'Aset :code harus berstatus Active untuk disertakan dalam perpindahan.',
     'transfer_requires_both_locations' => 'Transfer membutuhkan lokasi asal dan lokasi tujuan.',

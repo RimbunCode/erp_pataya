@@ -41,7 +41,9 @@ class PostDepreciationEntry implements ShouldQueue {
             // Aset dikunci lalu baris dibaca ulang: hitung ulang jadwal bisa berjalan sejak baris dimuat.
             Asset::withoutGlobalScope('branch')->lockForUpdate()->whereKey($event->schedule->asset_id)->first();
             $schedule = $event->schedule->refresh();
-            $asset    = $schedule->asset;
+            // Tanpa scope cabang: retry dijalankan dalam sesi pengguna yang cabang aktifnya bisa berbeda.
+            $asset = $schedule->asset()->withoutGlobalScope('branch')->first();
+            $schedule->setRelation('asset', $asset);
 
             // Jaring pengaman: aset batal atau terjual habis, jadwal yang telanjur antre tidak diposting.
             if ($schedule->trashed() || $asset->isCanceled() || $asset->isFullySold()) {

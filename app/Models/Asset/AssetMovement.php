@@ -72,6 +72,11 @@ class AssetMovement extends Model {
         ];
     }
 
+    /** Perpindahan sewa, retur sewa, dan penjualan dicatat dari Delivery Note dan hanya berubah lewat dokumen itu. */
+    public function canCancel(): bool {
+        return ! \in_array($this->purpose, [AssetMovementPurpose::RENT_OUT, AssetMovementPurpose::RETURN_FROM_RENT, AssetMovementPurpose::SELL], true);
+    }
+
     public function items(): HasMany {
         return $this->hasMany(AssetMovementItem::class);
     }

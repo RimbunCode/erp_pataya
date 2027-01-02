@@ -10,7 +10,10 @@ use App\Models\Asset\AssetMovementItem;
 use App\Models\Asset\AssetValueAdjustment;
 use App\Models\Core\Branch;
 use App\Models\Core\FormatingSeries;
+use App\Models\User\User;
 use App\Services\Asset\AssetMovementService;
+use App\Services\Core\BranchScopeCache;
+use App\Services\Core\Lookup\LookupGuard;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -77,6 +80,25 @@ class AssetDocumentBranchTest extends TestCase {
         (require database_path('migrations/2026_12_31_200002_fill_branch_on_asset_movements_and_value_adjustments.php'))->up();
 
         $this->assertSame($locations[0]->branch_id, DB::table('asset_movements')->where('id', $movement->id)->value('branch_id'));
+    }
+
+    public function test_the_generic_lookup_of_movement_rows_follows_the_movement_branch(): void {
+        [$own, $other] = array_map(fn (string $code): Branch => Branch::create(['name' => "Cabang {$code}", 'code' => $code]), ['CDF', 'CDG']);
+        foreach ([$own, $other] as $branch) {
+            $movement = AssetMovement::factory()->create(['branch_id' => $branch->id]);
+            AssetMovementItem::factory()->create(['asset_movement_id' => $movement->id]);
+        }
+        $user = User::factory()->create();
+        $user->branches()->attach($own->id);
+        BranchScopeCache::forget();
+        $this->actingAs($user);
+        session(['currentBranch' => $own->id]);
+        LookupGuard::activate(request());
+
+        $rows = AssetMovementItem::query()->get();
+
+        $this->assertCount(1, $rows);
+        $this->assertSame($own->id, DB::table('asset_movements')->where('id', $rows->first()->asset_movement_id)->value('branch_id'));
     }
 
     private function assertRefused(Closure $action): void {

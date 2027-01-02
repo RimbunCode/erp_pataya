@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'cannot_scrap_rented'    => 'Asset :code cannot be scrapped while some of its units are rented out.',
     'location_not_in_branch' => 'The asset location must belong to your active branch.',
     'title'                  => 'Asset',
     'add'                    => 'New Asset',

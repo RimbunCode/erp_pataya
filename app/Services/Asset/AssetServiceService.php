@@ -104,6 +104,8 @@ class AssetServiceService implements SubmitableService {
             ->values()
             ->all();
 
+        // Id yang bukan milik servis ini (mis. salinan dokumen lain) dibuat sebagai baris baru.
+        $existingIds = $assetService->consumedItems()->pluck('id')->all();
         $assetService->consumedItems()->whereNotIn('id', $itemIds)->delete();
 
         foreach (Utils::numberRows($items) as $item) {
@@ -112,7 +114,7 @@ class AssetServiceService implements SubmitableService {
             $payload                   = Arr::only($item, ['item_id', 'item_unit_id', 'quantity', 'position']);
             $payload['valuation_rate'] = $this->stockRate($assetService, $item['item_id'], $item['item_unit_id']);
 
-            if (Ulid::isValid((string) ($item['id'] ?? null))) {
+            if (\in_array($item['id'] ?? null, $existingIds, true)) {
                 $assetService->consumedItems()->where('id', $item['id'])->update($payload);
 
                 continue;
@@ -530,7 +532,8 @@ class AssetServiceService implements SubmitableService {
                 ->reorder('action_date', 'desc')
                 ->first();
 
-            $assetService->update(['completion_date' => $completedActivity->action_date]);
+            // Servis lama `COMPLETED` tanpa aktivitas selesai (keputusan 37a) memakai waktu sekarang.
+            $assetService->update(['completion_date' => $completedActivity?->action_date ?? now()]);
 
             if ($assetService->type === AssetServiceType::REPAIR && $assetService->capitalize_repair_cost) {
                 $asset->additional_asset_cost = (float) $asset->additional_asset_cost + $assetService->totalRepairCost();
