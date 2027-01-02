@@ -394,8 +394,10 @@ class DeliveryNoteRequestAssetItemsTest extends TestCase {
         BranchScopeCache::forget();
         $this->withSession(['currentBranch' => $own->id]);
         Auth::login($user);
-        $message = __('asset/service.asset_not_in_branch');
-        $errors  = function (Branch $branch): array {
+        $message = __('sales/offSource.asset_not_in_active_branch');
+        // Pesanan tanpa cabang ditolak lebih dulu bagi pengguna berbatas.
+        DB::table('sales_orders')->where('id', $this->regularSoItem->sales_order_id)->update(['branch_id' => $own->id]);
+        $errors = function (Branch $branch): array {
             DB::table('assets')->where('id', $this->asset->id)->update(['branch_id' => $branch->id]);
 
             return $this->validate([
@@ -406,6 +408,6 @@ class DeliveryNoteRequestAssetItemsTest extends TestCase {
         };
 
         $this->assertContains($message, $errors($other));
-        $this->assertNotContains($message, $errors($own));
+        $this->assertSame([], $errors($own));
     }
 }

@@ -72,7 +72,7 @@ final class OffSourceItemRules {
 
         foreach ($assetIdByIndex as $index => $assetId) {
             if (! $branch->allows($assetId)) {
-                $validator->errors()->add("items.{$index}.asset.id", __('asset/service.asset_not_in_branch'));
+                $validator->errors()->add("items.{$index}.asset.id", __('sales/offSource.asset_not_in_active_branch'));
             } elseif (! $active->has($assetId)) {
                 $validator->errors()->add("items.{$index}.asset.id", __($itemsTable === 'sales_invoice_items' ? 'sales/offSource.asset_not_billable' : 'sales/offSource.asset_not_active'));
             } elseif ($used->has($assetId)) {

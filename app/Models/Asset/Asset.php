@@ -307,7 +307,7 @@ class Asset extends Model {
      * cabang aktif pengguna.
      */
     public function branch(): ?Branch {
-        return $this->assetLocation()->withoutGlobalScope('branch')->first()?->branch;
+        return $this->asset_location_id === null ? null : $this->assetLocation()->withoutGlobalScope('branch')->first()?->branch;
     }
 
     protected function totalAssetCost(): Attribute {

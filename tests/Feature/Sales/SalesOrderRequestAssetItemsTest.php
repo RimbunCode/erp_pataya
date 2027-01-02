@@ -296,7 +296,7 @@ class SalesOrderRequestAssetItemsTest extends TestCase {
         BranchScopeCache::forget();
         $this->withSession(['currentBranch' => $own->id]);
         Auth::login($user);
-        $message = __('asset/service.asset_not_in_branch');
+        $message = __('sales/offSource.asset_not_in_active_branch');
         $errors  = function (Branch $branch): array {
             DB::table('assets')->where('id', $this->asset->id)->update(['branch_id' => $branch->id]);
 

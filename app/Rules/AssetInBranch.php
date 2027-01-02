@@ -22,7 +22,7 @@ class AssetInBranch implements ValidationRule {
     public function validate(string $attribute, mixed $value, Closure $fail): void {
         // Bentuk selain teks ditolak `ExistsExcludingTrashed`.
         if (\is_string($value) && ! $this->allows($value)) {
-            $fail('asset/service.asset_not_in_branch')->translate();
+            $fail('sales/offSource.asset_not_in_active_branch')->translate();
         }
     }
 

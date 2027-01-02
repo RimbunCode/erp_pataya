@@ -218,7 +218,7 @@ class AssetMaintenanceBranchTest extends TestCase {
         // Di endpoint lookup pun jadwal tetap membawa nama timnya, sedangkan tim itu sendiri tersaring.
         LookupGuard::activate(request());
         $this->assertNull(AssetMaintenanceTeam::find($far->id));
-        $maintenance->forceFill(['maintenance_team_id' => $far->id])->save();
+        $maintenance->fresh()->update(['maintenance_team_id' => $far->id]);
         $this->assertSame($far->id, $maintenance->fresh()->maintenanceTeam?->id);
     }
 
