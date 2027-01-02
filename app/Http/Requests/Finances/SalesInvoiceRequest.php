@@ -113,7 +113,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
     public function withValidator(Validator $validator): void {
         $this->validateDerivedBranch($validator, 'forSalesInvoice');
         $validator->after(function (Validator $validator): void {
-            RowUnitRules::validate($validator, RowUnitRules::rows($this->input('items')));
+            $this->validateRowUnits($validator);
             if ($validator->errors()->isNotEmpty() || filled($this->input('return_against.id'))) {
                 return;
             }
@@ -193,6 +193,22 @@ class SalesInvoiceRequest extends BaseFormRequest {
         });
     }
 
+    /** Barang baris SO diambil dari baris SO-nya, sama dengan `SalesInvoiceService::fillItemRelations`. */
+    private function validateRowUnits(Validator $validator): void {
+        $rows      = (array) $this->input('items', []);
+        $lineIds   = collect($rows)->pluck('sales_order_item.id')->filter(fn ($id): bool => \is_string($id))->all();
+        $lineItems = array_change_key_case(SalesOrderItem::query()->whereKey($lineIds)->pluck('item_id', 'id')->all());
+        $pairs     = RowUnitRules::rows($rows);
+        foreach ($rows as $index => $row) {
+            $lineId = data_get($row, 'sales_order_item.id');
+            if (\is_string($lineId)) {
+                $pairs[$index][0] = $lineItems[strtolower($lineId)] ?? $pairs[$index][0];
+            }
+        }
+
+        RowUnitRules::validate($validator, $pairs);
+    }
+
     /**
      * Kurs ketikan hanya dari pengguna berizin `override_exchange_rate` beserta alasan (U-10-2); aturan dan pelakunya
      * dikelola `InvoiceRateOverride`.
@@ -244,7 +260,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
             }
         }
 
-        $this->merge(['items' => $items]);
+        $this->merge(['items' => ReturnAgainstItemRules::inheritLinks($items, $this->input('return_against.id'), 'sales_invoice_items', 'sales_invoice_id', ['sales_order_item.id' => 'sales_order_item_id'])]);
     }
 
     /**

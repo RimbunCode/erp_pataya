@@ -4,6 +4,7 @@ namespace App\Services\Purchase;
 
 use App\Contracts\SubmitableService;
 use App\Enums\FormStatus;
+use App\Http\Requests\Purchase\Rules\SourceLineRules;
 use App\Models\Asset\AssetServiceConsumedItem;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\ModelConnection;
@@ -137,18 +138,21 @@ class PurchaseRequestService implements SubmitableService {
     }
 
     public function onApproved(Model $purchaseRequest): mixed {
+        $items = $purchaseRequest->items()
+            ->whereNotNull('referenceable_type')
+            ->whereNotNull('referenceable_id')
+            ->get();
+        // Draft lama bisa menyimpan jenis atau baris sumber yang tidak ada.
+        foreach ($items as $item) {
+            if (! \in_array($item->referenceable_type, SourceLineRules::REQUEST_SOURCES, true) || $item->referenceable === null) {
+                throw ValidationException::withMessages(['items' => __('purchase/purchaseOrder.source_line_invalid')]);
+            }
+        }
+
         DB::beginTransaction();
         $purchaseRequest->update([
             'status' => FormStatus::TO_ORDER,
         ]);
-
-        $items = $purchaseRequest->items()
-            ->whereNotNull('referenceable_type')
-            ->whereNotNull('referenceable_id')
-            ->with([
-                'referenceable',
-            ])
-            ->get();
 
         $modelConnections = [];
         foreach ($items as $item) {

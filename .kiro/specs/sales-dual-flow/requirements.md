@@ -142,11 +142,13 @@ Status untuk SalesOrder (disimpan sebagai array JSON via Submitable). Status kir
 | `PARTIALLY_DELIVERED` | 0 < delivered_qty < quantity (existing) |
 | `DELIVERED` | delivered_qty >= quantity & delta==0 (existing) |
 | `OVER_DELIVERED` | delivered_qty > quantity (**baru** di FormStatus enum) |
-| `TO_BILL` | billed_qty == 0 (existing) |
-| `PARTIALLY_BILLED` | 0 < billed_qty < quantity (existing) |
-| `BILLED` | billed_qty >= quantity & delta==0 (existing) |
-| `OVER_BILLED` | billed_qty > quantity (existing) |
+| `TO_BILL` | semua baris billed_qty == 0 (existing) |
+| `PARTIALLY_BILLED` | ada yang ditagih dan ada baris dengan billed_qty < quantity |
+| `BILLED` | tiap baris billed_qty == quantity (toleransi 0,0001) |
+| `OVER_BILLED` | tidak ada baris kurang dan ada baris billed_qty > quantity |
 | `COMPLETED` | via Mark Done, delivery==invoice, semua item match (existing) |
+
+Status tagih dan kirim dinilai per baris, bukan dari jumlah lintas baris (2 Januari 2027, perbaikan temuan review).
 
 ## 3. Non-functional Requirements
 
@@ -252,3 +254,12 @@ Berlaku juga untuk Purchase Invoice. Data lama tidak dimigrasikan.
 - GAPB-11: saat tanggal dokumen diubah di form SO, PO, Sales Invoice, atau Purchase Invoice, semua jatuh tempo termin (termasuk tanggal diskonnya) digeser sebesar selisih hari; yang kosong tetap kosong. Tanggal yang dikosongkan lalu diisi lagi dihitung dari tanggal terakhir yang terisi.
 - K-b5: Delivery Note dari Internal Order dan Work Order internal hanya menerima cabang tujuan yang merupakan cabang perusahaan aktif; cabang yang sudah tersimpan pada dokumen atau Delivery Note yang diretur tetap boleh.
 - W10A-10: centang "Using Transit" di Stock Entry disembunyikan dan nilai kiriman diabaikan sampai alur transit ada.
+
+## Perbaikan temuan review (2 Januari 2027)
+
+- Retur Delivery Note boleh masuk gudang lain; reservasi pesanan dipulihkan di gudang baris pesanan (sejalan W10A-2), paling banyak sebesar sisa pesanan yang belum dicadangkan. Jumlahnya dicatat di baris retur (termasuk nol) dan pembatalan retur melepas persis itu. Retur lama tanpa catatan dilepas dari gudang retur, tempat reservasinya dulu dipulihkan.
+- Baris jasa Asset Service tidak bisa diretur: ditolak saat simpan dan setujui, dan tidak diisikan saat retur dibuat dari Delivery Note asal. Pilihan "Return Against" di form masih memuat barisnya; pengguna menghapusnya sebelum simpan.
+- Status tagih SO dinilai per baris, sama dengan status kirim (SAL-1): kelebihan tagih satu baris tidak menutup kekurangan baris lain (FR8).
+- Baris retur Sales Invoice mewarisi tautan baris Sales Order dari baris faktur asal bila tidak dikirim; tautan yang berbeda ditolak, juga saat ajukan dan setujui.
+- Satuan baris Sales Invoice dari Sales Order dicocokkan dengan barang baris pesanan, juga pada retur (CRM-14).
+- Ringkasan cetak Sales Order memuat Subtotal, Potongan (sebelum pajak), Pajak, Pajak Dipotong (bila ada, sebagai informasi), dan Grand Total. Cetak Quotation spare part memakai label "Tax" untuk pajak penambah dan baris "Withholding Tax (Info)" bila ada pajak potong. Templat tersimpan hanya diubah bila belum diubah pengguna.

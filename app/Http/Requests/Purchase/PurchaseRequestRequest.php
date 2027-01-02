@@ -4,6 +4,7 @@ namespace App\Http\Requests\Purchase;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\Inventory\InputBounds;
+use App\Http\Requests\Purchase\Rules\SourceLineRules;
 use App\Http\Requests\Rules\RowUnitRules;
 use App\Rules\ActiveItemVariant;
 use App\Rules\ExistsExcludingTrashed;
@@ -23,6 +24,7 @@ class PurchaseRequestRequest extends BaseFormRequest {
         $validator->after(function (Validator $validator): void {
             InputBounds::assertWholeFixedAssets($validator, (array) $this->input('items', []));
             RowUnitRules::validate($validator, RowUnitRules::rows($this->input('items')));
+            SourceLineRules::validate($validator, (array) $this->input('items', []), SourceLineRules::REQUEST_SOURCES, $this->user());
         });
     }
 

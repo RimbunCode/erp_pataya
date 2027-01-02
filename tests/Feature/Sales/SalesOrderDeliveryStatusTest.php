@@ -112,4 +112,14 @@ class SalesOrderDeliveryStatusTest extends TestCase {
 
         return $order;
     }
+
+    public function test_over_billing_of_one_row_does_not_hide_a_shortage_of_another(): void {
+        $order = $this->order();
+        $order->items()->create(['item_id' => $this->variant(stock: false)->id, 'quantity' => 2, 'billed_quantity' => 3, 'price' => 0]);
+        $order->items()->create(['item_id' => $this->variant(stock: false)->id, 'quantity' => 2, 'billed_quantity' => 1, 'price' => 0]);
+
+        app(SalesOrderService::class)->updateSalesOrderStatus($order);
+
+        $this->assertContains(FormStatus::PARTIALLY_BILLED, $order->fresh()->status);
+    }
 }

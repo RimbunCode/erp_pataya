@@ -31,6 +31,7 @@ use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\Core\SourceQuantityGuard;
 use App\Services\Finances\Currency\DocumentExchangeRateResolver;
+use App\Services\Finances\LineProgress;
 use App\Services\Finances\PaymentTermAmounts;
 use App\Services\Finances\Settlement\FinancePermission;
 use App\Services\Finances\Settlement\InvoiceRateOverride;
@@ -417,20 +418,8 @@ class SalesOrderService implements SubmitableService {
         $salesOrder = SalesOrder::where('id', $salesOrder->id)->lockForUpdate()->firstOrFail();
         // Dibaca berkunci: snapshot bisa lebih lama daripada kunci header.
         $salesOrder->load(['items' => fn ($query) => $query->lockForUpdate(), 'items.taxLines', 'items.item' => fn ($query) => $query->withTrashed()]);
-        $totalQty      = $salesOrder->items->sum('quantity');
-        $totalBilled   = $salesOrder->items->sum('billed_quantity');
         $deliverStatus = $this->deliveryStatus($salesOrder);
-
-        $billStatus = FormStatus::TO_BILL;
-        if ($totalBilled > 0) {
-            if ($totalBilled > $totalQty) {
-                $billStatus = FormStatus::OVER_BILLED;
-            } elseif ($totalBilled < $totalQty) {
-                $billStatus = FormStatus::PARTIALLY_BILLED;
-            } else {
-                $billStatus = FormStatus::BILLED;
-            }
-        }
+        $billStatus    = LineProgress::status($salesOrder->items, 'billed_quantity', FormStatus::TO_BILL, FormStatus::PARTIALLY_BILLED, FormStatus::BILLED, FormStatus::OVER_BILLED);
 
         $status = Utils::replaceStatus($salesOrder->status, [
             FormStatus::TO_DELIVER,

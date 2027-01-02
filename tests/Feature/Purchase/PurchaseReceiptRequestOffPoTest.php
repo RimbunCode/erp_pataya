@@ -398,4 +398,37 @@ class PurchaseReceiptRequestOffPoTest extends TestCase {
 
         $this->assertFalse($validator->fails(), json_encode($validator->errors()->toArray()));
     }
+
+    /** Retur terikat PO, pemasok, dan baris PO penerimaan asal; barang aset tetap berkuantitas bulat. */
+    #[Test]
+    public function a_return_must_follow_the_order_supplier_and_order_line_of_its_receipt(): void {
+        $original = BaseModel::withoutEvents(fn () => PurchaseReceipt::create([
+            'code'              => 'PR-' . fake()->unique()->randomNumber(8),
+            'date'              => now(),
+            'purchase_order_id' => $this->po->id,
+            'supplier_id'       => $this->supplier->id,
+            'created_by_id'     => $this->user->id,
+        ]));
+        DB::table('purchase_receipts')->where('id', $original->id)->update(['status' => json_encode([FormStatus::RECEIVED->value])]);
+        $originalRow = PurchaseReceiptItem::create([
+            'purchase_receipt_id'    => $original->id,
+            'purchase_order_item_id' => $this->poItem->id,
+            'item_id'                => $this->poVariant->id,
+            'item_unit_id'           => $this->itemUnit->id,
+            'quantity'               => 10,
+            'target_warehouse_id'    => $this->warehouse->id,
+        ]);
+        $return = ['return_against' => ['id' => $original->id]];
+        $row    = $this->normalRow(['return_against_item_id' => $originalRow->id, 'quantity' => 1]);
+
+        $this->assertFalse($this->validate([$row], $return)->fails());
+
+        $otherLine = $this->makePoItem($this->po, $this->poVariant, 5);
+        $this->assertErrorOn($this->validate([[...$row, 'purchase_order_item_id' => $otherLine->id]], $return), 'items.0.purchase_order_item_id');
+        $this->assertErrorOn($this->validate([$row], [...$return, 'purchase_order' => ['id' => $this->makePo()->id]]), 'purchase_order.id');
+        $this->assertErrorOn($this->validate([$row], [...$return, 'supplier' => ['id' => SupplierFactory::new()->create()->id]]), 'supplier.id');
+
+        DB::table('items')->where('id', $this->poVariant->item_id)->update(['is_fixed_asset' => true]);
+        $this->assertErrorOn($this->validate([[...$row, 'quantity' => 0.5]], $return), 'items.0.quantity');
+    }
 }

@@ -63,6 +63,7 @@ return [
         'source_order_other_supplier'           => 'The Purchase Order belongs to another supplier.',
         'line_of_other_order'                   => 'This line belongs to another Purchase Order.',
         'return_origin_not_returnable'          => 'The returned Purchase Receipt must already be received, must not be canceled, and must not itself be a return.',
+        'return_header_mismatch'                => 'The purchase order and supplier of a return must match the returned Purchase Receipt.',
         'return_source_invalid'                 => 'A return row must reference a row of the returned Purchase Receipt with the same item.',
         'cancel_blocked_by_fixed_asset'         => 'This Purchase Receipt cannot be canceled because its assets have been submitted. Cancel those assets first.',
         'return_assets_in_use'                  => 'The return is refused: assets :assets still hold the units being returned. Cancel those assets first.',

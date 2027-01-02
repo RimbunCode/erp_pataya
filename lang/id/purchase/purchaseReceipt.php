@@ -63,6 +63,7 @@ return [
         'source_order_other_supplier'           => 'Purchase Order milik pemasok lain.',
         'line_of_other_order'                   => 'Baris ini milik Purchase Order lain.',
         'return_origin_not_returnable'          => 'Purchase Receipt yang diretur harus sudah diterima, tidak boleh sudah dibatalkan, dan tidak boleh berupa retur.',
+        'return_header_mismatch'                => 'Purchase Order dan pemasok retur harus sama dengan Purchase Receipt yang diretur.',
         'return_source_invalid'                 => 'Baris retur harus menunjuk baris Purchase Receipt yang diretur dengan barang yang sama.',
         'cancel_blocked_by_invoice'             => 'Purchase Receipt tidak dapat dibatalkan karena Purchase Invoice :invoices (termasuk yang menunggu persetujuan) masih menagihnya. Batalkan Purchase Invoice tersebut lebih dulu.',
         'cancel_blocked_by_fixed_asset'         => 'Purchase Receipt ini tidak dapat dibatalkan karena asetnya sudah diajukan. Batalkan aset itu dulu.',

@@ -85,7 +85,7 @@ class AccountRequest extends BaseFormRequest {
 
             // Jenis laporan akun mengikuti induknya (`AccountController`), jadi yang diperiksa jenis laporan induk.
             if ($this->filled('cash_flow_category') && ! $validator->errors()->has('parent_account.id')
-                && ! CashFlowCategory::appliesTo(\is_string($parentId) ? Account::find($parentId)?->report_type : null)) {
+                && ! CashFlowCategory::appliesTo(\is_string($parentId) ? Account::find($parentId)?->report_type : ($account instanceof Account ? $account->report_type : null))) {
                 $validator->errors()->add('cash_flow_category', __('finances/account.errors.cash_flow_category_balance_sheet_only'));
             }
         });

@@ -76,7 +76,7 @@ class PurchaseReceiptService implements SubmitableService {
         $data['replaced_quantity']               = $data['replaces_purchase_order_item_id'] ? ($data['replaced_quantity'] ?? null) : null;
         $data['item_unit_id']                    = $data['unit']['id'];
         $data['conversion_factor']               = $unit?->conversion_factor ?? 1;
-        $data['target_warehouse_id']             = $data['target_warehouse']['id'] ?? '';
+        $data['target_warehouse_id']             = $data['target_warehouse']['id'] ?? ($isOffPo ? null : $purchaseOrderItems[$purchaseOrderItemId]->target_warehouse_id);
 
         return $data;
     }
@@ -348,7 +348,7 @@ class PurchaseReceiptService implements SubmitableService {
         // Retur: dokumen asal harus sudah disetujui dan masih berlaku, tiap baris menunjuk baris asalnya, dan kuantitas retur
         // (satuan baris asal) tidak melebihi sisa yang dapat diretur, dihitung ulang di bawah kunci baris asal.
         if ($returnAgainst) {
-            $returnErrors = $this->collectReturnErrors($returnAgainst, $items);
+            $returnErrors = $this->collectReturnErrors($purchaseReceipt, $returnAgainst, $items);
             if ($returnErrors !== []) {
                 DB::rollBack();
                 throw ValidationException::withMessages(['items' => $returnErrors]);
@@ -850,22 +850,28 @@ class PurchaseReceiptService implements SubmitableService {
 
     /**
      * Kumpulkan pesan error retur: dokumen asal tidak boleh dibatalkan dan bukan retur; tiap
-     * baris wajib menunjuk baris asal dengan barang yang sama; total retur per baris asal (satuan baris asal) tidak boleh
+     * baris wajib menunjuk baris asal dengan barang dan baris PO yang sama, di bawah PO dan pemasok yang sama; total retur
+     * per baris asal (satuan baris asal) tidak boleh
      * melebihi sisa `quantity - returned_quantity`. Baris asal dikunci (urut id) sebelum dibaca.
      *
      * @param  Collection<int, PurchaseReceiptItem>  $items
      * @return list<string>
      */
-    private function collectReturnErrors(PurchaseReceipt $returnAgainst, Collection $items): array {
+    private function collectReturnErrors(Model $return, PurchaseReceipt $returnAgainst, Collection $items): array {
         $errors = [];
 
-        $origin       = DB::table('purchase_receipts')->where('id', $returnAgainst->getKey())->lockForUpdate()->first(['status', 'return_against_id']);
+        $origin       = DB::table('purchase_receipts')->where('id', $returnAgainst->getKey())->lockForUpdate()->first(['status', 'return_against_id', 'purchase_order_id', 'supplier_id']);
         $originStatus = \is_string($origin?->status) ? (array) json_decode($origin->status, true) : [];
         if ($origin === null
             || $origin->return_against_id !== null
             || ! \in_array(FormStatus::RECEIVED->value, $originStatus, true)
             || \in_array(FormStatus::CANCELED->value, $originStatus, true)) {
             $errors[] = __('purchase/purchaseReceipt.validation.return_origin_not_returnable');
+        }
+        foreach (['purchase_order_id', 'supplier_id'] as $column) {
+            if (($origin->{$column} ?? null) !== null && strcasecmp($origin->{$column}, (string) $return->getAttribute($column)) !== 0) {
+                $errors[] = __('purchase/purchaseReceipt.validation.return_header_mismatch');
+            }
         }
 
         $sources = PurchaseReceiptItem::query()
@@ -884,7 +890,8 @@ class PurchaseReceiptService implements SubmitableService {
             }
 
             $source = $sources->get($item->return_against_item_id);
-            if (! $source || $source->purchase_receipt_id !== $returnAgainst->getKey() || $source->item_id !== $item->item_id) {
+            if (! $source || $source->purchase_receipt_id !== $returnAgainst->getKey() || $source->item_id !== $item->item_id
+                || strcasecmp((string) $source->purchase_order_item_id, (string) $item->purchase_order_item_id) !== 0) {
                 $errors[] = __('purchase/purchaseReceipt.validation.return_source_invalid');
 
                 continue;
@@ -1066,6 +1073,11 @@ class PurchaseReceiptService implements SubmitableService {
      * instance per baris stok, supaya `details` lama di memori tidak menimpa tulisan sebelumnya.
      */
     private function adjustIncoming(PurchaseOrderItem $poItem, float $quantity, string $operator, PurchaseOrder $purchaseOrder, Collection $stocks): float {
+        // PO Selesai tidak memegang `incomings` baru; Buka Kembali menghitungnya lagi.
+        if ($operator === 'increment' && \in_array(FormStatus::COMPLETED, (array) $purchaseOrder->status, true)) {
+            return 0.0;
+        }
+
         $key   = "{$poItem->item_id}-{$poItem->target_warehouse_id}";
         $stock = $stocks->get($key) ?? Stock::where('item_variant_id', $poItem->item_id)
             ->where('warehouse_id', $poItem->target_warehouse_id)

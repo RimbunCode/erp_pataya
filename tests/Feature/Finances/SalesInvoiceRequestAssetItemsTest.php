@@ -526,4 +526,21 @@ class SalesInvoiceRequestAssetItemsTest extends TestCase {
         $this->assertTrue($this->validate([...$rows, 'customer' => ['id' => $other]])->errors()->has('customer.id'));
         $this->assertTrue($this->validate([...$rows, 'sales_order' => ['id' => $orderId], 'customer' => ['id' => $other]])->errors()->has('customer.id'));
     }
+
+    #[Test]
+    public function a_sales_order_row_takes_only_a_unit_of_the_order_line_item(): void {
+        $otherUnitId = (string) Str::ulid();
+        DB::table('item_units')->insert([
+            'id'         => $otherUnitId,
+            'item_id'    => Item::factory()->create()->id,
+            'unit_id'    => DB::table('item_units')->where('id', $this->unitId)->value('unit_id'),
+            'order'      => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $validator = $this->validate(['items' => [$this->soRow($this->regularSoItem, 'r1', ['unit' => ['id' => $otherUnitId]])]]);
+
+        $this->assertArrayHasKey('items.0.unit.id', $validator->errors()->toArray());
+    }
 }

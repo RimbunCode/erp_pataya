@@ -174,8 +174,8 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
      * @return array<int|string, mixed>
      */
     private function rowsWithSourceItem(array $rows): array {
-        $poItems      = PurchaseOrderItem::query()->whereKey(collect($rows)->pluck('purchase_order_item.id')->filter()->all())->get(['id', 'item_id'])->keyBy('id');
-        $receiptItems = PurchaseReceiptItem::query()->whereKey(collect($rows)->pluck('purchase_receipt_item.id')->filter()->all())->get(['id', 'item_id'])->keyBy('id');
+        $poItems      = PurchaseOrderItem::query()->whereKey(collect($rows)->pluck('purchase_order_item.id')->filter()->all())->get(['id', 'item_id'])->keyBy(fn (PurchaseOrderItem $line): string => strtolower($line->id));
+        $receiptItems = PurchaseReceiptItem::query()->whereKey(collect($rows)->pluck('purchase_receipt_item.id')->filter()->all())->get(['id', 'item_id'])->keyBy(fn (PurchaseReceiptItem $line): string => strtolower($line->id));
 
         return array_map(static function (mixed $row) use ($poItems, $receiptItems): array {
             $row       = (array) $row;
@@ -241,7 +241,7 @@ class PurchaseInvoiceRequest extends BaseFormRequest {
             }
         }
 
-        $this->merge(['items' => $items]);
+        $this->merge(['items' => ReturnAgainstItemRules::inheritLinks($items, $this->input('return_against.id'), 'purchase_invoice_items', 'purchase_invoice_id', ['purchase_order_item.id' => 'purchase_order_item_id', 'purchase_receipt_item.id' => 'purchase_receipt_item_id'])]);
     }
 
     /**

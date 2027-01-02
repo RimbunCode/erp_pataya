@@ -8,6 +8,7 @@ use App\Http\Requests\CRM\LeadRequest;
 use App\Models\CRM\Lead;
 use App\Models\Sales\Customer;
 use App\Services\CRM\LeadService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -86,35 +87,42 @@ class LeadController extends Controller {
     }
 
     public function convert(Lead $lead) {
-        if ($lead->converted_customer_id) {
-            return back()->with('id', $lead->converted_customer_id);
-        }
-
-        // Nama pelanggan unik termasuk yang sudah dihapus; tanpa cek ini jadi 500 (CRM-9).
-        if (Customer::query()->withoutGlobalScopes()->where('name', $lead->company_name)->exists()) {
-            throw ValidationException::withMessages(['company_name' => __('crm/lead.errors.customer_name_taken', ['name' => $lead->company_name])]);
-        }
-
-        $customerId = (string) Str::ulid();
-
-        DB::beginTransaction();
         try {
-            event(new LeadConvertedToCustomer($lead, $customerId, [
-                'name'       => $lead->company_name,
-                'email'      => $lead->email,
-                'phone'      => $lead->phone,
-                'street'     => $lead->street,
-                'city'       => $lead->city,
-                'province'   => $lead->province,
-                'zip_code'   => $lead->zip_code,
-                'country_id' => $lead->country_id,
-            ]));
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-            throw $e;
+            $customerId = DB::transaction(function () use ($lead): string {
+                // Kunci lead dulu, baru diperiksa: kiriman kedua menunggu lalu melihat pelanggan yang sudah dibuat.
+                $lead = Lead::query()->lockForUpdate()->findOrFail($lead->getKey());
+                if ($lead->converted_customer_id) {
+                    return $lead->converted_customer_id;
+                }
+
+                // Nama pelanggan unik termasuk yang sudah dihapus; tanpa cek ini jadi 500 (CRM-9).
+                if (Customer::query()->withoutGlobalScopes()->where('name', $lead->company_name)->exists()) {
+                    $this->rejectTakenName($lead);
+                }
+
+                $customerId = (string) Str::ulid();
+                event(new LeadConvertedToCustomer($lead, $customerId, [
+                    'name'       => $lead->company_name,
+                    'email'      => $lead->email,
+                    'phone'      => $lead->phone,
+                    'street'     => $lead->street,
+                    'city'       => $lead->city,
+                    'province'   => $lead->province,
+                    'zip_code'   => $lead->zip_code,
+                    'country_id' => $lead->country_id,
+                ]));
+
+                return $customerId;
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Dua lead bernama sama dikonversi bersamaan.
+            $this->rejectTakenName($lead);
         }
 
         return back()->with('id', $customerId);
+    }
+
+    private function rejectTakenName(Lead $lead): never {
+        throw ValidationException::withMessages(['company_name' => __('crm/lead.errors.customer_name_taken', ['name' => $lead->company_name])]);
     }
 }

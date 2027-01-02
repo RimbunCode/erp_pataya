@@ -461,4 +461,11 @@ class QuotationSectionTest extends QuotationTestCase {
 
         $this->assertSame($safeHtml, $quotation->sections()->firstOrFail()->content);
     }
+
+    public function test_blok_yang_bukan_objek_ditolak_sebagai_galat_validasi(): void {
+        $this->actingAs($this->user)
+            ->withSession($this->permissionSession())
+            ->postJson(route('quotations.store'), $this->payload(['sections' => ['bukan-objek']]))
+            ->assertJsonValidationErrors('sections.0');
+    }
 }
