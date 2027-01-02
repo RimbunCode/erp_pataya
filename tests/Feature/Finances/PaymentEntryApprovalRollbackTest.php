@@ -55,7 +55,6 @@ class PaymentEntryApprovalRollbackTest extends TestCase {
         $role = Role::create(['name' => 'Approver Pembayaran', 'description' => '']);
         DB::table('user_role')->insert(['user_id' => $this->user->id, 'role_id' => $role->id, 'created_at' => now(), 'updated_at' => now()]);
 
-        // Pembuat dokumen berbeda dari approver agar tidak ter-auto-approve.
         $creator = User::factory()->create();
         $this->payment->forceFill(['created_by_id' => $creator->id])->saveQuietly();
         $this->role = $role;
@@ -66,6 +65,8 @@ class PaymentEntryApprovalRollbackTest extends TestCase {
     private function createInstance(bool $advanced): void {
         $this->createScheme($advanced);
 
+        // Pengaju bukan approver, supaya langkahnya tidak disetujui otomatis.
+        $this->actingAs(User::findOrFail($this->payment->created_by_id));
         $instance   = ApprovalInstance::makeInstance($this->payment);
         $this->step = ApprovalInstanceStep::where('approval_instance_id', $instance->id)->firstOrFail();
         $this->assertSame(FormStatus::PENDING->value, $this->step->status->value);
