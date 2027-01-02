@@ -19,7 +19,7 @@ final class SalesKpiBuilder {
                 'COUNT(*) AS row_count,'
                 . ' COALESCE(SUM(total_quantity), 0) AS total_quantity,'
                 . ' COALESCE(SUM(mixed_units), 0) AS mixed_rows,'
-                . ' COUNT(DISTINCT COALESCE(base_unit_id, CASE WHEN total_quantity > 0 THEN \'asset\' END)) AS unit_count,'
+                . ' COUNT(DISTINCT CASE WHEN total_quantity > 0 THEN quantity_unit END) AS unit_count,'
                 . ' COALESCE(SUM(sales_value), 0) AS sales_value,'
                 . ' COALESCE(SUM(tax_value), 0) AS tax_value',
             )

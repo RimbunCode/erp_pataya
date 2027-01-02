@@ -158,5 +158,15 @@ class ReportQaDecisionViewsTest extends TestCase {
         $this->assertEqualsWithDelta(2.0, (float) $rows[$boxed]->total_quantity, 0.0001);
         $this->assertNull($rows[$mixed]->total_quantity);
         $this->assertSame(1, (int) $rows[$mixed]->mixed_units);
+        $this->assertNull($rows[$mixed]->quantity_unit);
+        $this->assertSame(DB::table('item_units')->where('id', $box)->value('unit_id'), $rows[$boxed]->quantity_unit);
+
+        // Pesanan yang seluruhnya aset dan yang seluruhnya tanpa satuan tidak dianggap bersatuan sama.
+        $assets = $this->reportSalesOrder([], [['quantity' => 2]]);
+        DB::table('sales_order_items')->where('sales_order_id', $assets)->update(['item_id' => null, 'asset_id' => Asset::factory()->create()->id]);
+        $unitless = $this->reportSalesOrder([], [['quantity' => 3]]);
+        DB::table('sales_order_items')->where('sales_order_id', $unitless)->update(['item_id' => null]);
+        $units = DB::table('report_sales')->pluck('quantity_unit', 'id');
+        $this->assertSame(['asset', 'none'], [$units[$assets], $units[$unitless]]);
     }
 }

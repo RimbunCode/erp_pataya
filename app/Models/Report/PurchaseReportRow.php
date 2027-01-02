@@ -54,7 +54,7 @@ class PurchaseReportRow extends Model {
             'show'  => true,
             'order' => 2,
         ],
-        'base_unit_id' => [
+        'quantity_unit' => [
             'ignore' => true,
         ],
         'mixed_units' => [

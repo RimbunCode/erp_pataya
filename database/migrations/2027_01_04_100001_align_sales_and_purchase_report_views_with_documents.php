@@ -51,7 +51,7 @@ return new class extends Migration
 
     /**
      * Kuantitas dalam satuan bawaan barang; kosong bila barisnya bersatuan berbeda. Baris aset (`$asset`) dihitung sebagai
-     * satuan tersendiri.
+     * satuan tersendiri. `quantity_unit`: id satuan, `asset`, atau `none`, supaya KPI dan ekspor membedakannya antar pesanan.
      */
     private function quantityColumns(string $line, ?string $asset = null): string {
         $unit = 'COALESCE(v.default_unit_id, i.default_unit_id)';
@@ -62,7 +62,7 @@ return new class extends Migration
         return <<<SQL
             CASE WHEN COUNT(DISTINCT {$kind}) > 1 THEN NULL
                 ELSE COALESCE(SUM({$line}.quantity * COALESCE(NULLIF({$line}.conversion_factor, 0), 1) / COALESCE(NULLIF(du.conversion_factor, 0), 1)), 0) END AS total_quantity,
-            CASE WHEN COUNT(DISTINCT {$kind}) = 1 THEN MIN({$unit}) END AS base_unit_id,
+            CASE WHEN COUNT(DISTINCT {$kind}) = 1 THEN MIN({$kind}) END AS quantity_unit,
             CASE WHEN COUNT(DISTINCT {$kind}) > 1 THEN 1 ELSE 0 END AS mixed_units
             SQL;
     }

@@ -224,10 +224,11 @@ class ReportExportRecountTest extends TestCase {
     #[Test]
     public function hitung_ulang_penjualan_tidak_menjumlah_unit_aset_dengan_satuan_barang(): void {
         $recount = app(ReportCatalog::class)->all()['sales']->recount;
-        $row     = fn (?string $unit, float $quantity): object => (object) ['base_unit_id' => $unit, 'mixed_units' => 0, 'total_quantity' => $quantity, 'sales_value' => 0, 'tax_value' => 0];
+        $row     = fn (?string $unit, float $quantity): object => (object) ['quantity_unit' => $unit, 'mixed_units' => 0, 'total_quantity' => $quantity, 'sales_value' => 0, 'tax_value' => 0];
 
-        $this->assertArrayNotHasKey('total_quantity', $recount(collect([$row(null, 3), $row('pcs', 5)])));
-        $this->assertSame(5.0, $recount(collect([$row(null, 0), $row('pcs', 5)]))['total_quantity']);
-        $this->assertSame(3.0, $recount(collect([$row(null, 3)]))['total_quantity']);
+        $this->assertArrayNotHasKey('total_quantity', $recount(collect([$row('asset', 3), $row('pcs', 5)])));
+        $this->assertSame(5.0, $recount(collect([$row('none', 0), $row('pcs', 5)]))['total_quantity']);
+        $this->assertSame(3.0, $recount(collect([$row('asset', 3)]))['total_quantity']);
+        $this->assertArrayNotHasKey('total_quantity', $recount(collect([$row('asset', 2), $row('none', 3)])));
     }
 }
