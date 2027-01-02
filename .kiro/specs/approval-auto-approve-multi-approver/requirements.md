@@ -4,12 +4,16 @@
 
 Approval system menambah dua kemampuan di atas alur single-approver manual yang ada:
 
-1. **Auto-Approve** — step yang approver-nya sama dengan **requester** (pembuat dokumen) diselesaikan otomatis saat instance dibuat.
+1. **Auto-Approve** — step yang approver-nya sama dengan **requester** (pengguna yang mengajukan dokumen) diselesaikan otomatis saat instance dibuat.
 2. **Multi-Approver per step (race)** — satu step dapat punya banyak approver; approve/reject pertama menentukan hasil step.
 
 **Yang DIPERTAHANKAN (tidak diubah):** advancement `current_sequence`, hook `onApproved()`/`onRejected()`, dan perilaku step single-approver. Enum `FormStatus` tidak bertambah (`SKIPPED`/`APPROVED`/`PENDING`/`WAITING`/`REJECTED` sudah ada).
 
-**Definisi requester:** `document.created_by_id` (diisi otomatis oleh trait `Submitable`) beserta role-role yang dimiliki user tersebut.
+**Definisi requester** (diubah 2 Januari 2027, perbaikan temuan review; disetujui pemilik produk): pengguna yang sedang **mengajukan** dokumen (`Auth::id()`) beserta role aktifnya, **bukan** pembuatnya (`created_by_id`). Alasan: isi draft bisa diubah orang lain sebelum diajukan, sehingga penyetuju tidak boleh tercatat menyetujui versi yang tidak ia ajukan.
+
+- Draft buatan seorang approver yang diajukan orang lain tetap menunggu persetujuan.
+- Draft buatan orang lain yang diajukan seorang approver disetujui otomatis atas nama pengaju (`acted_by_id` = pengaju).
+- Tanpa pengguna login (job, perintah terjadwal) tidak ada persetujuan otomatis atas nama siapa pun.
 
 **Basis pencocokan (match):** sebuah kandidat approver cocok requester jika:
 - `approver_type = user` **dan** `approverable_id = requester.id`, **ATAU**

@@ -217,6 +217,9 @@ class PaymentEntryApprovalRollbackTest extends TestCase {
     }
 
     private function asSubmitter(): static {
+        // Pengaju bukan approver, supaya pengajuan tidak disetujui otomatis.
+        DB::table('user_role')->where('user_id', $this->user->id)->where('role_id', $this->role->id)->delete();
+
         return $this->actingAs($this->user)
             ->withSession([
                 'permissions'         => [PaymentEntry::class => [0 => [['model' => PaymentEntry::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true, 'write' => true, 'submit' => true, 'cancel' => true]]]]],

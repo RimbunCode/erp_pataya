@@ -408,6 +408,9 @@ class FinanceBranchLimitsTest extends TestCase {
             $scheme->steps()->create(['sequence' => $sequence, 'approver_type' => 'user', 'approverable_type' => User::class, 'approverable_id' => $approver->id]);
         }
 
+        // Tanpa pengaju login (sisa request sebelumnya), supaya langkah awal tidak disetujui otomatis.
+        Auth::forgetUser();
+
         return ApprovalInstance::makeInstance($document);
     }
 
@@ -430,7 +433,9 @@ class FinanceBranchLimitsTest extends TestCase {
         $this->assertSame($before, $stepsNow());
         $this->assertNull($step->fresh()->acted_by_id);
 
+        Auth::forgetUser();
         $own = ApprovalInstance::makeInstance($mine);
+        $this->assertSame('pending', $own->steps()->where('sequence', 0)->firstOrFail()->status->value);
         $this->http($this->limited, $this->branchA->id)->postJson(route('approvalInstances.decision', $own->steps()->where('sequence', 0)->firstOrFail()->id), ['decision' => 'approve'])->assertSessionHasNoErrors();
         $this->assertSame('approved', $own->steps()->where('sequence', 0)->firstOrFail()->status->value);
     }

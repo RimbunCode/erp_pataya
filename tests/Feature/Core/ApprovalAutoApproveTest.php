@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Redirector;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
@@ -234,6 +235,45 @@ class ApprovalAutoApproveTest extends TestCase {
     }
 
     /**
+     * Pemohon persetujuan otomatis = yang mengajukan, bukan pembuat draft.
+     */
+    public function test_auto_approve_follows_the_submitter_not_the_creator(): void {
+        $role     = $this->makeRole('SubmitterRole');
+        $approver = $this->makeUser('SubmitterApprover');
+        $staff    = $this->makeUser('SubmitterStaff');
+        $this->assignRole($approver, $role);
+        $this->makeScheme('scheme-submitter', [
+            ['approver_type' => 'role', 'approverable_type' => Role::class, 'approverable_id' => $role->id],
+        ]);
+
+        $this->actingAs($staff);
+        $draftOfApprover = $this->makeDocument($approver);
+        $this->assertFalse(ApprovalInstance::wouldAutoApproveOnSubmit($draftOfApprover));
+        $this->assertSame(FormStatus::PENDING, ApprovalInstance::makeInstance($draftOfApprover)->fresh()->status);
+
+        $this->actingAs($approver);
+        $draftOfStaff = $this->makeDocument($staff);
+        $this->assertTrue(ApprovalInstance::wouldAutoApproveOnSubmit($draftOfStaff));
+        $instance = ApprovalInstance::makeInstance($draftOfStaff);
+        $this->assertSame(FormStatus::APPROVED, $instance->fresh()->status);
+        $this->assertSame($approver->id, ApprovalInstanceStep::where('approval_instance_id', $instance->id)->sole()->acted_by_id);
+    }
+
+    public function test_no_auto_approve_without_a_logged_in_user(): void {
+        $role     = $this->makeRole('GuestRole');
+        $approver = $this->makeUser('GuestApprover');
+        $this->assignRole($approver, $role);
+        $this->makeScheme('scheme-guest', [
+            ['approver_type' => 'role', 'approverable_type' => Role::class, 'approverable_id' => $role->id],
+        ]);
+
+        $doc = $this->makeDocument($approver);
+
+        $this->assertFalse(ApprovalInstance::wouldAutoApproveOnSubmit($doc));
+        $this->assertSame(FormStatus::PENDING, ApprovalInstance::makeInstance($doc)->fresh()->status);
+    }
+
+    /**
      * Contoh 1 dari spec:
      * Step 0 = Role A (requester punya role A)
      * Step 1 = Role B
@@ -258,7 +298,8 @@ class ApprovalAutoApproveTest extends TestCase {
             ],
         ]);
 
-        $doc      = $this->makeDocument($requester);
+        $doc = $this->makeDocument($requester);
+        $this->actingAs($requester);
         $instance = ApprovalInstance::makeInstance($doc);
 
         $this->assertNotNull($instance);
@@ -297,7 +338,8 @@ class ApprovalAutoApproveTest extends TestCase {
             ],
         ]);
 
-        $doc      = $this->makeDocument($requester);
+        $doc = $this->makeDocument($requester);
+        $this->actingAs($requester);
         $instance = ApprovalInstance::makeInstance($doc);
 
         $this->assertNotNull($instance);
@@ -347,7 +389,8 @@ class ApprovalAutoApproveTest extends TestCase {
             ],
         ]);
 
-        $doc      = $this->makeDocument($requester);
+        $doc = $this->makeDocument($requester);
+        $this->actingAs($requester);
         $instance = ApprovalInstance::makeInstance($doc);
 
         $this->assertNotNull($instance);
@@ -730,6 +773,7 @@ class ApprovalAutoApproveTest extends TestCase {
             [$roleA, $roleB, $roleC],
         ));
 
+        $this->actingAs($requester);
         $instance = ApprovalInstance::makeInstance($this->makeDocument($requester));
         $steps    = ApprovalInstanceStep::where('approval_instance_id', $instance->id)->orderBy('sequence')->get();
         $this->assertEquals(FormStatus::SKIPPED->value, $steps[0]->status->value);
@@ -815,6 +859,8 @@ class ApprovalAutoApproveTest extends TestCase {
         ]);
 
         foreach (['approve', 'reject'] as $decision) {
+            // Bukan diajukan approver (login sisa keputusan sebelumnya), supaya tidak disetujui otomatis.
+            Auth::forgetUser();
             $instance = ApprovalInstance::makeInstance($this->makeDocument($this->makeUser("RedirectCreator-$decision")));
             $step     = ApprovalInstanceStep::where('approval_instance_id', $instance->id)->first();
 

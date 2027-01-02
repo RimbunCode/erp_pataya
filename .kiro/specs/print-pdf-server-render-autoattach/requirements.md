@@ -72,7 +72,8 @@ mengunduh PDF secara manual setiap kali dokumen disetujui.
 7. WHEN instance disetujui otomatis penuh saat pengajuan, THE sistem SHALL
    melampirkan PDF dengan jalur yang sama, sekali per instance, sesudah
    transaksi pengajuan commit. Surel "disetujui" ke pembuat TIDAK dikirim
-   karena penyetujunya pembuat sendiri. Auto-approve sebagian belum
+   pada persetujuan otomatis, termasuk bila pengaju (penyetujunya) bukan pembuat
+   dokumen (2 Januari 2027, mengikuti definisi requester = pengaju). Auto-approve sebagian belum
    melampirkan PDF. (31 Desember 2026, klarifikasi butir 1.)
 
 ### Requirement 2: Auto-attach PDF saat unduh manual

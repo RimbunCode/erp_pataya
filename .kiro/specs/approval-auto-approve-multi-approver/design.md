@@ -6,7 +6,7 @@ Sistem approval saat ini bersifat **single-approver per step** dan **selalu manu
 
 Fitur ini menambah dua kemampuan, tanpa merusak alur single-approver lama:
 
-1. **Auto-Approve** — saat instance dibuat, step yang approver-nya **= requester** (pembuat dokumen, `created_by_id`) langsung diselesaikan: step yang cocok → `APPROVED`, semua step **sebelumnya** → `SKIPPED`, lalu `current_sequence` loncat ke step pending pertama berikutnya (atau instance langsung `APPROVED` bila tidak ada lagi step menunggu). Tujuannya agar approval tidak "minta tanda tangan ke diri sendiri".
+1. **Auto-Approve** — saat instance dibuat, step yang approver-nya **= requester** (pengguna yang mengajukan, `Auth::id()`; bukan `created_by_id`, diubah 2 Januari 2027, disetujui pemilik produk) langsung diselesaikan: step yang cocok → `APPROVED`, semua step **sebelumnya** → `SKIPPED`, lalu `current_sequence` loncat ke step pending pertama berikutnya (atau instance langsung `APPROVED` bila tidak ada lagi step menunggu). Tujuannya agar approval tidak "minta tanda tangan ke diri sendiri".
 
 2. **Multi-Approver per step (race)** — satu step bisa punya banyak approver. **Approve pertama** meneruskan ke step berikutnya; **reject pertama** menggagalkan seluruh approval. Dikonfigurasi via checkbox **"Advance Mode"** per baris di FormTable scheme, yang membuka **satu** nested FormTable (dibatasi 1 level).
 
@@ -104,8 +104,8 @@ Setelah loop pembuatan `$instance->steps()` (dan snapshot approver anak untuk st
 
 ```
 $document       = $data;                       // model dokumen
-$requesterId    = $document->created_by_id;
-$requesterRoles = optional($document->createdBy)->roles->pluck('id') ?? collect();
+$requesterId    = Auth::id();                  // pengaju; null = tidak ada auto-approve
+$requesterRoles = User::find($requesterId)?->activeRoles()->pluck('roles.id') ?? collect();
 
 $stepMatches = function (ApprovalInstanceStep $step) use ($requesterId, $requesterRoles): bool {
     // kumpulkan kandidat approver: tabel anak bila is_advanced, else kolom step

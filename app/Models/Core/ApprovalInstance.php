@@ -8,10 +8,14 @@ use App\Enums\FormStatus;
 use App\Models\Model;
 use App\Models\User\User;
 use App\Notifications\ApprovalPendingNotification;
+use App\Services\Core\CommandBranchScope;
+use App\Services\Core\Lookup\LookupGuard;
 use App\Services\Core\Notification\NotifyUser;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class ApprovalInstance extends Model {
@@ -39,6 +43,15 @@ class ApprovalInstance extends Model {
             'order'  => 0,
         ],
     ];
+
+    /** Di endpoint lookup umum, kartu, dan grafik: hanya instance yang dokumennya terlihat menurut aturan daftar cabang. */
+    protected static function booted(): void {
+        static::addGlobalScope('lookup_parent_branch', static function (Builder $query): void {
+            if (LookupGuard::isActive()) {
+                app(CommandBranchScope::class)->constrainMorphed($query, 'document_type', 'document_id');
+            }
+        });
+    }
 
     public static function templateLink() {
         return ':document';
@@ -138,7 +151,7 @@ class ApprovalInstance extends Model {
                 $instanceSteps[] = $instanceStep;
             }
 
-            static::runAutoApprovePass($instance, collect($instanceSteps), $data);
+            static::runAutoApprovePass($instance, collect($instanceSteps));
         }
         DB::commit();
 
@@ -161,16 +174,26 @@ class ApprovalInstance extends Model {
     }
 
     /**
-     * Urutan langkah terakhir yang kandidat approvernya mencakup pemohon (`created_by_id` dokumen), langsung sebagai pengguna
+     * Pemohon = pengguna yang sedang mengajukan, bukan pembuat dokumen: isi draft bisa diubah orang lain sebelum diajukan.
+     * Null (job, perintah terjadwal) = tidak ada persetujuan otomatis atas nama siapa pun.
+     */
+    private static function requesterId(): ?string {
+        $id = Auth::id();
+
+        return $id === null ? null : (string) $id;
+    }
+
+    /**
+     * Urutan langkah terakhir yang kandidat approvernya mencakup pemohon (`requesterId()`), langsung sebagai pengguna
      * atau lewat peran; null bila tidak ada. Dipakai bersama oleh `runAutoApprovePass()` (langkah instance) dan
      * `wouldAutoApproveOnSubmit()` (langkah skema): keduanya memiliki `is_advanced`, `approvers`, `approver_type`, dan
      * `approverable_id` yang sama.
      *
      * @param  Collection<int, ApprovalInstanceStep|ApprovalSchemeStep>  $steps
      */
-    public static function requesterMatchedSequence(Collection $steps, Model $data): int|string|null {
-        $requesterId = $data->created_by_id;
-        if (! $requesterId) {
+    public static function requesterMatchedSequence(Collection $steps): int|string|null {
+        $requesterId = static::requesterId();
+        if ($requesterId === null) {
             return null;
         }
         $requesterRoleIds = User::find($requesterId)?->activeRoles()->pluck('roles.id') ?? collect();
@@ -210,23 +233,19 @@ class ApprovalInstance extends Model {
             return true;
         }
 
-        $matched = static::requesterMatchedSequence($steps, $data);
+        $matched = static::requesterMatchedSequence($steps);
 
         return $matched !== null && (int) $matched === (int) $steps->max('sequence');
     }
 
-    private static function runAutoApprovePass(self $instance, Collection $steps, Model $data): void {
-        $requesterId = $data->created_by_id;
-        if (! $requesterId) {
+    private static function runAutoApprovePass(self $instance, Collection $steps): void {
+        $requesterId = static::requesterId();
+        $matchedSeq  = static::requesterMatchedSequence($steps);
+
+        if ($requesterId === null || $matchedSeq === null) {
             return;
         }
         $requesterRoleIds = User::find($requesterId)?->activeRoles()->pluck('roles.id') ?? collect();
-
-        $matchedSeq = static::requesterMatchedSequence($steps, $data);
-
-        if ($matchedSeq === null) {
-            return;
-        }
 
         foreach ($steps as $step) {
             if ($step->sequence < $matchedSeq) {

@@ -21,7 +21,7 @@
 ## T03: Backend — Snapshot Approver Anak + Auto-Approve (`makeInstance`)
 
 - [x] 10. `ApprovalInstance::makeInstance()`: saat membuat tiap instance step, set `is_advanced` dari scheme step; jika advanced, snapshot baris approver anak dari `approval_scheme_step_approvers` ke `approval_instance_step_approvers` (status `pending`)
-- [x] 11. Auto-approve pass (hanya `wasRecentlyCreated`): hitung requester (`created_by_id` + roles), tandai step cocok `APPROVED` (match terakhir), step sebelumnya `SKIPPED`
+- [x] 11. Auto-approve pass (hanya `wasRecentlyCreated`): hitung requester (pengaju, `Auth::id()` + role aktif; diubah 2 Januari 2027), tandai step cocok `APPROVED` (match terakhir), step sebelumnya `SKIPPED`
 - [x] 12. Step advanced yang cocok: tandai approver anak yang cocok `APPROVED` (acted_by requester), sisanya `SKIPPED`
 - [x] 13. Partial: set step pending pertama setelah match → `PENDING` + `current_sequence`; instance tetap `PENDING`
 - [x] 14. Full: tanpa step `WAITING` setelah match → instance `APPROVED` (biarkan `checkApproval()` memanggil `onApproved`)

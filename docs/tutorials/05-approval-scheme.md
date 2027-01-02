@@ -50,6 +50,7 @@ Menu **Approvals** — daftar dokumen yang menunggu persetujuan Anda.
 ## Catatan
 
 - Tanpa scheme aktif → dokumen langsung disetujui otomatis saat submit.
+- Bila yang **mengajukan** dokumen termasuk approver suatu langkah, langkah itu disetujui otomatis atas namanya dan langkah sebelumnya dilewati. Yang dilihat adalah pengaju, bukan pembuat draft.
 - Saat update dokumen di tengah proses approval, ada indikator level approval yang menandai tahap mana yang sedang diperbarui.
 
 ---
