@@ -101,6 +101,7 @@ return [
             'lunas'       => 'Lunas',
         ],
         'delivery' => [
+            'tanpa'    => '-',
             'belum'    => 'Belum dikirim',
             'sebagian' => 'Terkirim sebagian',
             'terkirim' => 'Terkirim',

@@ -80,7 +80,7 @@ final class ReportCatalog {
                 makeFilter: fn (array $values) => StockBalanceFilter::fromValues($values),
                 kpi: fn ($filter) => app(StockBalanceKpiBuilder::class)->build($filter),
                 recount: fn (Collection $rows) => [
-                    'total_item'  => $rows->where('quantity', '>', 0)->count(),
+                    'total_item'  => $rows->where('quantity', '>', 0)->pluck('item_variant_id')->unique()->count(),
                     'total_value' => (float) $rows->sum('stock_value'),
                 ],
                 kpiLabels: [

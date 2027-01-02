@@ -206,4 +206,17 @@ class ReportExportRecountTest extends TestCase {
             $keys,
         );
     }
+
+    #[Test]
+    public function hitung_ulang_stok_menghitung_barang_unik_seperti_kpi_layar(): void {
+        $recount = app(ReportCatalog::class)->all()['stock_balance']->recount;
+
+        $values = $recount(collect([
+            (object) ['item_variant_id' => 'v1', 'quantity' => 10, 'stock_value' => 100],
+            (object) ['item_variant_id' => 'v1', 'quantity' => 5, 'stock_value' => 50],
+            (object) ['item_variant_id' => 'v2', 'quantity' => 0, 'stock_value' => 0],
+        ]));
+
+        $this->assertSame(1, $values['total_item']);
+    }
 }

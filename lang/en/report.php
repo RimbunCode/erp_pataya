@@ -101,6 +101,7 @@ return [
             'lunas'       => 'Paid',
         ],
         'delivery' => [
+            'tanpa'    => '-',
             'belum'    => 'Not delivered',
             'sebagian' => 'Partially delivered',
             'terkirim' => 'Delivered',
