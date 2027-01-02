@@ -43,7 +43,7 @@ class AssetMaintenanceRequest extends FormRequest {
         return [
             'asset_id'                     => ['required', 'string', new ExistsExcludingTrashed('assets')],
             'maintenance_team'             => ['nullable', 'array', 'required_array_keys:id'],
-            'maintenance_team_id'          => ['nullable', 'string', new ExistsExcludingTrashed('asset_maintenance_teams'), $this->usableTeam(...)],
+            'maintenance_team_id'          => ['bail', 'nullable', 'string', new ExistsExcludingTrashed('asset_maintenance_teams'), $this->usableTeam(...)],
             'tasks'                        => ['nullable', 'array'],
             'tasks.*.id'                   => ['nullable', 'string'],
             'tasks.*.task_name'            => ['required_with:tasks', 'string', 'max:255'],

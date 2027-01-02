@@ -5,9 +5,12 @@ namespace App\Models\Asset\Maintenance;
 use App\Exceptions\Core\BusinessRuleException;
 use App\Models\Core\Branch;
 use App\Models\Model;
+use App\Models\Scopes\DataTableScope;
 use App\Models\User\User;
 use App\Services\Asset\Maintenance\AssetMaintenanceTeamService;
+use App\Services\Core\Lookup\LookupGuard;
 use App\Traits\DataTable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,6 +26,11 @@ class AssetMaintenanceTeam extends Model {
     protected $guarded           = ['id'];
 
     protected static function booted(): void {
+        static::addGlobalScope('lookup_branch', static function (Builder $query): void {
+            if (LookupGuard::isActive()) {
+                DataTableScope::constrainToActiveBranch($query);
+            }
+        });
         // Tanpa scope cabang: tim yang dipakai jadwal cabang lain juga tidak boleh hilang (AST-14).
         static::deleting(function (self $team): void {
             if (AssetMaintenance::withoutGlobalScope('branch')->where('maintenance_team_id', $team->getKey())->exists()) {
@@ -33,7 +41,7 @@ class AssetMaintenanceTeam extends Model {
 
     /**
      * Daftar, pilihan, dan rincian tim mengikuti cabang aktif (keputusan pemilik produk 2 Januari 2027). Tanpa global scope
-     * `HasBranch`, supaya jadwal perawatan tetap menampilkan nama timnya.
+     * `HasBranch`, supaya jadwal perawatan tetap menampilkan nama timnya; endpoint lookup disaring di `booted()`.
      */
     public static function getBranchColumn(): string {
         return 'branch_id';

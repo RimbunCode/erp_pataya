@@ -15,9 +15,12 @@ use App\Models\Asset\Maintenance\AssetMaintenanceTeam;
 use App\Models\Core\Branch;
 use App\Models\Core\Log;
 use App\Models\User\User;
+use App\Services\Asset\Maintenance\AssetMaintenanceTeamService;
 use App\Services\Core\BranchScopeCache;
 use App\Services\Core\CommandBranchScope;
+use App\Services\Core\Connection\ConnectionAccess;
 use App\Services\Core\Lookup\LookupGuard;
+use App\Services\Core\PermissionChecker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -191,6 +194,14 @@ class AssetMaintenanceBranchTest extends TestCase {
 
         $listed = $as()->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->postJson(route('model.selectData'), ['model' => AssetMaintenanceTeam::class])->assertOk()->json('data.data');
         $this->assertEqualsCanonicalizing([$own->id, $shared->id], array_column($listed, 'id'));
+        // Dropdown form memakai endpoint `model`, juga saat mengambil satu tim.
+        $lookup = fn (array $data = []) => $as()->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->postJson(route('model'), ['model' => AssetMaintenanceTeam::class, ...$data])->assertOk()->getContent();
+        $this->assertStringContainsString($own->id, $lookup());
+        $this->assertStringContainsString($shared->id, $lookup());
+        foreach ([$near, $far] as $hidden) {
+            $this->assertStringNotContainsString($hidden->id, $lookup());
+            $this->assertStringNotContainsString($hidden->team_name, $lookup(['id' => $hidden->id]));
+        }
         $as()->getJson(route('assetMaintenanceTeams.show', $far))->assertNotFound();
 
         // Jadwal yang sudah memakai tim cabang lain tetap menampilkan nama timnya.
@@ -203,5 +214,35 @@ class AssetMaintenanceBranchTest extends TestCase {
         $save($near)->assertRedirect();
         $save($shared)->assertRedirect();
         $save($far)->assertUnprocessable()->assertJsonValidationErrors('maintenance_team_id');
+    }
+
+    /** Cabang dan manajer yang dikosongkan ikut tersimpan: tim kembali berlaku untuk semua cabang. */
+    public function test_a_team_can_be_released_from_its_branch(): void {
+        $team    = AssetMaintenanceTeam::factory()->create(['branch_id' => $this->own->id, 'manager_id' => $this->user->id]);
+        $service = app(AssetMaintenanceTeamService::class);
+
+        $service->update($team, ['team_name' => 'Tim']);
+        $this->assertSame([$this->own->id, $this->user->id], [$team->fresh()->branch_id, $team->fresh()->manager_id]);
+
+        $service->update($team, ['team_name' => 'Tim', 'branch' => null, 'manager' => null]);
+        $this->assertSame([null, null], [$team->fresh()->branch_id, $team->fresh()->manager_id]);
+    }
+
+    /** Sidebar Koneksi: tugas perawatan tidak punya izin sendiri, tautannya mengikuti jadwal induknya. */
+    public function test_connected_tasks_link_when_their_schedule_can_be_opened(): void {
+        $task = fn (Branch $branch): string => AssetMaintenanceTask::factory()->create(['asset_maintenance_id' => $this->maintenanceIn($branch)->id])->id;
+        $own  = $task($this->own);
+        $near = $task($this->reachable);
+        $far  = $task($this->foreign);
+        $open = function (array $grant) use ($own, $near, $far): array {
+            $this->actingAs($this->user);
+            $this->app->instance(PermissionChecker::class, new PermissionChecker($grant));
+
+            return app(ConnectionAccess::class)->openableIds(AssetMaintenanceTask::class, [$own, $near, $far]);
+        };
+
+        $read = [AssetMaintenance::class => [0 => [['model' => AssetMaintenance::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['read' => true]]]]];
+        $this->assertEqualsCanonicalizing([$own, $near], $open($read));
+        $this->assertSame([], $open([]));
     }
 }

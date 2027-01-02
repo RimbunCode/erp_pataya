@@ -76,6 +76,7 @@ Tree Connections di sidebar tetap berfungsi seperti sebelumnya.
   halaman dokumennya sendiri tetap dijaga. Diputuskan 2 Januari 2027, disetujui pemilik produk, karena dokumen terhubung
   adalah informasi penting; menggantikan penyaringan dokumen cabang lain pada sidebar (P3 Finance Fase 4).
 - Panel relasi dikirim lewat prop defer terpisah bernama `relationPanels`.
+- Baris anak yang tercatat sebagai dokumen terhubung (mis. tugas perawatan aset) memakai izin dan cabang dokumen induknya untuk menentukan tautannya (2 Januari 2027, perbaikan temuan review).
 
 ### FR5: Pemuatan Tertunda
 

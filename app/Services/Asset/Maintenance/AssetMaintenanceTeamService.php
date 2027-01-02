@@ -50,11 +50,11 @@ class AssetMaintenanceTeamService implements CrudService {
      * @return array<string, mixed>
      */
     private function flattenRelationFields(array $data): array {
-        if (isset($data['manager']['id'])) {
-            $data['manager_id'] = $data['manager']['id'];
-        }
-        if (isset($data['branch']['id'])) {
-            $data['branch_id'] = $data['branch']['id'];
+        // Isian yang dikosongkan dikirim sebagai null dan harus ikut tersimpan.
+        foreach (['manager', 'branch'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $data["{$field}_id"] = $data[$field]['id'] ?? null;
+            }
         }
 
         return $data;

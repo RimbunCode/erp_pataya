@@ -7,6 +7,7 @@ use App\Models\Model;
 use App\Services\Core\BranchAccess;
 use App\Services\Core\PermissionChecker;
 use App\Services\Core\SchemaColumnCache;
+use App\Traits\ScopesLookupToParentBranch;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -30,7 +31,17 @@ class ConnectionAccess {
         }
 
         $table = (new $class)->getTable();
-        $query = DB::table($table)->whereIn('id', $ids);
+        // Baris anak (mis. tugas perawatan) tidak punya izin dan cabang sendiri: rinciannya dijaga lewat dokumen induknya.
+        if (\in_array(ScopesLookupToParentBranch::class, class_uses_recursive($class), true)) {
+            $parent  = (new $class)->{$class::$parentRelation}();
+            $parents = DB::table($table)->whereIn('id', $ids)->whereNull('deleted_at')->pluck($parent->getForeignKeyName(), 'id');
+            $open    = $this->openableIds($parent->getRelated()::class, $parents->filter()->unique()->values()->all());
+
+            return $parents->filter(fn (?string $id): bool => \in_array($id, $open, true))->keys()->all();
+        }
+
+        $query = DB::table($table)->whereIn('id', $ids)
+            ->when(SchemaColumnCache::hasColumn($table, 'deleted_at'), fn ($rows) => $rows->whereNull('deleted_at'));
         if (! (method_exists($class, 'ignoresPermission') && $class::ignoresPermission())) {
             $permissions = PermissionChecker::forUser(request());
             if (! $permissions->can($class, Permission::Read)) {
@@ -49,9 +60,10 @@ class ConnectionAccess {
         }
 
         $withoutBranch = method_exists($class, 'branchFilterIncludesUnassigned') && $class::branchFilterIncludesUnassigned();
+        $usable        = BranchAccess::ownedEnabledBranchIds($user);
 
         return $query->pluck($class::getBranchColumn(), 'id')
-            ->filter(fn (?string $branchId): bool => $branchId === null ? $withoutBranch : BranchAccess::canSwitchTo($user, $branchId))
+            ->filter(fn (?string $branchId): bool => $branchId === null ? $withoutBranch : \in_array($branchId, $usable, true))
             ->keys()
             ->all();
     }
