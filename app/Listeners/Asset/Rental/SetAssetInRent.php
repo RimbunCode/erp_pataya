@@ -16,7 +16,7 @@ class SetAssetInRent {
         DB::transaction(function () use ($event): void {
             $line = $event->line;
             // Urutan kunci sama dengan `MarkAssetSoldFromDelivery`: aset, lalu baris DN.
-            $asset = Asset::query()->whereKey($line->asset_id)->lockForUpdate()->firstOrFail();
+            $asset = Asset::withoutGlobalScope('branch')->whereKey($line->asset_id)->lockForUpdate()->firstOrFail();
             if (DeliveryNoteItem::query()->whereKey($line->getKey())->lockForUpdate()->value('processed_at') !== null) {
                 return;
             }
