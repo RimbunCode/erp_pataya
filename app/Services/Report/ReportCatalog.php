@@ -498,7 +498,10 @@ final class ReportCatalog {
      * @return array{total_quantity?: float}
      */
     private static function quantityTotal(Collection $rows): array {
-        return $rows->contains(fn ($row) => (int) $row->mixed_units === 1) || $rows->pluck('base_unit_id')->filter()->unique()->count() > 1
+        // Baris aset tidak punya satuan dasar; unitnya dihitung sebagai satuan tersendiri.
+        $units = $rows->map(fn ($row) => $row->base_unit_id ?? ((float) $row->total_quantity > 0 ? 'asset' : null))->filter()->unique();
+
+        return $rows->contains(fn ($row) => (int) $row->mixed_units === 1) || $units->count() > 1
             ? []
             : ['total_quantity' => (float) $rows->sum('total_quantity')];
     }
