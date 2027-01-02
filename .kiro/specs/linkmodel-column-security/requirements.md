@@ -103,7 +103,7 @@ bypasses the restriction.
 
 1. THE `ModelController` SHALL menyediakan helper `resolveLookupColumns($model, array $requested, PermissionChecker $perm): array` yang menghitung kolom aman (templateLink + requested∩linkable − visibleFor-gagal) untuk model & tiap relasi `with`.
 2. THE `__invoke` SHALL membatasi output (`get()->toArray()`) ke kolom aman; relasi `with` di-map ke kolom aman relasinya.
-3. THE `selectData` SHALL membatasi `columns` metadata DAN data ke kolom aman.
+3. THE `selectData` SHALL membatasi `columns` metadata DAN data ke kolom aman. Bila permintaan membawa `id` (ambil satu baris), jawabannya memakai penyaring kolom yang sama dengan daftar, draft milik pengguna lain dan batas "hanya milik sendiri" tetap berlaku (juga di `model.datatable`), dan `id` harus satu nilai (daftar id dijawab 422) (2 Januari 2027, perbaikan temuan review).
 4. THE kolom yang dipakai menyaring, mencari, atau mengurutkan (`filters`, `baseFilters`, `fid`, `keywords`, `order`, `translate`, kondisi `joins`) SHALL mengikuti `LookupFilterGate`, karena jumlah baris yang cocok mengungkap isi kolom walau kolomnya tidak dikirim:
    - kolom dengan `visibleFor` yang gagal selalu ditolak;
    - dengan izin `select` atas modelnya (bukan "hanya milik sendiri"), kolom lain boleh;

@@ -8,8 +8,10 @@ use App\Models\Core\TodoReminder;
 use App\Models\User\User;
 use App\Notifications\TodoAutoClosedNotification;
 use App\Notifications\TodoReminderNotification;
+use App\Services\Core\Mention\MentionAudienceResolver;
 use App\Services\Core\Notification\NotifyUser;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 
@@ -149,15 +151,28 @@ class TodoReminderService {
             ->groupBy(fn ($pair) => $pair[0])
             ->map(fn ($pairs) => $pairs->map(fn ($pair) => $pair[1]));
 
+        $audience   = app(MentionAudienceResolver::class);
         $recipients = [];
 
         foreach ($userTodos as $todo) {
             $user                  = $usersById->get($todo->allocated_to_id);
-            $recipients[$todo->id] = $user ? collect([$user]) : collect();
+            $recipients[$todo->id] = $audience->notificationRecipients($user ? collect([$user]) : collect(), collect(), null);
         }
 
+        // Dokumen rujukan dimuat sekali per jenis; anggota peran disaring sekali per (peran, jenis, cabang).
+        $documents = $roleTodos->whereNotNull('reference_type')->groupBy('reference_type')->map(
+            fn (Collection $group, string $type) => is_subclass_of($type, Model::class)
+                ? $type::query()->withoutGlobalScopes()->findMany($group->pluck('reference_id'))->keyBy(fn (Model $document): string => (string) $document->getKey())
+                : collect(),
+        );
+        $filtered = [];
+
         foreach ($roleTodos as $todo) {
-            $recipients[$todo->id] = $usersByRole->get($todo->allocated_to_id, collect());
+            $document = $documents->get($todo->reference_type)?->get($todo->reference_id);
+            $branch   = $document !== null && method_exists($document, 'getBranchColumn') ? $document->getAttribute($document::getBranchColumn()) : null;
+
+            $recipients[$todo->id] = $filtered["{$todo->allocated_to_id}|{$todo->reference_type}|{$branch}"]
+                ??= $audience->notificationRecipients(collect(), $usersByRole->get($todo->allocated_to_id, collect()), $document);
         }
 
         return $recipients;

@@ -120,6 +120,8 @@ class BranchController extends Controller {
     }
 
     protected function beforeDestroy(Model $data): void {
+        // Alamat pelanggan/pemasok bukan cabang perusahaan: sama dengan rincian dan ubah, tidak ada di rute ini.
+        abort_if($data->branchable_type !== null, 404);
         abort_if($data->is_main_branch, 403);
     }
 }

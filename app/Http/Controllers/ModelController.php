@@ -1441,7 +1441,11 @@ class ModelController extends Controller {
                 }
             }));
         }
-        if (\is_object($paginated) && \method_exists($paginated, 'through')) {
+        if ($paginated instanceof Model) {
+            // Ambil satu baris lewat `id`: kolomnya disaring sama dengan jalur daftar. Diperiksa lebih dulu karena
+            // Eloquent Model juga punya method `through` (relasi), bukan pemetaan baris.
+            $paginated = $filterRow($paginated);
+        } elseif (\is_object($paginated) && \method_exists($paginated, 'through')) {
             $paginated->through($groupMeta !== null
                 ? fn (array $descriptor) => $this->filterGroupDescriptor($descriptor, $labelFilter)
                 : $filterRow);

@@ -11,6 +11,7 @@ use App\Models\Core\Country;
 use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class BranchControllerTest extends TestCase {
@@ -56,6 +57,16 @@ class BranchControllerTest extends TestCase {
                 ],
             ],
         ];
+    }
+
+    public function test_party_address_cannot_be_deleted_from_the_branch_routes(): void {
+        $address = Branch::create(['name' => 'Alamat Pelanggan', 'code' => 'AP', 'branchable_type' => User::class, 'branchable_id' => (string) Str::ulid()]);
+
+        $this->actingAs($this->makeUser())->withSession($this->permissions())
+            ->deleteJson(route('branches.destroy', $address->id), ['password' => 'password'])
+            ->assertNotFound();
+
+        $this->assertNotSoftDeleted($address);
     }
 
     public function test_store_creates_system_branch_without_billing_address(): void {

@@ -28,6 +28,20 @@ class TodoServiceTest extends TestCase {
         }
     }
 
+    /** Deskripsi hanya menyimpan tag dan atribut editor teks, saat dibuat maupun diubah. */
+    public function test_description_keeps_only_editor_markup(): void {
+        Notification::fake();
+        $this->actingAs(User::factory()->create());
+        $dirty = '<p>Halo <strong>tim</strong></p><svg><title>x</title></svg><p data-x="1">dua</p>';
+        $data  = ['type' => 'todo', 'priority' => 'low', 'status' => 'open', 'description' => $dirty];
+
+        $todo = app(TodoService::class)->create($data);
+        $this->assertSame('<p>Halo <strong>tim</strong></p><p>dua</p>', $todo->refresh()->description);
+
+        app(TodoService::class)->update($todo, $data);
+        $this->assertSame('<p>Halo <strong>tim</strong></p><p>dua</p>', $todo->refresh()->description);
+    }
+
     public function test_notify_assignee_skips_self_assignment(): void {
         Notification::fake();
 

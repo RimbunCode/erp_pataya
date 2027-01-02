@@ -2,11 +2,14 @@
 
 namespace App\Services\Core\Mention;
 
+use App\Enums\FormStatus;
 use App\Enums\Permission as PermissionAction;
 use App\Models\User\Permission;
 use App\Models\User\RolePermission;
+use App\Models\User\User;
 use App\Services\Core\BranchAccess;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -114,6 +117,36 @@ class MentionAudienceResolver {
                 return $entry['all'] || ($entry['own'] && $creatorId !== null && $creatorId === $userId);
             },
         ));
+    }
+
+    /**
+     * Penerima notifikasi atau surel tentang sebuah dokumen: akun nonaktif dibuang. Anggota yang masuk lewat peran hanya
+     * yang berafiliasi ke cabang dokumen (atau cabang utama); pengguna yang ditunjuk langsung tetap menerima. Hanya untuk
+     * pemberitahuan: siapa yang boleh bertindak atas dokumen tidak ditentukan di sini.
+     *
+     * @param  Collection<int, User>  $direct
+     * @param  Collection<int, User>  $roleMembers
+     * @return Collection<int, User>
+     */
+    public function notificationRecipients(Collection $direct, Collection $roleMembers, ?Model $document): Collection {
+        if ($document !== null && $roleMembers->isNotEmpty()) {
+            $allowed     = $this->affiliatedWithDocumentBranch($document::class, $document, $roleMembers->map(fn (User $user): string => (string) $user->getKey())->all());
+            $roleMembers = $roleMembers->filter(fn (User $user): bool => \in_array((string) $user->getKey(), $allowed, true));
+        }
+
+        return collect($direct->all())->concat($roleMembers->all())
+            ->unique('id')
+            ->filter(fn (User $user): bool => $user->status !== FormStatus::INACTIVE)
+            ->values();
+    }
+
+    /** Dokumen rujukan tanpa global scope: cabangnya dibaca apa pun cabang aktif pemicunya. */
+    public function documentOf(?string $class, ?string $id): ?Model {
+        if ($id === null || $class === null || ! is_subclass_of($class, Model::class)) {
+            return null;
+        }
+
+        return $class::query()->withoutGlobalScopes()->find($id);
     }
 
     /**

@@ -4,7 +4,7 @@
 // me-re-export untuk kompatibilitas.
 
 import { format } from "date-fns";
-import { memo } from "react";
+import { memo, useSyncExternalStore } from "react";
 import { usePage } from "@inertiajs/react";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { TZDate } from "@date-fns/tz";
@@ -13,6 +13,30 @@ import BadgeStatus from "../../BadgeStatus";
 import { formatNumber } from "@/Components/NumberInput/formatNumber";
 import { convertTemplateLink } from "@/lib/linkModelUtils";
 import { getLocaleDate } from "@/lib/utils";
+import { sanitizeCommentHTML } from "@/lib/htmlSanitizer";
+
+const subscribeNothing = () => () => {};
+
+/**
+ * Nilai kolom `html` (isi dari pengguna, termasuk data lama) disaring sebelum ditampilkan. `DOMParser` tidak ada saat
+ * SSR, jadi isinya baru muncul di browser.
+ */
+export function SafeHtml({ html, ...props }) {
+  const isBrowser = useSyncExternalStore(
+    subscribeNothing,
+    () => true,
+    () => false,
+  );
+
+  return (
+    <span
+      {...props}
+      dangerouslySetInnerHTML={{
+        __html: isBrowser ? sanitizeCommentHTML(html ?? "") : "",
+      }}
+    />
+  );
+}
 
 // Label header grup -- cermin dari switch(type) di Cell, tapi sumber value-nya
 // DESKRIPTOR grup dari backend (lihat groupDisplay.groupLabelValue), BUKAN baris
@@ -110,7 +134,7 @@ export const GroupLabel = memo(
           : formatNumber(lower, fmtOpts);
       }
       case "html":
-        return <span dangerouslySetInnerHTML={{ __html: value ?? "" }} />;
+        return <SafeHtml html={value} />;
       case "string":
       default:
         return column?.valueTrans

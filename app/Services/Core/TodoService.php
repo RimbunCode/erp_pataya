@@ -5,7 +5,9 @@ namespace App\Services\Core;
 use App\Models\Core\FormatingSeries;
 use App\Models\Core\Todo;
 use App\Notifications\TodoAssignedNotification;
+use App\Services\Core\Mention\MentionAudienceResolver;
 use App\Services\Core\Notification\NotifyUser;
+use App\Services\Core\PrintTemplate\CommentHtmlSanitizer;
 use App\Services\Core\PrintTemplate\OwnImageGuard;
 use Illuminate\Validation\ValidationException;
 use LogicException;
@@ -13,7 +15,7 @@ use LogicException;
 class TodoService {
     public function create(array $data): Todo {
         // Semua jalur simpan ToDo (form, sidebar, `buffered_assignees`) lewat sini.
-        $this->assertOwnImages($data);
+        $data                   = $this->cleanDescription($data);
         $data                   = $this->normalize($data, fillMissingAssignee: true);
         $data['assigned_by_id'] = auth()->id();
         $data['code']           = static::generateCode($data);
@@ -61,7 +63,7 @@ class TodoService {
      * berarti).
      */
     public function update(Todo $todo, array $data): Todo {
-        $this->assertOwnImages($data);
+        $data                   = $this->cleanDescription($data);
         $blankAssignee          = ! filled($data['allocated_to']['id'] ?? null);
         $currentlyOwnedByEditor = $todo->allocated_to_id === auth()->id();
 
@@ -86,13 +88,34 @@ class TodoService {
         return $todo;
     }
 
-    private function assertOwnImages(array $data): void {
+    /**
+     * `description` adalah HTML editor yang ditampilkan ke pengguna lain: gambar luar ditolak, lalu hanya tag dan atribut
+     * editor yang disimpan (aturan sama dengan komentar).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function cleanDescription(array $data): array {
         $description = $data['description'] ?? null;
         OwnImageGuard::assert('description', $description, $description);
+        if (\is_string($description)) {
+            $data['description'] = app(CommentHtmlSanitizer::class)->sanitize($description)->sanitizedHTML;
+        }
+
+        return $data;
     }
 
     public function notifyAssignee(Todo $todo): void {
-        foreach ($todo->allocatedUsers() as $user) {
+        $audience  = app(MentionAudienceResolver::class);
+        $assignees = $todo->allocatedUsers();
+        $isRole    = $todo->allocated_to_type === 'role';
+        $users     = $audience->notificationRecipients(
+            $isRole ? collect() : $assignees,
+            $isRole ? $assignees : collect(),
+            $isRole ? $audience->documentOf($todo->reference_type, $todo->reference_id) : null,
+        );
+
+        foreach ($users as $user) {
             if ($user->id === $todo->assigned_by_id) {
                 continue;
             }

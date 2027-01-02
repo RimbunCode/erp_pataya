@@ -108,7 +108,8 @@ class SavedFilterController extends Controller {
      * Mengirim `name` selalu menjadikan `is_saved=true` (named/permanen).
      */
     public function update(UpdateSavedFilterRequest $request, SavedFilter $savedFilter): JsonResponse {
-        abort_if($savedFilter->user_id !== $request->user()->id, 403);
+        // Filter bersama dikelola lewat Filter Templates (dengan izinnya), bukan oleh pembuatnya dari sini.
+        abort_if($savedFilter->user_id !== $request->user()->id || $savedFilter->is_shared, 403);
 
         $attributes = [];
         if ($request->filled('name')) {
@@ -143,7 +144,7 @@ class SavedFilterController extends Controller {
      */
     public function destroy(mixed $id): JsonResponse {
         $savedFilter = SavedFilter::findOrFail($id);
-        abort_if($savedFilter->user_id !== request()->user()->id, 403);
+        abort_if($savedFilter->user_id !== request()->user()->id || $savedFilter->is_shared, 403);
 
         $savedFilter->delete();
 

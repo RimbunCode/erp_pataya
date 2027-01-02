@@ -130,3 +130,9 @@ Di luar scope: verifikasi email (`MustVerifyEmail` sengaja nonaktif, diabaikan p
 
 - Notifikasi in-app dikirim sesudah transaksi pemicunya commit, supaya daftar yang dimuat ulang klien sudah memuat barisnya.
 - Klik notifikasi membuka dokumen jenis apa pun lewat `url` dari server (W9B-3).
+
+## Penerima notifikasi dokumen (2 Januari 2027, perbaikan temuan review)
+
+- Notifikasi dan surel tentang sebuah dokumen (perubahan status, persetujuan, penugasan dan pengingat ToDo) tidak dikirim ke akun nonaktif.
+- Penerima yang masuk lewat peran hanya yang berafiliasi ke cabang dokumennya atau ke cabang utama. Pengguna yang ditunjuk langsung tetap menerima. Dokumen tanpa cabang tidak disaring.
+- Penyaringan ini hanya untuk pemberitahuan; hak memutuskan persetujuan tidak berubah.

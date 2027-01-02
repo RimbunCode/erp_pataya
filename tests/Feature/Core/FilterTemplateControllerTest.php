@@ -377,6 +377,20 @@ class FilterTemplateControllerTest extends TestCase {
             ->assertStatus(422);
     }
 
+    public function test_private_filter_cannot_be_managed_here(): void {
+        $user   = $this->makeUser();
+        $filter = SavedFilter::create([
+            'user_id' => $user->id, 'model' => ApprovalScheme::class,
+            'filter'  => $this->sampleTree(), 'name' => 'Private', 'is_saved' => true, 'is_shared' => false,
+        ]);
+        $this->actingAs($user)->withSession($this->fullPermissions());
+
+        $this->getJson(route('filterTemplates.show', $filter))->assertNotFound();
+        $this->putJson(route('filterTemplates.update', $filter), ['name' => 'B'])->assertNotFound();
+        $this->deleteJson(route('filterTemplates.destroy', $filter))->assertNotFound();
+        $this->assertSame('Private', $filter->fresh()->name);
+    }
+
     public function test_set_default_forbidden_without_write_permission(): void {
         $user   = $this->makeUser();
         $shared = SavedFilter::create([

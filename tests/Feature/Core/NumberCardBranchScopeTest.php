@@ -11,7 +11,9 @@ use App\Models\Core\NumberCard;
 use App\Models\Finances\Account;
 use App\Models\Finances\GeneralLedger;
 use App\Models\Inventory\StockEntry;
+use App\Models\Inventory\Warehouse;
 use App\Services\Core\BranchScopeCache;
+use Database\Factories\Inventory\WarehouseFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\Support\BuildsFinanceFixtures;
@@ -60,7 +62,7 @@ class NumberCardBranchScopeTest extends TestCase {
 
     private function actingInBranch(string $branchId): static {
         $permissions = [];
-        foreach ([NumberCard::class, Chart::class, GeneralLedger::class, AssetDepreciationSchedule::class] as $model) {
+        foreach ([NumberCard::class, Chart::class, GeneralLedger::class, AssetDepreciationSchedule::class, Warehouse::class] as $model) {
             $permissions[$model] = [0 => [['model' => $model, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]];
         }
 
@@ -104,6 +106,21 @@ class NumberCardBranchScopeTest extends TestCase {
 
         $this->assertSame(10.0, (float) $own->json('value'));
         $this->assertSame(30.0, (float) $other->json('value'));
+    }
+
+    /** Pengguna cabang utama yang sedang berada di cabang lain melihat angka cabang itu, sama dengan daftarnya. */
+    public function test_main_branch_user_card_follows_the_active_branch(): void {
+        $main = Branch::create(['name' => 'Pusat', 'code' => 'PST', 'is_main_branch' => true]);
+        $this->user->branches()->syncWithoutDetaching([$main->id]);
+        BranchScopeCache::forget();
+        Warehouse::initPermissions();
+        WarehouseFactory::new()->count(2)->create(['branch_id' => $this->otherBranch->id]);
+        $card     = NumberCard::create(['label' => 'Gudang', 'model_class' => Warehouse::class, 'function' => 'count', 'is_shared_all' => true]);
+        $inBranch = (float) Warehouse::query()->withoutGlobalScopes()->where('branch_id', $this->otherBranch->id)->whereNull('deleted_at')->count();
+        $all      = (float) Warehouse::query()->withoutGlobalScopes()->whereNull('deleted_at')->count();
+
+        $this->assertSame($inBranch, (float) $this->actingInBranch($this->otherBranch->id)->post(route('numberCards.getValue', $card))->json('value'));
+        $this->assertSame($all, (float) $this->actingInBranch($main->id)->post(route('numberCards.getValue', $card))->json('value'));
     }
 
     public function test_ledger_chart_is_limited_to_the_active_branch_and_cache_follows_branch_switch(): void {

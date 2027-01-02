@@ -206,6 +206,7 @@ class ApprovalNotificationTest extends TestCase {
         $doc = $this->makeDocument($creator);
 
         // Belum ada job selagi transaksi pengajuan terbuka.
+        $this->actingAs($creator);
         $this->submitThroughApproval($doc, 1, fn () => Bus::assertNotDispatched(AttachGeneratedPdfJob::class));
         Bus::assertDispatchedTimes(AttachGeneratedPdfJob::class, 1);
         Notification::assertNotSentTo($creator, ApprovalDecidedNotification::class);
@@ -225,6 +226,7 @@ class ApprovalNotificationTest extends TestCase {
         $this->assignRole($creator, $roleA);
         $this->makeScheme('scheme-auto-partial', [$roleA, $roleB]);
 
+        $this->actingAs($creator);
         $this->submitThroughApproval($this->makeDocument($creator), 0);
 
         Bus::assertNotDispatched(AttachGeneratedPdfJob::class);
@@ -360,6 +362,18 @@ class ApprovalNotificationTest extends TestCase {
         Notification::assertNotSentTo($creator, ApprovalDecidedNotification::class);
     }
 
+    public function test_mail_text_from_users_is_escaped(): void {
+        $doc = $this->makeDocument($this->makeUser('EscapeCreator'));
+        $doc->setAttribute('code', 'DOC[1]');
+        $instance = (new ApprovalInstance)->setRelation('document', $doc);
+
+        $mail = (new ApprovalDecidedNotification($instance, 'rejected', '[teks](http://luar.test)'))->toMail($this->makeUser('EscapeReader'));
+
+        $lines = implode(' ', $mail->introLines);
+        $this->assertStringContainsString('DOC\\[1\\]', $lines);
+        $this->assertStringContainsString('\\[teks\\]', $lines);
+    }
+
     /**
      * Regresi: pada auto-approve partial step awal SKIPPED/APPROVED, jadi approver step pending
      * berikutnya harus tetap dinotifikasi (dulu hanya step sequence 0 yang dinotifikasi).
@@ -379,6 +393,7 @@ class ApprovalNotificationTest extends TestCase {
 
         $this->makeScheme('scheme-partial-notify', [$roleA, $roleB, $roleC]);
 
+        $this->actingAs($creator);
         ApprovalInstance::makeInstance($this->makeDocument($creator));
 
         Notification::assertSentTo($approverC, ApprovalPendingNotification::class);
@@ -396,9 +411,8 @@ class ApprovalNotificationTest extends TestCase {
 
         $doc = $this->makeDocument($creator);
 
-        // makeInstance() dipanggil "sebagai" creator (auto-approve pass
-        // mendeteksi requester = approver step 0) — di test ini creator
-        // memang requester-nya (bukan actingAs terpisah, cukup created_by_id).
+        // Diajukan oleh creator yang juga approver step 0.
+        $this->actingAs($creator);
         ApprovalInstance::makeInstance($doc, [
             'controller' => ApprovalNotificationTestDocumentController::class,
             'parameters' => ['approvalNotificationTestDocument' => $doc->id],

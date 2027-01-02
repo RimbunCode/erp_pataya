@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Core\ApprovalInstanceStep;
+use App\Notifications\Concerns\FormatsNotificationText;
 use App\Services\Core\Notification\NotificationText;
 use Illuminate\Bus\Queueable;
 use Illuminate\Database\Eloquent\Model;
@@ -16,7 +17,7 @@ use Illuminate\Notifications\Notification;
  * instance, or the next step after the previous one was decided.
  */
 class ApprovalPendingNotification extends Notification {
-    use Queueable;
+    use FormatsNotificationText, Queueable;
 
     public function __construct(
         public ApprovalInstanceStep $step,
@@ -46,7 +47,7 @@ class ApprovalPendingNotification extends Notification {
 
         return (new MailMessage)
             ->subject(__('notification.approval.pending.title'))
-            ->line(__('notification.approval.pending.message', ['document' => $label]));
+            ->line(__('notification.approval.pending.message', ['document' => $this->escapeMarkdown((string) $label)]));
     }
 
     /** Tanpa scope cabang: pengirim (mis. penyetuju cabang utama) belum tentu punya cabang dokumen di daftarnya. */

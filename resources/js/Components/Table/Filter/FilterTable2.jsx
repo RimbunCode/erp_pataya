@@ -533,9 +533,11 @@ export function SaveFilterControl({
   }, [saving, onSavingChange]);
 
   const trimmed = name.trim();
+  // Filter bersama tidak ditimpa dari sini (dikelola lewat Filter Templates).
   const overwriteTarget = trimmed
     ? savedItems.find(
         (item) =>
+          !item.is_shared &&
           `${item.name ?? ""}`.trim().toLowerCase() === trimmed.toLowerCase(),
       )
     : undefined;

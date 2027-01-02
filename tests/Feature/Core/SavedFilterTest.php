@@ -852,6 +852,18 @@ class SavedFilterTest extends TestCase {
         $this->actingAs($owner)->getJson('/saved-filters?model=' . urlencode(ApprovalScheme::class))->assertOk()->assertJsonCount(0);
     }
 
+    public function test_shared_filter_cannot_be_changed_or_deleted_from_saved_filters(): void {
+        $creator = $this->makeUser();
+        $shared  = SavedFilter::create([
+            'user_id' => $creator->id, 'model' => ApprovalScheme::class,
+            'filter'  => $this->sampleTree('Original'), 'name' => 'Shared', 'is_saved' => true, 'is_shared' => true,
+        ]);
+
+        $this->actingAs($creator)->patchJson("/saved-filters/{$shared->id}", ['filter' => $this->sampleTree('Edited')])->assertForbidden();
+        $this->actingAs($creator)->deleteJson("/saved-filters/{$shared->id}")->assertForbidden();
+        $this->assertSame('Original', $shared->fresh()->filter['root']['c']['i1']['v']);
+    }
+
     public function test_destroy_owner_only(): void {
         $owner = $this->makeUser();
         $other = $this->makeUser();

@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Core\ApprovalInstance;
+use App\Notifications\Concerns\FormatsNotificationText;
 use App\Services\Core\Notification\NotificationText;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\BroadcastMessage;
@@ -17,7 +18,7 @@ use Illuminate\Notifications\Notification;
  * see design.md Requirement 3.9).
  */
 class ApprovalCanceledNotification extends Notification {
-    use Queueable;
+    use FormatsNotificationText, Queueable;
 
     public function __construct(
         public ApprovalInstance $approval,
@@ -48,7 +49,7 @@ class ApprovalCanceledNotification extends Notification {
 
         return (new MailMessage)
             ->subject(__('notification.approval.canceled.title'))
-            ->line(__('notification.approval.canceled.message', ['document' => $label]));
+            ->line(__('notification.approval.canceled.message', ['document' => $this->escapeMarkdown((string) $label)]));
     }
 
     public function toBroadcast(object $notifiable): BroadcastMessage {

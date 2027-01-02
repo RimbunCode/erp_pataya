@@ -199,8 +199,13 @@ final class WidgetSourceAccess {
             return 'u' . $user->getKey() . '@' . $branch;
         }
 
-        if (\method_exists($class, 'getBranchColumn') && ! BranchAccess::isMainBranchUser($user)) {
-            return 'b' . $branch;
+        if (\method_exists($class, 'getBranchColumn')) {
+            if (! BranchAccess::isMainBranchUser($user)) {
+                return 'b' . $branch;
+            }
+
+            // Angka mengikuti cabang aktif. Di cabang utama tidak ada penyaringan, jadi angkanya sama dengan pemanas cache.
+            return $branch === '' || BranchAccess::isMainBranch($branch) ? '' : 'm' . $branch;
         }
 
         return '';

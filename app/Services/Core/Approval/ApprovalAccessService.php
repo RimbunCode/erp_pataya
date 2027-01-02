@@ -5,6 +5,7 @@ namespace App\Services\Core\Approval;
 use App\Models\Core\ApprovalInstance;
 use App\Models\Core\ApprovalInstanceStep;
 use App\Models\User\User;
+use App\Services\Core\BranchAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -58,6 +59,7 @@ class ApprovalAccessService {
         $roleIds = $viewer->activeRoles->pluck('id');
 
         return ApprovalInstance::query()
+            ->tap(fn (Builder $query) => $this->constrainToReachableBranches($query, $viewer))
             // Instance yang memuat tanda tangan $owner.
             ->whereHas('steps', function (Builder $query) use ($owner) {
                 $query->where('acted_by_id', $owner->id);
@@ -82,8 +84,40 @@ class ApprovalAccessService {
 
         return ApprovalInstanceStep::query()->select('acted_by_id')->whereNotNull('acted_by_id')->whereIn(
             'approval_instance_id',
-            ApprovalInstance::query()->select('id')->whereHas('steps', fn (Builder $query) => $this->applyInvolvementFilter($query, $viewer, $roleIds)),
+            ApprovalInstance::query()->select('id')
+                ->tap(fn (Builder $query) => $this->constrainToReachableBranches($query, $viewer))
+                ->whereHas('steps', fn (Builder $query) => $this->applyInvolvementFilter($query, $viewer, $roleIds)),
         );
+    }
+
+    /**
+     * Hanya instance yang dokumennya ada di cabang yang boleh dipakai `$viewer` (aturan rincian, bukan cabang aktif):
+     * keterlibatan lewat peran tidak menjangkau dokumen cabang lain. Pengguna cabang utama dan jenis dokumen tanpa cabang
+     * tidak disaring.
+     */
+    private function constrainToReachableBranches(Builder $instances, User $viewer): void {
+        if (BranchAccess::isMainBranchUser($viewer)) {
+            return;
+        }
+        $branches = BranchAccess::ownedEnabledBranchIds($viewer);
+        $types    = ApprovalInstance::query()->withoutGlobalScopes()->distinct()->pluck('document_type');
+
+        $instances->where(function (Builder $any) use ($types, $branches): void {
+            $any->whereRaw('1 = 0');
+            foreach ($types as $type) {
+                $any->orWhere(function (Builder $one) use ($type, $branches): void {
+                    $one->where('document_type', $type);
+                    if (! BranchAccess::isDocumentGuarded($type)) {
+                        return;
+                    }
+                    $model  = new $type;
+                    $column = $model->getTable() . '.' . $type::getBranchColumn();
+                    $one->whereIn('document_id', $type::query()->withoutGlobalScopes()->select($model->getQualifiedKeyName())
+                        ->where(fn (Builder $documents) => $documents->whereIn($column, $branches)
+                            ->when(method_exists($type, 'branchFilterIncludesUnassigned') && $type::branchFilterIncludesUnassigned(), fn (Builder $query) => $query->orWhereNull($column))));
+                });
+            }
+        });
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\Services\Core;
 
 use App\Enums\Permission;
 use App\Models\Core\Chart;
+use App\Models\Scopes\DataTableScope;
 use App\Services\Core\CustomChartSource\CustomChartSourceRegistry;
 use App\Services\Core\Lookup\LookupColumns;
 use App\Services\Core\WidgetSource\WidgetSourceAccess;
@@ -95,6 +96,7 @@ class ChartService {
 
         return Cache::remember($cacheKey, $this->cacheDuration, function () use ($chart, $modelClass, $filters, $columns, $sqlColumn, $meta, $canSelectRelated, $creatorId) {
             $query = $modelClass::query();
+            DataTableScope::applyBranchFilter($query);
             WidgetSourceAccess::constrainToViewer($query, $creatorId);
             (new FilterEvaluator($columns))->apply($query, $filters);
 
@@ -243,6 +245,7 @@ class ChartService {
 
         return Cache::remember($cacheKey, $this->cacheDuration, function () use ($modelClass, $filters, $dateField, $year, $creatorId) {
             $query = $modelClass::query();
+            DataTableScope::applyBranchFilter($query);
             WidgetSourceAccess::constrainToViewer($query, $creatorId);
             $columns = collect($modelClass::getColumns(1))->keyBy('name')->all();
             (new FilterEvaluator($columns))->apply($query, $filters);
@@ -296,15 +299,16 @@ class ChartService {
 
         return Cache::remember($cacheKey, $this->cacheDuration, function () use ($chart, $modelClass, $filters, $config, $creatorId, $startDate, $endDate) {
             $interval = match ($chart->time_interval) {
-                'daily', 'day'         => 'day',
-                'weekly', 'week'       => 'week',
-                'monthly', 'month'     => 'month',
+                'daily', 'day' => 'day',
+                'weekly', 'week' => 'week',
+                'monthly', 'month' => 'month',
                 'quarterly', 'quarter' => 'quarter',
-                'yearly', 'year'       => 'year',
-                default                => 'month',
+                'yearly', 'year' => 'year',
+                default => 'month',
             };
             $locale = $config['locale'] ?? app()->getLocale();
             $query  = $modelClass::query();
+            DataTableScope::applyBranchFilter($query);
             WidgetSourceAccess::constrainToViewer($query, $creatorId);
             $grammar     = $query->getQuery()->getGrammar();
             $timeBasedOn = $grammar->wrap($chart->based_on);

@@ -70,6 +70,19 @@ class BranchAccessTest extends TestCase {
             ->put(route('branch.switch', $branchId));
     }
 
+    /** Sesi yang belum memuat cabang aktif tetap hanya mendapat dokumen cabang pengguna pada route data. */
+    public function test_data_routes_set_the_active_branch_on_a_fresh_session(): void {
+        BranchScopeCache::forget();
+
+        $this->withSession(['permissions' => [], 'permissions_version' => '0|0|0|0'])
+            ->withCookie('lang', 'en')->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->actingAs($this->user)
+            ->postJson(route('model'), ['model' => Warehouse::class])
+            ->assertOk()
+            ->assertSessionHas('currentBranch', $this->branch->id)
+            ->assertJsonFragment(['id' => $this->ownWarehouse->id])
+            ->assertJsonMissing(['id' => $this->otherWarehouse->id]);
+    }
+
     private function mainBranchUser(): User {
         $user = User::factory()->create();
         $user->branches()->attach($this->mainBranch->id);
@@ -458,7 +471,7 @@ class BranchAccessTest extends TestCase {
             ['branchable_type' => User::class, 'branchable_id' => $this->user->id],
             ['branchable_type' => Customer::class, 'branchable_id' => (string) Str::ulid(), 'billing_address' => 'same_main'],
             ['branchable_type' => Customer::class, 'billing_address' => 'same_main'],
-            ['branchable_id' => $customer->id],
+            ['branchable_id'   => $customer->id],
         ];
 
         foreach ($cases as $case) {

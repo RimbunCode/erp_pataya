@@ -372,6 +372,18 @@ class DeskControllerTest extends TestCase {
         $this->assertDatabaseHas('desks', ['id' => $desk->id, 'deleted_at' => null]);
     }
 
+    public function test_system_desk_cannot_be_destroyed_even_with_delete_permission(): void {
+        $user = User::factory()->create();
+        $this->grantDeskPermissions($user, [PermissionEnum::Delete]);
+        $desk = Desk::factory()->create(['type' => DeskType::System]);
+
+        $this->actingAs($user)->withCookie('lang', 'en')
+            ->delete(route('desks.destroy', $desk))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('desks', ['id' => $desk->id, 'deleted_at' => null]);
+    }
+
     public function test_user_with_delete_permission_can_destroy_any_custom_desk(): void {
         $user = User::factory()->create();
         $this->grantDeskPermissions($user, [PermissionEnum::Delete]);

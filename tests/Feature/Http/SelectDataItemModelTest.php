@@ -173,6 +173,28 @@ class SelectDataItemModelTest extends TestCase {
         $this->assertSame($unitId, $items[0]['unit']['id']);
     }
 
+    /** Ambil satu dokumen lewat `id` memakai penyaring kolom yang sama dengan daftar. */
+    public function test_a_row_fetched_by_id_is_filtered_like_the_list(): void {
+        $row = $this->postJson(route('model.selectData'), ['model' => PurchaseRequest::class, 'id' => $this->requestId, 'with' => ['items']])
+            ->assertOk()->json('data');
+
+        $this->assertSame($this->requestId, $row['id']);
+        $this->assertArrayNotHasKey('quantity', $row['items'][0]);
+        $this->assertArrayNotHasKey('created_by_id', $row['items'][0]);
+    }
+
+    /** `id` tidak membuka draft milik pengguna lain, dan hanya menerima satu id. */
+    public function test_id_follows_the_draft_rule_and_must_be_a_single_value(): void {
+        $draftId = $this->insertRow('purchase_requests', [
+            'branch_id' => DB::table('purchase_requests')->where('id', $this->requestId)->value('branch_id'), 'created_by_id' => User::factory()->create()->id,
+            'code'      => 'PR-2', 'submitted_at' => null,
+        ]);
+
+        $this->postJson(route('model.selectData'), ['model' => PurchaseRequest::class, 'id' => $draftId])
+            ->assertOk()->assertJsonPath('data', null);
+        $this->postJson(route('model.selectData'), ['model' => PurchaseRequest::class, 'id' => [$this->requestId]])->assertStatus(422);
+    }
+
     public function test_every_listing_model_without_the_datatable_trait_can_be_selected(): void {
         $failures = [];
         foreach (LookupModels::all() as $model => $table) {
