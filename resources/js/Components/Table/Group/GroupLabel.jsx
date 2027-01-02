@@ -20,6 +20,8 @@ const subscribeNothing = () => () => {};
 /**
  * Nilai kolom `html` (isi dari pengguna, termasuk data lama) disaring sebelum ditampilkan. `DOMParser` tidak ada saat
  * SSR, jadi isinya baru muncul di browser.
+ * @param root0
+ * @param root0.html
  */
 export function SafeHtml({ html, ...props }) {
   const isBrowser = useSyncExternalStore(
