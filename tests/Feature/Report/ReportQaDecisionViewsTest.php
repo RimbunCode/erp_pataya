@@ -4,6 +4,7 @@ namespace Tests\Feature\Report;
 
 use App\Models\Asset\Asset;
 use App\Models\Inventory\ItemVariant;
+use App\Models\Sales\SalesOrder;
 use Database\Factories\Asset\AssetServiceFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +26,8 @@ class ReportQaDecisionViewsTest extends TestCase {
         if (! Schema::hasColumn('units', 'is_example')) {
             Schema::table('units', fn ($t) => $t->boolean('is_example')->default(false));
         }
+        // Kolom pembuat dan status ditambahkan initPermissions(), bukan migrasi.
+        SalesOrder::initPermissions();
     }
 
     /** @return array<string, array{0: string, 1: string}> */

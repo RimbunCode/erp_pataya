@@ -273,7 +273,8 @@ class PrintTemplateStoreRelationsTest extends TestCase {
         $user        = User::factory()->create();
         $permissions = $this->makePermissions();
         unset($permissions[PrintTemplate::class][0][0]['permissions']['write']);
-        Permission::create(['name' => 'SalesOrder', 'model' => SalesOrder::class, 'module' => 'Sales', 'permissions' => []]);
+        // Tanpa event: indeks pencarian membaca tabel sales_orders yang tidak dibuat di sini.
+        Permission::withoutEvents(fn () => Permission::create(['name' => 'SalesOrder', 'model' => SalesOrder::class, 'module' => 'Sales', 'permissions' => []]));
 
         $this->actingAs($user)->withSession(['permissions' => $permissions])
             ->post(route('salesOrders.createPrintTemplate'))->assertRedirect();

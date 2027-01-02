@@ -2349,6 +2349,7 @@ class PurchaseReceiptCancelAndReturnTest extends TestCase {
 
     #[Test]
     public function over_receiving_one_order_line_does_not_hide_a_shortage_of_another(): void {
+        $this->po->forceFill(['status' => [FormStatus::TO_RECEIVE, FormStatus::TO_BILL]])->saveQuietly();
         $this->poItem->update(['received_quantity' => 12]);
         PurchaseOrderItem::create([
             'purchase_order_id' => $this->po->id, 'item_id' => $this->variant->id, 'quantity' => 10, 'rate' => 1000,

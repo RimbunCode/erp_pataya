@@ -223,7 +223,7 @@ class SendEmailWithPdfJobTest extends TestCase {
         $sender   = (string) Str::ulid();
         $file     = function (bool $draft, string $creator): string {
             $id = (string) Str::ulid();
-            DB::table('files')->insert(['id' => $id, 'name' => 'f', 'mime_type' => 'text/plain', 'is_draft' => $draft, 'created_by_id' => $creator]);
+            Schema::withoutForeignKeyConstraints(fn () => DB::table('files')->insert(['id' => $id, 'name' => 'f', 'mime_type' => 'text/plain', 'is_draft' => $draft, 'created_by_id' => $creator]));
 
             return $id;
         };

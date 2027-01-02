@@ -70,6 +70,7 @@ class PaymentEntryApprovalRollbackTest extends TestCase {
         $instance   = ApprovalInstance::makeInstance($this->payment);
         $this->step = ApprovalInstanceStep::where('approval_instance_id', $instance->id)->firstOrFail();
         $this->assertSame(FormStatus::PENDING->value, $this->step->status->value);
+        $this->actingAs($this->user);
     }
 
     private function createScheme(bool $advanced): void {

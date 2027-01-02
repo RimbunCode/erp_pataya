@@ -356,15 +356,15 @@ describe("DatetimePicker: Escape membatalkan ketikan", () => {
 });
 
 describe("DatetimePicker: jam dari pemilih jam", () => {
-  it("dijepit ke minDate", async () => {
+  it("dijepit ke batas min", async () => {
     const user = userEvent.setup({ delay: null });
     const onValueChange = vi.fn();
-    const minDate = new Date(2026, 2, 15, 9, 0);
+    const min = new Date(2026, 2, 15, 9, 0);
     render(
       <DatetimePicker
         type="datetime"
         value={new Date(2026, 2, 15, 10, 30)}
-        minDate={minDate}
+        min={min}
         onValueChange={onValueChange}
       />,
     );
@@ -373,6 +373,6 @@ describe("DatetimePicker: jam dari pemilih jam", () => {
     await user.click(screen.getByRole("button", { name: /10:30/ }));
     await user.click(screen.getAllByRole("button", { name: "00" })[0]);
 
-    expect(onValueChange).toHaveBeenLastCalledWith(minDate);
+    expect(onValueChange).toHaveBeenLastCalledWith(min);
   });
 });

@@ -60,7 +60,7 @@ class AssetServiceServiceTest extends TestCase {
         $unit    = Unit::create(['code' => 'PCS-ID', 'name' => 'Pieces', 'conversion_factor' => 1]);
         $rowUnit = ItemUnit::create(['item_id' => $variant->item_id, 'unit_id' => $unit->id, 'conversion_factor' => 1, 'is_default' => true]);
         $service = AssetService::factory()->create(['type' => AssetServiceType::REPAIR, 'asset_id' => Asset::factory()->create()->id]);
-        $row     = $service->consumedItems()->create(['item_id' => $variant->id, 'item_unit_id' => $rowUnit->id, 'quantity' => 1]);
+        $row     = $service->consumedItems()->create(['item_id' => $variant->id, 'item_unit_id' => $rowUnit->id, 'quantity' => 1, 'valuation_rate' => 0]);
 
         (new AssetServiceService)->update($service, ['consumedItems' => [
             ['id' => $row->id, 'item' => ['id' => $variant->id], 'unit' => ['id' => $rowUnit->id], 'quantity' => 2],

@@ -294,7 +294,7 @@ class BranchAccessTest extends TestCase {
         $this->assertSame([], $listed(null));
     }
 
-    public function test_forged_session_branch_returns_nothing_from_the_generic_endpoint(): void {
+    public function test_forged_or_empty_session_branch_falls_back_to_the_users_own_branch_on_the_generic_endpoint(): void {
         $call = fn (?string $currentBranch) => $this->withSession([
             'currentBranch'       => $currentBranch,
             'permissions'         => [Warehouse::class => [0 => [['model' => Warehouse::class, 'level' => 0, 'only_creator' => false, 'permissions' => ['select' => true, 'read' => true]]]]],
@@ -304,8 +304,9 @@ class BranchAccessTest extends TestCase {
         $this->assertSame([$this->ownWarehouse->id], \array_column($call($this->branch->id)->json('data.data'), 'id'));
         BranchScopeCache::forget();
         DataTableScope::forgetBranchMainStatusCache();
-        $this->assertSame([], $call($this->otherBranch->id)->json('data.data'));
-        $this->assertSame([], $call(null)->json('data.data'));
+        // Sama dengan halaman (SEC-9): cabang sesi yang bukan miliknya atau kosong diganti cabang pengguna sendiri.
+        $this->assertSame([$this->ownWarehouse->id], \array_column($call($this->otherBranch->id)->json('data.data'), 'id'));
+        $this->assertSame([$this->ownWarehouse->id], \array_column($call(null)->json('data.data'), 'id'));
     }
 
     // ---- Cabang bawaan dan sumber aturan cabang utama (lanjutan SEC-19) ------------------------
@@ -471,7 +472,7 @@ class BranchAccessTest extends TestCase {
             ['branchable_type' => User::class, 'branchable_id' => $this->user->id],
             ['branchable_type' => Customer::class, 'branchable_id' => (string) Str::ulid(), 'billing_address' => 'same_main'],
             ['branchable_type' => Customer::class, 'billing_address' => 'same_main'],
-            ['branchable_id' => $customer->id],
+            ['branchable_id'   => $customer->id],
         ];
 
         foreach ($cases as $case) {

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Core;
 
+use App\Models\Core\FormatingSeries;
 use App\Models\Core\Todo;
 use App\Models\User\Role;
 use App\Models\User\User;
@@ -31,6 +32,7 @@ class TodoServiceTest extends TestCase {
     /** Deskripsi hanya menyimpan tag dan atribut editor teks, saat dibuat maupun diubah. */
     public function test_description_keeps_only_editor_markup(): void {
         Notification::fake();
+        FormatingSeries::create(['model' => Todo::class, 'name' => 'ToDo', 'format' => 'TODO/@[yy]-@[mm]/@[iiii]', 'logs' => ['imy' => []]]);
         $this->actingAs(User::factory()->create());
         $dirty = '<p>Halo <strong>tim</strong></p><svg><title>x</title></svg><p data-x="1">dua</p>';
         $data  = ['type' => 'todo', 'priority' => 'low', 'status' => 'open', 'description' => $dirty];

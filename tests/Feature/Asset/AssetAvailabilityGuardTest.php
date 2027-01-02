@@ -59,7 +59,7 @@ class AssetAvailabilityGuardTest extends TestCase {
     }
 
     public function test_an_asset_with_rented_units_cannot_be_scrapped(): void {
-        $asset = Asset::factory()->create(['asset_quantity' => 5, 'status' => [FormStatus::ACTIVE]]);
+        $asset = Asset::factory()->create(['allow_bulk_quantity' => true, 'asset_quantity' => 5, 'status' => [FormStatus::ACTIVE]]);
         $asset->addRentedQuantity(2);
 
         try {
