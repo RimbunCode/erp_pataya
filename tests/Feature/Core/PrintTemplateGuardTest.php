@@ -105,6 +105,11 @@ class PrintTemplateGuardTest extends TestCase {
             'nilai with di data editor'  => ['', '', ['pages' => ['{{#with "://luar.test/x"}}', ['type' => 'image', 'attributes' => ['src' => 'http{{this}}']]]]],
             'stylesheet di data'         => ['', '@import url("data:,%40import%20%75rl(http%3A//luar.test/a)");', null],
             'stylesheet di data gambar'  => ['', '@import "data:image/png,@import url(http://luar.test/a)";', null],
+            'host sesudah http'          => ['{{#with ".luar.test/x"}}<img src="http:localhost{{this}}">{{/with}}', '', null],
+            'image-set dari with'        => ['', '{{#with "://luar.test/x"}}.a{background:image-set("http{{this}}" 1x)}{{/with}}', null],
+            'escape CSS dari with'       => ['', '{{#with "://luar.test/x"}}.a{background:u\\72l(\\68ttp{{this}})}{{/with}}', null],
+            'CSS utuh di with'           => ['{{#with "url(//luar.test/x)"}}<div style="background:{{this}}"></div>{{/with}}', '', null],
+            'atribut terpotong di with'  => ['{{#with \'x" onerror\'}}<img src="/x.png" alt="{{{this}}}="a()" title="b">{{/with}}', '', null],
             'port skema lain'            => ['<img src="http://localhost:443/x">', '', null],
             'alamat dari dua tag'        => ['<img src="{{label "http"}}{{formatDate "2027-01-01" "\'://luar.test/x\'"}}">', '', null],
             'skema dari dua tag'         => ['<a href="{{label "java"}}{{formatDate "2027-01-01" "\'script:a()//\'"}}">x</a>', '', null],
@@ -163,7 +168,25 @@ class PrintTemplateGuardTest extends TestCase {
             . '{{#with (formatDate doc.date "HH:mm")}}<td>{{this}}</td>{{/with}}'
             . '{{#each (infoColumns type="a" key="b" from="c" to="d")}}<img src="http://localhost/{{x}}/{{y}}/{{z}}/{{w}}/{{v}}">{{/each}}';
 
+        $html .= '{{#with "Total ="}}<b>{{this}}</b>{{/with}}<img src="data:{{doc.mime}};base64,{{doc.data}}">';
+        foreach (range(1, 60) as $column) {
+            $html .= "{{#infoColumns columns key=\"kolom{$column}\" title=\"Judul {$column}\"}}{{title}}{{/infoColumns}}";
+        }
+        $html .= '<img src="{{#if doc.logo}}{{doc.logo}}{{else if doc.company}}{{doc.company.logo}}{{else}}{{company.logo}}{{/if}}">';
+
         $this->assertSame([], (new PrintTemplateGuard('localhost'))->violations($html));
+    }
+
+    /** Merangkai alamat punya batas kerja, supaya kiriman kecil tidak menahan server. */
+    public function test_a_template_with_too_many_address_parts_is_refused_quickly(): void {
+        $html = '';
+        foreach (range(1, 2000) as $part) {
+            $html .= "{{#with \"http://a{$part}/\"}}{{/with}}";
+        }
+        $start = microtime(true);
+
+        $this->assertContains('{{', (new PrintTemplateGuard('localhost'))->violations($html . str_repeat('<img src="{{x}}{{x}}">', 50)));
+        $this->assertLessThan(10, microtime(true) - $start);
     }
 
     public function test_keeps_own_addresses_and_data_in_css(): void {

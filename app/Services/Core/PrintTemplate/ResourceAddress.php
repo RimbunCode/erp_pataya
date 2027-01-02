@@ -17,8 +17,8 @@ final class ResourceAddress {
     /** Isi `data:` tidak dinilai (base64 bisa memuat `//`), tetapi tidak boleh menutupi pemuat sesudahnya. */
     private const string DATA = '~(["\'])data:(?:(?!\1|' . self::LOADER . ')[^\f])*+|data:(?:(?!' . self::LOADER . ')[^"\')\f])*+~i';
 
-    /** `data:` yang bukan gambar atau font: isinya bisa dokumen atau stylesheet yang memuat alamat lain. */
-    private const string ACTIVE_DATA = 'data:(?!image/|font/|application/(?:x-)?font|application/vnd\.ms-fontobject)';
+    /** `data:` bertipe selain gambar atau font: isinya bisa dokumen atau stylesheet yang memuat alamat lain. */
+    private const string ACTIVE_DATA = 'data:(?:text|message|multipart|application/(?!(?:x-)?font|vnd\.ms-fontobject))';
 
     /** Alamat berskema, atau `//host` di awal alamat (sesudah kutip, kurung, atau pemisah `\f`). */
     private const string ADDRESS = <<<'REGEX'
@@ -43,10 +43,10 @@ final class ResourceAddress {
         foreach (array_unique([$css, $uncommented]) as $variant) {
             $plain = self::unescape($variant);
             foreach (array_unique([$plain, str_replace("\f", '', $plain)]) as $text) {
-                preg_match_all('~(?<=["\'(\f])' . self::ACTIVE_DATA . '(?=text|application|[,;])~i', $text, $active);
+                preg_match_all('~(?<=["\'(\f])' . self::ACTIVE_DATA . '~i', $text, $active);
                 // Stylesheet di dalam `data:` dibaca apa pun tipenya.
                 if (preg_match('~@import(?:url\()?["\']?data:~i', $text) === 1) {
-                    $addresses[] = 'data:,';
+                    $addresses[] = 'data:text/css';
                 }
                 $text = preg_replace(self::DATA, '', $text);
                 if ($text === null || preg_match_all(self::ADDRESS, $text, $found) === false) {
@@ -91,6 +91,10 @@ final class ResourceAddress {
         $compact = (string) preg_replace('/[\x00-\x20]+/', '', $url);
 
         return preg_match('~^(?:(?:javascript|vbscript|file):|' . self::ACTIVE_DATA . ')~i', $compact) === 1;
+    }
+
+    public static function isData(string $url): bool {
+        return stripos((string) preg_replace('/[\x00-\x20]+/', '', $url), 'data:') === 0;
     }
 
     public static function isExternal(string $url, ?string $appHost): bool {

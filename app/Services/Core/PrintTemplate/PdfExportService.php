@@ -63,6 +63,9 @@ class PdfExportService {
     /** Embedding elements without content: an older parser may nest what follows them, so their children are kept. */
     protected const EMPTY_ELEMENTS = ['embed', 'base', 'set', 'animate'];
 
+    /** Elements that read a `data:` address as a stylesheet or document, whatever its type says. */
+    protected const DOCUMENT_REFERENCES = ['link', 'use'];
+
     /**
      * Attributes that may carry a fetchable URL, on any element.
      */
@@ -126,7 +129,7 @@ class PdfExportService {
             $name = strtolower($attribute->nodeName);
             if (\in_array($name, ResourceAddress::CSS_ATTRIBUTES, true)) {
                 $node->setAttribute($attribute->nodeName, $this->sanitizeCssUrls($attribute->value, $appHost));
-            } elseif ($name === 'srcset' || $name === 'href' && $node->nodeName === 'link' && stripos(ltrim($attribute->value), 'data:') === 0 || $name === 'http-equiv' && strtolower(trim($attribute->value)) === 'refresh'
+            } elseif ($name === 'srcset' || \in_array($node->nodeName, self::DOCUMENT_REFERENCES, true) && ResourceAddress::isData($attribute->value) || $name === 'http-equiv' && strtolower(trim($attribute->value)) === 'refresh'
                 || \in_array($name, self::URL_ATTRIBUTES, true) && ! $this->isAllowedResourceUrl($attribute->value, $appHost)) {
                 $node->removeAttributeNode($attribute);
             }

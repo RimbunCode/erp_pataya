@@ -51,14 +51,23 @@ class PrintTemplateGuard {
 
     private const string BLOCK_MARK = "\u{E001}";
 
-    /** Penanda bernomor untuk tag nilai pada varian `marks`; isinya yang mungkin ada di `$values`. */
+    /** Penanda bernomor untuk tag nilai pada varian `marks`; literalnya ada di `$values`. */
     private const string TAG_MARK = '~\x{E002}(\d+)\x{E003}~u';
 
-    /** Alamat yang tujuannya sudah pasti: path, skema selain `data:`, atau host yang sudah ditutup. Sambungannya tidak mengubahnya. */
-    private const string SETTLED_ADDRESS = '~^(?:/[^/]|[^a-z/]|[a-z0-9+.\-]+[^a-z0-9+.\-:]|(?!data:)[a-z][a-z0-9+.\-]*:(?!/|$)|(?:[a-z][a-z0-9+.\-]*:)?//+[^/?\#]+[/?\#])~i';
+    /** Alamat yang tujuannya sudah pasti: path, skema selain http/https/`data:`, tipe `data:`, atau host yang sudah ditutup. */
+    private const string SETTLED_ADDRESS = <<<'REGEX'
+        ~^(?:/[^/]|[^a-z/]|[a-z0-9+.\-]+[^a-z0-9+.\-:]|data:[^,;/]*[,;/]|(?!data:|https?:)[a-z][a-z0-9+.\-]*:(?!/|$)
+        |(?:https?:/*|(?:[a-z][a-z0-9+.\-]*:)?//+)[^/?\#]+[/?\#])~xi
+        REGEX;
 
-    /** Batas rangkaian isi yang dinilai untuk satu alamat; lebih dari ini ditolak. */
-    private const int MAX_ADDRESSES = 5000;
+    /** Skema yang bisa dirangkai dari potongan literal. */
+    private const array SCHEMES = ['https', 'javascript', 'vbscript', 'file', 'data', 'ftp', 'wss'];
+
+    /** Batas kerja merangkai alamat untuk satu templat; lebih dari ini ditolak. */
+    private const int MAX_STEPS = 200000;
+
+    /** Literal yang menutup atribut lalu membuka atribut lain saat dicetak. */
+    private const string ATTRIBUTE_BREAK = '~["\'][\s/]*(?:[a-z:\-]+\s*=|on[a-z]+\s*$)|\son[a-z]+\s*=~i';
 
     /** Nama tag yang dirangkai Handlebars. */
     private const string SPLICED_TAG = '#</?\x{E000}|</?[a-z][a-z0-9:\-]*(?:\x{E000}|\x{E001})*\x{E000}(?:\x{E000}|\x{E001})*[a-z0-9]#iu';
@@ -80,11 +89,13 @@ class PrintTemplateGuard {
     /** @var array<string, true> */
     private array $found = [];
 
-    /** @var list<list<string>> isi yang mungkin dicetak tiap tag nilai (`TAG_MARK`) */
-    private array $values = [];
+    /** @var list<list<string>> bentuk cetak literal milik tag nilai (`TAG_MARK`); nomor 0 untuk tag tanpa literal */
+    private array $values = [[]];
 
-    /** @var list<string> literal tag blok: `{{#with "x"}}` membuat `{{this}}` di mana pun di dalamnya mencetak `x` */
-    private array $blockLiterals = [];
+    /** @var list<string> bentuk cetak literal tag blok: `{{#with "x"}}` membuat `{{this}}` di dalamnya mencetak `x` */
+    private array $blockValues = [];
+
+    private int $steps = 0;
 
     public function __construct(private ?string $appHost = null) {}
 
@@ -92,9 +103,10 @@ class PrintTemplateGuard {
      * @return list<string> nama elemen atau atribut yang ditolak; kosong berarti boleh disimpan
      */
     public function violations(?string $html, ?string $css = null, mixed $project = null): array {
-        $this->found         = [];
-        $this->values        = [];
-        $this->blockLiterals = $this->blockLiteralsOf([$html, $css, $project]);
+        $this->found       = [];
+        $this->values      = [[]];
+        $this->steps       = 0;
+        $this->blockValues = $this->printable($this->blockLiteralsOf([$html, $css, $project]));
         $this->checkHtml((string) $html);
         $this->checkCss((string) $css);
         $this->checkProject($project);
@@ -146,14 +158,18 @@ class PrintTemplateGuard {
                 if (preg_match(self::RAW_TAG, $match[0]) === 1 && str_contains(implode('', $strings), '<')) {
                     $this->found['{{'] = true;
                 }
-                // Nilai blok yang dicetak tanpa escape di dalam atribut bisa menutupnya dan membuka atribut lain.
-                if ($block && preg_grep('/[\s"\'][^\s"\'=]*\s*=/', array_map($this->decoded(...), $strings)) !== []) {
-                    $this->found['{{'] = true;
+                if ($block) {
+                    $this->checkBlockLiterals($strings);
                 }
                 if ($literals === 'marks' && ! $block) {
-                    $this->values[] = $this->printable([...$strings, ...$this->blockLiterals]);
+                    $own    = $this->printable($strings);
+                    $number = 0;
+                    if ($own !== []) {
+                        $this->values[] = $own;
+                        $number         = array_key_last($this->values);
+                    }
 
-                    return "\u{E002}" . array_key_last($this->values) . "\u{E003}";
+                    return "\u{E002}{$number}\u{E003}";
                 }
                 if ($literals === null || $strings === []) {
                     return $block ? self::BLOCK_MARK : self::VALUE_MARK;
@@ -187,14 +203,37 @@ class PrintTemplateGuard {
         return html_entity_decode($literal, \ENT_QUOTES | \ENT_HTML5, 'UTF-8');
     }
 
+    /** Nilai blok dicetak di tempat lain, jadi atribut dan alamat CSS utuh di dalamnya dinilai di sini. */
+    private function checkBlockLiterals(array $literals): void {
+        foreach (array_map($this->decoded(...), $literals) as $literal) {
+            if (preg_match(self::ATTRIBUTE_BREAK, $literal) === 1) {
+                $this->found['{{'] = true;
+            }
+            if (preg_match('/url\(|@import|image-set\(/i', $literal) === 1) {
+                $this->checkRenderedCss($literal);
+            }
+        }
+    }
+
     /**
+     * Hanya literal yang bisa menjadi bagian skema atau host; kata biasa (judul kolom, nama field) tidak.
+     *
      * @param  list<string>  $literals
-     * @return list<string> bentuk yang mungkin tercetak; selalu termasuk kosong
+     * @return list<string>
      */
     private function printable(array $literals): array {
-        $decoded = array_map($this->decoded(...), $literals);
+        $forms = [];
+        foreach (array_map($this->decoded(...), $literals) as $literal) {
+            foreach ([$literal, $this->bare($literal)] as $form) {
+                $form   = (string) preg_replace('/[\x00-\x20]+/', '', $form);
+                $scheme = array_filter(self::SCHEMES, static fn (string $name): bool => $form !== '' && stripos($name, $form) !== false);
+                if ($scheme !== [] || preg_match('~[:/\\\\@]|^\.~', $form) === 1) {
+                    $forms[$form] = true;
+                }
+            }
+        }
 
-        return array_values(array_unique(['', ...$decoded, ...array_map($this->bare(...), $decoded)]));
+        return array_map(strval(...), array_keys($forms));
     }
 
     /** @return list<string> */
@@ -207,28 +246,39 @@ class PrintTemplateGuard {
             }
             preg_match_all(self::HANDLEBARS, $source, $tags);
             foreach (array_filter($tags['block'] ?? []) as $tag) {
-                $literals = [...$literals, ...$this->literalsOf($tag)];
+                foreach ($this->literalsOf($tag) as $literal) {
+                    $literals[$literal] = true;
+                }
             }
         });
 
-        return array_values(array_unique($literals));
+        return array_map(strval(...), array_keys($literals));
     }
 
     /**
-     * Semua alamat yang bisa terbentuk saat tag di dalamnya mencetak salah satu isinya, mis. `http` dan `://host` dari dua
-     * tag. Rangkaian berhenti begitu tujuannya pasti, jadi tag di belakang path tidak menambah kemungkinan.
+     * Alamat yang bisa terbentuk saat tag di dalamnya mencetak salah satu isinya, mis. `http` dan `://host` dari dua tag.
+     * Rangkaian berhenti begitu tujuannya pasti, jadi tag di belakang path tidak menambah kemungkinan.
      *
      * @return list<string>
      */
     private function addressesOf(string $url): array {
         $parts = preg_split(self::TAG_MARK, $url, -1, \PREG_SPLIT_DELIM_CAPTURE) ?: [$url];
-        $done  = [];
-        $open  = [''];
+        if (\count($parts) === 1) {
+            return [$url];
+        }
+        $done = [];
+        $open = ['' => true];
         foreach ($parts as $index => $part) {
             $next = [];
-            foreach ($open as $prefix) {
-                foreach ($index % 2 === 0 ? [$part] : $this->values[(int) $part] ?? [''] as $text) {
+            foreach ($open as $prefix => $_) {
+                foreach ($index % 2 === 0 ? [$part] : ['', ...$this->values[(int) $part] ?? [], ...$this->blockValues] as $text) {
                     $address = str_replace('\\', '/', (string) preg_replace('/[\x00-\x20]+/', '', $prefix . $text));
+                    $this->steps += 1 + intdiv(\strlen($address), 64);
+                    if ($this->steps > self::MAX_STEPS) {
+                        $this->found['{{'] = true;
+
+                        return [];
+                    }
                     if (preg_match(self::SETTLED_ADDRESS, $address) === 1) {
                         $done[$address] = true;
                     } else {
@@ -236,14 +286,10 @@ class PrintTemplateGuard {
                     }
                 }
             }
-            $open = array_map(strval(...), array_keys($next));
-            if (\count($open) + \count($done) > self::MAX_ADDRESSES) {
-                $this->found['{{'] = true;
-                break;
-            }
+            $open = $next;
         }
 
-        return [...array_map(strval(...), array_keys($done)), ...$open];
+        return array_map(strval(...), array_keys($done + $open));
     }
 
     /** @return list<string> string literal di dalam satu tag, kecuali tag kondisi */
@@ -374,6 +420,17 @@ class PrintTemplateGuard {
         }
     }
 
+    /** @return list<string> potongan di dalam kutip atau kurung yang memuat tag nilai, bila CSS-nya memuat alamat */
+    private function splicedInCss(string $css): array {
+        $plain = ResourceAddress::unescape((string) preg_replace('#/\*.*?\*/#s', '', $css));
+        if (preg_match('/url\(|@import|image-set\(/i', $plain) !== 1) {
+            return [];
+        }
+        preg_match_all('~["\'(\f]([^"\'()\f]*\x{E002}[^"\'()\f]*)~u', $plain, $spliced);
+
+        return $spliced[1] ?? [];
+    }
+
     private function checkRenderedCss(string $css): void {
         $css       = str_replace(self::VALUE_MARK, '', $css);
         $addresses = ResourceAddress::inCss($css);
@@ -392,9 +449,7 @@ class PrintTemplateGuard {
                 $this->found['expression'] = true;
             }
         }
-        // Alamat yang dirangkai dari tag dinilai utuh, sama dengan atribut alamat.
-        preg_match_all('~(?:url\(\s*["\']?|@import\s*["\'])([^"\')]*\x{E002}[^"\')]*)~iu', $css, $spliced);
-        foreach (array_merge($addresses, ...array_map($this->addressesOf(...), $spliced[1])) as $address) {
+        foreach (array_merge($addresses, ...array_map($this->addressesOf(...), $this->splicedInCss($css))) as $address) {
             if ($this->isActiveUrl($address) || $this->isExternalUrl($address)) {
                 $this->found['url()'] = true;
             }
