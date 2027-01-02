@@ -9,6 +9,7 @@ use App\Models\Core\PrintTemplate;
 use App\Models\User\User;
 use App\Notifications\AnonymousEmailNotifiable;
 use App\Notifications\EmailTemplateSendNotification;
+use App\Services\Core\EmailTemplate\EmailHtmlSanitizer;
 use App\Services\Core\PrintTemplate\OwnImageInliner;
 use App\Services\Core\PrintTemplate\PdfAttachmentService;
 use App\Services\Core\PrintTemplate\PdfExportService;
@@ -56,6 +57,27 @@ class SendEmailWithPdfJob implements ShouldQueue {
         $this->branchId = session('currentBranch');
     }
 
+    /**
+     * Berkas yang boleh ikut surel sebuah dokumen: lampiran dokumen itu, atau draft unggahan pengirim sendiri (unggahan
+     * dari dialog kirim surel). Satu aturan untuk penerimaan kiriman dan job, supaya berkas dokumen atau pengguna lain
+     * tidak ikut terlampir.
+     *
+     * @param  list<string>  $fileIds
+     * @return list<string>
+     */
+    public static function allowedFileIds(string $modelClass, mixed $documentId, array $fileIds, ?string $userId): array {
+        if ($fileIds === []) {
+            return [];
+        }
+
+        $attached = Fileable::where('fileable_id', $documentId)->where('fileable_type', $modelClass)
+            ->whereIn('file_id', $fileIds)->pluck('file_id')->all();
+        $drafts = $userId === null ? []
+            : File::query()->whereKey($fileIds)->where('is_draft', true)->where('created_by_id', $userId)->pluck('id')->all();
+
+        return array_values(array_intersect($fileIds, [...$attached, ...$drafts]));
+    }
+
     public function handle(
         PrintTemplateRenderService $renderService,
         PdfExportService $pdfExportService,
@@ -63,21 +85,13 @@ class SendEmailWithPdfJob implements ShouldQueue {
     ): void {
         $document = $this->modelClass::findOrFail($this->documentId);
 
-        // Batasi fileIds ke file yang benar-benar ter-attach ke dokumen ini —
-        // tanpa ini, user bisa mengirim ID file dokumen lain (termasuk file
-        // privat milik dokumen yang tidak mereka punya akses) dan job akan
-        // melampirkannya begitu saja (IDOR / kebocoran file arbitrer).
-        $allowedFileIds = Fileable::where('fileable_id', $document->getKey())
-            ->where('fileable_type', $this->modelClass)
-            ->pluck('file_id')
-            ->all();
-        $fileIds = array_values(array_intersect($this->fileIds, $allowedFileIds));
+        $fileIds = self::allowedFileIds($this->modelClass, $document->getKey(), $this->fileIds, $this->userId);
 
         if (count($fileIds) !== count($this->fileIds)) {
-            Log::warning('SendEmailWithPdfJob: fileIds ditolak karena tidak ter-attach ke dokumen target', [
+            Log::warning('SendEmailWithPdfJob: fileIds ditolak karena bukan lampiran dokumen atau unggahan pengirim', [
                 'model'      => $this->modelClass,
                 'documentId' => $this->documentId,
-                'rejected'   => array_values(array_diff($this->fileIds, $allowedFileIds)),
+                'rejected'   => array_values(array_diff($this->fileIds, $fileIds)),
             ]);
         }
 
@@ -109,7 +123,7 @@ class SendEmailWithPdfJob implements ShouldQueue {
         // Template yang dipakai tidak dikirim klien, jadi semua template milik model dokumen ini diperhitungkan.
         $owners = [[$this->modelClass, $document->getKey()], ...EmailTemplate::query()->where('model', $this->modelClass)->pluck('id')
             ->map(fn (string $id): array => [EmailTemplate::class, $id])->all()];
-        [$body, $embeds] = (new OwnImageInliner($this->userId === null ? null : User::find($this->userId), $this->branchId, $owners))->embedInMail($this->body);
+        [$body, $embeds] = (new OwnImageInliner($this->userId === null ? null : User::find($this->userId), $this->branchId, $owners))->embedInMail(EmailHtmlSanitizer::clean($this->body));
 
         Notification::send(
             new AnonymousEmailNotifiable($this->to, $this->cc, $this->bcc),

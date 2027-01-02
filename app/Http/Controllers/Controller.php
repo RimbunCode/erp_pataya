@@ -187,22 +187,22 @@ abstract class Controller {
                         abort(403);
                     }
                     $keyPermission = match ($method) {
-                        'index'                  => 'select',
-                        'create'                 => 'create',
-                        'store'                  => 'create',
-                        'show'                   => 'read',
-                        'update'                 => 'write',
+                        'index'  => 'select',
+                        'create' => 'create',
+                        'store'  => 'create',
+                        'show'   => 'read',
+                        'update' => 'write',
                         'destroy', 'destroyMany' => 'delete',
-                        'import'                 => 'import',
-                        'export'                 => 'export',
-                        'share'                  => 'share',
-                        'submit'                 => 'submit',
-                        'cancel'                 => 'cancel',
-                        'print'                  => 'print',
-                        'printPdf'               => 'print',
-                        'emailPreview'           => 'print',
-                        'sendEmail'              => 'print',
-                        'amend'                  => 'amend',
+                        'import'       => 'import',
+                        'export'       => 'export',
+                        'share'        => 'share',
+                        'submit'       => 'submit',
+                        'cancel'       => 'cancel',
+                        'print'        => 'print',
+                        'printPdf'     => 'print',
+                        'emailPreview' => 'print',
+                        'sendEmail'    => 'print',
+                        'amend'        => 'amend',
                         'addComment',
                         'editComment',
                         'addTag',
@@ -368,7 +368,7 @@ abstract class Controller {
         throw new HttpResponseException(response()->json(['message' => __('core/errors.record_stale')], 409));
     }
 
-    /** Berlaku juga untuk Stock Entry, yang tidak lewat penjaga status di `callAction`. */
+    /** Dijalankan sebelum transaksi penjaga status; diulang di bawah kunci oleh `callAction`. */
     private function assertSubmittedWarehouses(): void {
         $document = isset($this->model) ? request()->route(Str::camel(class_basename($this->model))) : null;
         if (\is_string($document)) {
@@ -382,7 +382,7 @@ abstract class Controller {
 
     /**
      * Modul Asset tidak dijaga di sini. Sales Invoice, Purchase Invoice, dan Payment Entry memeriksa draft di service-nya
-     * sendiri; Journal Voucher memeriksa semuanya sendiri; Stock Entry punya pekerjaan terpisah untuk ubah dan ajukan.
+     * sendiri; Journal Voucher memeriksa semuanya sendiri.
      */
     private function guardsDocumentStatus(string $method): bool {
         if (! \in_array($method, ['update', 'submit', 'amend'], true) || ! isset($this->model)
@@ -396,7 +396,7 @@ abstract class Controller {
         }
 
         // `update` dengan level `start`/`complate` (Work Order) adalah aksi atas dokumen yang sudah diajukan.
-        return ! \in_array($this->model, [SalesInvoice::class, PurchaseInvoice::class, PaymentEntry::class, StockEntry::class], true)
+        return ! \in_array($this->model, [SalesInvoice::class, PurchaseInvoice::class, PaymentEntry::class], true)
             && ! ($this->model === WorkOrder::class && \in_array(request()->route('level'), ['start', 'complate'], true));
     }
 
@@ -748,7 +748,10 @@ abstract class Controller {
     }
 
     public function emailPreview(Request $request, mixed $id, ?EmailTemplate $emailTemplate = null) {
-        $data = $this->model::findOrFail($id);
+        abort_if($emailTemplate !== null && $emailTemplate->model !== $this->model, 404);
+        // PDF dokumen memuat semua kolom: tidak ditawarkan kepada yang tidak boleh melihatnya (`sendEmail` menolaknya).
+        $mayAttachPdf = PdfAttachmentService::visibleTo(PermissionChecker::forUser($request), $this->model);
+        $data         = $this->model::findOrFail($id);
         $this->hideRestrictedColumns($data);
 
         // Tanpa pilihan: template bawaan model ini, atau satu-satunya template yang ada (spec email-template-trigger 2.2 dan 2.3).
@@ -769,6 +772,7 @@ abstract class Controller {
 
         $attachableFiles = Fileable::where('fileable_id', $data->id)
             ->where('fileable_type', $this->model)
+            ->when(! $mayAttachPdf, fn ($query) => $query->where('is_generated_pdf', false))
             ->with('file')
             ->get()
             ->map(fn ($f) => [
@@ -805,7 +809,7 @@ abstract class Controller {
             'hasGeneratedPdf' => $hasGeneratedPdf,
             // Syarat checkbox "Sertakan PDF" bisa ditampilkan sama sekali —
             // tanpa PrintTemplate default, tidak ada dasar untuk merender nanti.
-            'canOfferPdf'    => $hasGeneratedPdf || PrintTemplate::where('model', $this->model)->where('is_default', true)->exists(),
+            'canOfferPdf'    => $mayAttachPdf && ($hasGeneratedPdf || PrintTemplate::where('model', $this->model)->where('is_default', true)->exists()),
             'resolvedFields' => $resolvedFields,
         ]);
     }
@@ -815,6 +819,12 @@ abstract class Controller {
         if (! PdfAttachmentService::visibleTo(PermissionChecker::forUser($request), $this->model)) {
             abort_if(! empty($data['include_pdf']) || Fileable::query()->where('fileable_type', $this->model)->where('fileable_id', $id)
                 ->where('is_generated_pdf', true)->whereIn('file_id', $data['fileIds'] ?? [])->exists(), 403);
+        }
+
+        // Ditolak saat diterima (bukan hanya dibuang diam-diam oleh job): berkas di luar lampiran dokumen atau unggahan sendiri.
+        $fileIds = $data['fileIds'] ?? [];
+        if (array_diff($fileIds, SendEmailWithPdfJob::allowedFileIds($this->model, $id, $fileIds, $request->user()->id)) !== []) {
+            throw ValidationException::withMessages(['fileIds' => __('core/emailTemplate.send.file_not_allowed')]);
         }
 
         SendEmailWithPdfJob::dispatch(

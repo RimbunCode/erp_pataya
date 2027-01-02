@@ -253,6 +253,20 @@ class PrintTemplateStoreRelationsTest extends TestCase {
         $this->assertSame($before, $printTemplate->fresh()->html);
     }
 
+    public function test_editor_save_needs_write_permission(): void {
+        $user          = User::factory()->create();
+        $printTemplate = $this->createPrintTemplate();
+        $permissions   = $this->makePermissions();
+        unset($permissions[PrintTemplate::class][0][0]['permissions']['write']);
+
+        $this->actingAs($user)->withSession(['permissions' => $permissions])
+            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
+            ->postJson(route('printTemplates.store'), ['id' => $printTemplate->id, 'data' => [], 'pagesHtml' => [['html' => '<div>x</div>', 'css' => '']]])
+            ->assertForbidden();
+
+        $this->assertNull($printTemplate->fresh()->html);
+    }
+
     private function editorSave(User $user, string $templateId, array $payload) {
         return $this->actingAs($user)
             ->withSession(['permissions' => $this->makePermissions()])

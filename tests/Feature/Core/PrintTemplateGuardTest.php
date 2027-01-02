@@ -47,6 +47,20 @@ class PrintTemplateGuardTest extends TestCase {
             'nilai kosong di URL'       => ['<img src="http:{{x}}//luar.test/x?d={{doc.name}}">', '', null],
             'nilai kosong di CSS'       => ['', '.a{background:url(http:{{x}}//luar.test/a)}', null],
             'nilai sebelum kutip'       => ['<img src={{x}}"//luar.test/x">', '', null],
+            'elemen di literal mentah'  => ['{{{trans "<b>x</b>"}}}', '', null],
+            'elemen di literal blok'    => ['{{#uppercase "<b>"}}{{/uppercase}}', '', null],
+            'elemen di literal with'    => ['{{#with "<b>"}}{{{this}}}{{/with}}', '', null],
+            'alamat dari literal'       => ['<img src="{{trans "//luar.test/x"}}">', '', null],
+            'alamat literal bersambung' => ['<img src="{{trans "htt" "x"}}{{trans "p://luar.test/x"}}">', '', null],
+            'alamat CSS dari literal'   => ['', '.a{background:{{{trans "url(//luar.test/a)"}}}}', null],
+            'atribut dari literal'      => ['<img title={{{trans "x onerror=a"}}}>', '', null],
+            'literal sesudah backslash' => ['{{{trans "a\\\\" <img src=//luar.test/x> "}}}', '', null],
+            'kutip di dalam segmen'     => ['{{{trans [x"] "<img src=//luar.test/x>"}}}', '', null],
+            'kutip lain di dalam url'   => ['', '.a{background:url("//luar.test/a\'b")}', null],
+            'import tanpa spasi'        => ['', '@import"//luar.test/a.css";', null],
+            'import url berkutip'       => ['', '@import url("//luar.test/a.css");', null],
+            'url tidak ditutup'         => ['', '.a{background:url("//luar.test/a', null],
+            'kurung di image-set'       => ['', '.a{background:image-set("//luar.test/a)b" 1x)}', null],
             'tag dicetak harfiah'       => ['\{{!--<script>a()</script>--}}', '', null],
             'blok mentah'               => ['{{{{doc}}}}{{!--<script>a()</script>--}}{{{{/doc}}}}', '', null],
             'tag tidak ditutup'         => ['<img src="x" {{#if a>', '', null],
@@ -78,6 +92,14 @@ class PrintTemplateGuardTest extends TestCase {
             . '<div{{#if a}} hidden{{/if}}>{{{doc.note}}}</div>'
             . '<img src="{{#if logo}}{{logo}}{{else}}/img/x.png{{/if}}">'
             . '<img src="{{lookup company "logo"}}" title="{{#if (eq a "}")}}x{{/if}}">';
+
+        $this->assertSame([], (new PrintTemplateGuard('localhost'))->violations($html));
+    }
+
+    public function test_keeps_plain_literals_in_helpers(): void {
+        $html = '<th>{{label "items.qty"}}</th><td>{{formatDate doc.date "DD/MM/YYYY"}}</td>'
+            . '{{{approvalSignature role="creator" showName=true}}}'
+            . '<div {{#if (eq doc.kind "<")}}hidden{{/if}}><img src="{{lookup company "logo"}}"></div>';
 
         $this->assertSame([], (new PrintTemplateGuard('localhost'))->violations($html));
     }

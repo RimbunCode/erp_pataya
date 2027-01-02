@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsureUserIsOnboarded;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LanguageMiddleware;
 use App\Models\Core\EmailTemplate;
+use App\Models\Sales\SalesOrder;
 use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
@@ -30,6 +31,7 @@ class EmailTemplateCrudTest extends TestCase {
                 Schema::table($table, fn ($t) => $t->boolean('is_example')->default(false));
             }
         }
+        SalesOrder::initPermissions();
     }
 
     private function makeUser(): User {

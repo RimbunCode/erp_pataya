@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Core;
 
+use App\Enums\Permission as DocumentPermission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Core\PrintTemplateRequest;
 use App\Models\Core\PrintTemplate;
 use App\Models\User\Permission;
+use App\Services\Core\PermissionChecker;
 use App\Services\Core\PrintTemplate\ExampleDataService;
 use App\Services\Core\PrintTemplate\PrintTemplateGuard;
 use App\Services\Core\PrintTemplate\PrintTemplateProjectBuilder;
@@ -17,6 +19,8 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class PrintTemplateController extends Controller {
+    private const string CREATED_SESSION_KEY = 'createdPrintTemplates';
+
     public function __construct(
         Request $request,
         protected TemplateParserService $templateParser,
@@ -27,8 +31,13 @@ class PrintTemplateController extends Controller {
         parent::__construct($request, PrintTemplate::class);
     }
 
+    /** `store` melayani dialog buat DAN simpan isi dari editor, jadi izinnya diperiksa di dalam method. */
+    protected function exceptPermission(string $method) {
+        return $method === 'store';
+    }
+
     protected function enforcePermission($method) {
-        if ($method == 'editor' || $method == 'preview') {
+        if ($method == 'editor' || $method == 'preview' || $method == 'generateExampleData') {
             return ['write', 'create'];
         }
     }
@@ -53,7 +62,8 @@ class PrintTemplateController extends Controller {
 
     public function store(PrintTemplateRequest $request) {
         if (! $this->isInertiaRequest($request)) {
-            $printTemplate = PrintTemplate::find($request->id);
+            $printTemplate = PrintTemplate::findOrFail($request->input('id'));
+            $this->authorizeContentSave($request, $printTemplate);
 
             // Extract relations from the template data and HTML
             $templateData = $request->data;
@@ -82,6 +92,7 @@ class PrintTemplateController extends Controller {
                 'updated_at'     => $printTemplate->updated_at,
             ]);
         }
+        abort_unless(PermissionChecker::forUser($request)->canAction(PrintTemplate::class, 'create'), 403);
         $data = $request->validated();
         DB::beginTransaction();
         $data = [...$data, ...$this->documentAttributes($data['permission']['model'] ?? null)];
@@ -90,8 +101,25 @@ class PrintTemplateController extends Controller {
 
         $printTemplate = PrintTemplate::create($data);
         DB::commit();
+        $request->session()->push(self::CREATED_SESSION_KEY, $printTemplate->id);
 
         return redirect()->route('printTemplates.show', $printTemplate)->with('id', $printTemplate->id);
+    }
+
+    /**
+     * Menimpa isi templat butuh izin `write`. Pemegang `create` saja hanya boleh mengisi templat yang ia buat sendiri.
+     *
+     * shortcut: tabel templat tidak punya kolom pembuat, jadi "buatan sendiri" dikenali per sesi; tambah `created_by_id`
+     * bila pemegang `create` saja harus bisa menyunting lagi sesudah keluar.
+     */
+    private function authorizeContentSave(Request $request, PrintTemplate $printTemplate): void {
+        $permissions = PermissionChecker::forUser($request);
+        $mayWrite    = $permissions->canAction(PrintTemplate::class, 'write')
+            && ! $permissions->isOnlyCreator(PrintTemplate::class, DocumentPermission::Write);
+        $mayFillOwn = $permissions->canAction(PrintTemplate::class, 'create')
+            && \in_array($printTemplate->id, (array) $request->session()->get(self::CREATED_SESSION_KEY, []), true);
+
+        abort_unless($mayWrite || $mayFillOwn, 403);
     }
 
     /**

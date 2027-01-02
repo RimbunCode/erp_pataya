@@ -174,10 +174,20 @@ export function buildPrintLayoutCss(template) {
   const unit = template?.unit ?? "cm";
   const fontFamily = getSafePrintFontFamily(template?.font_family);
   const margins = `${template?.margin_top ?? 0}${unit} ${template?.margin_right ?? 0}${unit} ${template?.margin_bottom ?? 0}${unit} ${template?.margin_left ?? 0}${unit}`;
+  // Teks bebas pengguna: karakter yang bisa menutup string CSS atau elemen <style> ditulis sebagai escape CSS.
+  // Kembaran PHP: `PrintTemplateSourceScoper::pageNumberCss`.
+  const pageNumberFormat = (template?.page_number_format ?? ":page / :total")
+    .replace(
+      // eslint-disable-next-line no-control-regex
+      /['"\\<>\x00-\x1F]/g,
+      (char) => `\\${char.charCodeAt(0).toString(16)} `,
+    )
+    .replaceAll(":page", "' counter(page) '")
+    .replaceAll(":total", "' counter(pages) '");
   const pageNumber =
     !template?.page_number || template.page_number === "hide"
       ? ""
-      : `@${template.page_number.replace("_", "-")} { content: '${(template.page_number_format ?? ":page / :total").replace(":page", "'counter(page)'").replace(":total", "'counter(pages)'")}'; font-size: 10pt; }`;
+      : `@${template.page_number.replace("_", "-")} { content: '${pageNumberFormat}'; font-size: 10pt; }`;
 
   return `${PRINT_WRAPPER_OVERRIDES}
 body { font-family: ${fontFamily}; margin: ${margins}; }

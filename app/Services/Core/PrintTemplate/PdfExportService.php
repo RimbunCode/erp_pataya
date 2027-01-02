@@ -143,22 +143,47 @@ class PdfExportService {
     }
 
     /**
-     * Strip disallowed `url(...)` references (and `@import` targets) from a
-     * block of CSS, e.g. from a `<style>` element or an inline `style=`
-     * attribute. Anything not resolving to `data:` or the app's own origin
-     * is dropped rather than rewritten, since the surrounding declaration is
-     * not needed for layout to still render sensibly.
+     * Strip disallowed resource references (`url()`, `@import`, `image-set()`) from a block of CSS, e.g. from a
+     * `<style>` element or an inline `style=` attribute. Anything not resolving to `data:` or the app's own origin is
+     * dropped rather than rewritten, since the surrounding declaration is not needed for layout to still render.
+     * Comments are removed and escapes that can spell a function name or an address are decoded first.
      */
     protected function sanitizeCssUrls(string $css, ?string $appHost): string {
-        return preg_replace_callback(
-            '/url\(\s*[\'"]?([^\'")]+)[\'"]?\s*\)/i',
-            function (array $matches) use ($appHost) {
-                return $this->isAllowedResourceUrl(trim($matches[1]), $appHost)
-                    ? $matches[0]
-                    : 'url()';
+        $css = (string) preg_replace('#/\*.*?\*/#s', ' ', $css);
+        // Hanya huruf, angka, dan tanda pembentuk fungsi/alamat; escape lain (mis. `\201C` pada `content`) dibiarkan.
+        $css = (string) preg_replace_callback(
+            '/\\\\(?:([0-9a-f]{1,6})[ \t\r\n]?|([g-z]))/i',
+            static function (array $match): string {
+                $char = ($match[2] ?? '') !== '' ? $match[2] : (mb_chr((int) hexdec($match[1]), 'UTF-8') ?: '');
+
+                return preg_match('#^[a-z0-9@():./\-]$#i', $char) === 1 ? $char : $match[0];
             },
             $css,
-        ) ?? $css;
+        );
+        $allowed = fn (string $url): bool => $this->isAllowedResourceUrl(str_replace('\\', '/', trim($url)), $appHost);
+
+        // Kutip dan kurung tutup boleh tidak ada: mesin CSS tetap memuat alamatnya di akhir blok.
+        $css = (string) preg_replace_callback(
+            '/url\(\s*(?:"([^"]*)"?|\'([^\']*)\'?|([^\'")]*))\s*\)?/i',
+            static fn (array $match): string => $allowed(implode('', \array_slice($match, 1))) ? $match[0] : 'url()',
+            $css,
+        );
+        $css = (string) preg_replace_callback(
+            '/@import\s*(?:"([^"]*)"?|\'([^\']*)\'?)[^;]*;?/i',
+            static fn (array $match): string => $allowed(implode('', \array_slice($match, 1))) ? $match[0] : '',
+            $css,
+        );
+
+        // `image-set()` juga menerima alamat berupa string tanpa `url()`.
+        return (string) preg_replace_callback(
+            '/(?:-webkit-)?image-set\((?:"[^"]*"|\'[^\']*\'|[^()"\']|\((?:"[^"]*"|\'[^\']*\'|[^()"\'])*\))*\)/i',
+            static function (array $match) use ($allowed): string {
+                preg_match_all('/([\'"])(.*?)\1/s', $match[0], $strings);
+
+                return array_filter($strings[2], static fn (string $url): bool => ! $allowed($url)) === [] ? $match[0] : 'none';
+            },
+            $css,
+        );
     }
 
     /**

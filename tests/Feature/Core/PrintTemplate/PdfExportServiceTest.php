@@ -114,6 +114,27 @@ class PdfExportServiceTest extends TestCase {
         $this->assertStringContainsString('color:red', $result);
     }
 
+    public function test_sanitizes_css_imports_escapes_and_image_sets(): void {
+        config(['app.url' => 'https://erp.example.com']);
+
+        $service  = new PdfExportService;
+        $sanitize = new \ReflectionMethod($service, 'sanitizeRemoteUrls');
+        $html     = '<html><head><style>'
+            . "@import 'http://internal.test/a.css';"
+            . '.a { background: \75rl(http://internal.test/b) }'
+            . '.b { background: image-set("http://internal.test/c" 1x) }'
+            . '.d { background: url("http://internal.test/d\'e") }'
+            . '@import"http://internal.test/f.css";'
+            . '.e { background: image-set("http://internal.test/g)h" 1x) }'
+            . '.c::before { content: "\201C" }'
+            . '</style></head><body></body></html>';
+
+        $result = $sanitize->invoke($service, $html);
+
+        $this->assertStringNotContainsString('internal.test', $result);
+        $this->assertStringContainsString('\201C', $result);
+    }
+
     public function test_column_widths_and_non_latin_text_are_adapted_for_dompdf(): void {
         $adapt = new \ReflectionMethod(PdfExportService::class, 'forDompdf');
         $adapt->setAccessible(true);

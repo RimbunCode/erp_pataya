@@ -59,6 +59,16 @@ describe("printTemplateRender", () => {
       margin_left: 4,
     };
 
+    it("menulis karakter pembentuk CSS pada format nomor halaman sebagai escape", () => {
+      const css = buildPrintLayoutCss({
+        ...template,
+        page_number: "bottom_center",
+        page_number_format: "a' } b :page",
+      });
+
+      expect(css).toContain("content: 'a\\27  } b ' counter(page) ''");
+    });
+
     it("menghasilkan aturan font ter-scope di .pt-scope", () => {
       expect(buildPrintLayoutCss(template)).toContain(
         ".pt-scope { font-family: 'Arial', sans-serif; }",

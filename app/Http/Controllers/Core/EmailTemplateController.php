@@ -9,8 +9,10 @@ use App\Models\Core\EmailTemplate;
 use App\Models\User\Permission;
 use App\Notifications\EmailTemplateTestNotification;
 use App\Services\Core\DataTable\Template\DataTableColumnPresenter;
+use App\Services\Core\EmailTemplate\EmailHtmlSanitizer;
 use App\Services\Core\EmailTemplate\EmailTemplateRenderService;
 use App\Services\Core\PrintTemplate\OwnImageInliner;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -56,9 +58,7 @@ class EmailTemplateController extends Controller {
     public function store(EmailTemplateRequest $request) {
         $data = $request->validated();
         DB::beginTransaction();
-        $data['permission_id'] = $data['permission']['id'] ?? null;
-        $data['model']         = $data['permission']['model'] ?? null;
-        $data['name_model']    = $data['permission']['name'] ?? null;
+        $data = [...$data, ...$this->documentAttributes($data['permission']['model'])];
 
         $emailTemplate = EmailTemplate::create($data);
         DB::commit();
@@ -88,14 +88,23 @@ class EmailTemplateController extends Controller {
     public function update(EmailTemplateRequest $request, EmailTemplate $emailTemplate) {
         $data = $request->validated();
         DB::beginTransaction();
-        $data['permission_id'] = $data['permission']['id'] ?? null;
-        $data['model']         = $data['permission']['model'] ?? null;
-        $data['name_model']    = $data['permission']['name'] ?? null;
+        $data = [...$data, ...$this->documentAttributes($data['permission']['model'])];
 
         $emailTemplate->fillForUpdate($data);
         DB::commit();
 
         return redirect()->back();
+    }
+
+    /**
+     * Id dan nama modul diambil dari tabel `permissions`, bukan dari kiriman.
+     *
+     * @return array{permission_id: ?string, model: string, name_model: ?string}
+     */
+    private function documentAttributes(string $model): array {
+        $permission = Permission::query()->where('model', $model)->first();
+
+        return ['permission_id' => $permission?->id, 'model' => $model, 'name_model' => $permission?->name];
     }
 
     /**
@@ -138,14 +147,15 @@ class EmailTemplateController extends Controller {
      * Kirim email uji coba menggunakan data contoh ke alamat user yang sedang login.
      */
     public function testSend(EmailTemplate $emailTemplate) {
-        if (! $emailTemplate->model) {
+        $modelClass = $emailTemplate->model;
+        // Baris lama bisa menyimpan nama yang bukan model.
+        if (! $modelClass || ! is_subclass_of($modelClass, Model::class)) {
             return back()->with('alert', [
                 'message' => __('core/emailTemplate.testSend.noModel'),
             ]);
         }
 
-        $modelClass = $emailTemplate->model;
-        $doc        = $modelClass::exampleData()->first();
+        $doc = $modelClass::exampleData()->first();
 
         if (! $doc) {
             return back()->with('alert', [
@@ -156,7 +166,7 @@ class EmailTemplateController extends Controller {
         $rendered = $this->renderService->render($emailTemplate, $doc);
 
         $owners          = [[EmailTemplate::class, $emailTemplate->id], [$doc::class, $doc->getKey()]];
-        [$body, $embeds] = (new OwnImageInliner(auth()->user(), session('currentBranch'), $owners))->embedInMail($rendered['body']);
+        [$body, $embeds] = (new OwnImageInliner(auth()->user(), session('currentBranch'), $owners))->embedInMail(EmailHtmlSanitizer::clean($rendered['body']));
 
         try {
             SendEmailNotificationJob::dispatch(

@@ -32,6 +32,7 @@ return [
         'noExampleData' => 'Data contoh belum tersedia untuk model ini.',
     ],
     'send' => [
+        'file_not_allowed'    => 'Ada lampiran yang bukan berkas dokumen ini atau unggahan Anda sendiri.',
         'title'               => 'Kirim Email',
         'from'                => 'Dari',
         'fromNamePlaceholder' => 'Nama pengirim',

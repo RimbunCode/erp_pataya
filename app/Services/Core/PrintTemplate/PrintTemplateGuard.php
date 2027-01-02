@@ -47,6 +47,27 @@ class PrintTemplateGuard {
     /** Nama tag yang dirangkai Handlebars. */
     private const string SPLICED_TAG = '#</?\x{E000}|</?[a-z][a-z0-9:\-]*(?:\x{E000}|\x{E001})*\x{E000}(?:\x{E000}|\x{E001})*[a-z0-9]#iu';
 
+    /** Tag yang keluarannya tidak di-escape: `{{{x}}}`, `{{&x}}`, dan helper yang dipanggil sebagai blok. */
+    private const string RAW_TAG = '~^\{\{\~?\s*(?:[{&]|[#^](?!(?:if|unless)\b)|else\s+(?!(?:if|unless)\b))~';
+
+    /** Blok yang hanya menguji argumennya, jadi literalnya tidak pernah tercetak. */
+    private const string CONDITION_TAG = '~^\{\{\~?\s*(?:[#^]\s*|else\s+)(?:if|unless)\b~';
+
+    /** Aturan string dan `[...]` sama dengan `HANDLEBARS`, supaya awal dan akhir literal terbaca seperti oleh mesinnya. */
+    private const string STRING_LITERAL = <<<'REGEX'
+        ~\[(?:\\\]|[^\]])*+\](*SKIP)(*FAIL)|"((?:\\"|[^"])*+)"|'((?:\\'|[^'])*+)'~s
+        REGEX;
+
+    /** `image-set()` dengan string yang boleh memuat kurung. */
+    private const string IMAGE_SET = <<<'REGEX'
+        ~image-set\((?:"[^"]*"|'[^']*'|[^()"']|\((?:"[^"]*"|'[^']*'|[^()"'])*\))*\)~i
+        REGEX;
+
+    /** Alamat `url()` dan `@import`: berkutip ganda, berkutip tunggal, atau tanpa kutip. */
+    private const string CSS_URL = <<<'REGEX'
+        ~(?:url\(|@import(?!\s*url\())\s*(?:"([^"]*)"?|'([^']*)'?|([^'") \t\r\n;]*))~i
+        REGEX;
+
     /** Kunci data proyek editor yang tidak pernah dirender. */
     private const array UNRENDERED_KEYS = ['assets'];
 
@@ -85,25 +106,51 @@ class PrintTemplateGuard {
         return $project;
     }
 
-    /** Komentar hilang, tag nilai dan tag blok diganti penanda. */
-    private function marked(string $source): string {
+    /**
+     * Komentar hilang, tag nilai dan tag blok diganti penanda. Dengan `$literals`, string literal di dalam tag ikut
+     * ditulis seperti saat dicetak helper (`all`: semua argumen, `first`: argumen pertama saja), supaya alamat, atribut,
+     * dan CSS yang datang dari literal diperiksa dengan aturan yang sama. Elemen HTML di literal pada keluaran tanpa
+     * escape langsung ditolak: markup harus tertulis di templat.
+     */
+    private function marked(string $source, ?string $literals = null): string {
         if (! str_contains($source, '{{')) {
             return $source;
         }
         $marked = preg_replace_callback(
             self::HANDLEBARS,
-            static fn (array $match): string => match (true) {
-                ($match['comment'] ?? '') !== '' => '',
-                ($match['block'] ?? '') !== ''   => self::BLOCK_MARK,
-                default                          => self::VALUE_MARK,
+            function (array $match) use ($literals): string {
+                if (($match['comment'] ?? '') !== '') {
+                    return '';
+                }
+                $block   = ($match['block'] ?? '') !== '';
+                $strings = $this->literalsOf($match[0]);
+                if (preg_match(self::RAW_TAG, $match[0]) === 1 && str_contains(implode('', $strings), '<')) {
+                    $this->found['{{'] = true;
+                }
+                if ($literals === null || $strings === []) {
+                    return $block ? self::BLOCK_MARK : self::VALUE_MARK;
+                }
+                $text = $literals === 'first' ? $strings[0] : implode('', $strings);
+
+                return $block ? self::BLOCK_MARK . $text : $text;
             },
             $source,
         );
-        if ($marked === null || str_contains($marked, '{{') || preg_match(self::LITERAL_HANDLEBARS, $source) !== 0) {
+        if ($marked === null || str_contains((string) $marked, '{{') && $literals === null || preg_match(self::LITERAL_HANDLEBARS, $source) !== 0) {
             $this->found['{{'] = true;
         }
 
         return (string) $marked;
+    }
+
+    /** @return list<string> string literal di dalam satu tag, kecuali tag kondisi */
+    private function literalsOf(string $tag): array {
+        if (preg_match(self::CONDITION_TAG, $tag) === 1) {
+            return [];
+        }
+        preg_match_all(self::STRING_LITERAL, $tag, $matches, \PREG_SET_ORDER);
+
+        return array_map(static fn (array $match): string => str_replace(['\\"', "\\'"], ['"', "'"], $match[2] ?? $match[1]), $matches);
     }
 
     /**
@@ -113,12 +160,13 @@ class PrintTemplateGuard {
      * @return list<string>
      */
     private function rendered(string $source): array {
-        $marked = $this->marked($source);
+        $variants = [];
+        foreach ([null, 'all', 'first'] as $literals) {
+            $marked   = $this->marked($source, $literals);
+            $variants = [...$variants, str_replace(self::BLOCK_MARK, '', $marked), str_replace(self::BLOCK_MARK, "\f", $marked)];
+        }
 
-        return array_values(array_unique([
-            str_replace(self::BLOCK_MARK, '', $marked),
-            str_replace(self::BLOCK_MARK, "\f", $marked),
-        ]));
+        return array_values(array_unique($variants));
     }
 
     /**
@@ -227,10 +275,10 @@ class PrintTemplateGuard {
         if (preg_match('/expression\s*\(|-moz-binding|behavior\s*:/i', $plain) === 1) {
             $this->found['expression'] = true;
         }
-        preg_match_all('/(?:url\(\s*|@import\s+)([\'"]?)([^\'") \t\r\n;]*)\1/i', $plain, $matches);
-        $urls = $matches[2];
+        preg_match_all(self::CSS_URL, $plain, $matches, \PREG_SET_ORDER);
+        $urls = array_map(static fn (array $match): string => implode('', \array_slice($match, 1)), $matches);
         // `image-set()` juga menerima alamat berupa string tanpa `url()`.
-        if (preg_match_all('/image-set\((?:[^()]|\([^()]*\))*\)/i', $plain, $sets) === false) {
+        if (preg_match_all(self::IMAGE_SET, $plain, $sets) === false) {
             $this->found['css'] = true;
         }
         foreach ($sets[0] as $set) {
@@ -238,7 +286,7 @@ class PrintTemplateGuard {
             $urls = [...$urls, ...$strings[2]];
         }
         foreach (array_merge([], ...array_map(fn (string $url): array => explode("\f", $url), $urls)) as $url) {
-            if ($url !== 'url(' && ($this->isActiveUrl($url) || $this->isExternalUrl($url))) {
+            if ($this->isActiveUrl($url) || $this->isExternalUrl($url)) {
                 $this->found['url()'] = true;
             }
         }
