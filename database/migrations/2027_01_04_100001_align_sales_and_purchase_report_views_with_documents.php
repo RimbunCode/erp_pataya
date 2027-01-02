@@ -55,7 +55,9 @@ return new class extends Migration
      */
     private function quantityColumns(string $line, ?string $asset = null): string {
         $unit = 'COALESCE(v.default_unit_id, i.default_unit_id)';
-        $kind = $asset === null ? $unit : "CASE WHEN {$asset} IS NOT NULL THEN 'asset' ELSE {$unit} END";
+        // Barang tanpa satuan bawaan (data lama) juga satuan tersendiri: COUNT(DISTINCT) mengabaikan NULL.
+        $kind = "COALESCE({$unit}, 'none')";
+        $kind = $asset === null ? $kind : "CASE WHEN {$asset} IS NOT NULL THEN 'asset' ELSE {$kind} END";
 
         return <<<SQL
             CASE WHEN COUNT(DISTINCT {$kind}) > 1 THEN NULL
@@ -75,13 +77,18 @@ return new class extends Migration
         return "ROUND(COALESCE({$expression}, 0) * COALESCE(NULLIF({$document}.exchange_rate, 0), 1), 2)";
     }
 
+    private function returnedJoin(): string {
+        return 'LEFT JOIN (SELECT dni.referenceable_id, SUM(dni.returned_quantity) AS quantity FROM delivery_note_items dni '
+            . 'WHERE dni.returned_quantity > 0 AND dni.deleted_at IS NULL GROUP BY dni.referenceable_id) ret ON ret.referenceable_id = soi.id';
+    }
+
     /** `tanpa` (tidak ada baris barang stok atau aset), `belum`, `sebagian`, atau `terkirim`. */
     private function deliveryStatus(): string {
         $deliverable = '(soi.asset_id IS NOT NULL OR v.is_stock_item = 1)';
         // Retur sewa juga menaikkan `delivered_quantity`, jadi baris aset SO sewa dinilai dari yang pernah dikirim. Id baris
         // cukup sebagai kunci (ULID), tanpa membandingkan nama kelas yang backslash-nya dibaca berbeda antar database.
-        $returned  = '(SELECT COALESCE(SUM(dni.returned_quantity), 0) FROM delivery_note_items dni WHERE dni.referenceable_id = soi.id AND dni.returned_quantity > 0 AND dni.deleted_at IS NULL)';
-        $net       = "(soi.delivered_quantity - {$returned})";
+        // Jumlah retur lewat join (`returnedJoin`): subquery di dalam SUM ditolak MariaDB (ONLY_FULL_GROUP_BY).
+        $net       = '(soi.delivered_quantity - COALESCE(ret.quantity, 0))';
         $delivered = "(CASE WHEN so.is_rent = 1 AND soi.asset_id IS NOT NULL THEN (CASE WHEN {$net} < soi.quantity THEN {$net} ELSE soi.quantity END) ELSE soi.delivered_quantity END)";
 
         return <<<SQL
@@ -125,6 +132,7 @@ return new class extends Migration
             FROM sales_orders so
             LEFT JOIN sales_order_items soi ON soi.sales_order_id = so.id AND soi.deleted_at IS NULL
             {$this->itemJoins('soi')}
+            {$this->returnedJoin()}
             WHERE so.deleted_at IS NULL AND {$so}
             GROUP BY so.id, so.code, so.date, so.customer_id, so.customer_name, so.exchange_rate, so.is_rent, so.branch_id
             SQL;
