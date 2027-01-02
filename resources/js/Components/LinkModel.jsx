@@ -1,3 +1,4 @@
+import { staleTabMessage } from "@/lib/branchHeader";
 import {
   ArrowRight,
   CheckIcon,
@@ -225,15 +226,13 @@ export default memo(
     // itu (search keburu di-reset SEBELUM AdvanceSearchDialog sempat baca).
     // Snapshot di sini diambil SINKRON di handler klik, sebelum setOpen(false).
     const [advanceSearchText, setAdvanceSearchText] = useState("");
-    // Dipakai KHUSUS utk keputusan fokus-lock Tab-autocomplete di bawah --
-    // LinkModel gak py flag "lagi ngetik" spt Select/MultiSelect (di sini
-    // ketikan langsung `setOption(null)` di `onInputKeyDown`, gak ditunda).
+    // Dipakai KHUSUS utk keputusan fokus-lock Tab-autocomplete di bawah:
+    // nyala sesudah teks diubah atau sorotan dipindah dengan panah di daftar yang terbuka.
     const [isDirty, setIsDirty] = useState(false);
+    // Teks diubah pengguna dan belum diselesaikan saat daftar ditutup. Nilai lama tetap dipegang sampai saat itu.
+    const typedRef = useRef(false);
     // Tab sudah menulis label: Tab berikutnya harus keluar dari isian (W5D-47).
     const autocompletedRef = useRef(false);
-    useEffect(() => {
-      if (open) setIsDirty(false);
-    }, [open]);
     // Dropdown tak boleh tetap/ter-buka kembali selagi dialog Advance Search
     // terbuka (event dari dialog yang di-portal ikut bubbling di pohon React).
     useEffect(() => {
@@ -475,6 +474,7 @@ export default memo(
     const setOptionSingle = useCallback(
       (val) => {
         if (disabled || readOnly) return;
+        typedRef.current = false;
         if (val) {
           const isValid = validate(val, allModels);
           if (!isValid) return;
@@ -540,12 +540,53 @@ export default memo(
 
     useEffect(() => {
       if (open) return;
+      setIsDirty(false);
+      autocompletedRef.current = false;
+      const typed = typedRef.current;
+      typedRef.current = false;
 
       if (isMultiple) {
         // Input hanya buffer pencarian: reset saat dropdown tertutup (tak ada
         // auto-commit teks yang cocok seperti mode tunggal).
         if (search) setSearch("");
         setAllowSearch(true);
+        return;
+      }
+      // Hanya ketikan pengguna yang dicocokkan: teks sisa nilai yang direset induk tidak boleh memilihnya lagi.
+      // Teks yang sama dengan label nilai sekarang berarti tidak berubah, walau opsi lain bernama sama.
+      if (
+        typed &&
+        !(
+          option &&
+          search.toLowerCase() === convertTemplateLink(option).toLowerCase()
+        )
+      ) {
+        const findOption =
+          search &&
+          [...options, ...knownRowsRef.current.values()].find(
+            (x) => convertTemplateLink(x).toLowerCase() == search.toLowerCase(),
+          );
+        if (findOption) {
+          // Opsi yang sama dengan nilai sekarang tidak dikirim ulang; teksnya saja dirapikan.
+          if (!option || optionKey(findOption) !== optionKey(option)) {
+            setOption(findOption);
+            // Induk bisa menolak: teks kembali ke nilai lama; bila diterima, efek `[option]` menulis label baru.
+            setSearch(option ? convertTemplateLink(option) : "");
+            return;
+          }
+        } else if (option && !search && !required) {
+          setOption(null);
+          setSearch(convertTemplateLink(option));
+          return;
+        }
+      }
+      // Selain itu teks yang tampil selalu milik nilai yang dipegang.
+      if (option) {
+        const label = convertTemplateLink(option);
+        if (search !== label) {
+          setAllowSearch(false);
+          setSearch(label);
+        }
         return;
       }
       if (isControlled && value === null) {
@@ -555,21 +596,15 @@ export default memo(
         }
         return;
       }
-      if (!option && search) {
-        const findOption = [...options, ...knownRowsRef.current.values()].find(
-          (x) => convertTemplateLink(x).toLowerCase() == search.toLowerCase(),
-        );
-        if (findOption) {
-          setOption(findOption);
-
-          return;
-        }
+      if (search) {
         setAllowSearch(false);
         setSearch("");
       }
     }, [open, isControlled, value, search, option, options, setOption]);
 
     useEffect(() => {
+      // Induk yang me-render ulang dengan objek baru tidak menimpa teks yang sedang diketik.
+      if (typedRef.current) return;
       if (option) {
         setAllowSearch(false);
         setSearch(convertTemplateLink(option));
@@ -640,8 +675,10 @@ export default memo(
             if (data.length <= 0) return;
             setOption(data[0]);
           })
-          .catch(() => {
-            gooeyToast.error(t("core.errors.fetch_failed"));
+          .catch((error) => {
+            gooeyToast.error(
+              staleTabMessage(error, t("core.errors.fetch_failed")),
+            );
           })
           .finally(() => {
             setResolvingDefault(false);
@@ -652,9 +689,14 @@ export default memo(
     }, [defaultKey, value]);
 
     const onInputKeyDown = (e) => {
-      // Escape hanya menutup daftar; tanpa ini Escape dianggap ketikan yang mengosongkan pilihan (W6-8).
+      // Escape membatalkan ketikan dan menutup daftar, tanpa mengubah pilihan (W6-8).
       if (e.key == "Escape") {
-        if (open) setOpen(false);
+        if (open) {
+          typedRef.current = false;
+          setAllowSearch(false);
+          setSearch(option ? convertTemplateLink(option) : "");
+          setOpen(false);
+        }
         return;
       }
       if (e.key == "Enter" && open) return;
@@ -671,13 +713,18 @@ export default memo(
       }
       if (readOnly || disabled) return;
       autocompletedRef.current = false;
-      if (option) {
-        setOption(null);
-      }
-      setIsDirty(true);
+      // Tombol navigasi tidak mengubah pilihan; ketikan ditangani `onChange`.
       if (!open) {
         setOpen(true);
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        setIsDirty(true);
       }
+    };
+
+    const editText = (text) => {
+      typedRef.current = true;
+      setAllowSearch(true);
+      setSearch(text);
     };
 
     // Tombol "Tambah" sudah hilang bersama daftarnya, jadi fokus dikembalikan ke isian ini.
@@ -700,8 +747,10 @@ export default memo(
         .then((res) => {
           setOption(res.data);
         })
-        .catch(() => {
-          gooeyToast.error(t("core.errors.fetch_failed"));
+        .catch((error) => {
+          gooeyToast.error(
+            staleTabMessage(error, t("core.errors.fetch_failed")),
+          );
         });
     };
 
@@ -1233,8 +1282,7 @@ export default memo(
                 if (!opt) return;
                 e.preventDefault();
                 autocompletedRef.current = true;
-                setAllowSearch(true);
-                setSearch(convertTemplateLink(opt));
+                editText(convertTemplateLink(opt));
               }}
             >
               <Tooltip>
@@ -1283,8 +1331,10 @@ export default memo(
                         value={search}
                         onChange={(e) => {
                           navigatedRef.current = false;
-                          setAllowSearch(true);
-                          setSearch(e.target.value);
+                          autocompletedRef.current = false;
+                          setIsDirty(true);
+                          setOpen(true);
+                          editText(e.target.value);
                         }}
                         onBlur={() => {
                           // Diperlukan spesifik utk Tab-autocomplete: Tab

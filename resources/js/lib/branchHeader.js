@@ -55,3 +55,12 @@ export const setupBranchHeader = (initialProps = {}) => {
     offRequest?.();
   };
 };
+
+/**
+ * Pesan server untuk 409 (mis. tab basi) dari permintaan axios; selain itu `fallback`.
+ * @param {any} error
+ * @param {string} fallback
+ * @returns {string}
+ */
+export const staleTabMessage = (error, fallback) =>
+  (error?.response?.status === 409 && error.response.data?.message) || fallback;

@@ -334,6 +334,112 @@ describe("LinkModel", () => {
     });
   });
 
+  describe("pilihan lama tidak hilang tanpa tindakan pengguna", () => {
+    const current = {
+      id: 9,
+      templateLink: ":name",
+      name: "Gamma",
+      thisModel: "AppModelsItem",
+    };
+    const setup = async (props) => {
+      const user = userEvent.setup({ delay: null });
+      const onValueChange = vi.fn();
+      await render(
+        <div>
+          <LinkModel
+            model="AppModelsItem"
+            value={current}
+            onValueChange={onValueChange}
+            {...props}
+          />
+          <button type="button">Outside</button>
+        </div>,
+      );
+      const input = screen.getByRole("textbox");
+      await act(async () => {
+        await user.click(input);
+      });
+      const leave = () =>
+        act(async () => {
+          await user.click(screen.getByText("Outside"));
+        });
+      return { user, onValueChange, input, leave };
+    };
+
+    it("tombol navigasi tidak mengosongkan pilihan", async () => {
+      const { user, onValueChange, input, leave } = await setup();
+      await act(async () => {
+        await user.keyboard("{ArrowLeft}{ArrowRight}{Home}{End}{ArrowDown}");
+      });
+      await leave();
+
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(input).toHaveValue("Gamma");
+    });
+
+    it("ketikan yang tidak cocok dibuang; teks kosong mengosongkan nilai", async () => {
+      const { user, onValueChange, input, leave } = await setup();
+      await act(async () => {
+        await user.type(input, "zzz");
+      });
+      await leave();
+
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(input).toHaveValue("Gamma");
+
+      await act(async () => {
+        await user.clear(input);
+      });
+      await leave();
+
+      expect(onValueChange).toHaveBeenLastCalledWith(null);
+    });
+
+    it("teks yang tidak berubah tidak menukar ke data lain bernama sama", async () => {
+      const { user, onValueChange, input, leave } = await setup({
+        value: { ...current, name: "Beta" },
+      });
+      await act(async () => {
+        await user.type(input, "x{Backspace}");
+      });
+      await screen.findByRole("option", { name: "Beta" });
+      await leave();
+
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(input).toHaveValue("Beta");
+    });
+
+    it("teks kembali ke nilai lama bila induk menolak pilihan yang diketik", async () => {
+      const { user, onValueChange, input, leave } = await setup();
+      await act(async () => {
+        await user.clear(input);
+        await user.type(input, "beta");
+      });
+      await screen.findByRole("option", { name: "Beta" });
+      await leave();
+
+      expect(onValueChange).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 2 }),
+      );
+      expect(input).toHaveValue("Gamma");
+    });
+
+    it("nama yang diketik persis dipilih pada isian terkontrol yang kosong", async () => {
+      const { user, onValueChange, input, leave } = await setup({
+        value: null,
+      });
+      await screen.findByRole("option", { name: "Beta" });
+      await act(async () => {
+        await user.type(input, "beta");
+      });
+      await leave();
+
+      expect(onValueChange).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 2 }),
+      );
+    });
+  });
+
   // Task 11 (spec linkmodel-advanced-search) — entry point Advance Search
   // Dialog: CommandItem "Advance Search" (selalu tampil). Baris "See more"
   // dihapus (spec linkmodel-grouping-search Req 8b: infinite scroll).

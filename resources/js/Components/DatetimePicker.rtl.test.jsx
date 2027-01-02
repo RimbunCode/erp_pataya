@@ -331,3 +331,48 @@ describe("DatetimePicker masukan longgar (W5A-2, V-02)", () => {
     expect(value.getHours()).toBe(new Date().getHours());
   });
 });
+
+describe("DatetimePicker: Escape membatalkan ketikan", () => {
+  it("teks lama tampil lagi dan nilai tidak dikirim", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onValueChange = vi.fn();
+    render(
+      <DatetimePicker
+        type="date"
+        value="2026-03-15"
+        onValueChange={onValueChange}
+      />,
+    );
+
+    const input = screen.getByRole("textbox");
+    await user.click(input);
+    await user.clear(input);
+    await user.keyboard("{Escape}");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    expect(input).toHaveValue("March 15th, 2026");
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("DatetimePicker: jam dari pemilih jam", () => {
+  it("dijepit ke minDate", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onValueChange = vi.fn();
+    const minDate = new Date(2026, 2, 15, 9, 0);
+    render(
+      <DatetimePicker
+        type="datetime"
+        value={new Date(2026, 2, 15, 10, 30)}
+        minDate={minDate}
+        onValueChange={onValueChange}
+      />,
+    );
+
+    await user.click(screen.getByRole("textbox"));
+    await user.click(screen.getByRole("button", { name: /10:30/ }));
+    await user.click(screen.getAllByRole("button", { name: "00" })[0]);
+
+    expect(onValueChange).toHaveBeenLastCalledWith(minDate);
+  });
+});

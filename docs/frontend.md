@@ -343,6 +343,8 @@ Cookie `datatable_columns_*` hanya ditulis untuk kolom yang diubah pengguna (QA 
 
 Tab di `LinkModel` dan `MultiSelect` hanya menulis label opsi tersorot bila pengguna sudah mengetik atau menekan panah, dan hanya sekali: Tab yang sekadar lewat, Tab berikutnya, Shift+Tab, dan Tab dari tombol di dalam isian memindahkan fokus seperti biasa (QA W5D-46, W5D-47, W9C-4, W10B-9).
 
+Nilai lama tidak hilang atau berganti tanpa tindakan jelas, dan teks yang tampil sama dengan nilai yang dikirim (2 Januari 2027, perbaikan temuan review). Ketikan di `LinkModel` mode tunggal baru diselesaikan saat daftar ditutup: teks yang sama persis dengan nama opsi dipilih, teks kosong mengosongkan nilai (kecuali `required`), selain itu nilai lama tampil lagi. Escape membatalkan ketikan; tombol navigasi tidak mengubah pilihan.
+
 Pada pemilih berkelompok, sesudah mengetik sorotan jatuh ke barang pertama grup pertama (bukan header), jadi Enter memilih barang itu (QA W9C-5). Filter tanggal: satu nilai + Enter langsung diterapkan; banyak nilai lewat chip (QA W12C-15).
 
 | Prop | Tipe | Default | Deskripsi |
@@ -417,7 +419,7 @@ Pada pemilih berkelompok, sesudah mengetik sorotan jatuh ke barang pertama grup 
 | `align` | `left`/`center`/`right` | Perataan |
 | `width` | number | Lebar dalam `fr` (default `1`) |
 | `required` | boolean | Wajib (auto `show: true`) |
-| `unique` | boolean | Nilai tidak boleh duplikat antar baris |
+| `unique` | boolean | Nilai tidak boleh duplikat antar baris; nilai kosong tidak dihitung. Nilai ganda ditolak dengan toast tanpa menghapus isian lain (2 Januari 2027, perbaikan temuan review) |
 | `locked` | boolean | Tidak bisa di-hide |
 | `show` | boolean | Tampil default |
 | `cell` | `({dataRow, data, setData, attributes, additionalData}, index) => node` | Render sel |
@@ -508,6 +510,11 @@ formatNumber(1000, { decimalScale: 2, prefix: "Rp " });  // "Rp 1,000.00"
 formatNumber(1234.5, { numberFormat: "#.###,##" });      // "1.234,50" (gaya ID/EU)
 ```
 
+### FormPageDialog
+`defaultValue` dipakai setiap kali dialog dibuka; selagi terbuka hanya diterapkan bila isinya berubah dan form belum diubah, jadi objek literal aman. Galat HTTP (`inertia:httpException`) menyembunyikan dialog sebentar tanpa menghapus isian (2 Januari 2027, perbaikan temuan review).
+
+Pemanggil `axios` langsung menampilkan pesan server untuk 409 (tab basi) lewat `staleTabMessage` di `lib/branchHeader.js`.
+
 ### BadgeStatus
 **File:** `resources/js/Components/BadgeStatus.jsx`. Tampilan status dokumen sesuai `FormStatus` enum (warna + label i18n). Props: `status` (string atau string[] untuk multi-status), `className`.
 
@@ -527,6 +534,8 @@ Tahun dua digit dibaca 20xx dan tahun di bawah 1900 ditolak (QA W5A-2). Tipe `da
 
 Enter di `DatetimePicker` di dalam form mengirim form, sama seperti isian tanggal bawaan. Ketikan yang tidak terbaca tidak dikirim; Enter pada tombol kalender tetap memilih tanggal. Diputuskan pemilik produk 26 Desember 2026 (keputusan 34 di `qa-e2e-browser-2026-12-24.md`).
 
+Escape membatalkan ketikan, dan jam dari pemilih jam tetap dibatasi `minDate`/`maxDate`. Enter pada `TimePicker` berlaku sama: nilai baru masuk state dulu, baru form terkirim (2 Januari 2027, perbaikan temuan review).
+
 ### MonthPicker dan TimePicker
 **File:** `resources/js/Components/MonthPicker.jsx` dan `resources/js/Components/TimePicker.jsx`. Pengganti `<input type="month">` dan `<input type="time">`; panelnya memakai `DateSelector` dan `DaySelectorTimePicker` dari `ui/date-selector.jsx`. Nilai berupa string: `YYYY-MM` untuk bulan, `HH:mm` (24 jam) untuk jam, dan `""` bila kosong. `onValueChange` hanya dipanggil bila nilainya berubah.
 ```jsx
@@ -537,7 +546,7 @@ Enter di `DatetimePicker` di dalam form mengirim form, sama seperti isian tangga
 > **Isian HTML bawaan tidak dipakai di halaman** (keputusan pemilik produk, 25 Desember 2026). Pakai `Select`/`MultiSelect`, `NumberInput`, `DatetimePicker`, `MonthPicker`, `TimePicker`, dan `Button`; jangan `<select>`, `<button>`, atau `Input` dengan `type="date|month|time|number"`. `ui/select` (Radix) boleh dipakai untuk daftar pendek dan tetap yang tidak butuh pencarian, atau yang nilainya kembali kosong sesudah dipilih (mis. pembulatan pajak, pemilih templat bagian Quotation). Batas angka tidak dipasang sebagai `min`/`max` pada `NumberInput` bila server sudah memvalidasinya, karena komponen itu menggeser nilai ke batas tanpa pesan; pesan galat datang dari server.
 
 ### Select, MultiSelect, NestedSelect, SelectModel
-- **`Select.jsx`** — single select + search. Props: `value`, `onValueChange`, `options: {value,label}[]`.
+- **`Select.jsx`** — single select + search. Props: `value`, `onValueChange`, `options: {value,label}[]`. Aturan Tab dan isi teks sama dengan `LinkModel`, kecuali mode `remote` yang tidak mengosongkan nilai saat teks dikosongkan (2 Januari 2027, perbaikan temuan review).
 - **`MultiSelect.jsx`** — multi select + chip. `value: []`, `options`. (Contoh di Item variant: pilih banyak nilai atribut.)
 - **`NestedSelect.jsx`** — hierarki bertingkat (COA, categories).
 - **`SelectModel.jsx`** — tombol import baris dari model lain (mis. SO import item dari Work Order). Props: `from` (map model→config), `onSelected`, `label`, `variant`, `size`. Helper `loadFromModel(model, id, select)`.

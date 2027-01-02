@@ -77,3 +77,16 @@ describe("branchHeader", () => {
     expect(offRequest).toHaveBeenCalled();
   });
 });
+
+describe("staleTabMessage", () => {
+  it("memakai pesan server hanya untuk 409", async () => {
+    const { staleTabMessage } = await import("./branchHeader");
+    const error = (status) => ({
+      response: { status, data: { message: "Muat ulang halaman." } },
+    });
+
+    expect(staleTabMessage(error(409), "Gagal")).toBe("Muat ulang halaman.");
+    expect(staleTabMessage(error(500), "Gagal")).toBe("Gagal");
+    expect(staleTabMessage(new Error("network"), "Gagal")).toBe("Gagal");
+  });
+});

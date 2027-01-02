@@ -13,13 +13,14 @@ import useNestedFilters, {
 import PermissionLinkModel from "../PermissionLinkModel";
 import Select from "@/Components/Select";
 import axios from "axios";
+import { staleTabMessage } from "@/lib/branchHeader";
 import { gooeyToast } from "@/lib/gooeyToast";
 import { usePage } from "@inertiajs/react";
 import { Button } from "@/Components/ui/button";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 
 export default function Form() {
-  const { data, setData, setDefaults } = useFormPage();
+  const { data, setData, form } = useFormPage();
   const { t } = useLaravelReactI18n();
   const [columns, setColumns] = useState([]);
   const [loadingColumns, setLoadingColumns] = useState(false);
@@ -40,11 +41,13 @@ export default function Form() {
       .then(() => {
         setData((prev) => ({ ...prev, is_default: true }));
         // Sudah tersimpan di server: jangan membuat form dianggap berubah.
-        setDefaults?.("is_default", true);
+        form?.setDefaults?.("is_default", true);
       })
-      .catch(() => gooeyToast.error(t("core.errors.fetch_failed")))
+      .catch((error) =>
+        gooeyToast.error(staleTabMessage(error, t("core.errors.fetch_failed"))),
+      )
       .finally(() => setSavingDefault(false));
-  }, [data?.id, data?.is_default, savingDefault, setData, setDefaults, t]);
+  }, [data?.id, data?.is_default, savingDefault, setData, form, t]);
 
   useEffect(() => {
     if (!modelClass) {

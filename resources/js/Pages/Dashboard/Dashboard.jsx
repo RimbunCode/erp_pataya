@@ -1,3 +1,4 @@
+import { staleTabMessage } from "@/lib/branchHeader";
 import { useEffect, useState } from "react";
 
 import AppLayout from "@/Layouts/AppLayout";
@@ -146,7 +147,7 @@ export default function Dashboard({ dashboard, canEdit: canEditPermission }) {
         gooeyToast.error(
           error?.response?.status === 422
             ? error.response.data.message
-            : t("core.toast.dashboard_save_failed"),
+            : staleTabMessage(error, t("core.toast.dashboard_save_failed")),
         );
         setIsSaving(false);
       });
