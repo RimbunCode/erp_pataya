@@ -397,17 +397,19 @@ class DeliveryNoteRequestAssetItemsTest extends TestCase {
         $message = __('sales/offSource.asset_not_in_active_branch');
         // Pesanan tanpa cabang ditolak lebih dulu bagi pengguna berbatas.
         DB::table('sales_orders')->where('id', $this->regularSoItem->sales_order_id)->update(['branch_id' => $own->id]);
-        $errors = function (Branch $branch): array {
+        $customerId = DB::table('sales_orders')->where('id', $this->regularSoItem->sales_order_id)->value('customer_id');
+        $errors     = function (Branch $branch) use ($customerId): array {
             DB::table('assets')->where('id', $this->asset->id)->update(['branch_id' => $branch->id]);
 
             return $this->validate([
                 'referenceable_type' => SalesOrder::class,
                 'referenceable_id'   => $this->regularSoItem->sales_order_id,
+                'customer'           => ['id' => $customerId],
                 'items'              => [$this->freeAssetRow($this->asset)],
-            ])->errors()->get('items.0.asset.id');
+            ])->errors()->toArray();
         };
 
-        $this->assertContains($message, $errors($other));
+        $this->assertSame(['items.0.asset.id' => [$message]], $errors($other));
         $this->assertSame([], $errors($own));
     }
 }
