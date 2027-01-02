@@ -303,10 +303,11 @@ class Asset extends Model {
 
     /**
      * Cabang LOKASI aset (dipakai akun kategori). Untuk Aturan Cabang pakai kolom `branch_id`: sama dengan cabang lokasi,
-     * tetapi aset tanpa lokasi memakai cabang dokumen pembeliannya.
+     * tetapi aset tanpa lokasi memakai cabang dokumen pembeliannya. Tanpa scope cabang: akunnya tidak bergantung pada
+     * cabang aktif pengguna.
      */
     public function branch(): ?Branch {
-        return $this->assetLocation?->branch;
+        return $this->assetLocation()->withoutGlobalScope('branch')->first()?->branch;
     }
 
     protected function totalAssetCost(): Attribute {

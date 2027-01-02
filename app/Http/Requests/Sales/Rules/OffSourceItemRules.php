@@ -4,6 +4,7 @@ namespace App\Http\Requests\Sales\Rules;
 
 use App\Enums\FormStatus;
 use App\Models\Sales\SalesOrder;
+use App\Rules\AssetInBranch;
 use App\Services\Core\PermissionChecker;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -44,7 +45,7 @@ final class OffSourceItemRules {
      * @param  string  $documentsTable  mis. `delivery_notes`
      * @param  string  $documentKey  kolom FK item ke dokumen, mis. `delivery_note_id`
      */
-    public static function validateFreeAssets(Validator $validator, array $assetIdByIndex, string $itemsTable, string $documentsTable, string $documentKey): void {
+    public static function validateFreeAssets(Validator $validator, array $assetIdByIndex, string $itemsTable, string $documentsTable, string $documentKey, AssetInBranch $branch = new AssetInBranch): void {
         if ($assetIdByIndex === []) {
             return;
         }
@@ -70,7 +71,9 @@ final class OffSourceItemRules {
             ->flip();
 
         foreach ($assetIdByIndex as $index => $assetId) {
-            if (! $active->has($assetId)) {
+            if (! $branch->allows($assetId)) {
+                $validator->errors()->add("items.{$index}.asset.id", __('asset/service.asset_not_in_branch'));
+            } elseif (! $active->has($assetId)) {
                 $validator->errors()->add("items.{$index}.asset.id", __($itemsTable === 'sales_invoice_items' ? 'sales/offSource.asset_not_billable' : 'sales/offSource.asset_not_active'));
             } elseif ($used->has($assetId)) {
                 $validator->errors()->add("items.{$index}.asset.id", __('sales/offSource.asset_already_used'));

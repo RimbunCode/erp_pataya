@@ -8,8 +8,12 @@ use App\Events\Asset\AssetValueAdjustmentApproved;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetCategoryAccount;
 use App\Models\Asset\AssetValueAdjustment;
+use App\Models\Core\Branch;
+use App\Models\User\User;
 use App\Services\Asset\AssetValueAdjustmentService;
+use App\Services\Core\BranchScopeCache;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
@@ -91,5 +95,21 @@ class AssetCategoryAccountGuardTest extends TestCase {
 
         $this->assertContains(FormStatus::SCRAPPED, $asset->fresh()->status);
         Event::assertDispatched(AssetScrapped::class);
+    }
+
+    /** Akun kategori mengikuti cabang lokasi aset, juga bila lokasinya di luar cabang aktif pengguna. */
+    public function test_the_account_branch_does_not_depend_on_the_active_branch(): void {
+        $own   = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
+        $other = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
+        $user  = User::factory()->create();
+        $user->branches()->attach($own->id);
+        BranchScopeCache::forget();
+        $this->withSession(['currentBranch' => $own->id]);
+        Auth::login($user);
+        $asset = Asset::withoutEvents(fn () => Asset::factory()->create());
+        DB::table('asset_locations')->where('id', $asset->asset_location_id)->update(['branch_id' => $other->id]);
+
+        $this->assertNull($asset->fresh()?->assetLocation);
+        $this->assertSame($other->id, Asset::withoutGlobalScope('branch')->findOrFail($asset->id)->branch()?->id);
     }
 }

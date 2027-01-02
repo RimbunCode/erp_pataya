@@ -22,6 +22,7 @@ use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Rules\AccessibleFinanceDocument;
 use App\Rules\ActiveItemVariant;
+use App\Rules\AssetInBranch;
 use App\Rules\ExistsExcludingTrashed;
 use App\Services\Core\Setting\CurrencyMatcher;
 use App\Services\Core\Setting\RateChangeComparator;
@@ -180,7 +181,7 @@ class SalesInvoiceRequest extends BaseFormRequest {
                     $freeAsset = array_diff_key($freeAsset, array_flip($indexes));
                 }
             }
-            OffSourceItemRules::validateFreeAssets($validator, $freeAsset, 'sales_invoice_items', 'sales_invoices', 'sales_invoice_id');
+            OffSourceItemRules::validateFreeAssets($validator, $freeAsset, 'sales_invoice_items', 'sales_invoices', 'sales_invoice_id', new AssetInBranch($this->route('salesInvoice')?->items()->pluck('asset_id')->all() ?? []));
             OffSourceItemRules::validateSourceBelongsToHeader($validator, $this->sourceOrderOf($rows), $this->input('sales_order.id'), 'sales_order_item.id');
 
             $this->validateRowTaxRequired($validator, DefaultsDocumentType::SalesInvoice, $rows, $this->itemIdsOfRows($this->rowsWithSourceIdentity($rows)), multiTax: true);

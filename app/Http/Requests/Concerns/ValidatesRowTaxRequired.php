@@ -61,7 +61,7 @@ trait ValidatesRowTaxRequired {
         $variantIds = array_filter(array_map(fn ($row) => $row['item']['id'] ?? null, $rows));
         $assetIds   = array_filter(array_map(fn ($row) => $row['asset']['id'] ?? null, $rows));
         $variants   = $variantIds === [] ? collect() : ItemVariant::query()->whereIn('id', array_unique($variantIds))->pluck('item_id', 'id');
-        $assets     = $assetIds === [] ? collect() : Asset::query()->whereIn('id', array_unique($assetIds))->pluck('item_id', 'id');
+        $assets     = $assetIds === [] ? collect() : Asset::withoutGlobalScope('branch')->whereIn('id', array_unique($assetIds))->pluck('item_id', 'id');
 
         $result = [];
         foreach ($rows as $index => $row) {

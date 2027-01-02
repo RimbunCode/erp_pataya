@@ -7,6 +7,7 @@ use App\Http\Requests\Inventory\DeliveryNoteRequest;
 use App\Http\Requests\Sales\Rules\OffSourceItemRules;
 use App\Models\Asset\Asset;
 use App\Models\Asset\AssetCategory;
+use App\Models\Core\Branch;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Inventory\DeliveryNoteItem;
 use App\Models\Inventory\Item;
@@ -16,10 +17,12 @@ use App\Models\Sales\Customer;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\User\User;
+use App\Services\Core\BranchScopeCache;
 use App\Services\Core\PermissionChecker;
 use Database\Factories\Inventory\WarehouseFactory;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Support\Str;
@@ -379,5 +382,30 @@ class DeliveryNoteRequestAssetItemsTest extends TestCase {
         ]);
 
         $this->assertSame(['items.1.referenceable_id'], array_keys($validator->errors()->toArray()));
+    }
+
+    /** Persetujuan tidak memeriksa cabang aset, jadi aset cabang lain harus ditolak saat simpan. */
+    #[Test]
+    public function a_free_asset_from_another_branch_is_rejected(): void {
+        $own   = Branch::create(['name' => 'Cabang A', 'code' => 'CA']);
+        $other = Branch::create(['name' => 'Cabang B', 'code' => 'CB']);
+        $user  = User::factory()->create();
+        $user->branches()->attach($own->id);
+        BranchScopeCache::forget();
+        $this->withSession(['currentBranch' => $own->id]);
+        Auth::login($user);
+        $message = __('asset/service.asset_not_in_branch');
+        $errors  = function (Branch $branch): array {
+            DB::table('assets')->where('id', $this->asset->id)->update(['branch_id' => $branch->id]);
+
+            return $this->validate([
+                'referenceable_type' => SalesOrder::class,
+                'referenceable_id'   => $this->regularSoItem->sales_order_id,
+                'items'              => [$this->freeAssetRow($this->asset)],
+            ])->errors()->get('items.0.asset.id');
+        };
+
+        $this->assertContains($message, $errors($other));
+        $this->assertNotContains($message, $errors($own));
     }
 }

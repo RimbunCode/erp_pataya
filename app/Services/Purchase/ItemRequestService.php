@@ -268,8 +268,9 @@ class ItemRequestService {
 
         $rows = collect();
         foreach ($items as $item) {
-            $asset  = $item->assetService?->resolvedAsset();
-            $branch = $asset?->branch();
+            $asset = $item->assetService?->resolvedAsset();
+            // Lewat relasi: lokasi di luar cabang pengguna memang tidak ikut daftar ini.
+            $branch = $asset?->assetLocation?->branch;
             if (! $branch) {
                 // Data tidak lengkap (AssetService tanpa Asset/Location/Branch
                 // ter-resolve) — skip, bukan error fatal (design.md §Error Handling).

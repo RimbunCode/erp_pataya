@@ -19,6 +19,7 @@ use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderItem;
 use App\Models\Sales\SalesSetting;
 use App\Rules\ActiveItemVariant;
+use App\Rules\AssetInBranch;
 use App\Rules\ExistsExcludingTrashed;
 use App\Rules\UsableWarehouse;
 use App\Services\Core\Setting\ToleranceCalculator;
@@ -143,7 +144,7 @@ class DeliveryNoteRequest extends BaseFormRequest {
             // Baris di luar SO/IO: izin khusus, Asset aktif dan belum ada di DN submitted lain;
             // baris sumber harus milik header.
             OffSourceItemRules::validatePermission($validator, $this, DeliveryNote::class, $freeRows);
-            OffSourceItemRules::validateFreeAssets($validator, $freeAsset, 'delivery_note_items', 'delivery_notes', 'delivery_note_id');
+            OffSourceItemRules::validateFreeAssets($validator, $freeAsset, 'delivery_note_items', 'delivery_notes', 'delivery_note_id', new AssetInBranch($this->route('deliveryNote')?->items()->pluck('asset_id')->all() ?? []));
             OffSourceItemRules::validateSourceBelongsToHeader($validator, $this->sourceOwnersOf($rows), $this->input('referenceable_id'), 'referenceable_id');
             if (! $isReturn) {
                 $this->validateRowUnits($validator, $rows);
