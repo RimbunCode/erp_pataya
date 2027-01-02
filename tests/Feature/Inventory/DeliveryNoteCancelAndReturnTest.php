@@ -403,6 +403,38 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
         $this->assertEqualsWithDelta(0.0, (float) $this->stockOf($fixture)->reserved_quantity, 0.0001);
     }
 
+    /** Kirim berlebih (12 dari 10) lalu dua retur: retur pertama tidak mencadangkan apa pun, tetapi batalnya tetap menutup sisa kirim. */
+    #[Test]
+    public function cancelling_the_return_of_an_over_delivery_leaves_no_stray_reservation(): void {
+        SalesSetting::current()->update(['over_delivery_tolerance_percent' => 20]);
+        $order   = SalesOrder::create(['code' => 'SO-' . Str::random(5), 'date' => now()]);
+        $fixture = $this->stocked([['rate' => 10, 'quantity' => 20]], $order->code);
+        $source  = SalesOrderItem::create([
+            'sales_order_id'      => $order->id, 'item_id' => $fixture['variant']->id, 'item_unit_id' => $fixture['itemUnit']->id,
+            'source_warehouse_id' => $fixture['warehouse']->id, 'quantity' => 10, 'price' => 0,
+        ]);
+        $held = (float) $this->stockOf($fixture)->reserved_quantity;
+        $this->stockOf($fixture)->updateDetails('decrement', 'reservations', $order->code, $held - 10);
+        $note     = $this->note($order);
+        $line     = $this->line($note, $fixture, 12, $source);
+        $note     = $this->approve($note);
+        $giveBack = function () use ($order, $note, $fixture, $source, $line): DeliveryNote {
+            $return = $this->note($order, $note);
+            $this->line($return, $fixture, 2, $source->fresh(), $line->fresh());
+
+            return $this->approve($return);
+        };
+        $first = $giveBack();
+        $this->assertEqualsWithDelta(0.0, (float) $this->stockOf($fixture)->reserved_quantity, 0.0001);
+        $giveBack();
+        $this->assertEqualsWithDelta(2.0, (float) $this->stockOf($fixture)->reserved_quantity, 0.0001);
+
+        $this->service->cancel($first);
+
+        $this->assertEqualsWithDelta(10.0, (float) $source->fresh()->delivered_quantity, 0.0001);
+        $this->assertEqualsWithDelta(0.0, (float) $this->stockOf($fixture)->reserved_quantity, 0.0001);
+    }
+
     #[Test]
     public function an_asset_service_line_cannot_be_returned(): void {
         $order   = $this->internalOrder();

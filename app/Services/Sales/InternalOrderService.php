@@ -108,6 +108,7 @@ class InternalOrderService implements SubmitableService {
         $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
             ->whereIn('warehouse_id', $items->pluck('source_warehouse_id'))
             ->with(['unit'])
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy(fn ($stock) => "{$stock->item_variant_id}-{$stock->warehouse_id}");
@@ -247,6 +248,7 @@ class InternalOrderService implements SubmitableService {
         $items  = $internalOrder->items()->get();
         $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
             ->whereIn('warehouse_id', $items->pluck('source_warehouse_id'))
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy(fn ($stock) => "{$stock->item_variant_id}-{$stock->warehouse_id}");

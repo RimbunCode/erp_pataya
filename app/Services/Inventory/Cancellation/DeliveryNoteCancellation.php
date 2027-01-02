@@ -261,11 +261,12 @@ final class DeliveryNoteCancellation {
             }
             $line = $byLine->get($application->return_item_id);
             if ($reservation && (float) $application->source_quantity > 0 && filled($line?->referenceable_id)) {
-                // Persis yang dipulihkan saat approve, di gudang baris pesanan. Dokumen lama (nilai kosong) memulihkannya
-                // di gudang retur.
+                // Di gudang baris pesanan; dokumen lama (nilai kosong) memulihkannya di gudang retur. Batasnya kuantitas yang
+                // diretur, bukan catatan di barisnya: retur lain sesudahnya bisa mencadangkan bagian yang tidak tercatat di sini.
                 $warehouseId    = $line->reservation_released === null ? $stock->warehouse_id : ($line->referenceable?->source_warehouse_id ?: $line->source_warehouse_id);
                 $key            = "{$line->item_id}-{$warehouseId}";
-                $releases[$key] = ($releases[$key] ?? 0.0) + (float) ($line->reservation_released ?? $application->stock_quantity);
+                $factor         = (float) ($stock->conversion_factor ?: 1) / (float) ($stocks->get($key)?->conversion_factor ?: 1);
+                $releases[$key] = ($releases[$key] ?? 0.0) + (float) $application->stock_quantity * $factor;
             }
         }
         if ($errors !== []) {

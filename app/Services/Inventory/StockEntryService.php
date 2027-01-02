@@ -124,6 +124,7 @@ class StockEntryService implements SubmitableService {
 
         return Stock::whereIn('item_variant_id', $sourceItemIds)
             ->whereIn('warehouse_id', $sourceWarehouseIds)
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy(fn ($stock) => $this->getStockKey($stock->item_variant_id, $stock->warehouse_id))
@@ -438,6 +439,7 @@ class StockEntryService implements SubmitableService {
         $warehouseIds = $items->pluck('source_warehouse_id')->merge($items->pluck('target_warehouse_id'))->filter()->unique();
         $stocks       = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
             ->whereIn('warehouse_id', $warehouseIds)
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy(fn ($stock) => $this->getStockKey($stock->item_variant_id, $stock->warehouse_id));
