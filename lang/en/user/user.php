@@ -7,6 +7,7 @@ return [
     'delete'                     => 'Delete User',
     'delete.description'         => 'Are you sure you want to delete this user?',
     'delete.confirm'             => 'Delete',
+    'delete.system_manager'      => 'Only a System Manager or someone allowed to manage roles can delete a System Manager.',
     'basic_info'                 => 'Basic Information',
     'roles_and_permissions'      => 'Roles & Permissions',
     'roles'                      => 'Roles',
@@ -47,6 +48,9 @@ return [
         'resend'      => 'Resend Invitation',
         'resent'      => 'Invitation resent.',
         'not_pending' => 'This account is not waiting for invitation activation.',
+    ],
+    'email_change' => [
+        'protected' => 'The email of a System Manager account, or of an invited account that already has roles or branches, can only be changed by a System Manager or a user allowed to manage roles.',
     ],
     'active' => [
         'deactivate'             => 'Deactivate',

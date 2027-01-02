@@ -7,6 +7,7 @@ return [
     'delete'                     => 'Hapus Pengguna',
     'delete.description'         => 'Apakah Anda yakin ingin menghapus pengguna ini?',
     'delete.confirm'             => 'Hapus',
+    'delete.system_manager'      => 'Hanya System Manager atau pemegang izin kelola peran yang bisa menghapus System Manager.',
     'basic_info'                 => 'Informasi Dasar',
     'roles_and_permissions'      => 'Peran & Izin',
     'roles'                      => 'Peran',
@@ -47,6 +48,9 @@ return [
         'resend'      => 'Kirim Ulang Undangan',
         'resent'      => 'Undangan dikirim ulang.',
         'not_pending' => 'Akun ini tidak sedang menunggu aktivasi undangan.',
+    ],
+    'email_change' => [
+        'protected' => 'Email akun System Manager, atau akun undangan yang sudah diberi peran atau cabang, hanya bisa diubah oleh System Manager atau pengguna yang berizin mengelola peran.',
     ],
     'active' => [
         'deactivate'             => 'Nonaktifkan',

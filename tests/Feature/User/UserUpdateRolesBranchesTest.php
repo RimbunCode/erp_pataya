@@ -152,4 +152,17 @@ class UserUpdateRolesBranchesTest extends TestCase {
         // manage_branches true -> branches baru ke-sync.
         $this->assertTrue($otherUser->fresh()->branches()->where('branches.id', $this->branch->id)->exists());
     }
+
+    /** Wajib-isi mengikuti pengguna pada route, bukan `id` di body. */
+    public function test_required_fields_follow_the_route_user_not_the_body_id(): void {
+        $this
+            ->withSession($this->sessionData(false, true))
+            ->actingAs($this->authUser)
+            ->putJson(route('users.update', $this->authUser), ['id' => '', 'name' => $this->authUser->name, 'email' => $this->authUser->email])
+            ->assertJsonValidationErrors(['username']);
+
+        $otherUser = User::factory()->create();
+        $this->putJson(route('users.update', $otherUser), ['id' => $this->authUser->id, 'name' => $otherUser->name, 'email' => $otherUser->email])
+            ->assertJsonValidationErrors(['default_branch_id']);
+    }
 }

@@ -442,6 +442,14 @@ class UserController extends Controller {
         $data              = $request->validated();
         $oldEmail          = $user->email;
         $permissionChecker = PermissionChecker::forUser($request);
+        // Email baru menentukan siapa yang bisa mengambil alih akun: System Manager, dan undangan yang sudah diberi peran
+        // atau cabang, dijaga seperti penonaktifan. Email sendiri tetap bisa diubah.
+        if (\array_key_exists('email', $data) && mb_strtolower((string) $data['email']) !== mb_strtolower((string) $oldEmail)
+            && ! $user->is($request->user())
+            && ($this->isSystemManager($user) || ($user->isAwaitingActivation() && ($user->roles()->exists() || $user->branches()->exists())))
+            && ! $this->mayManageProtectedAccount($request)) {
+            throw ValidationException::withMessages(['email' => __('user/user.email_change.protected')]);
+        }
         Role::keepingActiveSystemManager(function () use ($request, $user, $data, $oldEmail, $emailChange, $permissionChecker): void {
             // Akun yang menunggu aktivasi tetap INVITED: hanya tautan undangan yang mengaktifkannya (SEC-12).
             if ($user->id != $request->user()->id && ! $user->isAwaitingActivation()) {
@@ -493,9 +501,7 @@ class UserController extends Controller {
             throw ValidationException::withMessages(['status' => __('user/user.active.self')]);
         }
         // Izin ubah saja tidak cukup untuk mengunci pengelola aplikasi (disetujui pemilik produk 1 Januari 2027).
-        $isSystemManager = static fn (User $member): bool => $member->roles()->where('name', Role::SYSTEM_MANAGER)->where('is_disabled', false)->exists();
-        if ($isSystemManager($user) && ! $isSystemManager($request->user())
-            && ! PermissionChecker::forUser($request)->canAction(User::class, 'manage_roles')) {
+        if ($this->isSystemManager($user) && ! $this->mayManageProtectedAccount($request)) {
             throw ValidationException::withMessages(['status' => __('user/user.active.system_manager')]);
         }
 
@@ -513,6 +519,16 @@ class UserController extends Controller {
         }, 'status');
 
         return back();
+    }
+
+    private function isSystemManager(User $user): bool {
+        return $user->roles()->where('name', Role::SYSTEM_MANAGER)->where('is_disabled', false)->exists();
+    }
+
+    /** Akun yang dijaga hanya boleh diubah oleh System Manager atau pemegang izin `manage_roles`. */
+    private function mayManageProtectedAccount(Request $request): bool {
+        return $this->isSystemManager($request->user())
+            || PermissionChecker::forUser($request)->canAction(User::class, 'manage_roles');
     }
 
     public function connectToProvider(User $user, string $driver) {
@@ -533,6 +549,10 @@ class UserController extends Controller {
      */
     protected function destroyRecord(Model $data): void {
         \assert($data instanceof User);
+        // Sama dengan aturan menonaktifkan (disetujui pemilik produk 2 Januari 2027).
+        if ($this->isSystemManager($data) && ! $this->mayManageProtectedAccount(request())) {
+            throw ValidationException::withMessages(['delete' => __('user/user.delete.system_manager')]);
+        }
         Role::keepingActiveSystemManager(function () use ($data): void {
             $data->delete();
             $data->logForDeleted();

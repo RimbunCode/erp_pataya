@@ -43,7 +43,7 @@ class UserRequest extends BaseFormRequest {
         return [
             'name'      => ['required', 'string', 'min:3', 'max:255'],
             'email'     => ['required', 'string', 'email:rfc', 'max:255', $this->uniqueEmailRule()->ignore($this->editedUser())],
-            'username'  => ['nullable', Rule::requiredIf(fn () => $this->id == $this->user()->id), 'string', 'regex:/^[\w\-\.]*$/'],
+            'username'  => ['nullable', Rule::requiredIf(fn () => $this->isSelfEdit()), 'string', 'regex:/^[\w\-\.]*$/'],
             'gender'    => ['nullable', 'string', 'in:male,female'],
             'birthdate' => ['nullable', 'date'],
             // Nomor lama yang tidak diubah tidak diperiksa lagi: isian ini terkunci bagi admin, jadi akan memblokir simpan.
@@ -51,9 +51,13 @@ class UserRequest extends BaseFormRequest {
             'roles'             => ['nullable', 'array'],
             'roles.*'           => ['required', 'string', new ExistsExcludingTrashed('roles')],
             'branches'          => ['nullable', 'array'],
-            'branches.*'        => ['nullable', Rule::requiredIf(fn () => $this->id != $this->user()->id), 'string', new ExistsExcludingTrashed('branches'), new AssignableUserBranch($this->editedUser())],
-            'default_branch_id' => ['nullable', Rule::requiredIf(fn () => $this->id != $this->user()->id), 'string', ...$this->defaultBranchRules()],
+            'branches.*'        => ['nullable', Rule::requiredIf(fn () => ! $this->isSelfEdit()), 'string', new ExistsExcludingTrashed('branches'), new AssignableUserBranch($this->editedUser())],
+            'default_branch_id' => ['nullable', Rule::requiredIf(fn () => ! $this->isSelfEdit()), 'string', ...$this->defaultBranchRules()],
         ];
+    }
+
+    private function isSelfEdit(): bool {
+        return (bool) $this->editedUser()?->is($this->user());
     }
 
     /** Pengguna terhapus tidak dihitung; huruf besar/kecil mengikuti collation kolom. */

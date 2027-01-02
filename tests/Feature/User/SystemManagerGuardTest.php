@@ -77,6 +77,29 @@ class SystemManagerGuardTest extends TestCase {
             ]]]]]);
     }
 
+    /** Izin hapus saja tidak cukup untuk menghapus System Manager, tunggal maupun massal. */
+    public function test_only_a_system_manager_or_role_manager_may_delete_a_system_manager(): void {
+        User::factory()->create(['status' => FormStatus::ACTIVE])->roles()->attach($this->role->id);
+        $other = User::factory()->create(['status' => FormStatus::ACTIVE]);
+        $this->actingAs(User::factory()->create())->withSession([
+            'permissions' => [User::class => [0 => [[
+                'model'        => User::class,
+                'level'        => 0,
+                'only_creator' => false,
+                'permissions'  => ['select' => true, 'read' => true, 'write' => true, 'delete' => true],
+            ]]]],
+            'permissions_version' => '0|0|0|0',
+        ]);
+
+        $this->deleteJson(route('users.destroy', $this->admin->id), ['password' => 'password'])
+            ->assertJsonValidationErrors(['delete']);
+        $this->deleteJson(route('users.destroyMany'), ['ids' => [$other->id, $this->admin->id], 'password' => 'password'])
+            ->assertJsonValidationErrors(['delete']);
+
+        $this->assertNotSoftDeleted($this->admin);
+        $this->assertNotSoftDeleted($other);
+    }
+
     public function test_a_system_manager_can_be_deleted_while_another_is_active(): void {
         User::factory()->create(['status' => FormStatus::ACTIVE])->roles()->attach($this->role->id);
 
