@@ -330,7 +330,7 @@ describe("Select", () => {
         />,
       );
 
-      const input = screen.getByRole("textbox");
+      const input = screen.getByRole("combobox");
       await user.click(input);
       await user.clear(input);
       await user.type(input, options[0].label);

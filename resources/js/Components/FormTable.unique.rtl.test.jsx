@@ -99,12 +99,17 @@ describe("FormTable kolom unique dan sisip baris", () => {
 
   it("ketikan sel sampai ke induk saat diminta, tanpa menunggu frame", () => {
     const values = renderTable();
+    // test-setup menjalankan frame seketika; di sini frame ditahan agar kirimannya benar-benar tertunda.
+    const frame = vi
+      .spyOn(globalThis, "requestAnimationFrame")
+      .mockReturnValue(1);
 
     act(() => screen.getByRole("button", { name: "set n2 null" }).click());
     expect(values()[1]).toEqual(["B", "n2"]);
 
     act(() => window.dispatchEvent(new Event(FLUSH_PENDING_EDIT)));
     expect(values()[1]).toEqual([null, "n2"]);
+    frame.mockRestore();
   });
 
   it("nilai kosong tidak dianggap ganda dengan baris kosong terakhir", async () => {
