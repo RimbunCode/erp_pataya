@@ -31,17 +31,17 @@ class ConnectionAccess {
         }
 
         $table = (new $class)->getTable();
+        $query = DB::table($table)->whereIn('id', $ids)
+            ->when(SchemaColumnCache::hasColumn($table, 'deleted_at'), fn ($rows) => $rows->whereNull('deleted_at'));
         // Baris anak (mis. tugas perawatan) tidak punya izin dan cabang sendiri: rinciannya dijaga lewat dokumen induknya.
         if (\in_array(ScopesLookupToParentBranch::class, class_uses_recursive($class), true)) {
             $parent  = (new $class)->{$class::$parentRelation}();
-            $parents = DB::table($table)->whereIn('id', $ids)->whereNull('deleted_at')->pluck($parent->getForeignKeyName(), 'id');
+            $parents = $query->pluck($parent->getForeignKeyName(), 'id');
             $open    = $this->openableIds($parent->getRelated()::class, $parents->filter()->unique()->values()->all());
 
             return $parents->filter(fn (?string $id): bool => \in_array($id, $open, true))->keys()->all();
         }
 
-        $query = DB::table($table)->whereIn('id', $ids)
-            ->when(SchemaColumnCache::hasColumn($table, 'deleted_at'), fn ($rows) => $rows->whereNull('deleted_at'));
         if (! (method_exists($class, 'ignoresPermission') && $class::ignoresPermission())) {
             $permissions = PermissionChecker::forUser(request());
             if (! $permissions->can($class, Permission::Read)) {

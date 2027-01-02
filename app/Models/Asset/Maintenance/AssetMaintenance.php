@@ -69,7 +69,8 @@ class AssetMaintenance extends Model {
     }
 
     public function maintenanceTeam(): BelongsTo {
-        return $this->belongsTo(AssetMaintenanceTeam::class);
+        // Nama tim tetap tampil walau timnya milik cabang lain.
+        return $this->belongsTo(AssetMaintenanceTeam::class)->withoutGlobalScope('lookup_branch');
     }
 
     public function tasks(): HasMany {

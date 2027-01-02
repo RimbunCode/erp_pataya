@@ -214,6 +214,12 @@ class AssetMaintenanceBranchTest extends TestCase {
         $save($near)->assertRedirect();
         $save($shared)->assertRedirect();
         $save($far)->assertUnprocessable()->assertJsonValidationErrors('maintenance_team_id');
+
+        // Di endpoint lookup pun jadwal tetap membawa nama timnya, sedangkan tim itu sendiri tersaring.
+        LookupGuard::activate(request());
+        $this->assertNull(AssetMaintenanceTeam::find($far->id));
+        $maintenance->forceFill(['maintenance_team_id' => $far->id])->save();
+        $this->assertSame($far->id, $maintenance->fresh()->maintenanceTeam?->id);
     }
 
     /** Cabang dan manajer yang dikosongkan ikut tersimpan: tim kembali berlaku untuk semua cabang. */
