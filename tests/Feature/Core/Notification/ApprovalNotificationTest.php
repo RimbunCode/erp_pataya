@@ -217,6 +217,23 @@ class ApprovalNotificationTest extends TestCase {
         Bus::assertDispatchedTimes(AttachGeneratedPdfJob::class, 1);
     }
 
+    /** Diajukan penyetuju yang bukan pembuatnya: pembuat diberi tahu (keputusan pemilik produk 2 Januari 2027). */
+    public function test_auto_approval_by_another_submitter_notifies_the_creator(): void {
+        Notification::fake();
+        Bus::fake([AttachGeneratedPdfJob::class]);
+        $role      = $this->makeRole('AutoOtherRole');
+        $submitter = $this->makeUser('AutoOtherSubmitter');
+        $creator   = $this->makeUser('AutoOtherCreator');
+        $this->assignRole($submitter, $role);
+        $this->makeScheme('scheme-auto-other', [$role]);
+
+        $this->actingAs($submitter);
+        $this->submitThroughApproval($this->makeDocument($creator), 1);
+
+        Notification::assertSentTo($creator, ApprovalDecidedNotification::class, fn ($notification) => $notification->decision === 'approved');
+        Notification::assertNotSentTo($submitter, ApprovalDecidedNotification::class);
+    }
+
     public function test_partial_auto_approval_attaches_no_pdf_yet(): void {
         Notification::fake();
         Bus::fake([AttachGeneratedPdfJob::class]);

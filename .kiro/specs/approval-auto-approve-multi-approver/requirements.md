@@ -12,7 +12,7 @@ Approval system menambah dua kemampuan di atas alur single-approver manual yang 
 **Definisi requester** (diubah 2 Januari 2027, perbaikan temuan review; disetujui pemilik produk): pengguna yang sedang **mengajukan** dokumen (`Auth::id()`) beserta role aktifnya, **bukan** pembuatnya (`created_by_id`). Alasan: isi draft bisa diubah orang lain sebelum diajukan, sehingga penyetuju tidak boleh tercatat menyetujui versi yang tidak ia ajukan.
 
 - Draft buatan seorang approver yang diajukan orang lain tetap menunggu persetujuan.
-- Draft buatan orang lain yang diajukan seorang approver disetujui otomatis atas nama pengaju (`acted_by_id` = pengaju).
+- Draft buatan orang lain yang diajukan seorang approver disetujui otomatis atas nama pengaju (`acted_by_id` = pengaju), dan pembuatnya menerima notifikasi "disetujui" (2 Januari 2027, disetujui pemilik produk).
 - Tanpa pengguna login (job, perintah terjadwal) tidak ada persetujuan otomatis atas nama siapa pun.
 
 **Basis pencocokan (match):** sebuah kandidat approver cocok requester jika:

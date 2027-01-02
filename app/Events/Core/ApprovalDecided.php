@@ -18,7 +18,7 @@ class ApprovalDecided {
     // Keputusan akhir: `nextPendingStep` kosong saja tidak membuktikannya (tingkat bisa masih menunggu).
     public bool $isFinal = true;
 
-    // Disetujui otomatis saat pengajuan (penyetujunya pembuat sendiri): PDF dilampirkan, surel tidak dikirim.
+    // Disetujui otomatis saat pengajuan (penyetujunya pengaju sendiri): PDF dilampirkan; pemberitahuan hanya untuk pembuat yang bukan pengaju.
     public bool $automatic = false;
 
     public function __construct(
