@@ -37,16 +37,15 @@ import { Button } from "@/Components/ui/button";
 import { getCurrencyConfig } from "@/Components/NumberInput/getCurrencyConfig";
 import { initHandlebar } from "@/lib/initHandlebar";
 import {
+  BOOTSTRAP_CSS_CDN,
   buildPrintLayoutCss,
   collectCurrencyCodes,
   formatData,
   PRINT_TEMPLATE_SCOPES,
+  restrictPreviewResources,
   scopeTemplateCss,
   scopeTemplateHtml,
 } from "@/Pages/Core/Components/printTemplateRender";
-
-const BOOTSTRAP_CSS_CDN =
-  "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css";
 
 function normalizePreviewWarnings(warnings) {
   if (!Array.isArray(warnings)) {
@@ -405,6 +404,7 @@ function PreviewModal({
     doc.open();
     doc.write("<!DOCTYPE html><html><head></head><body></body></html>");
     doc.close();
+    restrictPreviewResources(doc);
     // Nama berkas bawaan saat disimpan sebagai PDF.
     doc.title = printTemplate?.name
       ? `Preview - ${printTemplate.name}`

@@ -12,6 +12,7 @@ use App\Services\Core\PrintTemplate\ExampleDataService;
 use App\Services\Core\PrintTemplate\PrintTemplateGuard;
 use App\Services\Core\PrintTemplate\PrintTemplateProjectBuilder;
 use App\Services\Core\PrintTemplate\RelationTrackerService;
+use App\Services\Core\PrintTemplate\ResourceAddress;
 use App\Services\Core\PrintTemplate\TemplateParserService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -135,7 +136,7 @@ class PrintTemplateController extends Controller {
     }
 
     private function templateGuard(): PrintTemplateGuard {
-        return new PrintTemplateGuard(parse_url((string) config('app.url'), PHP_URL_HOST) ?: null);
+        return new PrintTemplateGuard(ResourceAddress::appHost());
     }
 
     /** Skrip, handler event, URL aktif, dan sumber daya luar ditolak sebelum disimpan. */

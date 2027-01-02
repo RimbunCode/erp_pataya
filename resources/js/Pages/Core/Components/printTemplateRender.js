@@ -10,6 +10,21 @@ export const PRINT_TEMPLATE_SCOPES = {
   template: ".pt-scope--template",
 };
 
+export const BOOTSTRAP_CSS_CDN =
+  "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css";
+
+/**
+ * Iframe pratinjau hanya memuat sumber daya dari aplikasi sendiri, sama dengan filter saat PDF dibuat: alamat luar yang
+ * baru terbentuk sesudah Handlebars dirender tidak ikut mengirim data dokumen. Panggil sebelum isi templat dipasang.
+ * @param {Document} doc
+ */
+export function restrictPreviewResources(doc) {
+  const meta = doc.createElement("meta");
+  meta.httpEquiv = "Content-Security-Policy";
+  meta.content = `default-src ${window.location.origin} data: blob:; style-src ${window.location.origin} 'unsafe-inline' ${BOOTSTRAP_CSS_CDN}`;
+  doc.head.prepend(meta);
+}
+
 export const PRINT_WRAPPER_OVERRIDES = `
 .gjs-static-html-wrapper {
   border: none !important;

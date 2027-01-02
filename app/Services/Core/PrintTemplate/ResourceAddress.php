@@ -63,6 +63,15 @@ final class ResourceAddress {
         return str_replace('\\', '/', (string) preg_replace('/[\x00-\x0B\x0D-\x20]+/', '', $plain));
     }
 
+    /** Host aplikasi beserta port-nya bila bukan port bawaan: port lain di mesin yang sama bukan aplikasi ini. */
+    public static function appHost(): ?string {
+        $parts = parse_url((string) config('app.url'));
+        $host  = \is_array($parts) ? ($parts['host'] ?? '') : '';
+        $port  = $parts['port'] ?? null;
+
+        return $host === '' ? null : $host . ($port === null || \in_array($port, [80, 443], true) ? '' : ":{$port}");
+    }
+
     public static function isExternal(string $url, ?string $appHost): bool {
         $compact = str_replace('\\', '/', (string) preg_replace('/[\x00-\x20]+/', '', $url));
         // Hanya http dan https yang bisa menuju aplikasi sendiri; `file://localhost/...` membaca berkas mesin.
@@ -73,7 +82,7 @@ final class ResourceAddress {
         if (preg_match('#^(?:https?:/*|//+)([^/?\#]*)#i', $compact, $match) !== 1) {
             return false;
         }
-        $host = (string) preg_replace('/^.*@|:\d{0,5}$/', '', $match[1]);
+        $host = (string) preg_replace('/^.*@|:(?:80|443)?$/', '', $match[1]);
 
         return $appHost === null || $host === '' || strcasecmp($host, $appHost) !== 0;
     }

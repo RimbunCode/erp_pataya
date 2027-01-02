@@ -90,7 +90,7 @@ class PdfExportService {
             return $html;
         }
 
-        $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+        $appHost = ResourceAddress::appHost();
 
         $dom = new \DOMDocument('1.0', 'UTF-8');
         libxml_use_internal_errors(true);

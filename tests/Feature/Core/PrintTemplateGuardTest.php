@@ -81,6 +81,19 @@ class PrintTemplateGuardTest extends TestCase {
             'expression di string'       => ['', '.a{content:"/*";width:expression(a())}.b{content:"*/"}', null],
             'berkas lokal di CSS'        => ['', '.a{background:url(file://localhost/etc/passwd)}', null],
             'skema lain di host sendiri' => ['<img src="ftp://localhost/x">', '', null],
+            'noscript'                   => ['<noscript><p title="</noscript><img src=x onerror=a()>"></p></noscript>', '', null],
+            'template'                   => ['<template><img src="x" onerror="a()"></template>', '', null],
+            'literal menyambung teks'    => ['<img src="http{{formatDate "2027-01-01" "\'://luar.test/x\'"}}">', '', null],
+            'alamat di with'             => ['{{#with "//luar.test/x"}}<img src="{{this}}">{{/with}}', '', null],
+            'alamat di with bernama'     => ['{{#with "http://luar.test/x" as |u|}}<img src="{{u}}">{{/with}}', '', null],
+            'skema menyambung teks'      => ['<a href="java{{formatDate "2027-01-01" "\'script:a()//\'"}}">x</a>', '', null],
+            'garis miring bersambung'    => ["<img src=\"/{{formatCurrency '1' '/luar.test/x?'}}\">", '', null],
+            'escape format tanggal PHP'  => ['<img src="{{formatDate "2027-01-01" "\h\t\t\p://\l\u\a\r.\t\e\s\t/\x"}}">', '', null],
+            'backslash di akhir literal' => ['{{#if "a\\\\"}}<script>a()</script>{{! "}}{{/if}}', '', null],
+            'port lain di host sendiri'  => ['<img src="http://localhost:6379/">', '', null],
+            'srcset kandidat kedua'      => ['<img srcset="/a.png 1x, //luar.test/b.png 2x">', '', null],
+            'atribut gaya SVG'           => ['<svg><rect fill="url(//luar.test/a.svg#b)"></rect></svg>', '', null],
+            'behavior'                   => ['', '.a{color:red;behavior:url(/x.htc)}', null],
             'tag dicetak harfiah'        => ['\{{!--<script>a()</script>--}}', '', null],
             'blok mentah'                => ['{{{{doc}}}}{{!--<script>a()</script>--}}{{{{/doc}}}}', '', null],
             'tag tidak ditutup'          => ['<img src="x" {{#if a>', '', null],
@@ -119,7 +132,8 @@ class PrintTemplateGuardTest extends TestCase {
     public function test_keeps_plain_literals_in_helpers(): void {
         $html = '<th>{{label "items.qty"}}</th><td>{{formatDate doc.date "DD/MM/YYYY"}}</td>'
             . '{{{approvalSignature role="creator" showName=true}}}'
-            . '<div {{#if (eq doc.kind "<")}}hidden{{/if}}><img src="{{lookup company "logo"}}"></div>';
+            . '<div {{#if (eq doc.kind "<")}}hidden{{/if}}><img src="{{lookup company "logo"}}"></div>'
+            . '<img srcset="/a.png 1x, /b.png 2x"><svg><rect fill="url(#a)" title="a (http://x)"></rect></svg>';
 
         $this->assertSame([], (new PrintTemplateGuard('localhost'))->violations($html));
     }
@@ -128,7 +142,7 @@ class PrintTemplateGuardTest extends TestCase {
         $css = '.a{background:url("data:image/svg+xml,<svg xmlns=\'http://www.w3.org/2000/svg\'/>")}'
             . '.b{background:url(data:image/png;base64,AA//BB==)}'
             . '.c{background:url(/files/{{id}}/view)}.d{background:url("http://localhost/x.png")}'
-            . '.e::before{content:"\201C a / b"}';
+            . '.e::before{content:"\201C a / b"}.f{scroll-behavior:smooth;overscroll-behavior:none}';
 
         $this->assertSame([], (new PrintTemplateGuard('localhost'))->violations('', $css));
     }

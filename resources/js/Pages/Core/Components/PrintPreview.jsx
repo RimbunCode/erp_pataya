@@ -7,10 +7,12 @@ import { initHandlebar } from "@/lib/initHandlebar";
 import { useLaravelReactI18n } from "laravel-react-i18n";
 import { usePage } from "@inertiajs/react";
 import {
+  BOOTSTRAP_CSS_CDN,
   buildPrintLayoutCss,
   collectCurrencyCodes,
   formatData,
   PRINT_TEMPLATE_SCOPES,
+  restrictPreviewResources,
   scopeTemplateCss,
   scopeTemplateHtml,
 } from "./printTemplateRender";
@@ -157,6 +159,7 @@ export default forwardRef(function PrintPreview({ template }, ref) {
   useEffect(() => {
     if (!ref?.current) return;
     const doc = ref.current.contentDocument;
+    restrictPreviewResources(doc);
     doc.body.innerHTML = html;
 
     // Ensure Bootstrap CSS is loaded via <link> in the iframe head
@@ -165,8 +168,7 @@ export default forwardRef(function PrintPreview({ template }, ref) {
       bootstrapLink = doc.createElement("link");
       bootstrapLink.id = "bootstrap-css-link";
       bootstrapLink.rel = "stylesheet";
-      bootstrapLink.href =
-        "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css";
+      bootstrapLink.href = BOOTSTRAP_CSS_CDN;
       doc.head.appendChild(bootstrapLink);
     }
 

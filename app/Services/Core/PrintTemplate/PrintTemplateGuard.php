@@ -13,12 +13,22 @@ class PrintTemplateGuard {
     private const array ELEMENTS = [
         'script', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'base', 'meta', 'link', 'form', 'portal',
         'animate', 'set',
+        // Isinya dibaca berbeda oleh parser ini dan browser (`noscript`), atau tidak ikut ditelusuri (`template`).
+        'noscript', 'template',
     ];
 
     /** Atribut yang dimuat browser atau mesin PDF tanpa klik. */
     private const array RESOURCE_ATTRIBUTES = ['src', 'srcset', 'poster', 'background', 'data'];
 
     private const array LINK_ATTRIBUTES = ['href', 'xlink:href', 'action', 'formaction'];
+
+    /** Atribut SVG yang nilainya CSS. */
+    private const array CSS_ATTRIBUTES = [
+        'style', 'fill', 'stroke', 'filter', 'mask', 'clip-path', 'cursor', 'marker', 'marker-start', 'marker-mid', 'marker-end',
+    ];
+
+    /** Batas string literal dalam satu tag; lebih dari ini ditolak. */
+    private const int MAX_LITERALS = 20;
 
     /** Elemen SVG yang memuat isi `href`-nya sendiri. */
     private const array HREF_RESOURCE_ELEMENTS = ['use', 'image', 'feimage'];
@@ -38,6 +48,8 @@ class PrintTemplateGuard {
 
     /** Tag Handlebars yang dicetak apa adanya (`\{{`) atau blok mentah (`{{{{`). */
     private const string LITERAL_HANDLEBARS = '/\\\\\{\{|\{{4}/';
+
+    private const string AMBIGUOUS_ESCAPE = '/\\\\\\\\["\']|\\\\\]/';
 
     /** Pengganti tag nilai (`{{x}}`) dan tag blok selama pemeriksaan. */
     private const string VALUE_MARK = "\u{E000}";
@@ -99,11 +111,11 @@ class PrintTemplateGuard {
     /**
      * Komentar hilang, tag nilai dan tag blok diganti penanda. Dengan `$literals`, string literal di dalam tag ikut
      * ditulis seperti saat dicetak helper (`all`: semua argumen bersambung, `first`: argumen pertama saja, `each`: tiap
-     * argumen sendiri tanpa kutip, seperti format tanggal mencetak teks berkutip), supaya alamat, atribut, dan CSS yang
-     * datang dari literal diperiksa dengan aturan yang sama. Elemen HTML di literal pada keluaran tanpa
+     * argumen sendiri tanpa kutip dan backslash, seperti format tanggal mencetak teks berkutip, angka: argumen ke sekian saja, juga
+     * begitu), supaya alamat, atribut, dan CSS yang datang dari literal diperiksa dengan aturan yang sama. Elemen HTML di literal pada keluaran tanpa
      * escape langsung ditolak: markup harus tertulis di templat.
      */
-    private function marked(string $source, ?string $literals = null): string {
+    private function marked(string $source, string|int|null $literals = null): string {
         if (! str_contains($source, '{{')) {
             return $source;
         }
@@ -113,18 +125,30 @@ class PrintTemplateGuard {
                 if (($match['comment'] ?? '') !== '') {
                     return '';
                 }
+                // `"a\\"` dan `[a\]`: akhir literalnya dibaca berbeda oleh Handlebars.js dan LightnCandy.
+                if (preg_match(self::AMBIGUOUS_ESCAPE, $match[0]) === 1) {
+                    $this->found['{{'] = true;
+                }
                 $block   = ($match['block'] ?? '') !== '';
                 $strings = $this->literalsOf($match[0]);
                 if (preg_match(self::RAW_TAG, $match[0]) === 1 && str_contains(implode('', $strings), '<')) {
                     $this->found['{{'] = true;
                 }
+                // Nilai blok (`{{#with "//host"}}`) dipakai di tempat lain di dalamnya, jadi alamatnya dinilai di sini.
+                foreach ($block ? $strings : [] as $string) {
+                    $address = $this->bare($string);
+                    if ($this->isActiveUrl($address) || $this->isExternalUrl($address)) {
+                        $this->found['{{'] = true;
+                    }
+                }
                 if ($literals === null || $strings === []) {
                     return $block ? self::BLOCK_MARK : self::VALUE_MARK;
                 }
-                $text = match ($literals) {
-                    'first' => $strings[0],
-                    'each'  => str_replace(['"', "'"], '', implode("\f", $strings)),
-                    default => implode('', $strings),
+                $text = match (true) {
+                    \is_int($literals)    => $this->bare($strings[$literals] ?? ''),
+                    $literals === 'first' => $strings[0],
+                    $literals === 'each'  => $this->bare(implode("\f", $strings)),
+                    default               => implode('', $strings),
                 };
 
                 return $block ? self::BLOCK_MARK . $text : $text;
@@ -136,6 +160,11 @@ class PrintTemplateGuard {
         }
 
         return (string) $marked;
+    }
+
+    /** Teks seperti dicetak format tanggal: kutip (date-fns) dan backslash (PHP) penanda teks hilang. */
+    private function bare(string $literal): string {
+        return str_replace(['"', "'", '\\'], '', $literal);
     }
 
     /** @return list<string> string literal di dalam satu tag, kecuali tag kondisi */
@@ -156,7 +185,16 @@ class PrintTemplateGuard {
      */
     private function rendered(string $source): array {
         $variants = [];
-        foreach ([null, 'all', 'first', 'each'] as $literals) {
+        $count    = 0;
+        preg_match_all(self::HANDLEBARS, $source, $tags);
+        foreach ($tags[0] ?? [] as $tag) {
+            $count = max($count, \count($this->literalsOf($tag)));
+        }
+        if ($count > self::MAX_LITERALS) {
+            $this->found['{{'] = true;
+        }
+        $positions = $count === 0 ? [] : range(0, min($count, self::MAX_LITERALS) - 1);
+        foreach ([null, 'all', 'first', 'each', ...$positions] as $literals) {
             $marked   = $this->marked($source, $literals);
             $variants = [...$variants, str_replace(self::BLOCK_MARK, '', $marked), str_replace(self::BLOCK_MARK, "\f", $marked)];
         }
@@ -223,7 +261,7 @@ class PrintTemplateGuard {
         if (! \is_string($value)) {
             return;
         }
-        if ($name === 'style') {
+        if (\in_array($name, self::CSS_ATTRIBUTES, true)) {
             $this->checkCss($value);
 
             return;
@@ -235,7 +273,11 @@ class PrintTemplateGuard {
         if (! $isResource && ! $isLink) {
             return;
         }
-        foreach ($this->urlSegments($value) as $url) {
+        $urls = $this->urlSegments($value);
+        if ($name === 'srcset') {
+            $urls = preg_split('/[\s,]+/', implode(' ', $urls)) ?: [];
+        }
+        foreach ($urls as $url) {
             if ($this->isActiveUrl($url) || ($isResource && $this->isExternalUrl($url))) {
                 $this->found[$name] = true;
             }
@@ -265,7 +307,7 @@ class PrintTemplateGuard {
             if (stripos($plain, '</style') !== false) {
                 $this->found['</style>'] = true;
             }
-            if (preg_match('/expression\(|-moz-binding|behavior:/i', $plain) === 1) {
+            if (preg_match('/expression\(|-moz-binding|(?<![a-z0-9-])behavior:/i', $plain) === 1) {
                 $this->found['expression'] = true;
             }
         }
