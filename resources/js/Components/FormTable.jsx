@@ -1,4 +1,4 @@
-import commitPendingEdit from "@/lib/commitPendingEdit";
+import commitPendingEdit, { FLUSH_PENDING_EDIT } from "@/lib/commitPendingEdit";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -899,6 +899,12 @@ export default memo(
     // transition yang sama dengan pembaruan induk, jadi keduanya selalu tampil bersamaan).
     const sentVersionRef = useRef(0);
     const [seenVersion, setSeenVersion] = useState(0);
+    // Kiriman terakhir, untuk dikirim ulang bila transition-nya belum selesai dirender saat form akan disimpan.
+    const sentUpdateRef = useRef(null);
+    const seenVersionRef = useRef(0);
+    useEffect(() => {
+      seenVersionRef.current = seenVersion;
+    }, [seenVersion]);
     // `value` terakhir yang sudah diproses; yang tertahan versi di atas diproses begitu kiriman sampai.
     const parentValueRef = useRef(value);
     useEffect(() => {
@@ -919,6 +925,7 @@ export default memo(
           return;
         }
         pendingParentUpdateRef.current = null;
+        sentUpdateRef.current = pendingUpdate;
         const version = sentVersionRef.current;
         const send = () => {
           onValueChange(pendingUpdate.data, pendingUpdate.key);
@@ -959,6 +966,20 @@ export default memo(
         }
         flushParentUpdate();
       };
+    }, [flushParentUpdate]);
+
+    useEffect(() => {
+      const flushNow = () => {
+        if (pendingAnimationFrameRef.current != null) {
+          cancelAnimationFrame(pendingAnimationFrameRef.current);
+        }
+        if (seenVersionRef.current !== sentVersionRef.current) {
+          pendingParentUpdateRef.current ??= sentUpdateRef.current;
+        }
+        flushParentUpdate(true);
+      };
+      window.addEventListener(FLUSH_PENDING_EDIT, flushNow);
+      return () => window.removeEventListener(FLUSH_PENDING_EDIT, flushNow);
     }, [flushParentUpdate]);
 
     const idChanges = useRef(new Set(value.map((x) => getItemKey(x))));

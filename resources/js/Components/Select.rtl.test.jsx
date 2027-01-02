@@ -318,6 +318,28 @@ describe("Select", () => {
   });
 
   describe("mode remote (pencarian di server)", () => {
+    it("Escape membatalkan ketikan yang sama persis dengan opsi lain", async () => {
+      const user = userEvent.setup({ delay: null });
+      const onValueChange = vi.fn();
+      render(
+        <Select
+          remote
+          options={options}
+          value="b"
+          onValueChange={onValueChange}
+        />,
+      );
+
+      const input = screen.getByRole("textbox");
+      await user.click(input);
+      await user.clear(input);
+      await user.type(input, options[0].label);
+      await user.keyboard("{Escape}");
+
+      expect(input).toHaveValue("Beta");
+      expect(onValueChange).not.toHaveBeenCalled();
+    });
+
     it("tidak menyaring opsi di klien dan memberi peran combobox", async () => {
       const user = userEvent.setup({ delay: null });
       render(

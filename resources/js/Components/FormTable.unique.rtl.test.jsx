@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { FLUSH_PENDING_EDIT } from "@/lib/commitPendingEdit";
 import FormTable from "./FormTable";
 
 vi.mock("laravel-react-i18n", () => ({
@@ -94,6 +95,16 @@ describe("FormTable kolom unique dan sisip baris", () => {
       ["A", "n1"],
       ["B", "n2"],
     ]);
+  });
+
+  it("ketikan sel sampai ke induk saat diminta, tanpa menunggu frame", () => {
+    const values = renderTable();
+
+    act(() => screen.getByRole("button", { name: "set n2 null" }).click());
+    expect(values()[1]).toEqual(["B", "n2"]);
+
+    act(() => window.dispatchEvent(new Event(FLUSH_PENDING_EDIT)));
+    expect(values()[1]).toEqual([null, "n2"]);
   });
 
   it("nilai kosong tidak dianggap ganda dengan baris kosong terakhir", async () => {
