@@ -17,6 +17,7 @@ use App\Services\Core\SourceDocumentGuard;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Finances\Ledger\JournalVoidGuard;
 use App\Services\Finances\PriceCorrections;
+use App\Services\Inventory\DeliveryNoteService;
 use App\Services\Inventory\Fifo\StockQueue;
 use App\Services\Inventory\Returns\StockReturnApplications;
 use Illuminate\Database\Eloquent\Model;
@@ -277,12 +278,6 @@ final class DeliveryNoteCancellation {
             $stock->fill(['quantity' => max(0.0, $entry['quantity']), 'stock_queue' => $entry['queue']]);
             $stock->save();
         }
-        foreach ($releases as $key => $released) {
-            if ($released > 0) {
-                $stocks->get($key)?->updateDetails('decrement', 'reservations', $header->code, $released);
-            }
-        }
-
         foreach ($applications as $application) {
             if ($application->origin_item_id !== null && (float) $application->origin_quantity > 0) {
                 $origin = DeliveryNoteItem::query()->whereKey($application->origin_item_id)->lockForUpdate()->first();
@@ -292,6 +287,19 @@ final class DeliveryNoteCancellation {
             $line = $byLine->get($application->return_item_id);
             if ($line !== null && (float) $application->source_quantity > 0) {
                 $this->adjustSource($line, (float) $application->source_quantity);
+            }
+        }
+
+        // Sesudah kuantitas terkirim naik lagi: yang dilepas hanya kelebihan atas sisa kirim, supaya reservasi baris pesanan
+        // lain untuk barang dan gudang yang sama tidak ikut lepas.
+        foreach ($releases as $key => $released) {
+            if (! $stock = $stocks->get($key)) {
+                continue;
+            }
+            $held     = (float) (((array) ($stock->details['reservations'] ?? []))[$header->code] ?? 0);
+            $released = min($released, round($held - DeliveryNoteService::undelivered($header, $stock), 6));
+            if ($released > 0) {
+                $stock->updateDetails('decrement', 'reservations', $header->code, $released);
             }
         }
 

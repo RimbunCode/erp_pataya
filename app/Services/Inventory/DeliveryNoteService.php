@@ -742,17 +742,22 @@ class DeliveryNoteService implements SubmitableService {
             return 0.0;
         }
 
-        $remaining = $order->items()->where('item_id', $item->item_id)->get()
-            ->filter(fn (Model $row): bool => blank($row->getAttributes()['asset_id'] ?? null)
-                && ($row->source_warehouse_id ?: $warehouseId) === $warehouseId)
-            ->sum(fn (Model $row): float => max(0.0, (float) $row->quantity - (float) $row->delivered_quantity) * (float) ($row->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1));
-        $held     = (float) (((array) ($stock->details['reservations'] ?? []))[$order->code] ?? 0);
-        $restored = max(0.0, min($quantity * (float) ($returnStock->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1), round($remaining - $held, 6)));
+        $remaining = self::undelivered($order, $stock);
+        $held      = (float) (((array) ($stock->details['reservations'] ?? []))[$order->code] ?? 0);
+        $restored  = max(0.0, min($quantity * (float) ($returnStock->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1), round($remaining - $held, 6)));
         if ($restored > 0) {
             $stock->updateDetails('increment', 'reservations', $order->code, $restored);
         }
 
         return $restored;
+    }
+
+    /** Sisa kirim pesanan untuk barang dan gudang `$stock`, dalam satuan stok: batas reservasi yang boleh dipegangnya. */
+    public static function undelivered(Model $order, Stock $stock): float {
+        return (float) $order->items()->where('item_id', $stock->item_variant_id)->get()
+            ->filter(fn (Model $row): bool => blank($row->getAttributes()['asset_id'] ?? null)
+                && ($row->source_warehouse_id ?: $stock->warehouse_id) === $stock->warehouse_id)
+            ->sum(fn (Model $row): float => max(0.0, (float) $row->quantity - (float) $row->delivered_quantity) * (float) ($row->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1));
     }
 
     /** Baris sewa aset (SO rental). */

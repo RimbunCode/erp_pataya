@@ -89,7 +89,7 @@ final class SourceDocumentGuard {
      * (tidak pernah otomatis), dan pesanan itu menolak pengiriman, penerimaan, dan faktur baru; retur tetap boleh
      * (keputusan pemilik produk 30 Desember 2026).
      *
-     * @param  'sales_orders'|'purchase_orders'  $table
+     * @param  'sales_orders'|'purchase_orders'|'internal_orders'  $table
      * @param  iterable<?string>  $ids
      */
     public static function hasCompletedOrder(string $table, iterable $ids, bool $lock = false): bool {
@@ -346,7 +346,7 @@ final class SourceDocumentGuard {
             $source instanceof InternalOrder, $source instanceof Quotation => [],
             // Pembayaran yang sudah disetujui tidak ada di daftar penahan.
             $source instanceof SalesInvoice, $source instanceof PurchaseInvoice => [FormStatus::PAID, FormStatus::PARTIALLY_PAID],
-            default                                                             => [FormStatus::COMPLETED],
+            default => [FormStatus::COMPLETED],
         };
         foreach ($final as $status) {
             if (\in_array($status, (array) $source->status, true)) {
@@ -506,7 +506,7 @@ final class SourceDocumentGuard {
                 PurchaseInvoice::class => [null, $refs([PurchaseRequestItem::class => $lineIds('purchase_request_items', 'purchase_request_id')])],
             ],
             $source instanceof SalesInvoice, $source instanceof PurchaseInvoice => $payment(),
-            default                                                             => [],
+            default => [],
         };
     }
 

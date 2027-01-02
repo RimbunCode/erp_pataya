@@ -527,8 +527,8 @@ class SalesOrderService implements SubmitableService {
         foreach ($returns as $line) {
             $orderLine = $orderLines->get($line->referenceable_id);
             $stock     = Stock::where('item_variant_id', $line->item_id)->where('warehouse_id', $orderLine->source_warehouse_id ?: $line->source_warehouse_id)->first();
-            $held      = min($left[$orderLine->id], $line->quantityInSourceUnit($orderLine));
-            $left[$orderLine->id] -= $held;
+            // Tidak dibagi antar-retur: retur mana pun bisa dibatalkan lebih dulu, dan pelepasannya dibatasi sisa kirim pesanan.
+            $held = min($left[$orderLine->id], $line->quantityInSourceUnit($orderLine));
             $line->update(['reservation_released' => $stock ? $held * (float) ($orderLine->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1) : 0.0]);
         }
     }
