@@ -10,13 +10,14 @@ use App\Services\Core\Setting\SettingsService;
 use App\Services\Core\SourceDocumentGuard;
 use App\Services\CRM\QuotationService;
 use App\Traits\DataTable;
+use App\Traits\ExposesOrderWithholding;
 use App\Traits\Submitable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Quotation extends Model {
-    use DataTable, HasUlids, SoftDeletes, Submitable;
+    use DataTable, ExposesOrderWithholding, HasUlids, SoftDeletes, Submitable;
 
     /**
      * Nama template cetak untuk tiap jenis surat. Dipakai QuotationController::print()
@@ -33,7 +34,7 @@ class Quotation extends Model {
     public $keyBreadcrumb         = 'code';
     public $translateKey          = 'crm.quotation';
     public string $formComponent  = 'CRM/Quotations/Form';
-    protected $appends            = ['issued_date'];
+    protected $appends            = ['issued_date', 'withholding_amount'];
     protected $casts              = [
         'date'         => 'datetime',
         'valid_until'  => 'date',
@@ -72,6 +73,11 @@ class Quotation extends Model {
     }
 
     protected array $configColumns = [
+        'withholding_amount' => [
+            'type'      => 'currency',
+            'show'      => false,
+            'dependsOn' => ['items'],
+        ],
         'code' => [
             'isLink' => true,
             'show'   => true,

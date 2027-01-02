@@ -13,6 +13,8 @@ use App\Services\Core\SourceDocumentGuard;
 use App\Services\Sales\RentalDurationService;
 use App\Services\Sales\SalesOrderService;
 use App\Traits\DataTable;
+use App\Traits\ExposesInvoicePrintTax;
+use App\Traits\ExposesOrderWithholding;
 use App\Traits\Submitable;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -20,7 +22,9 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class SalesOrder extends Model {
-    use DataTable, HasUlids, SoftDeletes, Submitable;
+    use DataTable, ExposesInvoicePrintTax, ExposesOrderWithholding, HasUlids, SoftDeletes, Submitable {
+        ExposesOrderWithholding::getWithholdingAmountAttribute insteadof ExposesInvoicePrintTax;
+    }
 
     public static string $service = SalesOrderService::class;
     public string $formComponent  = 'Sales/SalesOrders/Form';
@@ -42,6 +46,7 @@ class SalesOrder extends Model {
     protected $appends = [
         'rent_date',
         'rental_durations',
+        'withholding_amount',
     ];
 
     /**
@@ -138,6 +143,11 @@ class SalesOrder extends Model {
      * -> NULL (sel menampilkan "-").
      */
     protected array $configColumns = [
+        'withholding_amount' => [
+            'type'      => 'currency',
+            'show'      => false,
+            'dependsOn' => ['items'],
+        ],
         'exchange_rate_date'            => ['ignore' => true],
         'exchange_rate_source'          => ['ignore' => true],
         'exchange_rate_override_reason' => ['ignore' => true],
