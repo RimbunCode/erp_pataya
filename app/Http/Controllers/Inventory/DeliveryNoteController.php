@@ -6,6 +6,7 @@ use App\Enums\DefaultsDocumentType;
 use App\Enums\FormStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\DeliveryNoteRequest;
+use App\Models\Asset\AssetService;
 use App\Models\Inventory\DeliveryNote;
 use App\Models\Sales\InternalOrder;
 use App\Models\Sales\InternalOrderItem;
@@ -86,15 +87,18 @@ class DeliveryNoteController extends Controller {
                             $openQuantity  = fn ($item): float => round((float) ($redeliverable[$item->id] ?? $item->undelivered_quantity), 6);
 
                             $mapSalesOrderItem = fn ($item) => [
-                                'id'                 => Utils::generateRandom(5),
-                                'source_warehouse'   => $item->asset_id ? null : $item->sourceWarehouse,
-                                'asset'              => $item->asset,
-                                'quantity'           => $openQuantity($item),
-                                'required_quantity'  => $openQuantity($item),
-                                'unit'               => $item->unit,
-                                'referenceable'      => $item,
-                                'referenceable_type' => SalesOrderItem::class,
-                                'referenceable_id'   => $item->id,
+                                'id'                => Utils::generateRandom(5),
+                                'source_warehouse'  => $item->asset_id ? null : $item->sourceWarehouse,
+                                'asset'             => $item->asset,
+                                'quantity'          => $openQuantity($item),
+                                'required_quantity' => $openQuantity($item),
+                                'unit'              => $item->unit,
+                                // Faktor satuan: batas qty di form dihitung ulang saat satuan diganti.
+                                'conversion_factor'          => $item->asset_id ? 1 : $item->conversion_factor,
+                                'required_conversion_factor' => $item->conversion_factor,
+                                'referenceable'              => $item,
+                                'referenceable_type'         => SalesOrderItem::class,
+                                'referenceable_id'           => $item->id,
                             ];
 
                             $defaultData = [
@@ -141,14 +145,16 @@ class DeliveryNoteController extends Controller {
                                 'items'              => $io->items
                                     ->filter(fn ($item) => $item->item->is_stock_item && round((float) $item->undelivered_quantity, 6) > 0)
                                     ->map(fn ($item) => [
-                                        'id'                 => Utils::generateRandom(5),
-                                        'source_warehouse'   => $item->sourceWarehouse,
-                                        'quantity'           => round((float) $item->undelivered_quantity, 6),
-                                        'required_quantity'  => round((float) $item->undelivered_quantity, 6),
-                                        'unit'               => $item->unit,
-                                        'referenceable'      => $item,
-                                        'referenceable_type' => InternalOrderItem::class,
-                                        'referenceable_id'   => $item->id,
+                                        'id'                         => Utils::generateRandom(5),
+                                        'source_warehouse'           => $item->sourceWarehouse,
+                                        'quantity'                   => round((float) $item->undelivered_quantity, 6),
+                                        'required_quantity'          => round((float) $item->undelivered_quantity, 6),
+                                        'unit'                       => $item->unit,
+                                        'conversion_factor'          => $item->conversion_factor,
+                                        'required_conversion_factor' => $item->conversion_factor,
+                                        'referenceable'              => $item,
+                                        'referenceable_type'         => InternalOrderItem::class,
+                                        'referenceable_id'           => $item->id,
                                     ])
                                     ->values(),
                             ];
@@ -182,14 +188,16 @@ class DeliveryNoteController extends Controller {
                                 'source_warehouse' => $item->asset_id ? null : $item->sourceWarehouse,
                                 'asset'            => $item->asset,
                                 // Baris ItemVariant bebas (tanpa sumber SO) dikenali form lewat `item`.
-                                'item'                => blank($item->referenceable_id) && ! $item->asset_id ? $item->item : null,
-                                'quantity'            => $item->unreturned_quantity,
-                                'required_quantity'   => $item->unreturned_quantity,
-                                'unit'                => $item->unit,
-                                'referenceable'       => $item->referenceable,
-                                'referenceable_type'  => $item->referenceable_type,
-                                'referenceable_id'    => $item->referenceable_id,
-                                'return_against_item' => $item,
+                                'item'                       => blank($item->referenceable_id) && ! $item->asset_id ? $item->item : null,
+                                'quantity'                   => $item->unreturned_quantity,
+                                'required_quantity'          => $item->unreturned_quantity,
+                                'unit'                       => $item->unit,
+                                'conversion_factor'          => $item->conversion_factor,
+                                'required_conversion_factor' => $item->conversion_factor,
+                                'referenceable'              => $item->referenceable,
+                                'referenceable_type'         => $item->referenceable_type,
+                                'referenceable_id'           => $item->referenceable_id,
+                                'return_against_item'        => $item,
                             ];
 
                             $defaultData = [
@@ -203,7 +211,10 @@ class DeliveryNoteController extends Controller {
                                 'referenceable_id'   => $doTarget->referenceable_id,
                                 'referenceable'      => $doTarget->referenceable,
                                 'external_note'      => $doTarget->external_note,
-                                'items'              => $doTarget->items->map($mapReturnItem)->values(),
+                                // Baris jasa Asset Service tidak bisa diretur, jadi tidak ikut diisikan.
+                                'items' => $doTarget->items
+                                    ->reject(fn ($item) => ($item->referenceable?->referenceable_type ?? null) === AssetService::class)
+                                    ->map($mapReturnItem)->values(),
                             ];
                         }
                         break;

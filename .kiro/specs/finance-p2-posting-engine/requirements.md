@@ -306,3 +306,9 @@ Disetujui pemilik produk. Aturan Purchase Receipt juga membentuk jurnal koreksi 
 ## Perbaikan 1 Januari 2027 (QA sev 2/1)
 
 - Akun peran yang belum dipetakan saat approve dijawab galat validasi, bukan galat server (W7-A1).
+
+## Perbaikan temuan review (2 Januari 2027)
+
+- Stock Entry hanya bisa diubah dan diajukan selagi draft; statusnya diperiksa di bawah kunci baris dokumen.
+- Cadangan Stock Entry yang menunggu persetujuan dicatat di `stocks.details.reservations` berkunci `SE:{id}`, sehingga hitung ulang cadangan oleh dokumen lain tidak menghapusnya.
+- Biaya tambahan dibagi menurut nilai dasar baris; bila seluruh nilai dasar 0, menurut kuantitas, supaya nilai stok sama dengan jurnalnya.

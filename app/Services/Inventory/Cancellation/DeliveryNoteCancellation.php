@@ -215,6 +215,7 @@ final class DeliveryNoteCancellation {
 
         // Pemeriksaan dulu di memori (stok dan layer retur masih ada), baru penulisan.
         $state       = [];
+        $releases    = [];
         $errors      = [];
         $prices      = app(PriceCorrections::class);
         $corrections = [];
@@ -231,7 +232,7 @@ final class DeliveryNoteCancellation {
                 continue;
             }
 
-            $state[$stock->id] ??= ['stock' => $stock, 'quantity' => (float) $stock->quantity, 'queue' => (array) ($stock->stock_queue ?? []), 'reservations' => 0.0];
+            $state[$stock->id] ??= ['stock' => $stock, 'quantity' => (float) $stock->quantity, 'queue' => (array) ($stock->stock_queue ?? [])];
             $layers = array_map(static function (array $layer): array {
                 unset($layer['origin_index']);
 
@@ -257,8 +258,13 @@ final class DeliveryNoteCancellation {
             } elseif ($short > 0.000001 || $state[$stock->id]['quantity'] < -0.000001) {
                 $errors[] = __('inventory/deliveryNote.cancel_return_stock_used');
             }
-            if ($reservation && (float) $application->source_quantity > 0 && filled($byLine->get($application->return_item_id)?->referenceable_id)) {
-                $state[$stock->id]['reservations'] += (float) $application->stock_quantity;
+            $line = $byLine->get($application->return_item_id);
+            if ($reservation && (float) $application->source_quantity > 0 && filled($line?->referenceable_id)) {
+                // Persis yang dipulihkan saat approve, di gudang baris pesanan. Dokumen lama (nilai kosong) memulihkannya
+                // di gudang retur.
+                $warehouseId    = $line->reservation_released === null ? $stock->warehouse_id : ($line->referenceable?->source_warehouse_id ?: $line->source_warehouse_id);
+                $key            = "{$line->item_id}-{$warehouseId}";
+                $releases[$key] = ($releases[$key] ?? 0.0) + (float) ($line->reservation_released ?? $application->stock_quantity);
             }
         }
         if ($errors !== []) {
@@ -269,10 +275,11 @@ final class DeliveryNoteCancellation {
             /** @var Stock $stock */
             $stock = $entry['stock'];
             $stock->fill(['quantity' => max(0.0, $entry['quantity']), 'stock_queue' => $entry['queue']]);
-            if ($entry['reservations'] > 0) {
-                $stock->updateDetails('decrement', 'reservations', $header->code, $entry['reservations']);
-            } else {
-                $stock->save();
+            $stock->save();
+        }
+        foreach ($releases as $key => $released) {
+            if ($released > 0) {
+                $stocks->get($key)?->updateDetails('decrement', 'reservations', $header->code, $released);
             }
         }
 
@@ -306,7 +313,7 @@ final class DeliveryNoteCancellation {
 
         return Stock::query()
             ->whereIn('item_variant_id', $lines->pluck('item_id')->unique()->values())
-            ->whereIn('warehouse_id', $lines->pluck('source_warehouse_id')->unique()->values())
+            ->whereIn('warehouse_id', $lines->pluck('source_warehouse_id')->merge($lines->pluck('referenceable.source_warehouse_id'))->filter()->unique()->values())
             ->orderBy('id')
             ->lockForUpdate()
             ->get()

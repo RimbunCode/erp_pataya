@@ -6,6 +6,7 @@ use App\Enums\FormStatus;
 use App\Events\Inventory\DeliveryNoteGeneralLedgerPostingRequested;
 use App\Http\Requests\Inventory\DeliveryNoteRequest;
 use App\Models\Asset\Asset;
+use App\Models\Asset\AssetService;
 use App\Models\Finances\FiscalPeriod;
 use App\Models\Finances\FiscalYear;
 use App\Models\Finances\SalesInvoice;
@@ -279,6 +280,83 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
 
         $row($this->note($order, $delivery), FormStatus::RETURNED, $sent);
         $this->assertSame([$source->id => 1.0], $this->service->redeliverableQuantities($order->fresh()));
+
+        // Retur sewa menaikkan `delivered_quantity`; dengan toleransi terisi pengiriman ulang tetap diterima.
+        SalesSetting::current()->update(['over_delivery_tolerance_percent' => 0]);
+        DB::table('sales_order_items')->where('id', $source->id)->update(['delivered_quantity' => 2]);
+        $again = DeliveryNoteItem::create([
+            'delivery_note_id'   => $this->note($order)->id,
+            'asset_id'           => $source->asset_id,
+            'referenceable_type' => SalesOrderItem::class,
+            'referenceable_id'   => $source->id,
+            'quantity'           => 1,
+            'valuation_rates'    => [],
+        ]);
+        $this->assertSame([], $this->service->overDeliveryErrors(collect([$again->load('referenceable')])));
+    }
+
+    #[Test]
+    public function a_return_into_another_warehouse_restores_the_reservation_at_the_order_warehouse(): void {
+        $order   = $this->internalOrder();
+        $fixture = $this->stocked([['rate' => 10, 'quantity' => 10]], $order->code);
+        $source  = $this->orderItem($order, $fixture, 10);
+        $source->update(['source_warehouse_id' => $fixture['warehouse']->id]);
+        $other         = Warehouse::create(['branch_id' => $this->branch->id, 'name' => 'Gudang Retur', 'code' => 'GR-' . Str::random(4)]);
+        [$note, $line] = $this->deliver($order, $fixture, $source, 4);
+        $return        = $this->note($order, $note);
+        $row           = $this->line($return, $fixture, 4, $source, $line);
+        DB::table('delivery_note_items')->where('id', $row->id)->update(['source_warehouse_id' => $other->id]);
+        $return = $this->approve($return);
+
+        $returned = fn (): Stock => Stock::query()->where('warehouse_id', $other->id)->firstOrFail();
+        $this->assertEqualsWithDelta(10.0, (float) $this->stockOf($fixture)->reserved_quantity, 0.0001);
+        $this->assertEqualsWithDelta(0.0, (float) $returned()->reserved_quantity, 0.0001);
+
+        $this->service->cancel($return);
+
+        $this->assertEqualsWithDelta(6.0, (float) $this->stockOf($fixture)->reserved_quantity, 0.0001);
+        $this->assertEqualsWithDelta(0.0, (float) $returned()->quantity, 0.0001);
+    }
+
+    #[Test]
+    public function cancelling_a_return_releases_nothing_when_the_return_restored_no_reservation(): void {
+        $order         = $this->internalOrder();
+        $fixture       = $this->stocked([['rate' => 10, 'quantity' => 10]], $order->code);
+        $source        = $this->orderItem($order, $fixture, 10);
+        [$note, $line] = $this->deliver($order, $fixture, $source, 4);
+        DB::table('internal_orders')->where('id', $order->id)->update(['status' => json_encode([FormStatus::COMPLETED->value])]);
+        [$return, $returnLine] = $this->giveBack($order, $note, $fixture, $source, $line, 4);
+        $this->assertNotNull($returnLine->reservation_released);
+        DB::table('internal_orders')->where('id', $order->id)->update(['status' => json_encode([FormStatus::TO_DELIVER->value])]);
+
+        $this->service->cancel($return);
+
+        $this->assertEqualsWithDelta(6.0, (float) $this->stockOf($fixture)->reserved_quantity, 0.0001);
+    }
+
+    #[Test]
+    public function an_asset_service_line_cannot_be_returned(): void {
+        $order   = $this->internalOrder();
+        $fixture = $this->stocked([['rate' => 10, 'quantity' => 5]]);
+        $source  = $this->orderItem($order, $fixture, 1);
+        DB::table('internal_order_items')->where('id', $source->id)->update(['referenceable_type' => AssetService::class, 'referenceable_id' => (string) Str::ulid()]);
+        $source        = $source->fresh();
+        [$note, $line] = $this->deliver($order, $fixture, $source, 1);
+
+        $return = $this->note($order, $note);
+        $this->line($return, $fixture, 1, $source, $line);
+
+        $this->assertMessage('items', fn () => $this->approve($return));
+        $this->assertEqualsWithDelta(1.0, (float) $source->fresh()->delivered_quantity, 0.0001);
+
+        // Saat simpan juga ditolak, walau baris retur tidak mengirim sumbernya.
+        $data      = ['return_against' => ['id' => $note->id], 'items' => [['item' => ['id' => $fixture['variant']->id], 'quantity' => 1, 'return_against_item' => ['id' => $line->id]]]];
+        $validator = ValidatorFacade::make($data, []);
+        $request   = DeliveryNoteRequest::create('/', 'POST', $data);
+        $request->setContainer(app());
+        $request->withValidator($validator);
+        $validator->passes();
+        $this->assertContains(__('inventory/deliveryNote.service_line_cannot_be_returned'), $validator->errors()->get('items.0.return_against_item'));
     }
 
     #[Test]
@@ -379,7 +457,11 @@ class DeliveryNoteCancelAndReturnTest extends TestCase {
         $this->actingAs($this->user)
             ->withSession(['permissions' => $permissions, 'permissions_version' => '0|0|0|0', 'currentBranch' => $this->branch->id])
             ->get(route('deliveryNotes.create', ['ref' => "deliveryNote/{$note->id}"]))
-            ->assertInertia(fn ($page) => $page->where('defaultData.items.0.referenceable.item.id', $fixture['variant']->id));
+            ->assertInertia(fn ($page) => $page
+                ->where('defaultData.items.0.referenceable.item.id', $fixture['variant']->id)
+                // Faktor satuan ikut diisikan agar batas jumlah tetap benar saat satuan baris diganti.
+                ->has('defaultData.items.0.conversion_factor')
+                ->has('defaultData.items.0.required_conversion_factor'));
     }
 
     #[Test]

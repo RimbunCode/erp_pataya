@@ -17,6 +17,7 @@ use App\Models\Inventory\StockLedgerEntry;
 use App\Models\Inventory\Unit;
 use App\Models\Inventory\Warehouse;
 use App\Models\Service\WorkOrder;
+use App\Services\Core\Approval\ApprovalService;
 use App\Services\Finances\Ledger\FiscalPeriodService;
 use App\Services\Inventory\StockEntryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -45,7 +46,8 @@ class StockEntryCancelTest extends TestCase {
         $stock            = $this->makeAccount('1300', 'Persediaan', 'asset', 'debit', 'stock');
         $cogs             = $this->makeAccount('5100', 'HPP', 'income', 'debit', 'cost_of_goods_sold');
         $this->difference = $this->makeAccount('5900', 'Selisih Stok', 'expense', 'debit', 'stock_adjustment');
-        $this->enableEnginePosting(['cost_of_goods_sold' => $cogs, 'stock' => $stock, 'stock_adjustment' => $this->difference]);
+        $valuation        = $this->makeAccount('5910', 'Biaya Masuk Nilai Stok', 'expense', 'debit', 'expense_included_in_valuation');
+        $this->enableEnginePosting(['cost_of_goods_sold' => $cogs, 'stock' => $stock, 'stock_adjustment' => $this->difference, 'expense_included_in_valuation' => $valuation]);
         app(FiscalPeriodService::class)->generateYear(now()->year);
 
         $this->fixture = $this->makeInventoryFixture('CX-' . Str::random(4));
@@ -100,6 +102,46 @@ class StockEntryCancelTest extends TestCase {
         app(StockEntryService::class)->onApproved($entry->fresh());
 
         return $entry->fresh();
+    }
+
+    public function test_a_finished_entry_cannot_be_submitted_again(): void {
+        $entry = $this->approved('item_transfer', 2);
+
+        try {
+            app(StockEntryService::class)->submit($entry);
+            $this->fail('Dokumen selesai tidak boleh diajukan lagi.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('status', $e->errors());
+        }
+
+        $this->assertSame(8.0, $this->stock($this->fixture['warehouse']->id)->quantity);
+        $this->assertSame($entry->code, $entry->fresh()->code);
+    }
+
+    public function test_a_pending_reservation_survives_other_stock_updates(): void {
+        DB::table('preferences')->updateOrInsert(['key' => 'timezone'], ['value' => json_encode('UTC'), 'is_example' => false]);
+        $this->mock(ApprovalService::class, fn ($mock) => $mock->shouldReceive('check')
+            ->andReturnUsing(fn (StockEntry $document) => $document->update(['status' => [FormStatus::NEED_APPROVAL]])));
+        $entry = StockEntry::create(['code' => 'SE-TUNGGU', 'date' => now()->toDateString(), 'type' => 'item_issue', 'status' => [FormStatus::DRAFT], 'branch_id' => $this->branch->id]);
+        $entry->items()->create(['item_id' => $this->fixture['variant']->id, 'item_unit_id' => $this->fixture['itemUnit']->id, 'conversion_factor' => 1, 'quantity' => 4, 'basic_rate' => 100, 'source_warehouse_id' => $this->fixture['warehouse']->id]);
+
+        app(StockEntryService::class)->submit($entry->fresh());
+        $this->stock($this->fixture['warehouse']->id)->updateDetails('increment', 'incomings', 'PO-LAIN', 5);
+        $this->assertSame(4.0, $this->stock($this->fixture['warehouse']->id)->reserved_quantity);
+
+        app(StockEntryService::class)->cancel($entry->fresh());
+        $this->assertSame(0.0, $this->stock($this->fixture['warehouse']->id)->reserved_quantity);
+    }
+
+    public function test_additional_cost_reaches_stock_value_when_the_basic_value_is_zero(): void {
+        $entry = StockEntry::create(['code' => 'SE-ONGKIR', 'date' => now()->toDateString(), 'type' => 'item_receipt', 'status' => [FormStatus::SUBMITTED], 'branch_id' => $this->branch->id]);
+        $entry->items()->create(['item_id' => $this->fixture['variant']->id, 'item_unit_id' => $this->fixture['itemUnit']->id, 'conversion_factor' => 1, 'quantity' => 10, 'basic_rate' => 0, 'target_warehouse_id' => $this->target->id]);
+        $entry->additionalCosts()->create(['purpose' => 'Ongkir', 'amount' => 100000]);
+
+        app(StockEntryService::class)->onApproved($entry->fresh());
+
+        $this->assertSame([[10000.0, 10.0]], $this->layers($this->target->id));
+        $this->assertEqualsWithDelta(100000.0, (float) $entry->fresh()->total_incoming_value, 1e-6);
     }
 
     private function stock(string $warehouseId): Stock {
@@ -201,7 +243,10 @@ class StockEntryCancelTest extends TestCase {
         foreach (['pending' => [FormStatus::SUBMITTED, 2.0], 'rejected' => [FormStatus::REJECTED, 5.0]] as $case => [$status, $reserved]) {
             $entry = StockEntry::create(['code' => "SE-{$case}", 'date' => now()->toDateString(), 'type' => 'item_issue', 'status' => [$status], 'branch_id' => $this->branch->id]);
             $entry->items()->create(['item_id' => $this->fixture['variant']->id, 'item_unit_id' => $this->fixture['itemUnit']->id, 'conversion_factor' => 1, 'quantity' => 3, 'basic_rate' => 100, 'source_warehouse_id' => $this->fixture['warehouse']->id]);
-            $this->stock($this->fixture['warehouse']->id)->update(['reserved_quantity' => 5]);
+            $stock = $this->stock($this->fixture['warehouse']->id);
+            $stock->updateDetails('remove', 'reservations', 'SO-LAIN');
+            $stock->updateDetails('increment', 'reservations', 'SO-LAIN', 2);
+            $stock->updateDetails('increment', 'reservations', "SE:{$entry->id}", 3);
 
             app(StockEntryService::class)->cancel($entry->fresh());
 

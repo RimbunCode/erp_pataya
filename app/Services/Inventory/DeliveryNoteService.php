@@ -241,13 +241,20 @@ class DeliveryNoteService implements SubmitableService {
             $sourceClass = $group->first()->referenceable::class;
             $source      = $sourceClass::whereKey($group->first()->referenceable_id)->lockForUpdate()->first();
             $requested   = $source ? (float) $group->sum(fn (DeliveryNoteItem $item): float => $item->quantityInSourceUnit($source)) : 0.0;
-            if (! $source || ! $calculator->exceeds($requested, (float) $source->quantity, (float) $source->delivered_quantity, $tolerance)) {
+            if (! $source) {
+                continue;
+            }
+            // Baris sewa: retur juga menaikkan `delivered_quantity`, jadi yang dihitung adalah unit yang sedang di luar.
+            $used = $this->isRentalLine($group->first())
+                ? $this->rentedOutQuantity($source, (string) $group->first()->delivery_note_id)
+                : (float) $source->delivered_quantity;
+            if (! $calculator->exceeds($requested, (float) $source->quantity, $used, $tolerance)) {
                 continue;
             }
 
             $errors[] = __('inventory/deliveryNote.over_delivery_tolerance_exceeded', [
-                'remaining' => max(0, (float) $source->quantity - (float) $source->delivered_quantity),
-                'limit'     => $calculator->allowed((float) $source->quantity, (float) $source->delivered_quantity, $tolerance),
+                'remaining' => max(0, (float) $source->quantity - $used),
+                'limit'     => $calculator->allowed((float) $source->quantity, $used, $tolerance),
             ]);
         }
 
@@ -320,7 +327,10 @@ class DeliveryNoteService implements SubmitableService {
         // Preload all needed stocks in one query to avoid N+1
         /** @var Collection<string, Stock> $stocks */
         $stocks = Stock::whereIn('item_variant_id', $items->pluck('item_id'))
-            ->whereIn('warehouse_id', $items->pluck('source_warehouse_id'))
+            // Retur: gudang baris pesanan ikut dikunci, reservasinya dipulihkan di sana.
+            ->whereIn('warehouse_id', $items->pluck('source_warehouse_id')
+                ->merge($returnAgainst ? $items->pluck('referenceable.source_warehouse_id') : [])
+                ->filter()->unique()->values())
             ->with(['unit'])
             ->orderBy('id')
             ->lockForUpdate()
@@ -475,12 +485,12 @@ class DeliveryNoteService implements SubmitableService {
                         }, $layers),
                     ],
                 ]);
-                if ($isFree || \in_array(FormStatus::COMPLETED, (array) $toReference->status, true)) {
-                    // updateDetails() juga menyimpan fill() di atas; baris bebas tidak punya reservasi SO, dan pesanan
-                    // Selesai tidak mencadangkan lagi.
-                    $stock->save();
-                } else {
-                    $stock->updateDetails('increment', 'reservations', $toReference->code, $quantity);
+                $stock->save();
+                // Baris bebas tidak punya reservasi; pesanan batal atau Selesai tidak mencadangkan lagi. Nol tetap dicatat:
+                // pembatalan retur membaca nilai kosong sebagai dokumen lama.
+                if (! $isFree) {
+                    $closed = array_intersect(array_column((array) $toReference->status, 'value'), [FormStatus::CANCELED->value, FormStatus::COMPLETED->value]);
+                    $item->update(['reservation_released' => $closed ? 0.0 : $this->restoreReturnedReservation($toReference, $item, $stock, $stocks, (float) $quantity)]);
                 }
                 $stock->refresh();
                 StockLedgerEntry::create([
@@ -641,6 +651,10 @@ class DeliveryNoteService implements SubmitableService {
             $errors[] = __('inventory/deliveryNote.return_origin_not_returnable');
         }
 
+        if ($items->contains(fn (DeliveryNoteItem $item): bool => $this->isAssetServiceLine($item))) {
+            $errors[] = __('inventory/deliveryNote.service_line_cannot_be_returned');
+        }
+
         $tracked = $items->filter(fn (DeliveryNoteItem $item): bool => $this->isRentalLine($item) || (! $item->asset_id && ! $this->isAssetServiceLine($item)));
         $sources = DeliveryNoteItem::query()
             ->whereIn('id', $tracked->pluck('return_against_item_id')->filter()->unique()->sort()->values()->all())
@@ -687,13 +701,48 @@ class DeliveryNoteService implements SubmitableService {
 
         $remaining = [];
         foreach ($salesOrder->items()->whereNotNull('asset_id')->get() as $soItem) {
-            $out = EffectiveLines::of(DeliveryNoteItem::where('referenceable_type', SalesOrderItem::class)
-                ->where('referenceable_id', $soItem->id), 'deliveryNote')
-                ->sum(fn (DeliveryNoteItem $row) => $row->quantityInSourceUnit($soItem));
-            $remaining[$soItem->id] = max(0.0, round((float) $soItem->quantity - $out, 6));
+            $remaining[$soItem->id] = max(0.0, round((float) $soItem->quantity - $this->rentedOutQuantity($soItem), 6));
         }
 
         return $remaining;
+    }
+
+    /**
+     * Unit aset sewa baris SO yang sedang di luar (satuan baris SO): pengiriman yang berlaku, bersih dari retur.
+     * `$exceptNoteId` = Delivery Note yang sedang disimpan atau disetujui.
+     */
+    public function rentedOutQuantity(SalesOrderItem $soItem, ?string $exceptNoteId = null): float {
+        return (float) EffectiveLines::of(DeliveryNoteItem::where('referenceable_type', SalesOrderItem::class)
+            ->where('referenceable_id', $soItem->id)
+            ->when($exceptNoteId !== null, fn ($query) => $query->where('delivery_note_id', '!=', $exceptNoteId)), 'deliveryNote')
+            ->sum(fn (DeliveryNoteItem $row) => $row->quantityInSourceUnit($soItem));
+    }
+
+    /**
+     * Reservasi retur dipulihkan di gudang baris pesanan (barang boleh masuk gudang lain; sejalan `incomings` PO, W10A-2),
+     * paling banyak sebesar sisa pesanan yang belum dicadangkan di gudang itu.
+     *
+     * @param  Collection<string, Stock>  $stocks  stok terkunci, termasuk gudang baris pesanan
+     * @return float jumlah yang dipulihkan, satuan stok gudang baris pesanan
+     */
+    private function restoreReturnedReservation(Model $order, DeliveryNoteItem $item, Stock $returnStock, Collection $stocks, float $quantity): float {
+        $warehouseId = $item->referenceable->source_warehouse_id ?: $item->source_warehouse_id;
+        $stock       = $stocks->get("{$item->item_id}-{$warehouseId}");
+        if (! $stock) {
+            return 0.0;
+        }
+
+        $remaining = $order->items()->where('item_id', $item->item_id)->get()
+            ->filter(fn (Model $row): bool => blank($row->getAttributes()['asset_id'] ?? null)
+                && ($row->source_warehouse_id ?: $warehouseId) === $warehouseId)
+            ->sum(fn (Model $row): float => max(0.0, (float) $row->quantity - (float) $row->delivered_quantity) * (float) ($row->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1));
+        $held     = (float) (((array) ($stock->details['reservations'] ?? []))[$order->code] ?? 0);
+        $restored = max(0.0, min($quantity * (float) ($returnStock->conversion_factor ?: 1) / (float) ($stock->conversion_factor ?: 1), round($remaining - $held, 6)));
+        if ($restored > 0) {
+            $stock->updateDetails('increment', 'reservations', $order->code, $restored);
+        }
+
+        return $restored;
     }
 
     /** Baris sewa aset (SO rental). */
