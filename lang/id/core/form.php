@@ -177,6 +177,7 @@ return [
     ],
     'status'                   => 'Status',
     'connections'              => 'Koneksi',
+    'connection_no_access'     => 'Anda tidak punya akses untuk membuka dokumen ini',
     'relations'                => 'Relasi',
     'relation_empty'           => 'Belum ada dokumen terkait.',
     'approvals'                => 'Persetujuan',

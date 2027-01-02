@@ -177,6 +177,7 @@ return [
     ],
     'status'                   => 'Status',
     'connections'              => 'Connections',
+    'connection_no_access'     => 'You do not have access to open this document',
     'relations'                => 'Relations',
     'relation_empty'           => 'No related documents yet.',
     'approvals'                => 'Approvals',

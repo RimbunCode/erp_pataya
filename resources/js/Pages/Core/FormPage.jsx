@@ -1804,12 +1804,24 @@ const SidebarChildren = memo(
                           {connection.items?.map((item) => {
                             return (
                               <div key={item.id} className="ml-6">
-                                <Link
-                                  href={route(item.route, item.reference_id)}
-                                  className="text-blue-800 dark:text-blue-200 hover:underline"
-                                >
-                                  {item.reference_display}
-                                </Link>
+                                {item.can_open ? (
+                                  <Link
+                                    href={route(item.route, item.reference_id)}
+                                    className="text-blue-800 dark:text-blue-200 hover:underline"
+                                  >
+                                    {item.reference_display}
+                                  </Link>
+                                ) : (
+                                  <span
+                                    title={t("core.form.connection_no_access")}
+                                    className="text-muted-foreground"
+                                  >
+                                    {item.reference_display}
+                                    <span className="sr-only">
+                                      {` (${t("core.form.connection_no_access")})`}
+                                    </span>
+                                  </span>
+                                )}
                               </div>
                             );
                           })}

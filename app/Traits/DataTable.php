@@ -15,7 +15,7 @@ use App\Models\Model;
 use App\Models\User\Permission;
 use App\Services\Asset\MovedAssetNames;
 use App\Services\Core\BufferedAttachmentService;
-use App\Services\Core\CommandBranchScope;
+use App\Services\Core\Connection\ConnectionAccess;
 use App\Services\Core\Connection\RelationPanelService;
 use App\Services\Core\DataTable\Group\GroupLevels;
 use App\Services\Finances\Posting\AccountPanel\PanelSourceRegistry;
@@ -24,6 +24,7 @@ use App\Services\Finances\Tax\TaxBreakdownPanel;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Session;
@@ -809,9 +810,8 @@ trait DataTable {
                                 ? __($model->connectionTitleKey)
                                 : Str::title(Str::replace('_', ' ', Str::snake(value: $model->getNameClass())));
                             $connections = $connections->unique('reference_id');
-                            // Dokumen cabang lain tidak ikut tampil di sidebar (aturan daftar, termasuk batas cabang finance).
-                            $visible     = array_flip(app(CommandBranchScope::class)->visibleDocumentIds($reference_type, $connections->pluck('reference_id')->map(fn ($id): string => (string) $id)->all()));
-                            $connections = $connections->filter(fn ($connection): bool => isset($visible[(string) $connection['reference_id']]))->values();
+                            // Semua dokumen terhubung disebut; yang tidak bisa dibuka hanya membawa namanya.
+                            $openable = array_flip(app(ConnectionAccess::class)->openableIds($reference_type, $connections->pluck('reference_id')->all()));
 
                             return [
                                 'reference_type' => $reference_type,
@@ -819,17 +819,20 @@ trait DataTable {
                                 'count'          => count($connections),
                                 'route'          => Str::plural($model->getNameClass()) . '.index',
                                 'query'          => [],
-                                'items'          => $connections->map(function ($connection) {
+                                'items'          => $connections->values()->map(function ($connection) use ($openable) {
+                                    if (! isset($openable[$connection['reference_id']])) {
+                                        return [...Arr::only($connection, ['id', 'reference_type', 'reference_id', 'reference_display']), 'can_open' => false];
+                                    }
                                     $model = new $connection['reference_type'];
 
                                     return [
                                         ...((array) $connection),
-                                        'route' => Str::plural($model->getNameClass()) . '.show',
+                                        'can_open' => true,
+                                        'route'    => Str::plural($model->getNameClass()) . '.show',
                                     ];
                                 }),
                             ];
                         })
-                        ->filter(fn (array $group): bool => $group['count'] > 0)
                         ->values();
 
                     return $data;

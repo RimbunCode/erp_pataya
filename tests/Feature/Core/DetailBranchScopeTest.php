@@ -23,6 +23,7 @@ use App\Models\User\RolePermission;
 use App\Models\User\User;
 use App\Services\Core\BranchAccess;
 use App\Services\Core\BranchScopeCache;
+use App\Services\Core\PermissionChecker;
 use Database\Factories\Inventory\DeliveryNoteFactory;
 use Database\Factories\Purchase\PurchaseOrderFactory;
 use Database\Factories\Sales\SalesOrderFactory;
@@ -179,8 +180,8 @@ class DetailBranchScopeTest extends TestCase {
         $this->assertNotNull(Customer::query()->find($customer->id));
     }
 
-    /** Sidebar "Koneksi" pada rincian data induk mengikuti aturan daftar: dokumen cabang lain tidak disebut. */
-    public function test_connections_on_master_data_skip_documents_of_other_branches(): void {
+    /** Sidebar "Koneksi" pada rincian data induk menyebut semua dokumen; hanya yang boleh dibuka yang bertautan. */
+    public function test_connections_on_master_data_link_only_documents_the_user_can_open(): void {
         $customer = Customer::query()->create(['name' => 'Pelanggan Bersama', 'is_disabled' => false]);
         $own      = $this->makeIn(SalesOrder::class, $this->branchA);
         $other    = $this->makeIn(SalesOrder::class, $this->branchB);
@@ -190,12 +191,12 @@ class DetailBranchScopeTest extends TestCase {
         BranchScopeCache::forget();
         $this->withSession(['currentBranch' => $this->branchA->id]);
         Auth::login($this->limited);
+        $this->app->instance(PermissionChecker::class, new PermissionChecker($this->permissions));
 
         $customer->showDetail();
-        $ids = Inertia::getShared('connections')()->flatMap(fn (array $group) => $group['items']->pluck('reference_id'))->all();
+        $canOpen = Inertia::getShared('connections')()->flatMap(fn (array $group) => $group['items'])->pluck('can_open', 'reference_id')->all();
 
-        $this->assertContains($own->id, $ids);
-        $this->assertNotContains($other->id, $ids);
+        $this->assertSame([$own->id => true, $other->id => false], [$own->id => $canOpen[$own->id], $other->id => $canOpen[$other->id]]);
     }
 
     public function test_actions_on_other_branch_document_answer_not_found_and_change_nothing(): void {
